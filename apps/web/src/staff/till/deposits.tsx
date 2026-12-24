@@ -18,6 +18,7 @@ interface Awaiting {
   required: number;
   received: number;
   holdExpires: number;
+  claimedAt: number | null;
   client: string | null;
 }
 interface Ended {
@@ -41,6 +42,7 @@ interface Loose {
 interface Queue {
   asOf: number;
   awaiting: Awaiting[];
+  claimed: (Awaiting & { state: string })[];
   unmatched: Loose[];
   disputed: Loose[];
   toReturn: Ended[];
@@ -61,6 +63,8 @@ export default function Deposits() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [release, setRelease] = useState<Ended | null>(null);
   const freed = useAction({ refresh, onDone: () => setRelease(null) });
+  const [nothing, setNothing] = useState<Awaiting | null>(null);
+  const said = useAction({ refresh, onDone: () => setNothing(null) });
   const verifies = can('tenders.verify');
   const decides = can('refunds.approve');
   const ended = (v: Ended, end: ReactNode) => (
@@ -92,7 +96,7 @@ export default function Deposits() {
       <PageHeader title={t('pos.deposits')} description={t('pos.deposits_lead')} />
       <Loaded query={query}>
         {(d) => {
-          const count = d.awaiting.length + d.unmatched.length + d.disputed.length + d.toReturn.length + d.toReview.length + d.stranded.length;
+          const count = d.awaiting.length + d.claimed.length + d.unmatched.length + d.disputed.length + d.toReturn.length + d.toReview.length + d.stranded.length;
           if (count === 0) return <Empty title={t('pos.no_deposits')}>{t('pos.no_deposits_hint')}</Empty>;
           return (
             <>
@@ -107,6 +111,7 @@ export default function Deposits() {
                           <span className="tabular">
                             {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
                             {v.received > 0 && <span className="block">{t('pos.dep_partly', { amount: money(v.received) })}</span>}
+                            {v.claimedAt && <span className="block font-bold text-foreground">{t('pos.dep_said', { time: time(v.claimedAt, timeZone) })}</span>}
                           </span>
                         }
                         end={
@@ -115,11 +120,43 @@ export default function Deposits() {
                               {t('pos.held_until', { time: time(v.holdExpires, timeZone) })}
                             </Badge>
                             <span className="tabular font-bold">{money(v.required - v.received)}</span>
-                            {verifies && <Button onClick={() => setRecord(v)}>{t('pos.dep_record')}</Button>}
+                            {verifies && (
+                              <>
+                                {v.claimedAt ? (
+                                  <Button variant="outline" onClick={() => setNothing(v)}>
+                                    {t('pos.dep_nothing')}
+                                  </Button>
+                                ) : (
+                                  <Button variant="outline" disabled={said.busy} onClick={() => said.run({ path: at(`deposits/${v.id}/claim`), body: { open: true } })}>
+                                    {t('pos.dep_say')}
+                                  </Button>
+                                )}
+                                <Button onClick={() => setRecord(v)}>{t('pos.dep_record')}</Button>
+                              </>
+                            )}
                           </>
                         }
                       />
                     ))}
+                  </List>
+                </Section>
+              )}
+              {d.claimed.length > 0 && (
+                <Section title={t('pos.dep_claimed')} hint={t('pos.dep_claimed_hint')}>
+                  <List>
+                    {d.claimed.map((v) =>
+                      ended(
+                        { ...v, amount: v.required - v.received },
+                        verifies && (
+                          <>
+                            <Button variant="outline" onClick={() => setNothing(v)}>
+                              {t('pos.dep_nothing')}
+                            </Button>
+                            <Button onClick={() => setRecord(v)}>{t('pos.dep_record')}</Button>
+                          </>
+                        ),
+                      ),
+                    )}
                   </List>
                 </Section>
               )}
@@ -245,6 +282,16 @@ export default function Deposits() {
       {record && <RecordSheet visit={record} onClose={() => setRecord(null)} />}
       {attach && <AttachSheet payment={attach} onClose={() => setAttach(null)} />}
       {ask && <ReasonSheet title={t(ask.title)} description={t(ask.hint)} action={t(ask.action)} path={ask.path} body={ask.body} onClose={() => setAsk(null)} />}
+      <Confirm
+        open={nothing !== null}
+        onOpenChange={(o) => !o && setNothing(null)}
+        destructive={false}
+        title={t('pos.dep_nothing')}
+        body={t('pos.dep_nothing_hint', { code: nothing?.code ?? '' })}
+        action={t('pos.dep_nothing')}
+        busy={said.busy}
+        onConfirm={() => nothing && said.run({ path: at(`deposits/${nothing.id}/claim`), body: { open: false } })}
+      />
       <Confirm
         open={release !== null}
         onOpenChange={(o) => !o && setRelease(null)}

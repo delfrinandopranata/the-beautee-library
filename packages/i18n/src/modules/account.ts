@@ -72,6 +72,10 @@ export const account = define({
     'account.visit.no_show': 'Kunjungan ini terlewat',
     'account.deposit_title': 'Bayar deposit {amount} sebelum {time}',
     'account.deposit_hint': 'Hubungi salon untuk cara pembayarannya dan sebutkan kode {code}. Kunjungan terkonfirmasi setelah salon melihat pembayaran Anda.',
+    'account.deposit_sent': 'Saya sudah transfer',
+    'account.deposit_sent_done': 'Salon sudah diberi tahu.',
+    'account.deposit_claimed':
+      'Anda memberi tahu salon pukul {time} bahwa deposit sudah ditransfer. Salon masih memeriksanya di rekening. Kunjungan belum terkonfirmasi sampai uangnya terlihat.',
     'account.deposit_received': 'Deposit diterima: {amount}',
     'account.map': 'Buka peta',
     'account.whatsapp': 'WhatsApp salon',
@@ -275,6 +279,10 @@ export const account = define({
     'account.visit.no_show': 'This visit was missed',
     'account.deposit_title': 'Pay a deposit of {amount} before {time}',
     'account.deposit_hint': 'Contact the salon for how to pay and mention code {code}. The visit is confirmed once the salon has seen your payment.',
+    'account.deposit_sent': 'I have sent the transfer',
+    'account.deposit_sent_done': 'The salon has been told.',
+    'account.deposit_claimed':
+      'You told the salon at {time} that the deposit was sent. The salon is still checking the bank account. The visit is not confirmed until the money is seen.',
     'account.deposit_received': 'Deposit received: {amount}',
     'account.map': 'Open the map',
     'account.whatsapp': 'WhatsApp the salon',

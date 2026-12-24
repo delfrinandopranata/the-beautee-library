@@ -76,5 +76,5 @@ export async function heldBooking(name: string, dayOffset: number) {
     policyId: quote.policyId,
     acceptTotal: quote.total,
   });
-  return { id: b.visitId as string, code: b.code as string, deposit: quote.deposit as number, client };
+  return { id: b.visitId as string, code: b.code as string, deposit: quote.deposit as number, token: b.token as string, client };
 }

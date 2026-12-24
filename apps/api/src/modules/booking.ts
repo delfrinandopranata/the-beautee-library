@@ -9,7 +9,7 @@ import { type App, id, instant, lazy, localDate, obj, read, required, text, vers
 import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
 import { readiness } from './care/readiness.ts';
 import { confirmWrites, holdWrites, nextDates, type PricedItem, placeAt, priceSelections, type Selection, searchDay, selections } from './engine.ts';
-import { agreedItems, clientView, clientVisit, closeVisit, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
+import { agreedItems, clientView, clientVisit, closeVisit, depositClaim, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 interface Quote {
   b: string;
@@ -367,6 +367,24 @@ export function bookingRoutes(app: App): void {
         write: close.write,
         events: close.events ?? [],
         audit: { action: 'visit.cancel', target: v.id, branchId: v.branch_id, detail: { by: 'client', fee: close.outcome.fee } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/bookings/:id/deposit-claim',
+    tag: 'visits',
+    summary: 'Client says the deposit was transferred. Finance still has to find it in the bank record before the visit is confirmed',
+    access: 'guest',
+    params: visitParams,
+    handler: async (ctx, { params }) => {
+      const v = await clientVisit(ctx, params.id);
+      const claim = await depositClaim(ctx, v);
+      return {
+        status: 201,
+        body: { amount: claim.amount },
+        write: claim.write,
+        audit: { action: 'deposit.claim', target: v.id, branchId: v.branch_id, detail: { by: 'client', amount: claim.amount } },
       };
     },
   });

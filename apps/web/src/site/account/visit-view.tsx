@@ -6,6 +6,7 @@ import { Button, Note } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
+import { useAction } from '@/lib/use-action';
 import { bookAgain, openCalendarFile } from './parts.tsx';
 import { CancelDialog, MoveVisit } from './visit-change.tsx';
 
@@ -36,7 +37,7 @@ export interface ClientVisit {
   total: number;
   totalMax: number;
   priceState: 'agreed' | 'estimate';
-  deposit: { required: number; verified: number };
+  deposit: { required: number; verified: number; claimedAt: number | null };
   policy: { rules: { freeCancelMinutes: number }; terms: Bilingual };
   canChange: boolean;
   canCancel: boolean;
@@ -73,6 +74,7 @@ export function VisitView({
   const { t, pick, date, time, zone, priceRange, money, problem } = useI18n();
   const [dialog, setDialog] = useState<'move' | 'cancel' | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
+  const said = useAction({ success: 'account.deposit_sent_done', onDone: onChanged });
   const z = v.branch.timeZone;
   const waiting = v.state === 'held';
   const over = ['cancelled', 'expired', 'no_show'].includes(v.state);
@@ -102,6 +104,13 @@ export function VisitView({
               <p className="mt-2">
                 <ContactLink branch={v.branch} />
               </p>
+            )}
+            {v.deposit.claimedAt ? (
+              <p className="mt-2 font-bold">{t('account.deposit_claimed', { time: time(v.deposit.claimedAt, z) })}</p>
+            ) : (
+              <Button variant="outline" className="mt-3" busy={said.busy} onClick={() => said.run({ path: `/v1/bookings/${v.id}/deposit-claim` })}>
+                {t('account.deposit_sent')}
+              </Button>
             )}
           </Note>
         )}

@@ -1,0 +1,81 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { openDay, pass } from './care-helpers.ts';
+import { balance, ok, openDrawer, url } from './finance-helpers.ts';
+import { at, bookOnline, type Client, guest, member, now, pick, sql, type World, world } from './helpers.ts';
+
+let w: World;
+beforeAll(async () => {
+  openDay();
+  w = await world({ depositBps: 5000, depositThreshold: 100_000 });
+  ok(await w.owner.put(url(w, 'features'), { feature: 'deposits', enabled: true }));
+  await openDrawer(w);
+});
+let n = 3;
+async function held() {
+  const client = await guest();
+  const id = ok(await bookOnline(w, client, at(++n, '10:00'), [pick(w.service.colour, w.staff.rani)])).visitId as string;
+  return { id, client };
+}
+const say = (c: Client, id: string) => c.post(`/v1/bookings/${id}/deposit-claim`);
+const claims = (id: string) =>
+  sql("SELECT amount, tender_id, actor, closed_at IS NOT NULL AS closed FROM deposit_events WHERE visit_id = ? AND kind = 'pending' ORDER BY closed_at IS NULL", id);
+const queue = async (c = w.finance) => ok(await c.get(url(w, 'deposits')));
+const verify = (visitId: string, reference: string, amount = 150_000) =>
+  w.desk.post(url(w, 'deposits/verify'), { visitId, channel: 'transfer', amount, reference, seenInMerchantRecord: true });
+
+describe('TBL-062 a transfer the client says they sent', () => {
+  it('is written down once and shown to finance, and is never counted as money', async () => {
+    const v = await held();
+    const money = async () => [await sql('SELECT COUNT(*) AS n FROM journals'), await sql('SELECT COUNT(*) AS n FROM tenders'), await balance(w, '2100'), await balance(w, '2900')];
+    const before = await money();
+    const twice = await Promise.all([say(v.client, v.id), say(v.client, v.id)]);
+    expect(twice.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(twice.find((r) => r.status === 409)?.body.code).toBe('deposit_claimed');
+    expect(await claims(v.id)).toMatchObject([{ amount: 150_000, tender_id: null, closed: 0 }]);
+    expect(await money()).toEqual(before);
+    const [row] = (await queue()).awaiting.filter((x: any) => x.id === v.id);
+    expect(row).toMatchObject({ received: 0, required: 150_000, claimedAt: expect.any(Number) });
+    expect(ok(await v.client.get(`/v1/visits/${v.id}`))).toMatchObject({ state: 'held', deposit: { required: 150_000, verified: 0, claimedAt: expect.any(Number) } });
+    // Only the check in the bank record confirms the visit. It also closes the claim.
+    expect(ok(await verify(v.id, 'BCA-C1')).outcome).toBe('confirmed');
+    expect(await claims(v.id)).toMatchObject([{ closed: 1 }]);
+    expect((await say(v.client, v.id)).body.code).toBe('hold_ended');
+    expect((await balance(w, '2100')) - Number(before[2])).toBe(-150_000);
+  });
+
+  it('asks only for the rest after a part payment, and can be said again after the salon found nothing', async () => {
+    const v = await held();
+    expect(ok(await verify(v.id, 'BCA-C2', 50_000)).outcome).toBe('partial');
+    expect(ok(await say(v.client, v.id)).amount).toBe(100_000);
+    const path = url(w, `deposits/${v.id}/claim`);
+    expect((await w.finance.post(path, { open: false })).status).toBe(200);
+    expect((await w.finance.post(path, { open: false })).body.code).toBe('invalid_transition');
+    expect((await queue()).awaiting.find((x: any) => x.id === v.id).claimedAt).toBeNull();
+    // This time the client called, and the desk writes it down.
+    expect((await w.desk.post(path, { open: true })).status).toBe(200);
+    expect(await claims(v.id)).toMatchObject([{ closed: 1 }, { closed: 0, actor: `staff:${w.desk.userId}` }]);
+  });
+
+  it('stays on the list after the hold ended, so money that did arrive is found and goes to review', async () => {
+    const v = await held();
+    ok(await say(v.client, v.id));
+    const silent = await held();
+    pass(60);
+    await sql('UPDATE sessions SET expires_at = expires_at + 3600, seen_at = ?', now());
+    const ended = (await queue()).claimed;
+    expect(ended.map((x: any) => x.id)).not.toContain(silent.id);
+    expect(ended.find((x: any) => x.id === v.id)).toMatchObject({ required: 150_000, received: 0, claimedAt: expect.any(Number) });
+    expect((await say(silent.client, silent.id)).body.code).toBe('hold_ended');
+    expect(ok(await verify(v.id, 'BCA-C3')).outcome).toBe('review');
+    expect((await queue()).claimed.map((x: any) => x.id)).not.toContain(v.id);
+  });
+
+  it('is closed to strangers, other roles and other outlets', async () => {
+    const v = await held();
+    expect((await say(await guest(), v.id)).status).toBe(404);
+    const other = await member('ubud', [{ role: 'manager', branchId: w.other }]);
+    expect((await other.post(url(w, `deposits/${v.id}/claim`, w.other), { open: true })).status).toBe(404);
+    for (const c of [w.rani, w.stock, other]) expect((await c.post(url(w, `deposits/${v.id}/claim`), { open: true })).status).toBe(403);
+    expect(await claims(v.id)).toEqual([]);
+  });
+});
