@@ -1,96 +1,256 @@
 {
   "TBL-001": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-001",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-002": {
-    "status": "open",
+    "status": "active",
     "evidence": [],
     "blocker": null
   },
   "TBL-003": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-003",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-004": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-004",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-005": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-005",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-006": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-006",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-007": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-007",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-008": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-008",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-009": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-009",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-010": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-010",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-011": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-011",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-012": {
-    "status": "open",
+    "status": "active",
     "evidence": [],
     "blocker": null
   },
   "TBL-013": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-013",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-014": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-014",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-015": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-015",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-016": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-016",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-017": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-017",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-018": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-018",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-019": {
-    "status": "open",
+    "status": "active",
     "evidence": [],
     "blocker": null
   },
@@ -100,378 +260,1118 @@
     "blocker": null
   },
   "TBL-021": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-021",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-022": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-022",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-023": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-023",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-024": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-024",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-025": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-025",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-026": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-026",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-027": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-027",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-028": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-028",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-029": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-029",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-030": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-030",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-031": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-031",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-032": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-032",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-033": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-033",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-034": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-034",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-035": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-035",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-036": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-036",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-037": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-037",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-038": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-038",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-039": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-039",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-040": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-040",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-041": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-041",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-042": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-042",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-043": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-043",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-044": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-044",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-045": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-045",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-046": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-046",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-047": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-047",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-048": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-048",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-049": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-049",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-050": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-050",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-051": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-051",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-052": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-052",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-053": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-053",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-054": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-054",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-055": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-055",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-056": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-056",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-057": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-057",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-058": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-058",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-059": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-059",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-060": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-060",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-061": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-061",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-062": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-062",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-063": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-063",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-064": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-064",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-065": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-065",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-066": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-066",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-067": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-067",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-068": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-068",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-069": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-069",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-070": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-070",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-071": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-071",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-072": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-072",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-073": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-073",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-074": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-074",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-075": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-075",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-076": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-076",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-077": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-077",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-078": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-078",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-079": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 2 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-079",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-080": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-080",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-081": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-081",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-082": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-082",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-083": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-083",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-084": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-084",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-085": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-085",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-086": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-086",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-087": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-087",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-088": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-088",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-089": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-089",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-090": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. No gap found",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-090",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-091": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 1 gap left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-091",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-092": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-092",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-093": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 4 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-093",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-094": {
-    "status": "open",
+    "status": "active",
     "evidence": [],
     "blocker": null
   },
   "TBL-095": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test read and run. 4 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-095",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-096": {
@@ -480,18 +1380,48 @@
     "blocker": null
   },
   "TBL-097": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-097",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-098": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-098",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-099": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "c304fad53abdc829accf0be2ac29ef10f8516b57",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests read and run. 3 gaps left",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-099",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-100": {
