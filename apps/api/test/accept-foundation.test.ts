@@ -18,6 +18,46 @@ beforeAll(async () => {
   await openDrawer(w);
 });
 
+describe('TBL-004 resources of another outlet', () => {
+  it('refuses a chair or a colleague of another outlet, in the app and in the database (TBL-004)', async () => {
+    const v = ok(await bookDesk(w, at(9, '10:00'), cut()));
+    const chair = ok(await w.owner.post(`/v1/branches/${w.other}/units`, { kind: 'chair', name: 'Kursi jauh' })).id;
+    const [claim] = await sql('SELECT * FROM claims WHERE visit_id = ? LIMIT 1', v.visitId);
+    const count = async () => (await sql('SELECT COUNT(*) AS n FROM claims'))[0].n;
+    const before = await count();
+    const take = (branchId: string, resourceId: string) =>
+      sql(
+        'INSERT INTO claims (id, branch_id, visit_id, item_id, stage, resource_id, starts, ends) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
+        `clm_${resourceId}_${branchId}`,
+        branchId,
+        v.visitId,
+        claim.item_id,
+        resourceId,
+        at(9, '15:00'),
+        at(9, '16:00'),
+      );
+    // Neither under the outlet of the visit, nor under the outlet of the chair.
+    await expect(take(w.branch, chair)).rejects.toThrow();
+    await expect(take(w.other, chair)).rejects.toThrow();
+    expect(await count()).toBe(before);
+    // The same row with a chair of this outlet is accepted, so the refusals above are about the outlet.
+    await take(w.branch, w.unit.chair2);
+    expect(await count()).toBe(before + 1);
+    await sql('DELETE FROM claims WHERE id = ?', `clm_${w.unit.chair2}_${w.branch}`);
+    // Rani works in the first outlet only.
+    const far = await w.owner.post(`/v1/branches/${w.other}/visits`, {
+      selections: [pick(w.service.cut, w.staff.rani)],
+      start: at(9, '13:00'),
+      contact: contact('Dewi'),
+      source: 'reception',
+      termsExplained: true,
+    });
+    expect(far.status).toBeGreaterThanOrEqual(400);
+    expect(far.status).toBeLessThan(500);
+    expect(await count()).toBe(before);
+  });
+});
+
 describe('TBL-005 holidays', () => {
   it('closes new slots only at the outlet on holiday and lists its existing visits for review (TBL-005)', async () => {
     const u = `/v1/branches/${w.other}`;
