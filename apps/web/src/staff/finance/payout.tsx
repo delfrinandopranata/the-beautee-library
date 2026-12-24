@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { BackLink } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { DownloadButton, useToday } from './parts.tsx';
+import { DownloadButton, useDigits, useToday } from './parts.tsx';
 import { PeriodBadge, type PeriodState } from './payouts.tsx';
 import { StatementSheet } from './statement.tsx';
 
@@ -16,12 +16,13 @@ interface Period {
   dateFrom: string;
   dateTo: string;
   state: PeriodState;
-  statements: { id?: string; staffId: string; staff: string; commission: number; adjustments: number; tips: number; total: number; minutes: number | null }[];
+  statements: { id?: string; staffId: string; staff: string; commission: number; adjustments: number; tips: number; total: number; minutes: number | null; carried?: boolean }[];
 }
 
 export default function Payout() {
   const { periodId = '' } = useParams();
   const { t, money, number, localDate } = useI18n();
+  const digits = useDigits();
   const at = useOutletPath();
   const today = useToday();
   const refresh = useMoneyKeys();
@@ -32,7 +33,8 @@ export default function Payout() {
   return (
     <LoadedPage query={query} title={t('fin.payouts')} back={<BackLink to="/team/payouts">{t('fin.payouts')}</BackLink>}>
       {(p) => {
-        const total = p.statements.reduce((a, s) => a + s.total, 0);
+        const carried = p.statements.filter((s) => s.carried);
+        const total = p.statements.reduce((a, s) => a + (s.carried ? 0 : s.total), 0);
         const over = p.dateTo < today;
         return (
           <>
@@ -79,10 +81,10 @@ export default function Payout() {
                         s.staff
                       )}
                     </th>
-                    <td className="whitespace-nowrap text-right font-bold">{number(s.total)}</td>
-                    <td className="whitespace-nowrap text-right">{number(s.commission)}</td>
-                    <td className="whitespace-nowrap text-right">{number(s.tips)}</td>
-                    <td className="whitespace-nowrap text-right">{number(s.adjustments)}</td>
+                    <td className="whitespace-nowrap text-right font-bold">{digits(s.total)}</td>
+                    <td className="whitespace-nowrap text-right">{digits(s.commission)}</td>
+                    <td className="whitespace-nowrap text-right">{digits(s.tips)}</td>
+                    <td className="whitespace-nowrap text-right">{digits(s.adjustments)}</td>
                     <td className="whitespace-nowrap text-right">{s.minutes === null ? t('fin.no_hours') : number(Math.round(s.minutes / 6) / 10)}</td>
                   </tr>
                 ))}
@@ -93,6 +95,11 @@ export default function Payout() {
                 </tr>
               </Table>
             )}
+            {carried.map((s) => (
+              <Note key={s.staffId} className="mt-4">
+                {t('fin.carried', { name: s.staff, amount: money(-s.total) })}
+              </Note>
+            ))}
             <p className="mt-3 max-w-prose text-sm text-muted-foreground">{t('fin.statement_note')}</p>
             <Confirm
               open={ask !== null}

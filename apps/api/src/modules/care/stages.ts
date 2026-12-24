@@ -11,7 +11,7 @@ import { notice } from '../notices.ts';
 import { bumpSchedule } from '../scheduling-writes.ts';
 import { agreedItems, getItems, type ItemRow, localDay, type VisitRow, visitEvent } from '../visits.ts';
 import { stillAssigned, workVisit } from './access.ts';
-import { carryOffers } from './extend.ts';
+import { bumpVisit, carryOffers } from './extend.ts';
 import { readiness } from './readiness.ts';
 import { resetWrites } from './resets.ts';
 
@@ -274,6 +274,8 @@ async function handoff(ctx: Ctx, v: VisitRow, item: ItemRow, to: string, note: s
     body: { staffId: to },
     write: [
       guard('stale_version', sql`(SELECT staff_id FROM visit_items WHERE id = ${item.id}) IS ${from}`),
+      // A move or more time at this moment would leave the reservations read above out of date.
+      guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id} AND state = ${v.state}) = ${v.version}`),
       guard(
         'not_qualified',
         sql`EXISTS (SELECT 1 FROM staff_skills k JOIN staff s ON s.id = k.staff_id AND s.status = 'active' WHERE k.staff_id = ${to} AND k.service_id = ${item.service_id} AND k.branch_id = ${v.branch_id} AND k.valid_from <= ${day} AND (k.valid_to IS NULL OR k.valid_to >= ${day}))`,
@@ -296,6 +298,8 @@ async function handoff(ctx: Ctx, v: VisitRow, item: ItemRow, to: string, note: s
       sql`UPDATE visit_stages SET staff_id = ${to}, handover = ${note}, version = version + 1 WHERE item_id = ${item.id} AND state <> 'complete'`,
       sql`INSERT INTO stage_handoffs (id, visit_id, item_id, stage_id, from_staff_id, to_staff_id, note, actor, at)
           VALUES (${handoffId}, ${v.id}, ${item.id}, (SELECT id FROM visit_stages WHERE item_id = ${item.id} AND state <> 'complete' ORDER BY seq LIMIT 1), ${from}, ${to}, ${note}, ${ctx.actor.id}, ${ctx.now})`,
+      bumpVisit(v.id),
+      carryOffers(v.id),
       history(ctx, v.id, 'handed_off', { fromStaffId: from, toStaffId: to }),
       ...(colleague.user_id && !(ctx.actor.kind === 'staff' && ctx.actor.userId === colleague.user_id)
         ? [

@@ -116,7 +116,7 @@ export function clientRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       const c = await branchClient(ctx, b.id, params.id);
       const money = can(ctx, 'reports.sales', b.id);
-      const [visits, tags, notes, prefs, consent, merges, holds, requests, spend, due] = (await ctx.db.many([
+      const [visits, tags, notes, prefs, consent, merges, holds, requests, spend, due, done] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.starts, v.source, v.completed_at AS completedAt,
               (SELECT json_group_array(json_object('id', i.title_id, 'en', i.title_en)) FROM visit_items i WHERE i.visit_id = v.id) AS items,
               (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff
@@ -135,6 +135,7 @@ export function clientRoutes(app: App): void {
           : sql`SELECT NULL AS invoices WHERE 0`,
         sql`SELECT v.completed_at + MIN(sv.rebook_days) * 86400 AS at FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
             WHERE v.id = (SELECT id FROM visits z WHERE z.branch_id = ${b.id} AND z.state = 'completed' AND z.client_id = ${c.id} ORDER BY z.completed_at DESC LIMIT 1) AND sv.rebook_days IS NOT NULL`,
+        sql`SELECT COUNT(*) AS n FROM visits WHERE client_id = ${c.id} AND branch_id = ${b.id} AND state = 'completed'`,
       ])) as [
         { id: string; code: string; state: string; starts: number; source: string; completedAt: number | null; items: string; staff: string | null }[],
         { tag: string }[],
@@ -146,6 +147,7 @@ export function clientRoutes(app: App): void {
         { kind: string; state: string; dueAt: number }[],
         { invoices: number; net: number; last: number | null }[],
         { at: number | null }[],
+        { n: number }[],
       ];
       // Opening contact details is recorded, so an owner can see who looked at whom.
       await ctx.db.write(auditStatements(ctx, [{ action: 'client.view', target: c.id, branchId: b.id }]));
@@ -164,7 +166,7 @@ export function clientRoutes(app: App): void {
         timeZone: b.time_zone,
         marketing: consent[0] ? { granted: consent[0].granted === 1, at: consent[0].at } : null,
         visits: visits.map((v) => ({ ...v, items: JSON.parse(v.items) as { id: string; en: string }[] })),
-        completed: visits.filter((v) => v.state === 'completed').length,
+        completed: done[0]?.n ?? 0,
         rebookDue: due[0]?.at ?? null,
         tags: tags.map((x) => x.tag),
         notes,

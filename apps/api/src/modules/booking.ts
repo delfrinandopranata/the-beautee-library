@@ -7,6 +7,7 @@ import { guard, insert, insertMany, json, type Statement, sql } from '../core/db
 import { ApiError, conflict, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
 import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
+import { readiness } from './care/readiness.ts';
 import { confirmWrites, holdWrites, nextDates, type PricedItem, placeAt, priceSelections, type Selection, searchDay, selections } from './engine.ts';
 import { agreedItems, clientView, clientVisit, closeVisit, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
@@ -399,18 +400,18 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.read', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
-      const [items, rest, view] = await Promise.all([
+      const [items, forms, rest, view] = await Promise.all([
         getItems(ctx, v.id),
+        readiness(ctx, v),
         ctx.db.many([
           sql`SELECT id, name, phone, email, contact, locale, user_id IS NOT NULL AS account FROM clients WHERE id = ${v.client_id}`,
           sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
           sql`SELECT id, reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
-          readinessQuery(ctx, v),
         ]),
         clientView(ctx, v),
       ]);
-      const [client, events, attention, units, forms] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[], { sent: number; reviewed: number }[]];
+      const [client, events, attention, units] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[]];
       const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
         const o = cancelOutcome({ policy: view.policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: view.deposit.verified, reason, exempt });
         return { late: o.late, fee: o.fee, refundable: o.refundable, withheld: o.withheld };
@@ -442,7 +443,14 @@ export function bookingRoutes(app: App): void {
         outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
         noShowFrom: v.starts + view.policy.rules.graceMinutes * 60,
         // Whether required forms are in order. The answers themselves stay with the practitioner.
-        readiness: forms.length === 0 ? 'none' : forms.every((f) => f.reviewed) ? 'ready' : forms.every((f) => f.reviewed || f.sent) ? 'review' : 'missing',
+        readiness:
+          forms.checks.length === 0
+            ? 'none'
+            : forms.ready
+              ? 'ready'
+              : forms.checks.every((c) => c.status === 'ok' || c.overridden || c.status === 'pending')
+                ? 'review'
+                : 'missing',
         history: events.map((e) => ({ ...e, detail: json(e.detail, {}) })),
         attention,
         units,
@@ -661,13 +669,4 @@ async function alternatives(ctx: Ctx, v: VisitRow, date: string, desk: boolean, 
     slots: placements.filter((p) => want.staffIds || p.start !== v.starts).map((p) => ({ start: p.start, end: p.end })),
     next: placements.length ? [] : await nextDates(ctx, b, items, date, 14, opts),
   };
-}
-
-/** One row for each form the booked services need: whether it was sent in, and whether a practitioner reviewed it in time. */
-function readinessQuery(ctx: Ctx, v: VisitRow): Statement {
-  return sql`
-    SELECT EXISTS (SELECT 1 FROM intakes n JOIN form_templates t ON t.id = n.template_id WHERE n.visit_id = ${v.id} AND t.key = q.form_key AND n.review = 'pending') AS sent,
-      EXISTS (SELECT 1 FROM intakes n JOIN form_templates t ON t.id = n.template_id WHERE n.client_id = ${v.client_id} AND t.key = q.form_key AND n.review = 'reviewed'
-        AND (n.visit_id = ${v.id} OR (q.valid_days > 0 AND n.submitted_at > ${ctx.now} - q.valid_days * 86400))) AS reviewed
-    FROM (SELECT form_key, MIN(valid_days) AS valid_days FROM service_requirements WHERE service_id IN (SELECT service_id FROM visit_items WHERE visit_id = ${v.id}) GROUP BY form_key) q`;
 }

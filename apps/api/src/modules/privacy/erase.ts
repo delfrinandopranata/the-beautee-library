@@ -59,7 +59,7 @@ export async function erasable(ctx: Ctx, clientId: string) {
  */
 export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): { write: (Statement | Guard)[]; events: EventSpec[] } {
   const m = mine(clientId);
-  const at = (head: string, column: string, tail = '') => compose(`${head} WHERE ${column} IN (`, m, `)${tail}`);
+  const at = (head: string | Statement, column: string, tail = '') => compose(head, ` WHERE ${column} IN (`, m, `)${tail}`);
   const theirs = (head: string, column: string, tail = '') => compose(`${head} WHERE ${column} IN (SELECT id FROM visits WHERE client_id IN (`, m, `))${tail}`);
   return {
     write: [
@@ -67,6 +67,8 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       stopWaiting(clientId, 'erased'),
       theirs("UPDATE visits SET request_note = ''", 'id'),
       theirs("UPDATE visit_events SET detail = json_remove(detail, '$.note')", 'visit_id'),
+      // For a move the reason was typed in. For every other step it is a fixed word that reports count.
+      theirs("UPDATE visit_events SET detail = json_remove(detail, '$.reason')", 'visit_id', " AND kind = 'moved'"),
       theirs("UPDATE visit_stages SET handover = ''", 'visit_id'),
       theirs("UPDATE stage_handoffs SET note = ''", 'visit_id'),
       theirs("UPDATE visit_changes SET selection = json_set(selection, '$.note', '')", 'visit_id'),
@@ -97,6 +99,8 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       compose("DELETE FROM waitlist_offers WHERE state <> 'claimed' AND waitlist_id IN (SELECT id FROM waitlist WHERE client_id IN (", m, '))'),
       at("UPDATE waitlist SET state = 'closed'", 'client_id', " AND state IN ('waiting','offered')"),
       compose(`UPDATE parties SET name = '${GONE}' WHERE payer_client_id IN (`, m, ')'),
+      // Nobody is left to answer. The request to delete is closed by whoever completes it.
+      at(sql`UPDATE privacy_requests SET state = 'declined', done_at = ${ctx.now}, version = version + 1`, 'client_id', " AND kind <> 'deletion' AND state IN ('open','verified')"),
       at("UPDATE privacy_requests SET detail = '', outcome = CASE WHEN kind = 'deletion' THEN outcome ELSE '' END", 'client_id'),
       at("UPDATE client_merges SET reason = ''", 'into_client_id'),
       compose(

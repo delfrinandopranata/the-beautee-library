@@ -6,7 +6,7 @@ import { notice } from '../notices.ts';
 import { getItems, type VisitRow } from '../visits.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { reserveWrites, usablePackages } from './prepaid.ts';
-import { membershipEarned } from './prepaid-rules.ts';
+import { membershipEarned, refundWaits } from './prepaid-rules.ts';
 
 const visitOf = (ctx: Ctx, visitId: unknown) => ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${String(visitId)}`);
 
@@ -41,19 +41,27 @@ interface MembershipRow {
 
 /** Move earned membership value to revenue at each month end, at the end of the term and after a cancellation. */
 async function recogniseMemberships(ctx: Ctx): Promise<void> {
-  const rows = await ctx.db.all<MembershipRow>(sql`
-    SELECT m.*, b.id AS branch_id, b.time_zone FROM memberships m JOIN branches b ON b.id = json_extract(m.terms, '$.branchId')
-    WHERE m.recognised < m.price AND (m.state = 'cancelled' OR m.ends_at <= ${ctx.now}
-      OR NOT EXISTS (SELECT 1 FROM journals j WHERE j.source_type = 'membership' AND j.source_id = m.id || ':' || strftime('%Y-%m', ${ctx.now}, 'unixepoch')))
-    ORDER BY m.ends_at LIMIT 10`);
+  // Value that is being refunded waits, or the second payment of a refund would find nothing left to give back.
+  const rows = await ctx.db.all<MembershipRow>({
+    sql: `SELECT m.*, b.id AS branch_id, b.time_zone FROM memberships m JOIN branches b ON b.id = json_extract(m.terms, '$.branchId')
+      WHERE m.recognised < m.price AND (m.state = 'cancelled' OR (m.state = 'active' AND m.ends_at <= ?)
+        OR NOT EXISTS (SELECT 1 FROM journals j WHERE j.source_type = 'membership' AND j.source_id = m.id || ':' || strftime('%Y-%m', ?, 'unixepoch')))
+        AND NOT ${refundWaits('m.invoice_line_id')}
+      ORDER BY m.ends_at LIMIT 200`,
+    args: [ctx.now, ctx.now],
+  });
+  // Many rows can have nothing to earn yet, such as paused ones. Only the ones that do count towards a run.
+  let done = 0;
   for (const m of rows) {
+    if (done === 10) return;
     const today = toLocal(ctx.now, m.time_zone).date;
     const over = m.state === 'cancelled' || (m.state === 'active' && m.ends_at <= ctx.now);
     const monthStart = toInstant(`${today.slice(0, 7)}-01`, 0, m.time_zone);
-    const earned = over ? m.price : membershipEarned(m, json<{ periodDays?: number }>(m.terms, {}).periodDays ?? 1, monthStart);
+    const earned = over ? m.price : membershipEarned(m, json<{ periodDays?: number; pausedSeconds?: number }>(m.terms, {}), monthStart);
     const amount = earned - m.recognised;
     const ends = m.state === 'active' && m.ends_at <= ctx.now;
     if (amount <= 0 && !ends) continue;
+    done++;
     // A finished month belongs in its own books unless they are closed already.
     const monthEnd = addDays(`${today.slice(0, 7)}-01`, -1);
     const closed = await ctx.db.one(sql`SELECT 1 FROM periods WHERE branch_id = ${m.branch_id} AND month = ${monthEnd.slice(0, 7)} AND state = 'closed'`);

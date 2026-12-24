@@ -6,7 +6,7 @@ import { invalid } from '../../core/errors.ts';
 import { type App, id, localDate, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { versionsById } from '../catalog.ts';
-import { getItems, type VisitRow } from '../visits.ts';
+import { getItems, localDay, type VisitRow } from '../visits.ts';
 import { careOpen, workVisit } from './access.ts';
 import { changesOf, changeView } from './changes.ts';
 import { aftercare } from './client-side.ts';
@@ -124,8 +124,8 @@ export function dayRoutes(app: App): void {
           sql`SELECT MIN(c.starts) AS at FROM visit_items i JOIN claims c ON c.resource_id = i.staff_id JOIN visits w ON w.id = c.visit_id AND w.state IN ('confirmed','arrived')
               WHERE i.visit_id = ${v.id} AND c.visit_id <> ${v.id} AND c.starts >= ${v.starts} AND c.ends > ${ctx.now}`,
           sql`SELECT o.reason, o.at, u.name AS person FROM start_overrides o LEFT JOIN users u ON o.actor = 'staff:' || u.id WHERE o.visit_id = ${v.id} ORDER BY o.at DESC LIMIT 5`,
-          sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId FROM staff_skills k JOIN staff s ON s.id = k.staff_id AND s.status = 'active' JOIN visit_items i ON +i.service_id = k.service_id AND i.visit_id = ${v.id}
-              WHERE k.branch_id = ${v.branch_id} AND k.valid_from <= date(${v.starts}, 'unixepoch') AND (k.valid_to IS NULL OR k.valid_to >= date(${v.starts}, 'unixepoch')) ORDER BY s.name LIMIT 100`,
+          sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId, k.valid_from AS validFrom, k.valid_to AS validTo FROM staff_skills k JOIN staff s ON s.id = k.staff_id AND s.status = 'active' JOIN visit_items i ON +i.service_id = k.service_id AND i.visit_id = ${v.id}
+              WHERE k.branch_id = ${v.branch_id} ORDER BY s.name LIMIT 100`,
         ]),
       ]);
       const [client, preferences, units, handoffs, next, overrides, colleagues] = rest as [
@@ -135,7 +135,7 @@ export function dayRoutes(app: App): void {
         { note: string }[],
         { at: number | null }[],
         unknown[],
-        { id: string; name: string; serviceId: string }[],
+        { id: string; name: string; serviceId: string; validFrom: string; validTo: string | null }[],
       ];
       const [versions, team] = await Promise.all([
         versionsById(ctx, [...new Set(items.map((i) => i.service_version_id))]),
@@ -143,6 +143,8 @@ export function dayRoutes(app: App): void {
           sql`SELECT id, questions FROM form_templates WHERE audience = 'team' AND id IN (SELECT value FROM json_each(${JSON.stringify(r.checks.map((c) => c.templateId))}))`,
         ),
       ]);
+      // The same local day a hand-off is checked against.
+      const on = localDay({ starts: Math.max(ctx.now, v.starts) }, b.time_zone);
       const own = (staffId: string | null) => mine && staffId === actor.staffId;
       const privateOpen = mine && careOpen(v, ctx.now);
       return {
@@ -185,7 +187,9 @@ export function dayRoutes(app: App): void {
             minutesDelta: o.minutesDelta,
             chosen: json<string[]>(i.options, []).includes(o.id),
           })),
-          colleagues: colleagues.filter((c) => c.serviceId === i.service_id && c.id !== i.staff_id).map((c) => ({ id: c.id, name: c.name })),
+          colleagues: colleagues
+            .filter((c) => c.serviceId === i.service_id && c.id !== i.staff_id && c.validFrom <= on && (!c.validTo || c.validTo >= on))
+            .map((c) => ({ id: c.id, name: c.name })),
         })),
         stages: stages.map((s) => ({
           id: s.id,

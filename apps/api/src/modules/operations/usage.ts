@@ -5,7 +5,7 @@ import { guard, insert, insertMany, json, type Statement, sql } from '../../core
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { onEvent } from '../../core/jobs.ts';
 import { type App, id, lazy, obj, read, text, write } from '../../core/router.ts';
-import { postMoves } from './posting.ts';
+import { CONSUMED, postMoves } from './posting.ts';
 import { type RecipeLine, recipesAt } from './recipes.ts';
 import { costOf, type LotLevel, type Move, moveWrites, takeFrom, usableLots } from './stock.ts';
 
@@ -246,7 +246,8 @@ export function usageRoutes(app: App): void {
                   actual: sheet ? own.reduce((a, u) => a + u.actual, 0) : want,
                   waste: thrown.reduce((a, w) => a + w.qty, 0),
                   wasteReason: thrown[0]?.reason ?? '',
-                  lotId: own.length === 1 ? (own[0]?.lot_id ?? null) : null,
+                  // A lot that is empty by now cannot be chosen again. Without one, the lots already used still come first.
+                  lotId: own.length === 1 && lots.some((x) => x.lotId === own[0]?.lot_id) ? (own[0]?.lot_id ?? null) : null,
                   lots: own.map((u) => u.lot_id),
                 };
               }),
@@ -297,7 +298,6 @@ export function usageRoutes(app: App): void {
 
       // The shelf as it was before this sheet: what is there now plus what the sheet took.
       const shelf = await usableLots(ctx, params.branchId, [...new Set(body.lines.map((l) => l.productId))], d.visit.time_zone);
-      const usable = new Set(shelf.map((l) => l.lotId));
       const before = new Map<string, number>();
       const give = (lotId: string, productId: string, qty: number) => {
         const lot = shelf.find((l) => l.lotId === lotId);
@@ -308,8 +308,8 @@ export function usageRoutes(app: App): void {
       for (const w of oldWaste) give(w.lotId, w.productId, w.qty);
       for (const u of oldUsed) before.set(`consume ${u.lot_id}`, (before.get(`consume ${u.lot_id}`) ?? 0) + u.actual);
       for (const w of oldWaste) before.set(`waste ${w.lotId}`, (before.get(`waste ${w.lotId}`) ?? 0) + w.qty);
-      const priced = await ctx.db.all<{ id: string; cost_per_1000: number | null }>(
-        sql`SELECT id, cost_per_1000 FROM lots WHERE id IN (SELECT value FROM json_each(${JSON.stringify(shelf.map((l) => l.lotId))}))`,
+      const priced = await ctx.db.all<{ id: string; cost_per_1000: number | null; usable: number }>(
+        sql`SELECT id, cost_per_1000, state = 'ok' AND (expires_on IS NULL OR expires_on >= date('now')) AS usable FROM lots WHERE id IN (SELECT value FROM json_each(${JSON.stringify(shelf.map((l) => l.lotId))}))`,
       );
       const costPer = (lotId: string) => {
         // A correction keeps the unit cost of the first entry.
@@ -368,7 +368,7 @@ export function usageRoutes(app: App): void {
         const net = (before.get(k) ?? 0) - (after.get(k)?.qty ?? 0);
         if (net === 0) continue;
         // Giving back to a lot that has since expired or been recalled is a plain correction of its quantity.
-        const correction = net > 0 && !usable.has(lotId);
+        const correction = net > 0 && !priced.find((p) => p.id === lotId)?.usable;
         moves.push({
           branchId: params.branchId,
           productId: after.get(k)?.productId ?? products.get(lotId) ?? '',
@@ -406,7 +406,7 @@ export function usageRoutes(app: App): void {
           sql`DELETE FROM consumptions WHERE stage_id IN (SELECT id FROM visit_stages WHERE item_id = ${item.id})`,
           ...insertMany('consumptions', consumptionColumns, rows),
           ...moveWrites(ctx, moves),
-          ...(await postMoves(ctx, params.branchId, { type: 'usage', id: `${item.id}:${next}` }, moves)),
+          ...(await postMoves(ctx, params.branchId, { type: 'usage', id: `${item.id}:${next}` }, moves, (m) => (m.source.endsWith(':consume') ? CONSUMED : undefined))),
         ],
         audit: { action: 'usage.record', target: item.id, branchId: params.branchId, detail: { version: next, lines: rows.length } },
       };

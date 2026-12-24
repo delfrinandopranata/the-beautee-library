@@ -58,13 +58,16 @@ async function planParty(ctx: Ctx, b: BranchRow, members: readonly { selections:
       return priceItem(v, s);
     }),
   );
-  const visits: (PlannedVisit['placement'] | null)[] = [];
+  const visits: (PlannedVisit['placement'] | null)[] = members.map(() => null);
   const working: Snapshot = { ...snap };
-  members.forEach((m, i) => {
+  // Guests who asked for someone go first, so a guest who takes anyone never gets that person.
+  const asked = (m: { selections: Selection[] }) => m.selections.some((s) => s.staffId);
+  const order = members.map((m, i) => ({ m, i }));
+  for (const { m, i } of [...order.filter((x) => asked(x.m)), ...order.filter((x) => !asked(x.m))]) {
     const p = m.start >= ctx.now - 300 ? placeIn(b, priced[i] ?? [], m.start, working) : null;
     if (p) occupy(working, p);
-    visits.push(p);
-  });
+    visits[i] = p;
+  }
   const rows = members.map((m, i): Planned => {
     const items = priced[i] ?? [];
     const p = visits[i];

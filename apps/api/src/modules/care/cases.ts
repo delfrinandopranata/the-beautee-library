@@ -265,7 +265,10 @@ export function caseRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
-      if (c.redo_visit_id) throw conflict('redo_exists');
+      // A corrective visit that never took place leaves the salon owing one.
+      const over = sql`NOT EXISTS (SELECT 1 FROM visits WHERE id = (SELECT redo_visit_id FROM cases WHERE id = ${c.id}) AND state NOT IN ('cancelled','expired','no_show'))`;
+      const last = c.redo_visit_id ? await getVisit(ctx, c.redo_visit_id) : null;
+      if (last && !['cancelled', 'expired', 'no_show'].includes(last.state)) throw conflict('redo_exists');
       const [b, original, items] = await Promise.all([getBranch(ctx, c.branch_id), getVisit(ctx, c.visit_id), correctiveItems(ctx, c.visit_id, body.itemIds, body.staffId)]);
       const { placement, rev } = await placeAt(ctx, b, items, body.start, { ignoreLead: true });
       const hold = holdWrites(ctx, {
@@ -289,7 +292,7 @@ export function caseRoutes(app: App): void {
         body: { visitId: hold.id, code: hold.code, starts: placement.start, token: link.token },
         write: [
           touch(c, body.version),
-          guard('redo_exists', sql`(SELECT redo_visit_id FROM cases WHERE id = ${c.id}) IS NULL`),
+          guard('redo_exists', over),
           ...hold.write,
           ...confirmWrites(ctx, hold.id, 1),
           ...link.write,

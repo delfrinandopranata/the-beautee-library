@@ -45,6 +45,23 @@ async function loadPeriod(ctx: Ctx, branchId: string, zone: string, staffId: str
 const noTimesheet = (staffId: string, branchId: string, date: string) =>
   guard('timesheet_approved', sql`NOT EXISTS (SELECT 1 FROM timesheets WHERE staff_id = ${staffId} AND branch_id = ${branchId} AND date_from <= ${date} AND date_to >= ${date})`);
 
+type Change = Pick<RequestRow, 'event_id' | 'action' | 'kind' | 'at'>;
+
+/** Working days whose hours a correction would change. A shift past midnight belongs to the day it began, not to the date of the entry. */
+function changedDays(entries: readonly ClockEntry[], c: Change, zone: string): string[] {
+  const staffId = entries[0]?.staffId ?? '';
+  const next: ClockEntry = { id: '~', staffId, kind: c.kind, at: c.at, corrects: c.event_id, void: c.action === 'remove' ? 1 : 0 };
+  const [was, now] = [workDays(entries, zone), workDays([...entries, next], zone)].map((days) => new Map(days.map((d) => [d.date, `${d.worked} ${d.breaks} ${d.open}`])));
+  return [...new Set([...(was?.keys() ?? []), ...(now?.keys() ?? [])])].filter((d) => was?.get(d) !== now?.get(d));
+}
+
+/** None of the days a correction touches may be on an approved timesheet. */
+async function daysOpen(ctx: Ctx, branchId: string, zone: string, staffId: string, c: Change, original: number | null): Promise<Guard[]> {
+  const entries = await ctx.db.all<EntryRow>(loadEntries(branchId, staffId, Math.min(c.at, original ?? c.at) - 2 * DAY, Math.max(c.at, original ?? c.at) + 2 * DAY));
+  const days = changedDays(entries, c, zone);
+  return (days.length ? days : [toLocal(c.at, zone).date]).map((d) => noTimesheet(staffId, branchId, d));
+}
+
 interface RequestRow {
   id: string;
   staff_id: string;
@@ -223,13 +240,13 @@ export function attendanceRoutes(app: App): void {
       if (body.eventId && !original) throw notFound();
       const at = body.action === 'remove' && original ? original.at : body.at;
       const kind = body.action === 'remove' && original ? original.kind : body.kind;
+      const open = await daysOpen(ctx, b.id, b.time_zone, staffId, { event_id: body.eventId, action: body.action, kind, at }, original?.at ?? null);
       const requestId = newId('crq');
       return {
         status: 201,
         body: { id: requestId, state: forOther ? 'approved' : 'requested' },
         write: [
-          noTimesheet(staffId, b.id, toLocal(at, b.time_zone).date),
-          ...(original ? [noTimesheet(staffId, b.id, toLocal(original.at, b.time_zone).date)] : []),
+          ...open,
           ...(body.eventId
             ? [
                 guard('already_corrected', sql`NOT EXISTS (SELECT 1 FROM clock_events WHERE corrects = ${body.eventId})`),
@@ -268,8 +285,8 @@ export function attendanceRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.manage', params.branchId);
       const b = await getBranch(ctx, params.branchId);
-      const r = await ctx.db.one<RequestRow>(
-        sql`SELECT r.*, s.user_id FROM clock_requests r JOIN staff s ON s.id = r.staff_id WHERE r.id = ${params.id} AND r.branch_id = ${b.id}`,
+      const r = await ctx.db.one<RequestRow & { original_at: number | null }>(
+        sql`SELECT r.*, s.user_id, (SELECT at FROM clock_events WHERE id = r.event_id) AS original_at FROM clock_requests r JOIN staff s ON s.id = r.staff_id WHERE r.id = ${params.id} AND r.branch_id = ${b.id}`,
       );
       if (!r) throw notFound();
       if (r.staff_id === actor.staffId || r.requested_by === actor.userId) throw conflict('needs_other_person');
@@ -278,7 +295,7 @@ export function attendanceRoutes(app: App): void {
         write: [
           guard('already_decided', sql`(SELECT state FROM clock_requests WHERE id = ${r.id}) = 'requested'`),
           sql`UPDATE clock_requests SET state = ${body.approve ? 'approved' : 'declined'}, decided_by = ${actor.userId}, decided_at = ${ctx.now} WHERE id = ${r.id}`,
-          ...(body.approve ? [noTimesheet(r.staff_id, b.id, toLocal(r.at, b.time_zone).date), ...correctionWrites(ctx, b.id, r, r.requested_by)] : []),
+          ...(body.approve ? [...(await daysOpen(ctx, b.id, b.time_zone, r.staff_id, r, r.original_at)), ...correctionWrites(ctx, b.id, r, r.requested_by)] : []),
           ...(r.user_id
             ? [notice(ctx, { audience: 'staff', userId: r.user_id }, { kind: body.approve ? 'clock_approved' : 'clock_declined', key: `clock:${r.id}`, branchId: b.id })]
             : []),
@@ -348,7 +365,14 @@ export function attendanceRoutes(app: App): void {
       need(ctx, 'time.manage', params.branchId);
       checkRange(query);
       const b = await getBranch(ctx, params.branchId);
-      const rows = await ctx.db.all<EntryRow>(loadEntries(b.id, params.id, dayBounds(query.from, b.time_zone).start, dayBounds(query.to, b.time_zone).end));
+      const { end } = dayBounds(query.to, b.time_zone);
+      const found = await ctx.db.all<EntryRow>(loadEntries(b.id, params.id, dayBounds(query.from, b.time_zone).start, end + DAY));
+      // A shift that ran past midnight is counted here, so the entries that close it belong here too.
+      const live = effective(found);
+      const last = live.filter((e) => e.at < end).at(-1);
+      const close = last && last.kind !== 'out' ? live.find((e) => e.at >= end && ['in', 'out'].includes(e.kind)) : undefined;
+      const until = close?.kind === 'out' ? close.at + 1 : end;
+      const rows = found.filter((e) => e.at < until || found.some((x) => x.corrects === e.id && x.at < until));
       return { entries: rows.map((e) => ({ id: e.id, kind: e.kind, at: e.at, corrects: e.corrects, removed: e.void === 1, reason: e.reason, byOther: e.byOther === 1 })) };
     },
   });
@@ -367,14 +391,21 @@ export function attendanceRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       if (body.to >= toLocal(ctx.now, b.time_zone).date) throw invalid('period_not_over');
       if (!(await ctx.db.one(sql`SELECT 1 FROM assignments WHERE branch_id = ${b.id} AND resource_id = ${body.staffId}`))) throw notFound();
+      // Read before the hours are added up, and as wide as they are read, so nothing can slip in between.
+      const [start, end] = [dayBounds(body.from, b.time_zone).start - DAY, dayBounds(body.to, b.time_zone).end + DAY];
+      const count = sql`SELECT COUNT(*) AS n FROM clock_events WHERE staff_id = ${body.staffId} AND branch_id = ${b.id} AND at >= ${start} AND at < ${end}`;
+      const waiting = sql`FROM clock_requests r LEFT JOIN clock_events e ON e.id = r.event_id
+        WHERE r.staff_id = ${body.staffId} AND r.branch_id = ${b.id} AND r.state = 'requested' AND ((r.at >= ${start} AND r.at < ${end}) OR (e.at >= ${start} AND e.at < ${end}))`;
+      const [counted, asked, entries] = (await ctx.db.many([
+        count,
+        { sql: `SELECT r.event_id, r.action, r.kind, r.at ${waiting.sql}`, args: waiting.args },
+        loadEntries(b.id, body.staffId, start, end),
+      ])) as [{ n: number }[], Change[], EntryRow[]];
+      if (asked.some((c) => changedDays(entries, c, b.time_zone).some((d) => d >= body.from && d <= body.to))) throw conflict('request_waiting');
       const sheet = (await sheets(ctx, b.id, b.time_zone, [body.staffId], body.from, body.to)).get(body.staffId);
       if (!sheet || sheet.open) throw conflict('missing_clock_out');
       // The manager agrees to the figure on their screen, not to whatever it became since.
       if (sheet.worked !== body.expected) throw conflict('hours_changed', { worked: sheet.worked });
-      const [start, end] = [dayBounds(body.from, b.time_zone).start, dayBounds(body.to, b.time_zone).end];
-      const count = await ctx.db.one<{ n: number }>(
-        sql`SELECT COUNT(*) AS n FROM clock_events WHERE staff_id = ${body.staffId} AND branch_id = ${b.id} AND at >= ${start} AND at < ${end}`,
-      );
       return {
         status: 201,
         body: { worked: sheet.worked, overtime: sheet.overtime },
@@ -383,14 +414,8 @@ export function attendanceRoutes(app: App): void {
             'timesheet_approved',
             sql`NOT EXISTS (SELECT 1 FROM timesheets WHERE staff_id = ${body.staffId} AND branch_id = ${b.id} AND date_from <= ${body.to} AND date_to >= ${body.from})`,
           ),
-          guard(
-            'request_waiting',
-            sql`NOT EXISTS (SELECT 1 FROM clock_requests WHERE staff_id = ${body.staffId} AND branch_id = ${b.id} AND state = 'requested' AND at >= ${start} AND at < ${end})`,
-          ),
-          guard(
-            'hours_changed',
-            sql`(SELECT COUNT(*) FROM clock_events WHERE staff_id = ${body.staffId} AND branch_id = ${b.id} AND at >= ${start} AND at < ${end}) = ${count?.n ?? 0}`,
-          ),
+          guard('request_waiting', { sql: `(SELECT COUNT(*) ${waiting.sql}) = ?`, args: [...waiting.args, asked.length] }),
+          guard('hours_changed', { sql: `(${count.sql}) = ?`, args: [...count.args, counted[0]?.n ?? 0] }),
           insert('timesheets', {
             id: newId('tms'),
             staff_id: body.staffId,

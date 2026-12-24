@@ -9,7 +9,7 @@ import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
 import { ReasonSheet } from '../till/issued.tsx';
-import { DownloadButton, type Range, RangeFields, useMonthRange, useToday } from './parts.tsx';
+import { DownloadButton, type Range, RangeFields, useDigits, useMonthRange, useToday } from './parts.tsx';
 
 interface Account {
   code: string;
@@ -124,11 +124,12 @@ export default function LedgerPage() {
 }
 
 function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
-  const { t, pick, number } = useI18n();
+  const { t, pick } = useI18n();
+  const digits = useDigits();
   if (!rows.length) return <Empty title={t('fin.no_postings')}>{t('fin.no_postings_hint')}</Empty>;
   const debit = rows.reduce((a, r) => a + r.debit, 0);
   const credit = rows.reduce((a, r) => a + r.credit, 0);
-  const signed = (n: number) => (n === 0 ? '0' : `${number(Math.abs(n))} ${t(n > 0 ? 'fin.dr' : 'fin.cr')}`);
+  const signed = (n: number) => (n === 0 ? digits(0) : `${digits(Math.abs(n))} ${t(n > 0 ? 'fin.dr' : 'fin.cr')}`);
   return (
     <>
       {/* A phone has no room for five columns, so the closing balance leads there. */}
@@ -140,14 +141,14 @@ function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
               title={pick({ id: r.nameId, en: r.nameEn })}
               detail={
                 <span className="tabular">
-                  {t('fin.debit')} {number(r.debit)}, {t('fin.credit')} {number(r.credit)}
+                  {t('fin.debit')} {digits(r.debit)}, {t('fin.credit')} {digits(r.credit)}
                 </span>
               }
               end={<span className="tabular font-bold">{signed(r.opening + r.debit - r.credit)}</span>}
             />
           ))}
         </List>
-        <p className="tabular mt-3 font-bold">{t('fin.totals_are', { debit: number(debit), credit: number(credit) })}</p>
+        <p className="tabular mt-3 font-bold">{t('fin.totals_are', { debit: digits(debit), credit: digits(credit) })}</p>
       </div>
       <Table
         caption={t('fin.trial_balance')}
@@ -166,16 +167,16 @@ function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
               <span className="text-muted-foreground">{r.code}</span> {pick({ id: r.nameId, en: r.nameEn })}
             </th>
             <td className="whitespace-nowrap text-right">{signed(r.opening)}</td>
-            <td className="whitespace-nowrap text-right">{number(r.debit)}</td>
-            <td className="whitespace-nowrap text-right">{number(r.credit)}</td>
+            <td className="whitespace-nowrap text-right">{digits(r.debit)}</td>
+            <td className="whitespace-nowrap text-right">{digits(r.credit)}</td>
             <td className="whitespace-nowrap text-right font-bold">{signed(r.opening + r.debit - r.credit)}</td>
           </tr>
         ))}
         <tr className="font-bold">
           <th scope="row">{t('common.total')}</th>
           <td />
-          <td className="whitespace-nowrap text-right">{number(debit)}</td>
-          <td className="whitespace-nowrap text-right">{number(credit)}</td>
+          <td className="whitespace-nowrap text-right">{digits(debit)}</td>
+          <td className="whitespace-nowrap text-right">{digits(credit)}</td>
           <td />
         </tr>
       </Table>
@@ -185,7 +186,8 @@ function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
 }
 
 function Journals({ first, range }: { first: Ledger; range: Range }) {
-  const { t, pick, number, localDate } = useI18n();
+  const { t, pick, localDate } = useI18n();
+  const digits = useDigits();
   const { can } = useSession();
   const at = useOutletPath();
   const [pages, setPages] = useState<string[]>([]);
@@ -237,8 +239,8 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
                         <th scope="row" className={`py-0.5 text-left font-normal ${e.credit ? 'pl-5' : ''}`}>
                           {names.get(e.account)}
                         </th>
-                        <td className="w-24 text-right">{e.debit ? number(e.debit) : ''}</td>
-                        <td className="w-24 text-right">{e.credit ? number(e.credit) : ''}</td>
+                        <td className="w-24 text-right">{e.debit ? digits(e.debit) : ''}</td>
+                        <td className="w-24 text-right">{e.credit ? digits(e.credit) : ''}</td>
                       </tr>
                     ))}
                   </tbody>

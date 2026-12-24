@@ -58,7 +58,7 @@ export function recipeRoutes(app: App): void {
         sql`SELECT product_id AS productId, cost_per_1000 AS cost FROM lots l WHERE created_at = (SELECT MAX(created_at) FROM lots WHERE product_id = l.product_id) GROUP BY product_id`,
         sql`SELECT service_id AS serviceId, COUNT(DISTINCT visit_id) AS visits, SUM(cost) AS cost, SUM(cost IS NULL) AS unknown FROM consumptions
             WHERE branch_id = ${params.branchId} AND at >= ${since} GROUP BY service_id`,
-        sql`SELECT i.service_id AS serviceId, SUM(m.cost) AS cost, SUM(m.cost IS NULL) AS unknown FROM usage_sheets u JOIN visit_items i ON i.id = u.item_id
+        sql`SELECT i.service_id AS serviceId, SUM(-sign(m.qty) * m.cost) AS cost, SUM(m.cost IS NULL) AS unknown FROM usage_sheets u JOIN visit_items i ON i.id = u.item_id
             JOIN stock_moves m ON m.kind = 'waste' AND m.source >= 'usage:' || u.item_id || ':' AND m.source < 'usage:' || u.item_id || ';'
             WHERE u.branch_id = ${params.branchId} AND u.at >= ${since} AND u.waste <> '[]' GROUP BY i.service_id`,
       ])) as [

@@ -32,15 +32,17 @@ function openItems(ctx: Ctx, b: BranchRow, date: string): Record<Exclude<CheckKe
     safety_checks: sql`SELECT DISTINCT r.id, r.name AS label FROM equipment_logs l JOIN resources r ON r.id = l.resource_id AND r.condition <> 'retired'
       WHERE l.branch_id = ${b.id} AND l.next_due <= ${date} AND NOT EXISTS (SELECT 1 FROM equipment_logs n WHERE n.resource_id = l.resource_id AND n.topic = l.topic AND n.next_due IS NOT NULL AND (n.at > l.at OR (n.at = l.at AND n.id > l.id)))`,
     visits_to_decide: toDecide(b, start, end),
-    drawer: sql`SELECT id, business_date AS label FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed'`,
+    drawer: sql`SELECT id, business_date AS label FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed' AND business_date <= ${date}`,
     variance: sql`SELECT id, business_date AS label FROM drawers WHERE branch_id = ${b.id} AND business_date = ${date} AND COALESCE(variance, 0) <> 0 AND trim(note) = ''`,
     in_service: sql`SELECT id, code AS label FROM visits WHERE branch_id = ${b.id} AND starts >= ${start - 86_400} AND starts < ${end} AND state IN ('arrived','in_service')`,
     not_arrived: sql`SELECT id, code AS label FROM visits WHERE branch_id = ${b.id} AND starts >= ${start} AND starts < ${Math.min(end, ctx.now)} AND state = 'confirmed'`,
     invoices: sql`SELECT id, COALESCE(number, '') AS label FROM invoices WHERE branch_id = ${b.id} AND business_date = ${date} AND state IN ('draft','issued','partially_paid')`,
     payments: sql`SELECT id, method AS label FROM tenders WHERE branch_id = ${b.id} AND state = 'pending' AND created_at < ${end}`,
     clocked_in: sql`SELECT s.id, s.name AS label FROM staff s WHERE (SELECT CASE WHEN e.kind = 'out' THEN 0 ELSE 1 END FROM clock_events e
-        WHERE e.staff_id = s.id AND e.branch_id = ${b.id} AND e.at >= ${start - 43_200} AND e.at < ${end + 43_200} AND e.void = 0
+        WHERE e.staff_id = s.id AND e.branch_id = ${b.id} AND e.at >= ${start - 43_200} AND e.at < ${end} AND e.void = 0
           AND NOT EXISTS (SELECT 1 FROM clock_events c WHERE c.corrects = e.id) ORDER BY e.at DESC, e.id DESC LIMIT 1) = 1
+        AND NOT EXISTS (SELECT 1 FROM clock_events e WHERE e.staff_id = s.id AND e.branch_id = ${b.id} AND e.kind = 'out' AND e.at >= ${end} AND e.at < ${end + 43_200} AND e.void = 0
+          AND NOT EXISTS (SELECT 1 FROM clock_events c WHERE c.corrects = e.id))
         AND EXISTS (SELECT 1 FROM assignments a WHERE a.resource_id = s.id AND a.branch_id = ${b.id})`,
     tomorrow: toDecide(b, end, dayBounds(addDays(date, 1), b.time_zone).end),
   };

@@ -57,6 +57,23 @@ export async function optOutLink(ctx: Ctx, clientId: string): Promise<string> {
   return `${new URL(ctx.req.url).origin}/privacy#stop=${await seal(ctx.env.SESSION_PEPPER, 'optout', { c: clientId })}`;
 }
 
+/** Things that hold a message back whoever sends it. They expect the message as `o` and its campaign as `p`. */
+const openCase = "EXISTS (SELECT 1 FROM cases k WHERE k.client_id = o.client_id AND k.state <> 'resolved')";
+const marketingOn = "EXISTS (SELECT 1 FROM branch_features f WHERE f.branch_id = o.branch_id AND f.feature = 'marketing' AND f.enabled = 1)";
+const bookedAgain = (now: number): Statement =>
+  sql`(COALESCE(p.kind, o.kind) IN ('checkin','rebooking','missed_visit') AND EXISTS (SELECT 1 FROM visits v WHERE v.client_id = o.client_id AND v.starts > ${now} AND v.state = 'confirmed'))`;
+
+/** Messages someone at the desk can still pass on. Days can pass after the queue, so the reasons to hold back are checked again. */
+export const byHand = (branchId: string, now: number): Statement =>
+  compose(
+    sql`FROM outreach o JOIN clients c ON c.id = o.client_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
+        LEFT JOIN followup_rules r ON r.branch_id = o.branch_id AND r.kind = o.kind
+      WHERE o.branch_id = ${branchId} AND o.state = 'ready' AND c.anonymized_at IS NULL AND c.contact NOT IN ('none','inbox') AND `,
+    marketingOk('o.client_id'),
+    ` AND ${marketingOn} AND (o.campaign_id IS NOT NULL OR r.enabled = 1) AND NOT ${openCase} AND NOT `,
+    bookedAgain(now),
+  );
+
 export const stopWaiting = (clientId: string, reason: string): Statement =>
   sql`UPDATE outreach SET state = 'stopped', reason = ${reason} WHERE client_id = ${clientId} AND state IN ('waiting','ready')`;
 
@@ -206,10 +223,8 @@ export function outreachRoutes(app: App): void {
         compose(
           sql`SELECT o.id, o.kind, c.id AS clientId, c.name, c.phone, c.email, c.contact, c.locale, o.ready_at AS readyAt,
               COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, m.code
-            FROM outreach o JOIN clients c ON c.id = o.client_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
-              LEFT JOIN followup_rules r ON r.branch_id = o.branch_id AND r.kind = o.kind
-            WHERE o.branch_id = ${params.branchId} AND o.state = 'ready' AND c.anonymized_at IS NULL AND c.contact NOT IN ('none','inbox') AND `,
-          marketingOk('o.client_id'),
+            `,
+          byHand(params.branchId, ctx.now),
           ' ORDER BY o.ready_at, o.id LIMIT 50',
         ),
       );
@@ -370,22 +385,25 @@ function blocked(d: Due, now: number): string | null {
 }
 
 const BATCH = 20;
+/** Follow-ups and greetings go first. They belong to a day, while a large campaign can take several. */
 export async function sendDue(ctx: Ctx): Promise<void> {
   const rows = await ctx.db.all<Due>(
     compose(
       sql`SELECT o.id, o.branch_id, o.client_id, o.kind, o.campaign_id, b.time_zone, s.quiet_from, s.quiet_to,
         MAX(COALESCE(s.gap_days, ${DEFAULTS.gap_days}), COALESCE(p.min_gap_days, 0)) AS gap,
-        EXISTS (SELECT 1 FROM branch_features f WHERE f.branch_id = o.branch_id AND f.feature = 'marketing' AND f.enabled = 1) AS marketing_on, `,
+        `,
+      `${marketingOn} AS marketing_on, `,
       marketingOk('o.client_id'),
-      sql` AS consent, (c.anonymized_at IS NOT NULL OR c.merged_into IS NOT NULL) AS gone, c.user_id, c.contact, (c.phone <> '' OR c.email <> '') AS reachable, c.locale,
-        EXISTS (SELECT 1 FROM cases k WHERE k.client_id = o.client_id AND k.state <> 'resolved') AS open_case,
-        (COALESCE(p.kind, o.kind) IN ('checkin','rebooking','missed_visit') AND EXISTS (SELECT 1 FROM visits v WHERE v.client_id = o.client_id AND v.starts > ${ctx.now} AND v.state = 'confirmed')) AS booked,
+      sql` AS consent, (c.anonymized_at IS NOT NULL OR c.merged_into IS NOT NULL) AS gone, c.user_id, c.contact, (c.phone <> '' OR c.email <> '') AS reachable, c.locale, `,
+      `${openCase} AS open_case, `,
+      bookedAgain(ctx.now),
+      sql` AS booked,
         (SELECT MAX(COALESCE(x.sent_at, x.ready_at)) FROM outreach x WHERE x.client_id = o.client_id AND x.state IN ('sent','ready')) AS last,
         p.state AS campaign_state, r.enabled AS rule_on, COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, m.code
       FROM outreach o JOIN branches b ON b.id = o.branch_id JOIN clients c ON c.id = o.client_id
         LEFT JOIN outreach_settings s ON s.branch_id = o.branch_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
         LEFT JOIN followup_rules r ON r.branch_id = o.branch_id AND r.kind = o.kind
-      WHERE o.state = 'waiting' AND o.due_at <= ${ctx.now} ORDER BY o.due_at LIMIT ${BATCH}`,
+      WHERE o.state = 'waiting' AND o.due_at <= ${ctx.now} ORDER BY o.campaign_id IS NOT NULL, o.due_at LIMIT ${BATCH}`,
     ),
   );
   const parts: Statement[] = [];

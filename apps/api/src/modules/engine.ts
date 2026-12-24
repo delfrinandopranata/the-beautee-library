@@ -94,8 +94,10 @@ export async function priceSelections(ctx: Ctx, branchId: string, list: readonly
 export interface Snapshot {
   rev: number;
   resources: ResourceState[];
-  /** serviceId -> staff ids qualified on that date. */
+  /** serviceId -> staff ids qualified on every date of the snapshot. */
   skills: Map<string, string[]>;
+  /** The same for one of its dates, because a skill can start or end within a run of days. */
+  skillsOn(date: string): Map<string, string[]>;
 }
 
 interface PersonRule {
@@ -125,7 +127,7 @@ export async function loadSnapshot(ctx: Ctx, b: BranchRow, from: string, to: str
     sql`SELECT staff_id, weekday, kind, starts, ends, valid_from, valid_to FROM roster_rules WHERE branch_id = ${b.id} AND valid_from <= ${to} AND (valid_to IS NULL OR valid_to >= ${from})`,
     sql`SELECT staff_id, date, kind, starts, ends FROM roster_exceptions WHERE branch_id = ${b.id} AND date BETWEEN ${from} AND ${to}`,
     sql`SELECT k.staff_id, k.service_id, k.valid_from, k.valid_to FROM staff_skills k JOIN staff s ON s.id = k.staff_id WHERE k.branch_id = ${b.id} AND s.status = 'active' ORDER BY k.staff_id`,
-    sql`SELECT c.resource_id, c.branch_id, c.starts, c.ends FROM assignments a JOIN claims c ON c.resource_id = a.resource_id AND c.ends > ${lo} - (SELECT travel_minutes * 60 FROM org)
+    sql`SELECT c.resource_id, c.branch_id, c.starts, c.ends, CASE v.state WHEN 'in_service' THEN v.started_at END AS began, v.starts AS visit_starts, v.ends AS visit_ends FROM assignments a JOIN claims c ON c.resource_id = a.resource_id AND c.ends > ${lo} - (SELECT travel_minutes * 60 FROM org)
           AND c.ends < ${hi + 86_400} + (SELECT travel_minutes * 60 FROM org)
         JOIN visits v ON v.id = c.visit_id
         WHERE a.branch_id = ${b.id} AND c.starts < ${hi} + (SELECT travel_minutes * 60 FROM org) AND (v.state IN ('confirmed','arrived','in_service') OR (v.state = 'held' AND v.hold_expires > ${ctx.now}))
@@ -139,7 +141,7 @@ export async function loadSnapshot(ctx: Ctx, b: BranchRow, from: string, to: str
     PersonRule[],
     { staff_id: string; date: string; kind: string; starts: number; ends: number }[],
     { staff_id: string; service_id: string; valid_from: string; valid_to: string | null }[],
-    { resource_id: string; branch_id: string; starts: number; ends: number }[],
+    { resource_id: string; branch_id: string; starts: number; ends: number; began: number | null; visit_starts: number; visit_ends: number }[],
     { resource_id: string; starts: number; ends: number }[],
   ];
 
@@ -170,7 +172,10 @@ export async function loadSnapshot(ctx: Ctx, b: BranchRow, from: string, to: str
   const busy = new Map<string, Interval[]>();
   for (const c of claims) {
     const reach = c.branch_id === b.id ? 0 : travel;
-    push(busy, c.resource_id, { start: c.starts - reach, end: c.ends + reach });
+    // Work under way holds its first units from the real start, and its last ones until it is really done.
+    const start = c.began !== null && c.starts <= c.visit_starts ? Math.min(c.began, c.starts) : c.starts;
+    const end = c.began !== null && c.ends >= c.visit_ends && c.ends <= ctx.now ? ctx.now + 900 : c.ends;
+    push(busy, c.resource_id, { start: start - reach, end: end + reach });
   }
   for (const k of blocks) push(busy, k.resource_id, { start: k.starts, end: k.ends });
   const resources = units.map((u): ResourceState => {
@@ -185,14 +190,17 @@ export async function loadSnapshot(ctx: Ctx, b: BranchRow, from: string, to: str
       busy: own,
     };
   });
-  const map = new Map<string, string[]>();
-  for (const s of skills) {
-    if (s.valid_from > from || (s.valid_to && s.valid_to < to)) continue;
-    const list = map.get(s.service_id);
-    if (list) list.push(s.staff_id);
-    else map.set(s.service_id, [s.staff_id]);
-  }
-  return { rev: orgRows[0]?.rev ?? 0, resources, skills: map };
+  const qualified = (first: string, last: string) => {
+    const map = new Map<string, string[]>();
+    for (const s of skills) {
+      if (s.valid_from > first || (s.valid_to && s.valid_to < last)) continue;
+      const list = map.get(s.service_id);
+      if (list) list.push(s.staff_id);
+      else map.set(s.service_id, [s.staff_id]);
+    }
+    return map;
+  };
+  return { rev: orgRows[0]?.rev ?? 0, resources, skills: qualified(from, to), skillsOn: (date) => qualified(date, date) };
 }
 
 function clip(list: readonly Interval[], bounds: readonly Interval[]): Interval[] {
@@ -266,24 +274,16 @@ export function startsOn(ctx: Ctx, b: BranchRow, items: readonly PricedItem[], d
 }
 
 /** First dates after `date` with room, so a full day always comes with somewhere to go next. */
-export async function nextDates(
-  ctx: Ctx,
-  b: BranchRow,
-  items: readonly PricedItem[],
-  date: string,
-  days: number,
-  opts: SearchOptions = {},
-): Promise<{ date: string; start: number }[]> {
+export async function nextDates(ctx: Ctx, b: BranchRow, items: readonly PricedItem[], date: string, days: number, opts: SearchOptions = {}): Promise<string[]> {
   const today = toLocal(ctx.now, b.time_zone).date;
   const last = Math.min(daysBetween(today, date) + days, b.horizon_days);
   const from = addDays(date, 1);
   const to = addDays(today, last);
   if (from > to) return [];
   const snap = await loadSnapshot(ctx, b, from, to, opts);
-  const out: { date: string; start: number }[] = [];
+  const out: string[] = [];
   for (let d = from; d <= to && out.length < 3; d = addDays(d, 1)) {
-    const first = startsOn(ctx, b, items, d, snap, { ...opts, limit: 1 })[0];
-    if (first) out.push({ date: d, start: first.start });
+    if (startsOn(ctx, b, items, d, { ...snap, skills: snap.skillsOn(d) }, { ...opts, limit: 1 }).length) out.push(d);
   }
   return out;
 }

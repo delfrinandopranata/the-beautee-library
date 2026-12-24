@@ -1,4 +1,4 @@
-import { clientMinutes, serviceProblem } from '@tbl/domain';
+import { clientMinutes, serviceProblem, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
@@ -126,22 +126,23 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
   const list = branches.map((b) => ({ id: b.id, slug: b.slug, name: b.name, city: b.city, address: b.address }));
   const branch = slugOrNull ? branches.find((b) => b.slug === slugOrNull) : branches[0];
   if (!branch) return { salon: org?.name ?? '', branches: list, branch: null, categories: [], services: [], specialists: [], policy: null, testimonials: [] };
+  const today = toLocal(ctx.now, branch.time_zone).date;
   const [services, policy, rest] = await Promise.all([
     publishedServices(ctx, branch.id),
     currentPolicy(ctx, branch.id),
     ctx.db.many([
       sql`SELECT id, slug, name_id, name_en FROM categories ORDER BY sort, name_id`,
       sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${branch.id} ORDER BY weekday, opens`,
-      sql`SELECT date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${branch.id} AND date_to >= date('now') ORDER BY date_from LIMIT 10`,
+      sql`SELECT date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${branch.id} AND date_to >= ${today} ORDER BY date_from LIMIT 10`,
       sql`SELECT feature FROM branch_features WHERE branch_id = ${branch.id} AND enabled = 1`,
       {
         sql: `SELECT st.id, st.name, st.slug, st.title_id, st.title_en, st.bio_id, st.bio_en, st.languages, st.specialties,
-            (SELECT json_group_array(service_id) FROM staff_skills k WHERE k.staff_id = st.id AND k.branch_id = ? AND k.valid_from <= date('now') AND (k.valid_to IS NULL OR k.valid_to >= date('now'))) AS services,
-            (SELECT json_group_array(DISTINCT weekday) FROM roster_rules r WHERE r.staff_id = st.id AND r.branch_id = ? AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= date('now'))) AS days,
+            (SELECT json_group_array(service_id) FROM staff_skills k WHERE k.staff_id = st.id AND k.branch_id = ? AND k.valid_from <= ? AND (k.valid_to IS NULL OR k.valid_to >= ?)) AS services,
+            (SELECT json_group_array(DISTINCT weekday) FROM roster_rules r WHERE r.staff_id = st.id AND r.branch_id = ? AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= ?)) AS days,
             (SELECT json_group_array(json_object('id', id, 'altId', alt_id, 'altEn', alt_en)) FROM photos p WHERE p.staff_id = st.id AND ${SHOWN}) AS photos
           FROM staff st JOIN assignments a ON a.resource_id = st.id AND a.branch_id = ? AND a.active = 1
           WHERE st.status = 'active' AND st.profile_state = 'published' ORDER BY st.name`,
-        args: [branch.id, branch.id, branch.id],
+        args: [branch.id, today, today, branch.id, today, branch.id],
       },
       sql`SELECT rating, body, display_name AS name, created_at AS at FROM reviews WHERE branch_id = ${branch.id} AND state = 'approved' AND private = 0 AND body <> '' ORDER BY created_at DESC LIMIT 6`,
     ]),

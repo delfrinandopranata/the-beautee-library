@@ -5,7 +5,7 @@ import { notFound } from '../../core/errors.ts';
 import { ACCOUNT, journalWrites } from '../finance/ledger.ts';
 import type { Move, MoveKind } from './stock.ts';
 
-const CONSUMED = '5100';
+export const CONSUMED = '5100';
 const LOST = '5400';
 /** What stands opposite the inventory account for each movement. Sales are posted by checkout. */
 const OPPOSITE: Partial<Record<MoveKind, string>> = {
@@ -21,9 +21,15 @@ const OPPOSITE: Partial<Record<MoveKind, string>> = {
 };
 
 /** The balanced ledger entry for some movements. Unknown costs count as nothing and stay marked as unknown on the movement. */
-export async function postMoves(ctx: Ctx, branchId: string, source: { type: string; id: string }, moves: readonly Move[], opposite?: string): Promise<Statement[]> {
+export async function postMoves(
+  ctx: Ctx,
+  branchId: string,
+  source: { type: string; id: string },
+  moves: readonly Move[],
+  opposite?: string | ((m: Move) => string | undefined),
+): Promise<Statement[]> {
   const entries = moves.flatMap((m): [string, number][] => {
-    const other = opposite ?? OPPOSITE[m.kind];
+    const other = (typeof opposite === 'function' ? opposite(m) : opposite) ?? OPPOSITE[m.kind];
     const value = Math.sign(m.qty) * (m.cost ?? 0);
     return other && value ? [[ACCOUNT.inventory, value] as [string, number], [other, -value] as [string, number]] : [];
   });

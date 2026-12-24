@@ -37,7 +37,10 @@ interface Drawers {
   lastCounted: number;
   accounts: Account[];
   moveAccounts: { in: string[]; out: string[] };
+  staff: { id: string; name: string }[];
 }
+/** The account for tips the salon still owes to its team. */
+const TIPS = '2200';
 
 /** One shift of the cash drawer: open, move, count, close. */
 export default function Drawer() {
@@ -203,15 +206,17 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [account, setAccount] = useState('');
+  const [person, setPerson] = useState('');
+  const tip = kind === 'out' && account === TIPS;
   const save = useAction({ refresh: useMoneyKeys(), onDone: onClose });
   return (
     <FormSheet
       title={t(kind === 'in' ? 'pos.cash_in' : 'pos.cash_out')}
       action={t(kind === 'in' ? 'pos.cash_in_save' : 'pos.cash_out_save')}
       busy={save.busy}
-      disabled={!amount || !reason.trim() || !account}
+      disabled={!amount || !reason.trim() || !account || (tip && !person)}
       onClose={onClose}
-      onSave={() => save.run({ path: at(`drawers/${drawerId}/moves`), body: { kind, amount, reason: reason.trim(), account } })}
+      onSave={() => save.run({ path: at(`drawers/${drawerId}/moves`), body: { kind, amount, reason: reason.trim(), account, staffId: tip ? person : null } })}
     >
       <Field label={t('common.amount')}>
         <MoneyInput value={amount} onValue={setAmount} />
@@ -228,6 +233,18 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
             ))}
         </Select>
       </Field>
+      {tip && (
+        <Field label={t('pos.tip_for')} hint={t('pos.tip_for_hint')}>
+          <Select value={person} onChange={(e) => setPerson(e.target.value)}>
+            <option value="">{t('pos.choose')}</option>
+            {d.staff.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <Field label={t('common.reason')}>
         <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>

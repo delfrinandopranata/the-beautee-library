@@ -26,6 +26,7 @@ const PARTS = [
   'points',
   'waitlist',
   'messages',
+  'referrals',
   'tags',
   'notes',
   'requests',
@@ -112,7 +113,7 @@ function Fields({ row, part }: { row: Row; part: string }) {
       return MONEY.has(k) && part !== 'points' ? money(v) : number(v);
     }
     const word = `privacy.value.${String(v)}`;
-    return ['state', 'kind', 'method', 'purpose', 'contact', 'source', 'action', 'locale'].includes(k) && isKey(word)
+    return ['state', 'kind', 'method', 'purpose', 'contact', 'source', 'action', 'locale', 'role'].includes(k) && isKey(word)
       ? t(word)
       : Array.isArray(v)
         ? v.map(String).join(', ')

@@ -116,7 +116,7 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
             />
           </Section>
           <Section title={t('care.case.repair')} hint={t('care.case.repair_hint')}>
-            {c.redo ? (
+            {c.redo && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                 <p>
                   <span className="block font-bold">{t('care.corrective')}</span>
@@ -127,12 +127,11 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
                 </p>
                 <StateBadge state={c.redo.state} />
               </div>
-            ) : (
-              open && (
-                <Button variant="outline" className="justify-self-start" onClick={() => setSheet('redo')}>
-                  {t('care.redo.action')}
-                </Button>
-              )
+            )}
+            {open && (!c.redo || ['cancelled', 'expired', 'no_show'].includes(c.redo.state)) && (
+              <Button variant="outline" className="justify-self-start" onClick={() => setSheet('redo')}>
+                {t('care.redo.action')}
+              </Button>
             )}
             {c.credit ? (
               <p className="border-t border-border pt-3">

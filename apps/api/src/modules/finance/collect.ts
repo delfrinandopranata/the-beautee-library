@@ -91,6 +91,31 @@ export async function newGiftCode(): Promise<{ code: string; hash: string; hint:
 }
 export const giftHash = (code: string) => sha256(`gift:${code.replace(/[^a-z0-9]/gi, '').toUpperCase()}`);
 
+/**
+ * Part payments for a package or membership that went back before the bill was settled. One that was refunded
+ * completely is not handed out. Anything else is refused, or the client would get it for less than its price.
+ */
+async function returnedBefore(ctx: Ctx, invoiceId: string, lines: readonly Pick<LineRow, 'id' | 'kind' | 'earned'>[]) {
+  const plans = lines.filter((l) => l.kind === 'package' || l.kind === 'membership');
+  if (!plans.length) return { write: [], whole: () => false };
+  const rows = await ctx.db.all<{ state: string; lines: string }>(sql`SELECT state, lines FROM refunds WHERE invoice_id = ${invoiceId} AND state <> 'failed'`);
+  const of = (lineId: string, state: string) =>
+    rows
+      .filter((r) => r.state === state)
+      .flatMap((r) => json<{ lineId: string; amount: number }[]>(r.lines, []))
+      .filter((x) => x.lineId === lineId)
+      .reduce((a, x) => a + x.amount, 0);
+  for (const l of plans) {
+    if (of(l.id, 'pending') > 0) throw conflict('refund_pending');
+    const amount = of(l.id, 'succeeded');
+    if (amount > 0 && amount < l.earned) throw conflict('prepaid_refunded');
+  }
+  return {
+    write: [guard('refund_pending', sql`(SELECT COUNT(*) FROM refunds WHERE invoice_id = ${invoiceId} AND state <> 'failed') = ${rows.length}`)],
+    whole: (l: Pick<LineRow, 'id' | 'kind' | 'earned'>) => plans.includes(l) && l.earned > 0 && of(l.id, 'succeeded') >= l.earned,
+  };
+}
+
 /** Prepaid value becomes usable only when its invoice is fully paid. */
 export async function activateWrites(
   ctx: Ctx,
@@ -99,7 +124,10 @@ export async function activateWrites(
 ): Promise<{ write: (Statement | Guard)[]; gifts: GiftCode[] }> {
   const write: (Statement | Guard)[] = [];
   const gifts: GiftCode[] = [];
+  const back = await returnedBefore(ctx, inv.id, lines);
+  write.push(...back.write);
   for (const l of lines) {
+    if (back.whole(l)) continue;
     if (l.kind === 'package') {
       const plan = await ctx.db.one<{ service_ids: string; branch_ids: string; visits: number; valid_days: number }>(
         sql`SELECT service_ids, branch_ids, visits, valid_days FROM package_plans WHERE id = ${l.ref_id}`,

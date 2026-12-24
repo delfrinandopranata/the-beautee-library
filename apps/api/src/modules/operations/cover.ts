@@ -25,10 +25,20 @@ export function settle(ctx: Ctx, note: string, where: Statement): Statement {
 }
 
 // A client may confirm a time they were already holding when the chair went out of use.
-onEvent('visit.confirmed', async (_ctx, event) => {
+onEvent('visit.confirmed', async (ctx, event) => {
   const visitId = String(event.payload.visitId);
+  // Two days either side cover every zone. The local dates are compared below.
+  const closures = await ctx.db.all<{ id: string; branch_id: string; date_from: string; date_to: string; starts: number; ends: number; zone: string }>(sql`
+    SELECT x.id, x.branch_id, x.date_from, x.date_to, v.starts, v.ends, b.time_zone AS zone FROM visits v JOIN branches b ON b.id = v.branch_id JOIN branch_closures x ON x.branch_id = v.branch_id
+      AND x.date_to >= date(v.starts, 'unixepoch', '-2 days') AND x.date_from <= date(v.ends, 'unixepoch', '+2 days') WHERE v.id = ${visitId} AND v.state = 'confirmed'`);
+  const closed = closures.filter((c) => c.date_from <= toLocal(c.ends - 1, c.zone).date && toLocal(c.starts, c.zone).date <= c.date_to);
   return {
     write: [
+      ...closed.map(
+        (c) => sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+          SELECT 'int_' || lower(hex(randomblob(16))), ${c.branch_id}, ${visitId}, NULL, 'closure', ${c.id} WHERE EXISTS (SELECT 1 FROM branch_closures WHERE id = ${c.id})
+          ON CONFLICT (visit_id, reason, source) DO NOTHING`,
+      ),
       sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
         SELECT 'int_' || lower(hex(randomblob(16))), c.branch_id, c.visit_id, c.resource_id, CASE k.kind WHEN 'leave' THEN 'leave' WHEN 'maintenance' THEN 'maintenance' ELSE 'roster' END, k.id
         FROM claims c JOIN visits v ON v.id = c.visit_id AND v.state = 'confirmed'

@@ -7,6 +7,7 @@ import { ApiError, conflict, notFound } from '../core/errors.ts';
 import { type App, id, lazy, obj, page, read, required, version, write } from '../core/router.ts';
 import { passwordHash } from './auth.ts';
 import { consentWrites } from './booking.ts';
+import { stopWaiting } from './crm/outreach.ts';
 import { adoptRelations } from './crm/shared.ts';
 import { notice } from './notices.ts';
 
@@ -104,7 +105,7 @@ export function accountRoutes(app: App): void {
       const me = client(ctx);
       const row = await ctx.db.one<{ name: string; phone: string; locale: string; contact: string; version: number; handle: string; marketing: number | null }>(sql`
         SELECT c.name, c.phone, c.locale, c.contact, c.version, u.handle,
-          (SELECT granted FROM consents WHERE client_id = c.id AND purpose = 'marketing' ORDER BY at DESC, id DESC LIMIT 1) AS marketing
+          (SELECT granted FROM consents WHERE client_id = c.id AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1) AS marketing
         FROM clients c JOIN users u ON u.id = c.user_id WHERE c.id = ${me.clientId}`);
       if (!row) throw notFound();
       return { ...row, marketing: row.marketing === 1 };
@@ -123,7 +124,7 @@ export function accountRoutes(app: App): void {
       const me = client(ctx);
       if (['whatsapp', 'phone'].includes(body.contact) && !body.phone) throw new ApiError(422, 'contact_required');
       const last = await ctx.db.one<{ granted: number }>(
-        sql`SELECT granted FROM consents WHERE client_id = ${me.clientId} AND purpose = 'marketing' ORDER BY at DESC, id DESC LIMIT 1`,
+        sql`SELECT granted FROM consents WHERE client_id = ${me.clientId} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1`,
       );
       return {
         body: { version: body.version + 1 },
@@ -135,6 +136,8 @@ export function accountRoutes(app: App): void {
           ...((last?.granted ?? 0) === (body.marketing ? 1 : 0)
             ? []
             : consentWrites(ctx, me.clientId, null, [{ purpose: 'marketing', granted: body.marketing, document: 'marketing:1' }])),
+          // A later yes must not bring back what was waiting before the no.
+          ...(body.marketing ? [] : [stopWaiting(me.clientId, 'opted_out')]),
         ],
         audit: { action: 'client.profile', target: me.clientId, detail: { contact: body.contact, marketing: body.marketing } },
       };

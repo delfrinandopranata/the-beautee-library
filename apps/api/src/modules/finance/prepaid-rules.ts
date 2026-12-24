@@ -22,11 +22,19 @@ export async function packageLeft(ctx: Ctx, packageId: string): Promise<{ value:
   return { value: Math.max(0, row.price - row.billedValue - waiting * visitValue(row)), taken: row.taken, waiting };
 }
 
+/** A refund of this invoice line that nobody finished or declined yet. The argument is a column, never input. */
+export const refundWaits = (lineColumn: string) =>
+  `EXISTS (SELECT 1 FROM invoice_lines wl JOIN refunds w ON w.invoice_id = wl.invoice_id AND w.state = 'pending', json_each(w.lines) wx WHERE wl.id = ${lineColumn} AND json_extract(wx.value, '$.lineId') = wl.id)`;
+
 /** Revenue of a membership earned by an instant. Frozen time does not count and is added to the end. */
-export function membershipEarned(m: { price: number; starts_at: number; ends_at: number; frozen_at: number | null; state: string }, periodDays: number, at: number): number {
+export function membershipEarned(
+  m: { price: number; starts_at: number; ends_at: number; frozen_at: number | null; state: string },
+  terms: { periodDays?: number; pausedSeconds?: number },
+  at: number,
+): number {
   if (m.state === 'cancelled' || m.state === 'ended') return m.price;
   const now = Math.min(at, m.frozen_at ?? at);
-  const total = Math.max(1, m.ends_at - m.starts_at, periodDays * 86_400);
+  const total = Math.max(1, m.ends_at - m.starts_at - (terms.pausedSeconds ?? 0), (terms.periodDays ?? 1) * 86_400);
   const left = Math.max(0, m.ends_at - now);
   return left >= total ? 0 : Number((BigInt(m.price) * BigInt(total - left)) / BigInt(total));
 }
