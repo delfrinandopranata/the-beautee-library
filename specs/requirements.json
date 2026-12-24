@@ -1,0 +1,1337 @@
+[
+  {
+    "id": "TBL-001",
+    "group": "Foundation and access",
+    "title": "Delivery scope",
+    "persona": "Owner",
+    "build": "Define first outlet, permitted service categories, guest and staff journeys and launch exclusions. Keep proposed offerings in a draft catalog.",
+    "acceptance": "A fresh account can configure an outlet without inheriting any fictitious clients or prices.",
+    "requires": []
+  },
+  {
+    "id": "TBL-002",
+    "group": "Foundation and access",
+    "title": "Repository bootstrap",
+    "persona": "Engineer",
+    "build": "Initialize a strict TypeScript workspace, shared packages, lockfile, local setup, example configuration and repeatable checks. Support an unborn Git branch.",
+    "acceptance": "A fresh checkout installs from the lockfile and runs checks without production credentials.",
+    "requires": [
+      "TBL-001"
+    ]
+  },
+  {
+    "id": "TBL-003",
+    "group": "Foundation and access",
+    "title": "Cloudflare environments",
+    "persona": "Engineer",
+    "build": "Separate local, preview and production Worker assets, API routes, database bindings and secrets. Pin compatibility after testing.",
+    "acceptance": "A staging build referencing the production database is rejected before deployment.",
+    "requires": [
+      "TBL-002"
+    ]
+  },
+  {
+    "id": "TBL-004",
+    "group": "Foundation and access",
+    "title": "Relational foundation",
+    "persona": "Engineer",
+    "build": "Define D1 constraints, branch-owned records, migrations, foreign keys and indexed lookups for the main transactions.",
+    "acceptance": "Apply from empty and upgrade a previous fixture. Reject a cross-branch appointment resource.",
+    "requires": [
+      "TBL-002"
+    ]
+  },
+  {
+    "id": "TBL-005",
+    "group": "Foundation and access",
+    "title": "Branch configuration",
+    "persona": "Owner",
+    "build": "Set timezone, currency, opening windows, holidays, contact channels, booking horizon and cutoffs per location.",
+    "acceptance": "A holiday closes new slots only for the affected outlet and identifies existing visits needing review.",
+    "requires": [
+      "TBL-004"
+    ]
+  },
+  {
+    "id": "TBL-006",
+    "group": "Foundation and access",
+    "title": "Identity and recovery",
+    "persona": "Staff",
+    "build": "Support guests, client accounts, staff MFA, invite expiry, session rotation, device revocation and recoverable owner access.",
+    "acceptance": "A revoked staff session fails on its next server call. Recovery does not bypass the required factors.",
+    "requires": [
+      "TBL-003",
+      "TBL-004"
+    ]
+  },
+  {
+    "id": "TBL-007",
+    "group": "Foundation and access",
+    "title": "Permission enforcement",
+    "persona": "Manager",
+    "build": "Implement branch-scoped permissions for owners, managers, reception, practitioners, stock, finance and clients. Check object access in the API.",
+    "acceptance": "An unassigned practitioner cannot read protected notes by changing a URL. Finance cannot view photos.",
+    "requires": [
+      "TBL-005",
+      "TBL-006"
+    ]
+  },
+  {
+    "id": "TBL-008",
+    "group": "Foundation and access",
+    "title": "API contracts",
+    "persona": "Engineer",
+    "build": "Use typed versioned commands, strict validation, request IDs, cursors, retry keys, version checks and localized error codes.",
+    "acceptance": "Identical retries return the stored result. Reusing a key with another payload returns a conflict.",
+    "requires": [
+      "TBL-004",
+      "TBL-007"
+    ]
+  },
+  {
+    "id": "TBL-009",
+    "group": "Foundation and access",
+    "title": "Audit and job delivery",
+    "persona": "Manager",
+    "build": "Commit audit and outbox records with state changes. Add leases, retry limits, dead letters and redacted diagnostics.",
+    "acceptance": "A worker crash leaves one recoverable event. A duplicate delivery cannot send a second receipt when the provider supports idempotency.",
+    "requires": [
+      "TBL-008"
+    ]
+  },
+  {
+    "id": "TBL-010",
+    "group": "Foundation and access",
+    "title": "Feature controls",
+    "persona": "Owner",
+    "build": "Give each outlet switches for walk-ins, deposits, online booking, photo capture, marketing and integrations. Start external services disabled.",
+    "acceptance": "Turning off booking stops new reservations while allowing staff to finish existing ones.",
+    "requires": [
+      "TBL-005",
+      "TBL-007",
+      "TBL-009"
+    ]
+  },
+  {
+    "id": "TBL-011",
+    "group": "Brand, mobile and inclusion",
+    "title": "Brand and assets",
+    "persona": "Designer",
+    "build": "Use the supplied book and petal symbol, wordmark, typefaces, licensed fonts and campaign image. Provide print and monochrome usage.",
+    "acceptance": "The mark is recognizable at 32 px and the receipt remains legible on monochrome paper.",
+    "requires": [
+      "TBL-001"
+    ]
+  },
+  {
+    "id": "TBL-012",
+    "group": "Brand, mobile and inclusion",
+    "title": "Component system",
+    "persona": "Designer",
+    "build": "Map semantic tokens into shadcn/ui components for navigation, fields, status, dialogs, tables and calendars.",
+    "acceptance": "Theme previews show focus, selected, invalid, unavailable and loading states with no color-only cues.",
+    "requires": [
+      "TBL-002",
+      "TBL-011"
+    ]
+  },
+  {
+    "id": "TBL-013",
+    "group": "Brand, mobile and inclusion",
+    "title": "Mobile navigation",
+    "persona": "Client",
+    "build": "Create service discovery, bookings and account destinations with deep links, useful back behavior and a persistent booking summary.",
+    "acceptance": "Opening a practitioner profile then returning preserves the date, options and quoted total.",
+    "requires": [
+      "TBL-012"
+    ]
+  },
+  {
+    "id": "TBL-014",
+    "group": "Brand, mobile and inclusion",
+    "title": "Reception workspace",
+    "persona": "Reception",
+    "build": "Design day, week and agenda views with an accessible drawer for actions and a keyboard alternative to dragging.",
+    "acceptance": "A receptionist can move a visit using only the keyboard and recover from a conflict without losing changes.",
+    "requires": [
+      "TBL-012"
+    ]
+  },
+  {
+    "id": "TBL-015",
+    "group": "Brand, mobile and inclusion",
+    "title": "Adaptive layouts",
+    "persona": "Designer",
+    "build": "Support mobile safe areas, landscape tablet reception, desktop management and large text. Contain horizontal scrolling in schedules.",
+    "acceptance": "Test 320, 390, 768, 1024 and 1440 px. No essential action is obscured by the keyboard or footer.",
+    "requires": [
+      "TBL-012"
+    ]
+  },
+  {
+    "id": "TBL-016",
+    "group": "Brand, mobile and inclusion",
+    "title": "Accessibility",
+    "persona": "Client",
+    "build": "Target WCAG 2.2 AA. Include semantic time controls, focus restoration, live feedback, reduced motion and readable alternatives to charts.",
+    "acceptance": "A screen-reader user can select a date, hear an unavailable slot and recover using the next choice.",
+    "requires": [
+      "TBL-013",
+      "TBL-014",
+      "TBL-015"
+    ]
+  },
+  {
+    "id": "TBL-017",
+    "group": "Brand, mobile and inclusion",
+    "title": "Language and locale",
+    "persona": "Client",
+    "build": "Ship Bahasa Indonesia and English throughout interfaces, transactional messages and receipts. Format IDR and branch time independently of device locale.",
+    "acceptance": "Changing language midway retains slot and price. A Jakarta visit displays its timezone on a Bali device.",
+    "requires": [
+      "TBL-012"
+    ]
+  },
+  {
+    "id": "TBL-018",
+    "group": "Brand, mobile and inclusion",
+    "title": "Installable web app",
+    "persona": "Client",
+    "build": "Build a manifest, icons, shell cache, explicit update handling, installation guidance and offline read-only public catalog.",
+    "acceptance": "Install on iPhone and Android. Offline browsing never displays a confirmed reservation or exposes a prior client.",
+    "requires": [
+      "TBL-013",
+      "TBL-015",
+      "TBL-017"
+    ]
+  },
+  {
+    "id": "TBL-019",
+    "group": "Brand, mobile and inclusion",
+    "title": "Cross-platform readiness",
+    "persona": "Engineer",
+    "build": "Test Safari, Chromium, Firefox and Edge. Isolate optional native shell adapters for sharing, calendar handoff, safe areas and notifications.",
+    "acceptance": "Every core flow has a web fallback when permission is denied. Report any untested native builds separately.",
+    "requires": [
+      "TBL-018"
+    ]
+  },
+  {
+    "id": "TBL-020",
+    "group": "Brand, mobile and inclusion",
+    "title": "Design regression checks",
+    "persona": "Designer",
+    "build": "Create a component gallery with real salon fixtures and baseline screenshots for long names, empty days, errors and high contrast.",
+    "acceptance": "A deliberately obscured checkout button fails the layout suite before baselines can be updated.",
+    "requires": [
+      "TBL-016",
+      "TBL-017",
+      "TBL-019"
+    ]
+  },
+  {
+    "id": "TBL-021",
+    "group": "Service catalog and capacity",
+    "title": "Public salon website",
+    "persona": "Client",
+    "build": "Publish search-friendly outlet, service, specialist, pricing, directions, contact, accessibility and booking policy pages.",
+    "acceptance": "A draft service and private calendar never appear in sitemap, metadata or public search.",
+    "requires": [
+      "TBL-005",
+      "TBL-011",
+      "TBL-017"
+    ]
+  },
+  {
+    "id": "TBL-022",
+    "group": "Service catalog and capacity",
+    "title": "Service library",
+    "persona": "Manager",
+    "build": "Manage categories, translations, duration, inclusions, preparation, aftercare, price type, visibility and retirement.",
+    "acceptance": "Retiring a service prevents new sales while historic visits retain their original title and terms.",
+    "requires": [
+      "TBL-005",
+      "TBL-007",
+      "TBL-008"
+    ]
+  },
+  {
+    "id": "TBL-023",
+    "group": "Service catalog and capacity",
+    "title": "Service variations",
+    "persona": "Client",
+    "build": "Represent hair length, product quantity, nail removal, finish and optional add-ons with eligibility and timing consequences.",
+    "acceptance": "Selecting removal adds the configured time and price. An incompatible combination is rejected on the server.",
+    "requires": [
+      "TBL-022"
+    ]
+  },
+  {
+    "id": "TBL-024",
+    "group": "Service catalog and capacity",
+    "title": "Practitioner portfolio",
+    "persona": "Practitioner",
+    "build": "Publish approved biographies, languages, specialties, schedule hints and portfolio images with separate publication rights.",
+    "acceptance": "A draft profile stays hidden. Withdrawing publication rights removes the affected public image and derivatives.",
+    "requires": [
+      "TBL-007",
+      "TBL-022"
+    ]
+  },
+  {
+    "id": "TBL-025",
+    "group": "Service catalog and capacity",
+    "title": "Skill eligibility",
+    "persona": "Manager",
+    "build": "Assign verified skills and valid dates to practitioners per service and branch. Provide an any-qualified-professional option.",
+    "acceptance": "An expired assignment blocks new matching slots and flags future reservations for review.",
+    "requires": [
+      "TBL-022",
+      "TBL-024"
+    ]
+  },
+  {
+    "id": "TBL-026",
+    "group": "Service catalog and capacity",
+    "title": "Room and equipment register",
+    "persona": "Manager",
+    "build": "Model each chair, wash basin, nail station, private room and constrained device as a reservable unit. Include downtime and capabilities.",
+    "acceptance": "Closing one of two chairs reduces availability by one and reports impacted future bookings.",
+    "requires": [
+      "TBL-005",
+      "TBL-007"
+    ]
+  },
+  {
+    "id": "TBL-027",
+    "group": "Service catalog and capacity",
+    "title": "Service stages",
+    "persona": "Manager",
+    "build": "Define ordered preparation, hands-on work, processing, rinse and cleanup stages. Declare exact resource use for each interval.",
+    "acceptance": "During processing the stylist may be free while the chair stays occupied. Cleanup blocks the next chair start.",
+    "requires": [
+      "TBL-023",
+      "TBL-025",
+      "TBL-026"
+    ]
+  },
+  {
+    "id": "TBL-028",
+    "group": "Service catalog and capacity",
+    "title": "Pricing and quotes",
+    "persona": "Client",
+    "build": "Support fixed prices, disclosed ranges, consultation-only services and price changes accepted by the client before extra work.",
+    "acceptance": "A revised amount invalidates the prior approval. A starting price is never silently treated as a final charge.",
+    "requires": [
+      "TBL-008",
+      "TBL-023"
+    ]
+  },
+  {
+    "id": "TBL-029",
+    "group": "Service catalog and capacity",
+    "title": "Packages and courses",
+    "persona": "Client",
+    "build": "Build prepaid visit entitlements, expiry rules, redemption reservations, freeze controls and reversals with outlet eligibility.",
+    "acceptance": "Two simultaneous attempts to redeem the final visit produce one successful claim. A timely cancellation restores it once.",
+    "requires": [
+      "TBL-008",
+      "TBL-022"
+    ]
+  },
+  {
+    "id": "TBL-030",
+    "group": "Service catalog and capacity",
+    "title": "Publishing and policy versions",
+    "persona": "Manager",
+    "build": "Version menus, booking terms, cancellation windows and deposit rules. Preview before activation and retain accepted snapshots.",
+    "acceptance": "A change effective tomorrow cannot rewrite yesterday’s appointment, invoice or consent text.",
+    "requires": [
+      "TBL-009",
+      "TBL-022",
+      "TBL-028"
+    ]
+  },
+  {
+    "id": "TBL-031",
+    "group": "Booking engine",
+    "title": "Rosters and exceptions",
+    "persona": "Manager",
+    "build": "Maintain recurring shifts, breaks, leave, training, split shifts and cross-branch travel buffers for shared staff.",
+    "acceptance": "A break in the middle of a service rejects the slot even if the start is free. Overlapping branches are blocked.",
+    "requires": [
+      "TBL-005",
+      "TBL-025"
+    ]
+  },
+  {
+    "id": "TBL-032",
+    "group": "Booking engine",
+    "title": "Availability engine",
+    "persona": "Client",
+    "build": "Intersect open hours, roster, skills, stage requirements, blocked units and valid existing claims. Return best next alternatives.",
+    "acceptance": "Fixture yields distinct feasible starts. A single overlapping basin claim eliminates only the affected combinations.",
+    "requires": [
+      "TBL-026",
+      "TBL-027",
+      "TBL-031"
+    ]
+  },
+  {
+    "id": "TBL-033",
+    "group": "Booking engine",
+    "title": "Short booking holds",
+    "persona": "Client",
+    "build": "Create server-timed, rate-limited holds with explicit expiry, stable ownership and cleanup. Protect all selected staff and equipment atomically.",
+    "acceptance": "Two customers claim the last time. One succeeds. Expiry makes it available without a cleanup job.",
+    "requires": [
+      "TBL-008",
+      "TBL-032"
+    ]
+  },
+  {
+    "id": "TBL-034",
+    "group": "Booking engine",
+    "title": "Confirmation and retries",
+    "persona": "Client",
+    "build": "Validate the session, live hold, quote, required deposit and current policy before one atomic confirmation and event write.",
+    "acceptance": "A retry after a lost response returns one booking and one event. Expired holds cannot be revived by client time.",
+    "requires": [
+      "TBL-009",
+      "TBL-028",
+      "TBL-030",
+      "TBL-033"
+    ]
+  },
+  {
+    "id": "TBL-035",
+    "group": "Booking engine",
+    "title": "Multi-service itineraries",
+    "persona": "Client",
+    "build": "Coordinate several services or professionals with order, transition time, resource compatibility and one itinerary summary.",
+    "acceptance": "If the second service cannot reserve its room, no part of the new itinerary commits.",
+    "requires": [
+      "TBL-027",
+      "TBL-034"
+    ]
+  },
+  {
+    "id": "TBL-036",
+    "group": "Booking engine",
+    "title": "Reschedule without loss",
+    "persona": "Reception",
+    "build": "Swap the resource set atomically, recheck terms and version, preserve original history and supersede reminders.",
+    "acceptance": "An occupied replacement slot leaves the previous visit fully reserved. Stale edits receive a conflict.",
+    "requires": [
+      "TBL-034"
+    ]
+  },
+  {
+    "id": "TBL-037",
+    "group": "Booking engine",
+    "title": "Cancellation and no-shows",
+    "persona": "Manager",
+    "build": "Apply the accepted cancellation window, grace period, exemptions, release policy and review queue for withheld deposits.",
+    "acceptance": "At the policy cutoff use the documented inclusive boundary. Duplicate cancellation never creates another refund.",
+    "requires": [
+      "TBL-030",
+      "TBL-034"
+    ]
+  },
+  {
+    "id": "TBL-038",
+    "group": "Booking engine",
+    "title": "Waitlist offers",
+    "persona": "Reception",
+    "build": "Capture preferred days, time windows, specialists and contact consent. Issue expiring offers in fair order with a claim link.",
+    "acceptance": "A declined or expired offer advances the queue. An offer alone never guarantees a booking.",
+    "requires": [
+      "TBL-033",
+      "TBL-037"
+    ]
+  },
+  {
+    "id": "TBL-039",
+    "group": "Booking engine",
+    "title": "Recurring appointments",
+    "persona": "Reception",
+    "build": "Preview a finite series in branch time, flag conflicts, support one or future changes and preserve completed visits.",
+    "acceptance": "A holiday on the third occurrence is shown before save. Editing future visits leaves the past intact.",
+    "requires": [
+      "TBL-034",
+      "TBL-036"
+    ]
+  },
+  {
+    "id": "TBL-040",
+    "group": "Booking engine",
+    "title": "Group bookings",
+    "persona": "Reception",
+    "build": "Handle bridal parties or shared visits with individual schedules, private records, group payer and explicit partial-booking decisions.",
+    "acceptance": "A coordinator sees timing and charges without another guest’s consultation answers or photos.",
+    "requires": [
+      "TBL-035",
+      "TBL-036"
+    ]
+  },
+  {
+    "id": "TBL-041",
+    "group": "Client and front desk",
+    "title": "Guided guest booking",
+    "persona": "Client",
+    "build": "Offer service, outlet, practitioner preference, day, time, minimal contact, terms, price and confirmation without mandatory registration.",
+    "acceptance": "A first-time guest completes the journey by phone and receives an opaque management link.",
+    "requires": [
+      "TBL-013",
+      "TBL-017",
+      "TBL-034"
+    ]
+  },
+  {
+    "id": "TBL-042",
+    "group": "Client and front desk",
+    "title": "Client account",
+    "persona": "Client",
+    "build": "Provide profile, verified guest-visit linking, personal appointment history, preferences and scoped receipts.",
+    "acceptance": "A matching display name or unverified phone number alone cannot claim another person’s history.",
+    "requires": [
+      "TBL-006",
+      "TBL-041"
+    ]
+  },
+  {
+    "id": "TBL-043",
+    "group": "Client and front desk",
+    "title": "Self-service changes",
+    "persona": "Client",
+    "build": "Show the cancellation consequence, refund estimate and viable alternatives before a guest changes a booking.",
+    "acceptance": "A used or revoked management link cannot edit another visit. Confirmation reflects the updated date.",
+    "requires": [
+      "TBL-036",
+      "TBL-037",
+      "TBL-041"
+    ]
+  },
+  {
+    "id": "TBL-044",
+    "group": "Client and front desk",
+    "title": "Reminders and calendar",
+    "persona": "Client",
+    "build": "Offer localized reminders, inbox notices and a private calendar export. Respect contact preferences and deduplicate scheduled sends.",
+    "acceptance": "Rescheduling invalidates queued old reminders. Calendar updates preserve the event identifier and omit sensitive notes.",
+    "requires": [
+      "TBL-009",
+      "TBL-034",
+      "TBL-043"
+    ]
+  },
+  {
+    "id": "TBL-045",
+    "group": "Client and front desk",
+    "title": "Walk-ins and queue",
+    "persona": "Reception",
+    "build": "Create immediate visits using the same claims as online reservations. Show staff capacity and realistic waits with a manual fallback.",
+    "acceptance": "Two desks assigning the last chair cannot both confirm. Waiting guests see no private names.",
+    "requires": [
+      "TBL-014",
+      "TBL-034"
+    ]
+  },
+  {
+    "id": "TBL-046",
+    "group": "Client and front desk",
+    "title": "Calendar operations",
+    "persona": "Reception",
+    "build": "Build filters by staff, station, status and location. Permit authorized blocking, reassigning and gap search with reasons.",
+    "acceptance": "Moving a ticket into maintenance fails. Agenda and day views agree after refresh.",
+    "requires": [
+      "TBL-014",
+      "TBL-032",
+      "TBL-036"
+    ]
+  },
+  {
+    "id": "TBL-047",
+    "group": "Client and front desk",
+    "title": "Arrival and check-in",
+    "persona": "Reception",
+    "build": "Support code lookup, early arrival, late arrival, intake readiness, queue status and private client verification.",
+    "acceptance": "An early arrival checks in without consuming another customer’s station. Duplicate check-in is harmless.",
+    "requires": [
+      "TBL-034",
+      "TBL-045"
+    ]
+  },
+  {
+    "id": "TBL-048",
+    "group": "Client and front desk",
+    "title": "Client preferences",
+    "persona": "Practitioner",
+    "build": "Record optional preferences for products, communication, accessibility and quieter appointments with restricted visibility.",
+    "acceptance": "An assigned specialist sees necessary preferences. A public display and marketing export do not.",
+    "requires": [
+      "TBL-007",
+      "TBL-042"
+    ]
+  },
+  {
+    "id": "TBL-049",
+    "group": "Client and front desk",
+    "title": "Consultation forms",
+    "persona": "Practitioner",
+    "build": "Implement versioned intake questions, conditional fields, restricted answers and practitioner review of flagged responses.",
+    "acceptance": "Changing a form version retains earlier answers and prompts a new review when policy requires it.",
+    "requires": [
+      "TBL-007",
+      "TBL-022",
+      "TBL-047"
+    ]
+  },
+  {
+    "id": "TBL-050",
+    "group": "Client and front desk",
+    "title": "Consent records",
+    "persona": "Client",
+    "build": "Separate agreement to service terms, private photos, public portfolio use and marketing. Keep version, purpose, timestamp, withdrawal and actor.",
+    "acceptance": "Declining optional marketing or photography does not block an otherwise eligible appointment.",
+    "requires": [
+      "TBL-009",
+      "TBL-030",
+      "TBL-049"
+    ]
+  },
+  {
+    "id": "TBL-051",
+    "group": "Practitioner workspace",
+    "title": "Practitioner day view",
+    "persona": "Practitioner",
+    "build": "Display assigned appointments, buffers, rooms, preparation notes and outstanding intake steps. Provide a private lock screen.",
+    "acceptance": "A substitute receives access only after reassignment. Old assignments lose access on refresh.",
+    "requires": [
+      "TBL-007",
+      "TBL-046",
+      "TBL-047"
+    ]
+  },
+  {
+    "id": "TBL-052",
+    "group": "Practitioner workspace",
+    "title": "Service readiness",
+    "persona": "Practitioner",
+    "build": "Configure required consultations, owner-approved prerequisites and validity checks for each service. Escalate missing prerequisites to trained staff.",
+    "acceptance": "The start action blocks when required reviews are absent. No automated medical clearance is issued.",
+    "requires": [
+      "TBL-049",
+      "TBL-050",
+      "TBL-051"
+    ]
+  },
+  {
+    "id": "TBL-053",
+    "group": "Practitioner workspace",
+    "title": "Stage timers and handoff",
+    "persona": "Practitioner",
+    "build": "Track started, paused and completed stages using server timestamps, handover notes and accountable practitioner identity.",
+    "acceptance": "Reloading a tablet preserves elapsed time. A duplicate completion cannot consume product twice.",
+    "requires": [
+      "TBL-027",
+      "TBL-051",
+      "TBL-052"
+    ]
+  },
+  {
+    "id": "TBL-054",
+    "group": "Practitioner workspace",
+    "title": "Overruns and recovery",
+    "persona": "Reception",
+    "build": "Detect delayed visits against upcoming claims and offer reassignment, client contact or a feasible new time.",
+    "acceptance": "Extending into another reservation requires a conflict resolution and never silently displaces a guest.",
+    "requires": [
+      "TBL-036",
+      "TBL-046",
+      "TBL-053"
+    ]
+  },
+  {
+    "id": "TBL-055",
+    "group": "Practitioner workspace",
+    "title": "Service history",
+    "persona": "Practitioner",
+    "build": "Maintain dated formula references, product lots, client preferences and outcome notes for authorized staff with version history.",
+    "acceptance": "A correction preserves the author and prior version. Reception cannot see restricted formulas or notes.",
+    "requires": [
+      "TBL-007",
+      "TBL-053"
+    ]
+  },
+  {
+    "id": "TBL-056",
+    "group": "Practitioner workspace",
+    "title": "Private photo vault",
+    "persona": "Practitioner",
+    "build": "Model purpose-bound before and after sets, capture permission, metadata removal, controlled access and deletion. Disable uploads until protected storage exists.",
+    "acceptance": "Direct public access fails. Revocation removes publication and stops new access to affected assets.",
+    "requires": [
+      "TBL-010",
+      "TBL-050"
+    ]
+  },
+  {
+    "id": "TBL-057",
+    "group": "Practitioner workspace",
+    "title": "Sanitation and reset",
+    "persona": "Practitioner",
+    "build": "Record room turnover, cleaning tasks, equipment status, blocked resources and completion responsibility.",
+    "acceptance": "An unfinished mandatory reset prevents reuse, even after the predicted buffer ends.",
+    "requires": [
+      "TBL-026",
+      "TBL-053"
+    ]
+  },
+  {
+    "id": "TBL-058",
+    "group": "Practitioner workspace",
+    "title": "Extra service approval",
+    "persona": "Client",
+    "build": "Quote extra time and material before work. Require client acceptance, new availability and the appropriate staff permission.",
+    "acceptance": "A declined treatment upgrade leaves price, chair duration and stock reservations unchanged.",
+    "requires": [
+      "TBL-028",
+      "TBL-034",
+      "TBL-053"
+    ]
+  },
+  {
+    "id": "TBL-059",
+    "group": "Practitioner workspace",
+    "title": "Completion and aftercare",
+    "persona": "Client",
+    "build": "Close all stages, record actual service duration, provide approved localized care notes and suggest a rebooking window.",
+    "acceptance": "Only the delivered service version supplies aftercare. A new booking still checks fresh availability.",
+    "requires": [
+      "TBL-053",
+      "TBL-057",
+      "TBL-058"
+    ]
+  },
+  {
+    "id": "TBL-060",
+    "group": "Practitioner workspace",
+    "title": "Complaints and corrections",
+    "persona": "Manager",
+    "build": "Link complaint, private notes, assigned resolver, redo appointment, goodwill credit and outcome to the original visit.",
+    "acceptance": "A corrective appointment consumes real capacity and is distinguishable from a new revenue sale.",
+    "requires": [
+      "TBL-036",
+      "TBL-059"
+    ]
+  },
+  {
+    "id": "TBL-061",
+    "group": "Checkout and finance",
+    "title": "Salon POS",
+    "persona": "Reception",
+    "build": "Build appointment checkout and retail-only sales. Include services, products, authorized adjustments, split providers and a frozen receipt snapshot.",
+    "acceptance": "An unapproved extra cannot reach the invoice. A counter product sale needs no appointment.",
+    "requires": [
+      "TBL-028",
+      "TBL-059"
+    ]
+  },
+  {
+    "id": "TBL-062",
+    "group": "Checkout and finance",
+    "title": "Deposit handling",
+    "persona": "Finance",
+    "build": "Track requested, pending, verified, applied, released, refunded and disputed deposit amounts as separate events with references.",
+    "acceptance": "A late deposit after hold expiry enters review. It cannot force a reservation or count twice as revenue.",
+    "requires": [
+      "TBL-008",
+      "TBL-030",
+      "TBL-034"
+    ]
+  },
+  {
+    "id": "TBL-063",
+    "group": "Checkout and finance",
+    "title": "Cash and QRIS",
+    "persona": "Reception",
+    "build": "Support cash, manually verified merchant QRIS, external card terminal references and split tenders. Use a disabled provider adapter for later automation.",
+    "acceptance": "A client screenshot never settles a payment. The same verified merchant reference cannot fund two bookings.",
+    "requires": [
+      "TBL-061",
+      "TBL-062"
+    ]
+  },
+  {
+    "id": "TBL-064",
+    "group": "Checkout and finance",
+    "title": "Invoice and receipt",
+    "persona": "Client",
+    "build": "Render accessible digital and 58 or 80 mm receipts with line items, discounts, deposit allocation, tax breakdown, tips and remaining balance.",
+    "acceptance": "Totals reconcile to the payment ledger. Reprinting preserves the original number and excludes consultation data.",
+    "requires": [
+      "TBL-063"
+    ]
+  },
+  {
+    "id": "TBL-065",
+    "group": "Checkout and finance",
+    "title": "Tax and discounts",
+    "persona": "Finance",
+    "build": "Implement configurable inclusive or exclusive rates, promo priority, fixed or percentage caps and deterministic rounding in whole rupiah.",
+    "acceptance": "Allocated line amounts sum exactly to the invoice. An updated rate cannot change a posted sale.",
+    "requires": [
+      "TBL-028",
+      "TBL-061"
+    ]
+  },
+  {
+    "id": "TBL-066",
+    "group": "Checkout and finance",
+    "title": "Refund and void",
+    "persona": "Manager",
+    "build": "Handle partial or complete refunds, cancellations, payment failures and reversals with reason, authority and original tender references.",
+    "acceptance": "Parallel refunds cannot exceed the collected amount. Repeated requests reverse loyalty and commission only once.",
+    "requires": [
+      "TBL-063",
+      "TBL-065"
+    ]
+  },
+  {
+    "id": "TBL-067",
+    "group": "Checkout and finance",
+    "title": "Tips and commission",
+    "persona": "Finance",
+    "build": "Version commission basis per service, product and practitioner. Allocate shared work and tips separately and track approved reversals.",
+    "acceptance": "A split sums to the agreed pool after rounding. A later refund posts a linked adjustment to the next open period.",
+    "requires": [
+      "TBL-061",
+      "TBL-066"
+    ]
+  },
+  {
+    "id": "TBL-068",
+    "group": "Checkout and finance",
+    "title": "Cash drawer",
+    "persona": "Reception",
+    "build": "Support register opening float, cash in and out, change, counted close, variance notes and supervisor signoff.",
+    "acceptance": "Cash refunds reduce expected drawer total. QRIS payments and tips paid digitally never inflate it.",
+    "requires": [
+      "TBL-063",
+      "TBL-066"
+    ]
+  },
+  {
+    "id": "TBL-069",
+    "group": "Checkout and finance",
+    "title": "Ledger and settlement",
+    "persona": "Finance",
+    "build": "Use source-linked balanced journals, deposit liability, provider clearing, fees, bank matching, exception queues and closed periods.",
+    "acceptance": "Every posted journal balances. Importing the same settlement twice does not duplicate fees or bank receipts.",
+    "requires": [
+      "TBL-062",
+      "TBL-066",
+      "TBL-068"
+    ]
+  },
+  {
+    "id": "TBL-070",
+    "group": "Checkout and finance",
+    "title": "Membership and gift credit",
+    "persona": "Owner",
+    "build": "Support membership terms, recurring benefits, gift balances, freezes and cancellation. Gate stored value and paid renewal until authorized.",
+    "acceptance": "Two redemptions cannot overspend the available balance. Disable issuance without breaking existing reconciliation.",
+    "requires": [
+      "TBL-010",
+      "TBL-029",
+      "TBL-069"
+    ]
+  },
+  {
+    "id": "TBL-071",
+    "group": "Salon operations",
+    "title": "Retail and consumables",
+    "persona": "Stock",
+    "build": "Separate sellable product, back-bar stock, samples and supplies. Define base units, conversions, SKU, cost and lot tracking.",
+    "acceptance": "One 1 L bottle received and 35 mL consumed leaves 965 mL in the correct location.",
+    "requires": [
+      "TBL-004",
+      "TBL-007"
+    ]
+  },
+  {
+    "id": "TBL-072",
+    "group": "Salon operations",
+    "title": "Service recipes",
+    "persona": "Stock",
+    "build": "Version expected use by service and variation. Capture actual consumption, lot and responsible practitioner at the correct stage.",
+    "acceptance": "A replay consumes one dose. A refund after treatment never automatically restocks an opened product.",
+    "requires": [
+      "TBL-053",
+      "TBL-071"
+    ]
+  },
+  {
+    "id": "TBL-073",
+    "group": "Salon operations",
+    "title": "Purchases and receiving",
+    "persona": "Stock",
+    "build": "Manage suppliers, purchase approvals, partial receiving, discrepancies, invoice references and unit cost history.",
+    "acceptance": "Receiving half a purchase order twice with the same receipt ID records only the first delivery.",
+    "requires": [
+      "TBL-071"
+    ]
+  },
+  {
+    "id": "TBL-074",
+    "group": "Salon operations",
+    "title": "Stock controls",
+    "persona": "Stock",
+    "build": "Track expiry, quarantine, transfers, breakage, counts, approved adjustments and reorder hints per outlet.",
+    "acceptance": "A recalled lot is excluded from sale and use. In-transit quantities reconcile across both branches.",
+    "requires": [
+      "TBL-071",
+      "TBL-073"
+    ]
+  },
+  {
+    "id": "TBL-075",
+    "group": "Salon operations",
+    "title": "Equipment maintenance",
+    "persona": "Manager",
+    "build": "Record service dates, faults, downtime, repairs, operator checks and affected customer follow-up.",
+    "acceptance": "Taking a device offline prevents new holds and lists the bookings that require intervention.",
+    "requires": [
+      "TBL-026",
+      "TBL-046"
+    ]
+  },
+  {
+    "id": "TBL-076",
+    "group": "Salon operations",
+    "title": "Staff lifecycle",
+    "persona": "Manager",
+    "build": "Implement invite, branch assignment, role changes, skill evidence, termination, reassignment queue and access reviews.",
+    "acceptance": "Offboarding revokes sessions and moves future appointments to an explicit reassignment list.",
+    "requires": [
+      "TBL-006",
+      "TBL-007",
+      "TBL-025"
+    ]
+  },
+  {
+    "id": "TBL-077",
+    "group": "Salon operations",
+    "title": "Attendance and leave",
+    "persona": "Manager",
+    "build": "Track clock events, break time, overtime review, leave approvals and schedule effects. Export approved hours.",
+    "acceptance": "Approved leave marks overlapping visits for action. An edited timesheet preserves its original entry.",
+    "requires": [
+      "TBL-031",
+      "TBL-076"
+    ]
+  },
+  {
+    "id": "TBL-078",
+    "group": "Salon operations",
+    "title": "Payout statements",
+    "persona": "Finance",
+    "build": "Combine approved commission, adjustments, tips and attendance references into period statements with restricted exports.",
+    "acceptance": "A practitioner sees only their statement. Locked periods cannot be silently recalculated.",
+    "requires": [
+      "TBL-067",
+      "TBL-077"
+    ]
+  },
+  {
+    "id": "TBL-079",
+    "group": "Salon operations",
+    "title": "Salon expenses",
+    "persona": "Finance",
+    "build": "Capture location, date, category, supplier, amount, approval and ledger reference for rent, supplies and other operating costs.",
+    "acceptance": "An approved expense posts once. A purchase already capitalized as stock is not counted twice.",
+    "requires": [
+      "TBL-069",
+      "TBL-073"
+    ]
+  },
+  {
+    "id": "TBL-080",
+    "group": "Salon operations",
+    "title": "Opening and closing",
+    "persona": "Manager",
+    "build": "Combine drawer, chair readiness, sanitation, staffing, exceptions, outstanding invoices and closing responsibilities.",
+    "acceptance": "A shift with an unexplained variance cannot silently close. The next manager sees the handover.",
+    "requires": [
+      "TBL-057",
+      "TBL-068",
+      "TBL-075",
+      "TBL-077"
+    ]
+  },
+  {
+    "id": "TBL-081",
+    "group": "Retention and reporting",
+    "title": "Client relationship tools",
+    "persona": "Manager",
+    "build": "Create duplicate review, client merge history, segmentation, contact preferences, last visit and next rebooking windows.",
+    "acceptance": "Shared phone numbers never auto-merge different clients. A merge preserves original consent provenance.",
+    "requires": [
+      "TBL-042",
+      "TBL-048",
+      "TBL-050"
+    ]
+  },
+  {
+    "id": "TBL-082",
+    "group": "Retention and reporting",
+    "title": "Loyalty rewards",
+    "persona": "Client",
+    "build": "Keep immutable earn, expire, redeem and refund records with policy snapshot and earned-value caps.",
+    "acceptance": "Replaying checkout awards points once. Refunding a qualifying line reverses the associated benefit.",
+    "requires": [
+      "TBL-066",
+      "TBL-081"
+    ]
+  },
+  {
+    "id": "TBL-083",
+    "group": "Retention and reporting",
+    "title": "Campaigns and vouchers",
+    "persona": "Manager",
+    "build": "Schedule off-peak offers, referral codes, target restrictions, caps and non-stacking rules. Preview contribution margin.",
+    "acceptance": "The last eligible code redemption commits once. Promotional discount cannot exceed the eligible price.",
+    "requires": [
+      "TBL-065",
+      "TBL-081"
+    ]
+  },
+  {
+    "id": "TBL-084",
+    "group": "Retention and reporting",
+    "title": "Automated follow-up",
+    "persona": "Manager",
+    "build": "Build rebooking nudges, missed-visit follow-up and opt-in campaigns with frequency limits and suppression at dispatch.",
+    "acceptance": "A client withdrawing consent after scheduling receives no campaign. Booking reminders remain separately controlled.",
+    "requires": [
+      "TBL-044",
+      "TBL-050",
+      "TBL-081"
+    ]
+  },
+  {
+    "id": "TBL-085",
+    "group": "Retention and reporting",
+    "title": "Reviews and referrals",
+    "persona": "Client",
+    "build": "Request verified feedback, allow private complaints and moderate explicitly approved public testimonials. Release referral rewards after eligible visits.",
+    "acceptance": "A private complaint never appears on the public profile. Self-referrals cannot earn a credit.",
+    "requires": [
+      "TBL-059",
+      "TBL-060",
+      "TBL-082"
+    ]
+  },
+  {
+    "id": "TBL-086",
+    "group": "Retention and reporting",
+    "title": "Owner dashboard",
+    "persona": "Owner",
+    "build": "Report booked value, earned sales, deposits outstanding, retail, cost, expenses and operating result with source links.",
+    "acceptance": "Dashboard totals match the same period and outlet ledger. Incomplete data is labeled with a cutoff.",
+    "requires": [
+      "TBL-069",
+      "TBL-072",
+      "TBL-079"
+    ]
+  },
+  {
+    "id": "TBL-087",
+    "group": "Retention and reporting",
+    "title": "Capacity analytics",
+    "persona": "Manager",
+    "build": "Calculate staff utilization, chair occupancy, blocked minutes, lead time, cancellations, no-shows and waitlist conversion.",
+    "acceptance": "A processing interval contributes to chair occupancy without overstating practitioner hands-on time.",
+    "requires": [
+      "TBL-027",
+      "TBL-037",
+      "TBL-053"
+    ]
+  },
+  {
+    "id": "TBL-088",
+    "group": "Retention and reporting",
+    "title": "Retention reporting",
+    "persona": "Manager",
+    "build": "Define first and return visits, cohort retention, repeat service rate, rebooking before departure and channel attribution.",
+    "acceptance": "Use completed visits and mature cohorts. A never-attended cancellation is excluded from retention.",
+    "requires": [
+      "TBL-059",
+      "TBL-081"
+    ]
+  },
+  {
+    "id": "TBL-089",
+    "group": "Retention and reporting",
+    "title": "Inventory and margin reporting",
+    "persona": "Owner",
+    "build": "Compare actual product usage with recipe, cost, wastage, staff allocation and service-level contribution.",
+    "acceptance": "A product price change cannot rewrite historical margin. A missing cost displays as unknown.",
+    "requires": [
+      "TBL-067",
+      "TBL-072",
+      "TBL-074",
+      "TBL-086"
+    ]
+  },
+  {
+    "id": "TBL-090",
+    "group": "Retention and reporting",
+    "title": "Custom reports",
+    "persona": "Finance",
+    "build": "Build saved filters, allowlisted dimensions, bounded exports, currency and timezone metadata, formula-safe CSV and access logs.",
+    "acceptance": "Changing a saved report filter cannot access another outlet. CSV text cells starting with formulas remain inert.",
+    "requires": [
+      "TBL-007",
+      "TBL-086",
+      "TBL-087",
+      "TBL-088",
+      "TBL-089"
+    ]
+  },
+  {
+    "id": "TBL-091",
+    "group": "Assurance and release",
+    "title": "Privacy center",
+    "persona": "Client",
+    "build": "Provide purpose history, withdrawal, verified access and correction requests, retention schedule, restricted deletion and redaction workflows.",
+    "acceptance": "An export excludes other guests. Restricted transaction records remain segregated when a profile is anonymized.",
+    "requires": [
+      "TBL-050",
+      "TBL-056",
+      "TBL-081"
+    ]
+  },
+  {
+    "id": "TBL-092",
+    "group": "Assurance and release",
+    "title": "Security verification",
+    "persona": "Engineer",
+    "build": "Threat-model guest links, login, staff devices, fake holds, file uploads, webhooks and tenant isolation. Add defensive tests and secret scanning.",
+    "acceptance": "Cross-branch requests, revoked sessions, replayed callbacks and invalid origins fail safely with redacted audit data.",
+    "requires": [
+      "TBL-007",
+      "TBL-008",
+      "TBL-009",
+      "TBL-033"
+    ]
+  },
+  {
+    "id": "TBL-093",
+    "group": "Assurance and release",
+    "title": "Offline and failure recovery",
+    "persona": "Reception",
+    "build": "Show network state, read-only cached public data, safe unsent drafts and reconciliation when the server state is uncertain.",
+    "acceptance": "An outage cannot confirm a contested appointment. Reconnecting after a timeout retrieves the existing operation result.",
+    "requires": [
+      "TBL-018",
+      "TBL-034",
+      "TBL-063"
+    ]
+  },
+  {
+    "id": "TBL-094",
+    "group": "Assurance and release",
+    "title": "Quota and load controls",
+    "persona": "Engineer",
+    "build": "Track Worker requests, CPU, D1 reads, writes and storage, including cron and preview traffic. Pause nonessential jobs under pressure.",
+    "acceptance": "Replay a measured busy day. Show headroom for each limit and a tested manual fallback for service interruption.",
+    "requires": [
+      "TBL-003",
+      "TBL-009",
+      "TBL-032"
+    ]
+  },
+  {
+    "id": "TBL-095",
+    "group": "Assurance and release",
+    "title": "Production monitoring",
+    "persona": "Engineer",
+    "build": "Use redacted request IDs, failure rates, stuck holds, job age, conflicts, reconciliation gaps, release markers and escalation instructions.",
+    "acceptance": "Simulate a failed notification and late payment. Each can be traced without personal data in logs.",
+    "requires": [
+      "TBL-009",
+      "TBL-062",
+      "TBL-094"
+    ]
+  },
+  {
+    "id": "TBL-096",
+    "group": "Assurance and release",
+    "title": "Backup and recovery",
+    "persona": "Engineer",
+    "build": "Document protected exports, backup ownership, database recovery and a restore drill in an isolated environment.",
+    "acceptance": "Verify bookings, active claims, consent, open deposits and balanced journals after restore. Record elapsed recovery time.",
+    "requires": [
+      "TBL-004",
+      "TBL-069",
+      "TBL-091"
+    ]
+  },
+  {
+    "id": "TBL-097",
+    "group": "Assurance and release",
+    "title": "Continuous delivery",
+    "persona": "Engineer",
+    "build": "Run reproducible installs, type checks, security checks, migration rehearsal, unit tests, interface checks and build before promotion.",
+    "acceptance": "A broken migration blocks release. Production secrets are unavailable to untrusted previews.",
+    "requires": [
+      "TBL-002",
+      "TBL-003",
+      "TBL-008"
+    ]
+  },
+  {
+    "id": "TBL-098",
+    "group": "Assurance and release",
+    "title": "Acceptance suite",
+    "persona": "QA",
+    "build": "Automate guest, reception, practitioner, manager and finance flows. Test failure cases, locales, offline behavior and simultaneous last-slot claims.",
+    "acceptance": "Record distinct outcomes for automated tests, physical devices, merchant checks and blocked items. Fail critical regressions.",
+    "requires": [
+      "TBL-020",
+      "TBL-043",
+      "TBL-064",
+      "TBL-078",
+      "TBL-090",
+      "TBL-092",
+      "TBL-093",
+      "TBL-097"
+    ]
+  },
+  {
+    "id": "TBL-099",
+    "group": "Assurance and release",
+    "title": "Pilot outlet onboarding",
+    "persona": "Owner",
+    "build": "Validate real catalog, staff, branch settings, resource capacity, pricing, consent wording and recovery contacts. Train staff on a private staging day.",
+    "acceptance": "A rehearsal covers arrival, chair handoff, a deposit, checkout, cancellation and closing. Sample data never reaches production.",
+    "requires": [
+      "TBL-080",
+      "TBL-091",
+      "TBL-095",
+      "TBL-096",
+      "TBL-098"
+    ]
+  },
+  {
+    "id": "TBL-100",
+    "group": "Assurance and release",
+    "title": "Release and handover",
+    "persona": "Owner",
+    "build": "Complete the full backlog, deploy within authorized limits, smoke-test booking through settlement, review access and hand over runbooks.",
+    "acceptance": "All 99 predecessors have evidence. Record actual release identity, pilot outcome and rollback proof. Unavailable external checks stay open.",
+    "requires": [
+      "TBL-001",
+      "TBL-002",
+      "TBL-003",
+      "TBL-004",
+      "TBL-005",
+      "TBL-006",
+      "TBL-007",
+      "TBL-008",
+      "TBL-009",
+      "TBL-010",
+      "TBL-011",
+      "TBL-012",
+      "TBL-013",
+      "TBL-014",
+      "TBL-015",
+      "TBL-016",
+      "TBL-017",
+      "TBL-018",
+      "TBL-019",
+      "TBL-020",
+      "TBL-021",
+      "TBL-022",
+      "TBL-023",
+      "TBL-024",
+      "TBL-025",
+      "TBL-026",
+      "TBL-027",
+      "TBL-028",
+      "TBL-029",
+      "TBL-030",
+      "TBL-031",
+      "TBL-032",
+      "TBL-033",
+      "TBL-034",
+      "TBL-035",
+      "TBL-036",
+      "TBL-037",
+      "TBL-038",
+      "TBL-039",
+      "TBL-040",
+      "TBL-041",
+      "TBL-042",
+      "TBL-043",
+      "TBL-044",
+      "TBL-045",
+      "TBL-046",
+      "TBL-047",
+      "TBL-048",
+      "TBL-049",
+      "TBL-050",
+      "TBL-051",
+      "TBL-052",
+      "TBL-053",
+      "TBL-054",
+      "TBL-055",
+      "TBL-056",
+      "TBL-057",
+      "TBL-058",
+      "TBL-059",
+      "TBL-060",
+      "TBL-061",
+      "TBL-062",
+      "TBL-063",
+      "TBL-064",
+      "TBL-065",
+      "TBL-066",
+      "TBL-067",
+      "TBL-068",
+      "TBL-069",
+      "TBL-070",
+      "TBL-071",
+      "TBL-072",
+      "TBL-073",
+      "TBL-074",
+      "TBL-075",
+      "TBL-076",
+      "TBL-077",
+      "TBL-078",
+      "TBL-079",
+      "TBL-080",
+      "TBL-081",
+      "TBL-082",
+      "TBL-083",
+      "TBL-084",
+      "TBL-085",
+      "TBL-086",
+      "TBL-087",
+      "TBL-088",
+      "TBL-089",
+      "TBL-090",
+      "TBL-091",
+      "TBL-092",
+      "TBL-093",
+      "TBL-094",
+      "TBL-095",
+      "TBL-096",
+      "TBL-097",
+      "TBL-098",
+      "TBL-099"
+    ]
+  }
+]

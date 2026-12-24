@@ -1,0 +1,26 @@
+# Project documents
+
+[Home](../README.md) · [Launch prompt](../CLAUDE-PROMPT.md) · [Master plan](../MASTER-PLAN.md) · [Reference code](../reference/README.md) · [Brand assets](../assets/README.md)
+
+- [Starting in a new repository](delivery/BOOTSTRAP.md)
+- [Decision log](delivery/DECISIONS.md)
+- [Delivery backlog](delivery/DELIVERY-BACKLOG.md)
+- [Session handoff](delivery/HANDOFF.md)
+- [Delivery status](delivery/STATUS.md)
+- [What counts as verified](delivery/VERIFICATION.md)
+- [Visual identity and shadcn/ui](design/DESIGN-SYSTEM.md)
+- [Interaction, accessibility and localization](design/EXPERIENCE.md)
+- [Pilot and production evidence](operations/RELEASE.md)
+- [Daily operations](operations/RUNBOOK.md)
+- [HTTP contract](platform/API.md)
+- [Runtime and boundaries](platform/ARCHITECTURE.md)
+- [Cloudflare Free operating plan](platform/CLOUDFLARE.md)
+- [Data design](platform/DATABASE.md)
+- [Access, privacy and recovery](platform/SECURITY.md)
+- [Booking engine](product/BOOKING.md)
+- [Client care and consent](product/CLIENT-CARE.md)
+- [Salon checkout and reconciliation](product/FINANCE.md)
+- [Owner reporting dictionary](product/REPORTING.md)
+- [State transitions and ownership](product/STATES.md)
+
+[Outlet example](../specs/example-outlet.json) · [API example](../specs/openapi.json) · [Test matrix](../specs/acceptance.csv) · [Review scope](../qa/REVIEW.md)

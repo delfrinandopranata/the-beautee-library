@@ -1,0 +1,18 @@
+# Owner reporting dictionary
+
+Filter every view by authorized outlet, local date range, currency and reporting cutoff. Show freshness, definitions, denominators and source links. Never substitute demonstration totals for empty data.
+
+| Metric | Definition and edge case |
+|---|---|
+| Future booked value | Sum of current confirmed future quotes. Exclude holds and show ranges separately |
+| Net sales | Delivered service and product sales less allocated discounts and recognized returns. Exclude tax, tips and unapplied deposits |
+| Average ticket | Net sales divided by settled sale invoices. Avoid counting split tenders as multiple tickets |
+| Staff utilization | Union of hands-on minutes inside working windows divided by staffed minutes net of breaks and leave. Show overtime separately |
+| Chair occupancy | Union of occupied minutes divided by open chair minutes excluding scheduled downtime. Show cleaning time separately |
+| No-show rate | No-shows divided by completed visits plus no-shows for resolved visits scheduled in the period |
+| Waitlist conversion | Unique offers resulting in confirmed bookings divided by issued offers that have reached a decision or expiry |
+| Rebooking | Clients with a new future booking at checkout divided by eligible completed clients |
+| 60-day return | First-time clients returning for another completed visit within 60 days divided by first-time clients with 60 full days of observation |
+| Contribution | Net sales minus attributable product cost, direct commission and selected variable fees. Flag missing costs rather than replacing them with zero |
+
+Display an unavailable indicator for zero denominators. Use explicit credit-note dates with links to original transactions. Avoid publishing small, identifying cohorts. Paginate exports, restrict dimensions to approved fields, neutralize spreadsheet formulas and audit each download.

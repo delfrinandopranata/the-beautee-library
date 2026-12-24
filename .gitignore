@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars*
+.env*
+!.env.example
+coverage/
+playwright-report/
+test-results/
+*.sqlite*
+*.db
+.DS_Store
+private-exports/
+
+# kept outside the public repository
+assets/images/salon.png
+*.tsbuildinfo

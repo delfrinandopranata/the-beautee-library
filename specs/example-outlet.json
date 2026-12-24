@@ -1,0 +1,46 @@
+{
+  "environment": "fixture-only",
+  "publish": false,
+  "timezone": "Asia/Jakarta",
+  "currency": "IDR",
+  "languages": [
+    "id-ID",
+    "en-ID"
+  ],
+  "holdSeconds": 300,
+  "optionalIntegrations": {
+    "paidMessaging": false,
+    "privatePhotos": false,
+    "onlinePayment": false,
+    "storedValue": false
+  },
+  "service": {
+    "name": "Hair colour",
+    "priceIdr": 300000,
+    "clientDurationMinutes": 90,
+    "resourceIntervalsMinutes": {
+      "stylist-1": [
+        [
+          0,
+          30
+        ],
+        [
+          60,
+          90
+        ]
+      ],
+      "chair-1": [
+        [
+          0,
+          100
+        ]
+      ],
+      "basin-1": [
+        [
+          60,
+          70
+        ]
+      ]
+    }
+  }
+}

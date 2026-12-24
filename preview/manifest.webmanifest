@@ -1,0 +1,23 @@
+{
+  "name": "The Beautee Library \u2022 Preview",
+  "short_name": "Beautee",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "lang": "id",
+  "theme_color": "#59283B",
+  "background_color": "#FCF8F3",
+  "icons": [
+    {
+      "src": "../assets/brand/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/brand/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ]
+}

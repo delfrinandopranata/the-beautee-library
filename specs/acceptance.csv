@@ -1,0 +1,101 @@
+case,requirement,role,scenario,expected
+AC-001,TBL-001,Owner,Delivery scope,A fresh account can configure an outlet without inheriting any fictitious clients or prices.
+AC-002,TBL-002,Engineer,Repository bootstrap,A fresh checkout installs from the lockfile and runs checks without production credentials.
+AC-003,TBL-003,Engineer,Cloudflare environments,A staging build referencing the production database is rejected before deployment.
+AC-004,TBL-004,Engineer,Relational foundation,Apply from empty and upgrade a previous fixture. Reject a cross-branch appointment resource.
+AC-005,TBL-005,Owner,Branch configuration,A holiday closes new slots only for the affected outlet and identifies existing visits needing review.
+AC-006,TBL-006,Staff,Identity and recovery,A revoked staff session fails on its next server call. Recovery does not bypass the required factors.
+AC-007,TBL-007,Manager,Permission enforcement,An unassigned practitioner cannot read protected notes by changing a URL. Finance cannot view photos.
+AC-008,TBL-008,Engineer,API contracts,Identical retries return the stored result. Reusing a key with another payload returns a conflict.
+AC-009,TBL-009,Manager,Audit and job delivery,A worker crash leaves one recoverable event. A duplicate delivery cannot send a second receipt when the provider supports idempotency.
+AC-010,TBL-010,Owner,Feature controls,Turning off booking stops new reservations while allowing staff to finish existing ones.
+AC-011,TBL-011,Designer,Brand and assets,The mark is recognizable at 32 px and the receipt remains legible on monochrome paper.
+AC-012,TBL-012,Designer,Component system,"Theme previews show focus, selected, invalid, unavailable and loading states with no color-only cues."
+AC-013,TBL-013,Client,Mobile navigation,"Opening a practitioner profile then returning preserves the date, options and quoted total."
+AC-014,TBL-014,Reception,Reception workspace,A receptionist can move a visit using only the keyboard and recover from a conflict without losing changes.
+AC-015,TBL-015,Designer,Adaptive layouts,"Test 320, 390, 768, 1024 and 1440 px. No essential action is obscured by the keyboard or footer."
+AC-016,TBL-016,Client,Accessibility,"A screen-reader user can select a date, hear an unavailable slot and recover using the next choice."
+AC-017,TBL-017,Client,Language and locale,Changing language midway retains slot and price. A Jakarta visit displays its timezone on a Bali device.
+AC-018,TBL-018,Client,Installable web app,Install on iPhone and Android. Offline browsing never displays a confirmed reservation or exposes a prior client.
+AC-019,TBL-019,Engineer,Cross-platform readiness,Every core flow has a web fallback when permission is denied. Report any untested native builds separately.
+AC-020,TBL-020,Designer,Design regression checks,A deliberately obscured checkout button fails the layout suite before baselines can be updated.
+AC-021,TBL-021,Client,Public salon website,"A draft service and private calendar never appear in sitemap, metadata or public search."
+AC-022,TBL-022,Manager,Service library,Retiring a service prevents new sales while historic visits retain their original title and terms.
+AC-023,TBL-023,Client,Service variations,Selecting removal adds the configured time and price. An incompatible combination is rejected on the server.
+AC-024,TBL-024,Practitioner,Practitioner portfolio,A draft profile stays hidden. Withdrawing publication rights removes the affected public image and derivatives.
+AC-025,TBL-025,Manager,Skill eligibility,An expired assignment blocks new matching slots and flags future reservations for review.
+AC-026,TBL-026,Manager,Room and equipment register,Closing one of two chairs reduces availability by one and reports impacted future bookings.
+AC-027,TBL-027,Manager,Service stages,During processing the stylist may be free while the chair stays occupied. Cleanup blocks the next chair start.
+AC-028,TBL-028,Client,Pricing and quotes,A revised amount invalidates the prior approval. A starting price is never silently treated as a final charge.
+AC-029,TBL-029,Client,Packages and courses,Two simultaneous attempts to redeem the final visit produce one successful claim. A timely cancellation restores it once.
+AC-030,TBL-030,Manager,Publishing and policy versions,"A change effective tomorrow cannot rewrite yesterday’s appointment, invoice or consent text."
+AC-031,TBL-031,Manager,Rosters and exceptions,A break in the middle of a service rejects the slot even if the start is free. Overlapping branches are blocked.
+AC-032,TBL-032,Client,Availability engine,Fixture yields distinct feasible starts. A single overlapping basin claim eliminates only the affected combinations.
+AC-033,TBL-033,Client,Short booking holds,Two customers claim the last time. One succeeds. Expiry makes it available without a cleanup job.
+AC-034,TBL-034,Client,Confirmation and retries,A retry after a lost response returns one booking and one event. Expired holds cannot be revived by client time.
+AC-035,TBL-035,Client,Multi-service itineraries,"If the second service cannot reserve its room, no part of the new itinerary commits."
+AC-036,TBL-036,Reception,Reschedule without loss,An occupied replacement slot leaves the previous visit fully reserved. Stale edits receive a conflict.
+AC-037,TBL-037,Manager,Cancellation and no-shows,At the policy cutoff use the documented inclusive boundary. Duplicate cancellation never creates another refund.
+AC-038,TBL-038,Reception,Waitlist offers,A declined or expired offer advances the queue. An offer alone never guarantees a booking.
+AC-039,TBL-039,Reception,Recurring appointments,A holiday on the third occurrence is shown before save. Editing future visits leaves the past intact.
+AC-040,TBL-040,Reception,Group bookings,A coordinator sees timing and charges without another guest’s consultation answers or photos.
+AC-041,TBL-041,Client,Guided guest booking,A first-time guest completes the journey by phone and receives an opaque management link.
+AC-042,TBL-042,Client,Client account,A matching display name or unverified phone number alone cannot claim another person’s history.
+AC-043,TBL-043,Client,Self-service changes,A used or revoked management link cannot edit another visit. Confirmation reflects the updated date.
+AC-044,TBL-044,Client,Reminders and calendar,Rescheduling invalidates queued old reminders. Calendar updates preserve the event identifier and omit sensitive notes.
+AC-045,TBL-045,Reception,Walk-ins and queue,Two desks assigning the last chair cannot both confirm. Waiting guests see no private names.
+AC-046,TBL-046,Reception,Calendar operations,Moving a ticket into maintenance fails. Agenda and day views agree after refresh.
+AC-047,TBL-047,Reception,Arrival and check-in,An early arrival checks in without consuming another customer’s station. Duplicate check-in is harmless.
+AC-048,TBL-048,Practitioner,Client preferences,An assigned specialist sees necessary preferences. A public display and marketing export do not.
+AC-049,TBL-049,Practitioner,Consultation forms,Changing a form version retains earlier answers and prompts a new review when policy requires it.
+AC-050,TBL-050,Client,Consent records,Declining optional marketing or photography does not block an otherwise eligible appointment.
+AC-051,TBL-051,Practitioner,Practitioner day view,A substitute receives access only after reassignment. Old assignments lose access on refresh.
+AC-052,TBL-052,Practitioner,Service readiness,The start action blocks when required reviews are absent. No automated medical clearance is issued.
+AC-053,TBL-053,Practitioner,Stage timers and handoff,Reloading a tablet preserves elapsed time. A duplicate completion cannot consume product twice.
+AC-054,TBL-054,Reception,Overruns and recovery,Extending into another reservation requires a conflict resolution and never silently displaces a guest.
+AC-055,TBL-055,Practitioner,Service history,A correction preserves the author and prior version. Reception cannot see restricted formulas or notes.
+AC-056,TBL-056,Practitioner,Private photo vault,Direct public access fails. Revocation removes publication and stops new access to affected assets.
+AC-057,TBL-057,Practitioner,Sanitation and reset,"An unfinished mandatory reset prevents reuse, even after the predicted buffer ends."
+AC-058,TBL-058,Client,Extra service approval,"A declined treatment upgrade leaves price, chair duration and stock reservations unchanged."
+AC-059,TBL-059,Client,Completion and aftercare,Only the delivered service version supplies aftercare. A new booking still checks fresh availability.
+AC-060,TBL-060,Manager,Complaints and corrections,A corrective appointment consumes real capacity and is distinguishable from a new revenue sale.
+AC-061,TBL-061,Reception,Salon POS,An unapproved extra cannot reach the invoice. A counter product sale needs no appointment.
+AC-062,TBL-062,Finance,Deposit handling,A late deposit after hold expiry enters review. It cannot force a reservation or count twice as revenue.
+AC-063,TBL-063,Reception,Cash and QRIS,A client screenshot never settles a payment. The same verified merchant reference cannot fund two bookings.
+AC-064,TBL-064,Client,Invoice and receipt,Totals reconcile to the payment ledger. Reprinting preserves the original number and excludes consultation data.
+AC-065,TBL-065,Finance,Tax and discounts,Allocated line amounts sum exactly to the invoice. An updated rate cannot change a posted sale.
+AC-066,TBL-066,Manager,Refund and void,Parallel refunds cannot exceed the collected amount. Repeated requests reverse loyalty and commission only once.
+AC-067,TBL-067,Finance,Tips and commission,A split sums to the agreed pool after rounding. A later refund posts a linked adjustment to the next open period.
+AC-068,TBL-068,Reception,Cash drawer,Cash refunds reduce expected drawer total. QRIS payments and tips paid digitally never inflate it.
+AC-069,TBL-069,Finance,Ledger and settlement,Every posted journal balances. Importing the same settlement twice does not duplicate fees or bank receipts.
+AC-070,TBL-070,Owner,Membership and gift credit,Two redemptions cannot overspend the available balance. Disable issuance without breaking existing reconciliation.
+AC-071,TBL-071,Stock,Retail and consumables,One 1 L bottle received and 35 mL consumed leaves 965 mL in the correct location.
+AC-072,TBL-072,Stock,Service recipes,A replay consumes one dose. A refund after treatment never automatically restocks an opened product.
+AC-073,TBL-073,Stock,Purchases and receiving,Receiving half a purchase order twice with the same receipt ID records only the first delivery.
+AC-074,TBL-074,Stock,Stock controls,A recalled lot is excluded from sale and use. In-transit quantities reconcile across both branches.
+AC-075,TBL-075,Manager,Equipment maintenance,Taking a device offline prevents new holds and lists the bookings that require intervention.
+AC-076,TBL-076,Manager,Staff lifecycle,Offboarding revokes sessions and moves future appointments to an explicit reassignment list.
+AC-077,TBL-077,Manager,Attendance and leave,Approved leave marks overlapping visits for action. An edited timesheet preserves its original entry.
+AC-078,TBL-078,Finance,Payout statements,A practitioner sees only their statement. Locked periods cannot be silently recalculated.
+AC-079,TBL-079,Finance,Salon expenses,An approved expense posts once. A purchase already capitalized as stock is not counted twice.
+AC-080,TBL-080,Manager,Opening and closing,A shift with an unexplained variance cannot silently close. The next manager sees the handover.
+AC-081,TBL-081,Manager,Client relationship tools,Shared phone numbers never auto-merge different clients. A merge preserves original consent provenance.
+AC-082,TBL-082,Client,Loyalty rewards,Replaying checkout awards points once. Refunding a qualifying line reverses the associated benefit.
+AC-083,TBL-083,Manager,Campaigns and vouchers,The last eligible code redemption commits once. Promotional discount cannot exceed the eligible price.
+AC-084,TBL-084,Manager,Automated follow-up,A client withdrawing consent after scheduling receives no campaign. Booking reminders remain separately controlled.
+AC-085,TBL-085,Client,Reviews and referrals,A private complaint never appears on the public profile. Self-referrals cannot earn a credit.
+AC-086,TBL-086,Owner,Owner dashboard,Dashboard totals match the same period and outlet ledger. Incomplete data is labeled with a cutoff.
+AC-087,TBL-087,Manager,Capacity analytics,A processing interval contributes to chair occupancy without overstating practitioner hands-on time.
+AC-088,TBL-088,Manager,Retention reporting,Use completed visits and mature cohorts. A never-attended cancellation is excluded from retention.
+AC-089,TBL-089,Owner,Inventory and margin reporting,A product price change cannot rewrite historical margin. A missing cost displays as unknown.
+AC-090,TBL-090,Finance,Custom reports,Changing a saved report filter cannot access another outlet. CSV text cells starting with formulas remain inert.
+AC-091,TBL-091,Client,Privacy center,An export excludes other guests. Restricted transaction records remain segregated when a profile is anonymized.
+AC-092,TBL-092,Engineer,Security verification,"Cross-branch requests, revoked sessions, replayed callbacks and invalid origins fail safely with redacted audit data."
+AC-093,TBL-093,Reception,Offline and failure recovery,An outage cannot confirm a contested appointment. Reconnecting after a timeout retrieves the existing operation result.
+AC-094,TBL-094,Engineer,Quota and load controls,Replay a measured busy day. Show headroom for each limit and a tested manual fallback for service interruption.
+AC-095,TBL-095,Engineer,Production monitoring,Simulate a failed notification and late payment. Each can be traced without personal data in logs.
+AC-096,TBL-096,Engineer,Backup and recovery,"Verify bookings, active claims, consent, open deposits and balanced journals after restore. Record elapsed recovery time."
+AC-097,TBL-097,Engineer,Continuous delivery,A broken migration blocks release. Production secrets are unavailable to untrusted previews.
+AC-098,TBL-098,QA,Acceptance suite,"Record distinct outcomes for automated tests, physical devices, merchant checks and blocked items. Fail critical regressions."
+AC-099,TBL-099,Owner,Pilot outlet onboarding,"A rehearsal covers arrival, chair handoff, a deposit, checkout, cancellation and closing. Sample data never reaches production."
+AC-100,TBL-100,Owner,Release and handover,"All 99 predecessors have evidence. Record actual release identity, pilot outcome and rollback proof. Unavailable external checks stay open."

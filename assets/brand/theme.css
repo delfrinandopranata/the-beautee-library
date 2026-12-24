@@ -1,0 +1,6 @@
+@font-face{font-family:Library;src:url('../fonts/CormorantGaramond_700Bold.ttf');font-weight:700;font-display:swap}
+@font-face{font-family:Library;src:url('../fonts/CormorantGaramond_400Regular_Italic.ttf');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:DM;src:url('../fonts/DMSans_400Regular.ttf');font-weight:400;font-display:swap}
+@font-face{font-family:DM;src:url('../fonts/DMSans_700Bold.ttf');font-weight:700;font-display:swap}
+:root{--background:#FCF8F3;--foreground:#2C2024;--card:#FFFFFF;--primary:#59283B;--primary-foreground:#FFF9F4;--muted:#F3E8E5;--muted-foreground:#69515A;--accent:#EBCBC3;--border:#D9C7C5;--ring:#803254;--radius:16px;--serif:Library,Georgia,serif;--sans:DM,Arial,sans-serif}
+[data-theme=dark]{--background:#241A20;--foreground:#FCF8F3;--card:#37232B;--primary:#F3CDD2;--primary-foreground:#321F28;--muted:#492F3B;--muted-foreground:#E8D3DB;--accent:#6B3D52;--border:#876778;--ring:#FFD0A6}
