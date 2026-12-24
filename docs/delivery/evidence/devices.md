@@ -12,7 +12,7 @@ What has run where, kept apart from what only looks ready. Update a row only aft
 | Edge | Same engine as Chromium. No separate project | **Not run** |
 | Safari on a Mac | By hand. Playwright's WebKit is close to Safari but is not Safari | **Not run** |
 
-That run failed as a whole on one Chromium test (TBL-070), not in these engines. A failure in Firefox or WebKit is a finding, not a reason to remove a project. Offline use and updates are tested in Chromium only, because Playwright drives service workers only there.
+These engines passed in both attempts of that run. One Chromium test (TBL-070) failed in the first attempt, and the second attempt passed as a whole. A failure in Firefox or WebKit is a finding, not a reason to remove a project. Offline use and updates are tested in Chromium only, because Playwright drives service workers only there.
 
 ## Real devices
 
