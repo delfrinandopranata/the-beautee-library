@@ -130,7 +130,7 @@ export function clientRoutes(app: App): void {
         sql`SELECT kind, state, due_at AS dueAt FROM privacy_requests WHERE client_id = ${c.id} AND state IN ('open','verified')`,
         money
           ? sql`SELECT COUNT(*) AS invoices, COALESCE(SUM(earned),0) - COALESCE((SELECT SUM(r.earned) FROM refunds r JOIN invoices x ON x.id = r.invoice_id
-                WHERE x.client_id = ${c.id} AND x.branch_id = ${b.id} AND r.state = 'succeeded'),0) AS net, MAX(settled_at) AS last
+                WHERE x.client_id = ${c.id} AND x.branch_id = ${b.id} AND x.state = 'settled' AND r.state = 'succeeded'),0) AS net, MAX(settled_at) AS last
               FROM invoices WHERE client_id = ${c.id} AND branch_id = ${b.id} AND state = 'settled'`
           : sql`SELECT NULL AS invoices WHERE 0`,
         sql`SELECT v.completed_at + MIN(sv.rebook_days) * 86400 AS at FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id

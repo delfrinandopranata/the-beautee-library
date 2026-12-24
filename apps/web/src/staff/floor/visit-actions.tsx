@@ -47,7 +47,7 @@ export function OutcomeText({ outcome, exempt }: { outcome: Outcome; exempt?: bo
 }
 
 export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { visit: VisitDetail; reason: Reason | null; onClose(): void; onStale(): void }) {
-  const { t, time } = useI18n();
+  const { t, time, money } = useI18n();
   const b = useBranch();
   const { can } = useSession();
   const [reason, setReason] = useState<Reason>('client');
@@ -56,7 +56,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
   const [changed, setChanged] = useState(false);
   const save = useAction({
     refresh: visitLists(b.id),
-    success: reason === 'no_show' ? 'desk.no_show_done' : 'desk.cancel_done',
+    success: reason === 'no_show' ? 'desk.no_show_done' : reason === 'salon' && v.salonWaits > 0 ? 'desk.cancel_done_waits' : 'desk.cancel_done',
     onDone: onClose,
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: start fresh each time the dialog opens
@@ -69,6 +69,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
     save.reset();
   }, [initial]);
   const outcome = v.outcomes[reason];
+  const waits = reason === 'salon' && v.salonWaits > 0;
   const tooEarly = reason === 'no_show' && Date.now() / 1000 < v.noShowFrom;
   const submit = async () => {
     setChanged(false);
@@ -113,13 +114,17 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
               onValue={setReason}
               options={[
                 { value: 'client', label: t('desk.cancel_client'), hint: t(v.outcomes.client.late ? 'desk.cancel_client_late' : 'desk.cancel_client_hint') },
-                { value: 'salon', label: t('desk.cancel_salon'), hint: t('desk.cancel_salon_hint') },
+                { value: 'salon', label: t('desk.cancel_salon'), hint: t(v.salonWaits > 0 ? 'desk.cancel_salon_waits' : 'desk.cancel_salon_hint') },
               ]}
             />
           </div>
         )}
         {tooEarly ? (
           <Note tone="attention">{t('desk.no_show_from', { time: time(v.noShowFrom, v.branch.timeZone) })}</Note>
+        ) : waits ? (
+          <Note tone="attention" live title={changed ? t('desk.fee_changed') : undefined}>
+            {t('desk.salon_waits', { amount: money(v.salonWaits) })}
+          </Note>
         ) : (
           <Note tone={(exempt ? 0 : outcome.fee) > 0 ? 'attention' : 'info'} live title={changed ? t('desk.fee_changed') : undefined}>
             <OutcomeText outcome={outcome} exempt={exempt} />

@@ -29,8 +29,13 @@ export const ACCOUNT = {
   commission: '5200',
   fees: '5300',
   cashVariance: '5500',
+  cashRounding: '5510',
   goodwill: '5600',
+  badDebt: '5700',
 } as const;
+
+/** Where each kind of line is earned, or owed until it is used. */
+export const REVENUE = { service: ACCOUNT.service, product: ACCOUNT.retail, package: ACCOUNT.packages, membership: ACCOUNT.membership, gift: ACCOUNT.credit } as const;
 
 export type Channel = 'cash' | 'qris' | 'card' | 'transfer' | 'credit';
 

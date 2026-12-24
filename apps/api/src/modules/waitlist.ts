@@ -401,12 +401,19 @@ export function waitlistRoutes(app: App): void {
     summary: 'Take an offered time. The time is only reserved now, so it can turn out to be gone',
     access: 'guest',
     params: () => z.object({ id }),
-    body: () => obj({ acceptTotal: z.number().int().min(0), policyId: id.nullable() }),
+    body: () =>
+      obj({ acceptTotal: z.number().int().min(0), acceptMax: z.number().int().min(0).optional(), acceptDeposit: z.number().int().min(0).default(0), policyId: id.nullable() }),
     handler: async (ctx, { params, body }) => {
       const { o, e } = await findOffer(ctx, params.id);
       if (o.state !== 'open' || o.expires_at <= ctx.now) throw conflict('offer_over');
       const d = await offerView(ctx, o, e);
-      if (d.quote.total !== body.acceptTotal || (d.policy?.id ?? null) !== body.policyId) throw conflict('quote_changed');
+      if (
+        d.quote.total !== body.acceptTotal ||
+        d.quote.totalMax !== (body.acceptMax ?? d.quote.totalMax) ||
+        d.deposit !== body.acceptDeposit ||
+        (d.policy?.id ?? null) !== body.policyId
+      )
+        throw conflict('quote_changed');
       const placed = await placeAt(ctx, d.b, d.items, o.starts, { ignoreLead: true }).catch((error) => {
         if (error instanceof ApiError && error.code === 'slot_unavailable') return null;
         throw error;
@@ -504,8 +511,8 @@ export function waitlistRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
       checkWish(ctx, b, body);
-      await priceSelections(ctx, b.id, body.selections);
       if (!body.clientId && !body.contact) throw invalid('contact_required');
+      await Promise.all([priceSelections(ctx, b.id, body.selections), body.clientId ? clientHere(ctx, b.id, body.clientId) : null]);
       const fresh = body.clientId || !body.contact ? null : newClient(body.contact, 'reception', body.locale ?? ctx.locale);
       const clientId = body.clientId ?? fresh?.id ?? '';
       const entry = entryInsert(b, clientId, ctx.now, body);

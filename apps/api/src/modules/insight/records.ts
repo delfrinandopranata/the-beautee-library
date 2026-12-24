@@ -106,20 +106,20 @@ function source(ctx: Ctx, branchId: string, kind: Kind, r: Range, accounts: stri
           AND NOT EXISTS (SELECT 1 FROM journals j WHERE j.source_type = 'invoice' AND j.source_id = i.id AND j.posted = 1)`,
       );
     case 'returned':
-      return sql`SELECT f.business_date AS date, NULL AS at, f.number AS ref, 'refund' AS what, f.state, f.amount, NULL AS visit_id, f.invoice_id FROM refunds f JOIN tenders t ON t.id = f.tender_id
+      return sql`SELECT f.business_date AS date, NULL AS at, f.number AS ref, 'refund' AS what, f.state, f.amount + f.rounding AS amount, NULL AS visit_id, f.invoice_id FROM refunds f JOIN tenders t ON t.id = f.tender_id
         WHERE f.branch_id = ${branchId} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND t.method <> 'credit'`;
     case 'uncosted':
       return sql`SELECT NULL AS date, m.at, p.name AS ref, 'stock_' || m.kind AS what, '' AS state, NULL AS amount, NULL AS visit_id, NULL AS invoice_id FROM stock_moves m JOIN products p ON p.id = m.product_id
         WHERE m.branch_id = ${branchId} AND m.at >= ${r.start} AND m.at < ${r.end} AND m.kind IN ('sale','consume','waste','sample') AND m.cost IS NULL`;
     case 'visits_decide':
-      return sql`SELECT NULL AS date, v.starts AS at, v.code AS ref, 'decide_' || n.reason AS what, v.state, NULL AS amount, v.id AS visit_id, NULL AS invoice_id FROM interventions n JOIN visits v ON v.id = n.visit_id
+      return sql`SELECT NULL AS date, v.starts AS at, v.code AS ref, 'decide_' || CASE WHEN n.source LIKE 'hours:%' THEN 'hours' WHEN n.source LIKE 'horizon:%' THEN 'horizon' ELSE n.reason END AS what, v.state, NULL AS amount, v.id AS visit_id, NULL AS invoice_id FROM interventions n JOIN visits v ON v.id = n.visit_id
         WHERE n.branch_id = ${branchId} AND n.state = 'open'`;
     case 'cases':
       return sql`SELECT NULL AS date, k.created_at AS at, v.code AS ref, 'case_' || k.origin AS what, k.state, NULL AS amount, v.id AS visit_id, NULL AS invoice_id FROM cases k JOIN visits v ON v.id = k.visit_id
         WHERE k.branch_id = ${branchId} AND k.state <> 'resolved'`;
     default: {
       const pick = compose(
-        "SELECT NULL AS date, COALESCE(t.verified_at, t.created_at) AS at, COALESCE(i.number, v.code, '') AS ref, 'paid_' || t.channel AS what, t.state, t.amount, COALESCE(t.visit_id, i.visit_id) AS visit_id, t.invoice_id FROM tenders t LEFT JOIN invoices i ON i.id = t.invoice_id LEFT JOIN visits v ON v.id = t.visit_id ",
+        "SELECT NULL AS date, COALESCE(t.verified_at, t.created_at) AS at, COALESCE(i.number, v.code, '') AS ref, 'paid_' || t.channel AS what, t.state, t.amount + t.rounding AS amount, COALESCE(t.visit_id, i.visit_id) AS visit_id, t.invoice_id FROM tenders t LEFT JOIN invoices i ON i.id = t.invoice_id LEFT JOIN visits v ON v.id = t.visit_id ",
         sql`WHERE t.branch_id = ${branchId} AND `,
       );
       return kind === 'unverified'

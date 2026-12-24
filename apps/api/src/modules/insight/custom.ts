@@ -47,7 +47,7 @@ export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
       sold: { sql: 'SUM(qty)', unit: 'count' },
       bills: { sql: 'COUNT(DISTINCT bill)', unit: 'count' },
     },
-    // Returns are rows of their own on the date of the credit note.
+    // Returns are rows of their own on the date of the credit note. A cancelled sale is left out as a whole.
     from: (b, r, title) =>
       compose(
         `SELECT i.business_date AS date, l.kind, l.${title} AS item, `,
@@ -57,7 +57,8 @@ export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
         `l.${title}`,
         sql`, -json_extract(x.value,'$.amount'), -json_extract(x.value,'$.tax'), 0, 0, NULL
         FROM refunds f JOIN json_each(f.lines) x JOIN invoice_lines l ON l.id = json_extract(x.value,'$.lineId')
-        WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND l.kind IN ('service','product')`,
+        WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND l.kind IN ('service','product')
+          AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.id = f.invoice_id AND i.state = 'void')`,
       ),
   },
   visits: {

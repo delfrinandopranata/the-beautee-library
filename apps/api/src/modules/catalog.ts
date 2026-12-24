@@ -465,6 +465,11 @@ export function catalogRoutes(app: App): void {
     },
   });
 
+  /** Text, price and steps are the same wherever a service is sold, so changing them takes the permission in each of those outlets. */
+  const needWhereSold = async (ctx: Ctx, serviceId: string) => {
+    for (const s of await ctx.db.all<{ branch_id: string }>(sql`SELECT branch_id FROM service_branches WHERE service_id = ${serviceId}`)) need(ctx, 'catalog.manage', s.branch_id);
+  };
+
   write(app, {
     path: '/v1/services/:id/versions',
     tag: 'catalog',
@@ -482,6 +487,7 @@ export function catalogRoutes(app: App): void {
       }),
     handler: async (ctx, { params, body }) => {
       const actor = needAnywhere(ctx, 'catalog.manage');
+      await needWhereSold(ctx, params.id);
       const versionId = newId('sv');
       const at = body.publishAt === null ? null : Math.max(body.publishAt, ctx.now);
       return {
@@ -508,6 +514,7 @@ export function catalogRoutes(app: App): void {
     params: () => z.object({ id, versionId: id }),
     handler: async (ctx, { params }) => {
       needAnywhere(ctx, 'catalog.manage');
+      await needWhereSold(ctx, params.id);
       return {
         body: { ok: true },
         write: [
@@ -529,6 +536,7 @@ export function catalogRoutes(app: App): void {
     body: () => obj({ versionId: id, effectiveAt: instant.nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'catalog.manage');
+      await needWhereSold(ctx, params.id);
       const at = Math.max(body.effectiveAt ?? ctx.now, ctx.now);
       return {
         body: { effectiveAt: at },
@@ -566,7 +574,9 @@ export function catalogRoutes(app: App): void {
       const wanted = [...new Set(body.branchIds ?? sold)];
       const added = wanted.filter((b) => !sold.includes(b));
       const removed = sold.filter((b) => !wanted.includes(b));
-      for (const b of [...added, ...removed]) need(ctx, 'catalog.manage', b);
+      // Category and visibility are the same in every outlet that sells it.
+      const shared = body.categoryId !== undefined || body.status !== undefined;
+      for (const b of [...added, ...removed, ...(shared ? sold : [])]) need(ctx, 'catalog.manage', b);
       return {
         body: { ok: true },
         write: [

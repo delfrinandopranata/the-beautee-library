@@ -64,7 +64,12 @@ export function Handoff({ w }: { w: Work }) {
           {item && item.colleagues.length > 0 ? (
             <div className="grid gap-2">
               <p className="font-bold">{t('care.handoff.to')}</p>
-              <Choices label={t('care.handoff.to')} value={to} onValue={setTo} options={item.colleagues.map((c) => ({ value: c.id, label: c.name }))} />
+              <Choices
+                label={t('care.handoff.to')}
+                value={to}
+                onValue={setTo}
+                options={item.colleagues.map((c) => ({ value: c.id, label: c.name, hint: c.onShift ? undefined : t('care.handoff.off_shift') }))}
+              />
             </div>
           ) : (
             <Note tone="attention">{t('care.handoff.nobody')}</Note>

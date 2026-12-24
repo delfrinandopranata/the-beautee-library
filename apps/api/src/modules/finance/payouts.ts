@@ -10,6 +10,7 @@ import { csvFile } from './books.ts';
 import { checkPeople } from './cart.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
+import { adjustWrites, ask, pendingRequests } from './requests.ts';
 
 interface Period {
   id: string;
@@ -101,9 +102,9 @@ export function payoutRoutes(app: App): void {
     access: 'staff',
     params: branchParams,
     handler: async (ctx, { params }) => {
-      need(ctx, 'payouts.manage', params.branchId);
+      const actor = need(ctx, 'payouts.manage', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
-      const [periods, open, staff] = await Promise.all([
+      const [periods, open, staff, waiting] = await Promise.all([
         ctx.db.all<{
           date_to: string;
         }>(sql`SELECT p.id, p.date_from AS dateFrom, p.date_to AS dateTo, p.state, (SELECT COALESCE(SUM(total), 0) FROM payout_statements s WHERE s.period_id = p.id) AS total
@@ -113,9 +114,10 @@ export function payoutRoutes(app: App): void {
           args: [params.branchId],
         }),
         outletStaff(ctx, params.branchId),
+        pendingRequests(ctx, params.branchId, 'adjustment'),
       ]);
       const last = (periods as unknown as { dateTo: string }[])[0]?.dateTo;
-      return { today: date, periods, open, staff, nextFrom: last ? addDays(last, 1) : null };
+      return { today: date, periods, open, staff, ...waiting, me: actor.staffId, nextFrom: last ? addDays(last, 1) : null };
     },
   });
 
@@ -252,43 +254,25 @@ export function payoutRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/earnings/adjust',
     tag: 'payouts',
-    summary: 'Add or take back an agreed amount for one person, with the reason they will see',
+    summary: 'Add or take back an agreed amount for one person, with the reason they will see. A change to one’s own earnings waits for a second person',
     access: 'staff',
     params: branchParams,
     body: () => obj({ staffId: id, amount: z.number().int().min(-1_000_000_000).max(1_000_000_000), note: required(200) }),
     handler: async (ctx, { params, body }) => {
-      need(ctx, 'payouts.manage', params.branchId);
+      const actor = need(ctx, 'payouts.manage', params.branchId);
       if (body.amount === 0) throw invalid('invalid_value');
       const [{ date }] = await Promise.all([
         outlet(ctx, params.branchId),
         checkPeople(ctx, params.branchId, { lines: [], splits: {}, tips: [{ staffId: body.staffId, amount: 1 }] }),
       ]);
+      const change = { branchId: params.branchId, date, staffId: body.staffId, amount: body.amount, note: body.note };
+      // Somebody else has to agree to a change of one's own earnings.
+      if (body.staffId === actor.staffId) return ask(ctx, { ...change, kind: 'adjustment' });
       const adjustId = newId('adj');
       return {
         status: 201,
-        body: { id: adjustId },
-        write: [
-          insert('earnings', {
-            id: newId('ern'),
-            branch_id: params.branchId,
-            staff_id: body.staffId,
-            kind: 'adjustment',
-            amount: body.amount,
-            date,
-            source: adjustId,
-            note: body.note,
-            created_at: ctx.now,
-          }),
-          ...journalWrites(ctx, {
-            branchId: params.branchId,
-            date,
-            source: { type: 'earning_adjustment', id: adjustId },
-            entries: [
-              [ACCOUNT.commission, body.amount],
-              [ACCOUNT.commissionDue, -body.amount],
-            ],
-          }),
-        ],
+        body: { id: adjustId, state: 'approved' },
+        write: adjustWrites(ctx, { ...change, id: adjustId }),
         audit: { action: 'payout.adjust', target: body.staffId, branchId: params.branchId, detail: { amount: body.amount } },
       };
     },

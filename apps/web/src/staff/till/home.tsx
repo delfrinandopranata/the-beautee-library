@@ -147,9 +147,9 @@ function Lists({ till }: { till: Till }) {
                         {t('pos.discount_waits')}
                       </Badge>
                     )}
-                    {s.voiding && (
+                    {s.closing && (
                       <Badge tone="attention" icon={Undo2}>
-                        {t('pos.void_waits')}
+                        {t(s.closing === 'void' ? 'pos.void_waits' : 'pos.write_off_waits')}
                       </Badge>
                     )}
                     {s.state === 'draft' ? (
@@ -186,8 +186,8 @@ function Lists({ till }: { till: Till }) {
                         {t('pos.state.void')}
                       </Badge>
                     ) : (
-                      <Badge tone="success" icon={CircleCheck}>
-                        {t('pos.state.settled')}
+                      <Badge tone={s.writtenOff > 0 ? 'neutral' : 'success'} icon={s.writtenOff > 0 ? Undo2 : CircleCheck}>
+                        {t(s.writtenOff > 0 ? 'pos.written_off' : 'pos.state.settled')}
                       </Badge>
                     )}
                     <span className="tabular font-bold">{money(s.total)}</span>

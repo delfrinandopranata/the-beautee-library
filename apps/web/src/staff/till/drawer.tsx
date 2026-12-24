@@ -9,6 +9,7 @@ import { useAction } from '@/lib/use-action';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
 import { FormSheet } from './draft-sheets.tsx';
+import { AloneBadge } from './ending.tsx';
 
 interface Account {
   code: string;
@@ -33,8 +34,10 @@ interface Current {
 interface Drawers {
   current: Current | null;
   moves: { id: string; kind: 'in' | 'out'; amount: number; reason: string; accountId: string; accountEn: string; at: number; actor: string | null }[];
-  past: { id: string; date: string; openedAt: number; closedAt: number; counted: number; variance: number }[];
+  past: { id: string; date: string; openedAt: number; closedAt: number; counted: number; variance: number; alone: number }[];
   lastCounted: number;
+  /** Nobody else could accept a difference. */
+  alone: boolean;
   accounts: Account[];
   moveAccounts: { in: string[]; out: string[] };
   staff: { id: string; name: string }[];
@@ -55,7 +58,7 @@ export default function Drawer() {
           <>
             {!d.current && <Opening last={d.lastCounted} />}
             {d.current?.state === 'open' && <Shift data={d} current={d.current} />}
-            {d.current?.state === 'counted' && <Difference current={d.current} />}
+            {d.current?.state === 'counted' && <Difference current={d.current} alone={d.alone} />}
             {d.past.length > 0 && (
               <Section title={t('pos.past_shifts')}>
                 <List>
@@ -78,6 +81,7 @@ export default function Drawer() {
                           ) : (
                             <Badge tone="attention">{t(p.variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: money(Math.abs(p.variance)) })}</Badge>
                           )}
+                          {p.alone === 1 && <AloneBadge />}
                           <span className="tabular font-bold">{money(p.counted)}</span>
                         </>
                       }
@@ -252,7 +256,7 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
   );
 }
 
-function Difference({ current: c }: { current: Current }) {
+function Difference({ current: c, alone }: { current: Current; alone: boolean }) {
   const { t, money } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
@@ -271,9 +275,9 @@ function Difference({ current: c }: { current: Current }) {
           <Field label={t('pos.difference_note')}>
             <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
-          {c.mine && <Note tone="attention">{t('error.second_person_required')}</Note>}
+          {c.mine && !alone && <Note tone="attention">{t('error.second_person_required')}</Note>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" busy={close.busy} disabled={!note.trim() || c.mine}>
+            <Button type="submit" busy={close.busy} disabled={!note.trim() || (c.mine && !alone)}>
               {t('pos.accept_difference')}
             </Button>
             <Button variant="outline" busy={close.busy} disabled={!note.trim()} onClick={() => send(false)}>

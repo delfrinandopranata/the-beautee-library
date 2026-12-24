@@ -7,6 +7,7 @@ import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, money, obj, read, required, text, version, write } from '../../core/router.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
+import { approval, isAlone } from './two-people.ts';
 
 /** Where cash can come from or go to without an expense form. */
 const MOVES = {
@@ -30,12 +31,13 @@ interface DrawerRow {
   counted_at: number | null;
   closed_by: string | null;
   closed_at: number | null;
+  alone: number;
   version: number;
 }
 
 const cash = (drawerId: string) => sql`SELECT
-  (SELECT COALESCE(SUM(amount), 0) FROM tenders WHERE drawer_id = ${drawerId} AND method = 'cash' AND state IN ('verified','unmatched')) AS cashSales,
-  (SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE drawer_id = ${drawerId} AND state = 'succeeded') AS cashRefunds,
+  (SELECT COALESCE(SUM(amount + rounding), 0) FROM tenders WHERE drawer_id = ${drawerId} AND method = 'cash' AND state IN ('verified','unmatched')) AS cashSales,
+  (SELECT COALESCE(SUM(amount + rounding), 0) FROM refunds WHERE drawer_id = ${drawerId} AND state = 'succeeded') AS cashRefunds,
   (SELECT COALESCE(SUM(amount), 0) FROM cash_moves WHERE drawer_id = ${drawerId} AND kind = 'in') AS cashIn,
   (SELECT COALESCE(SUM(amount), 0) FROM cash_moves WHERE drawer_id = ${drawerId} AND kind = 'out') AS cashOut`;
 
@@ -65,7 +67,7 @@ export function drawerRoutes(app: App): void {
           FROM drawers d LEFT JOIN users u ON d.opened_by = 'staff:' || u.id LEFT JOIN users k ON d.counted_by = 'staff:' || k.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed'`,
         sql`SELECT m.id, m.kind, m.amount, m.reason, m.account, a.name_id AS accountId, a.name_en AS accountEn, m.at, u.name AS actor FROM cash_moves m JOIN drawers d ON d.id = m.drawer_id JOIN accounts a ON a.code = m.account
           LEFT JOIN users u ON m.actor = 'staff:' || u.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed' ORDER BY m.at, m.id LIMIT 200`,
-        sql`SELECT id, business_date AS date, opened_at AS openedAt, closed_at AS closedAt, counted, variance FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC LIMIT 30`,
+        sql`SELECT id, business_date AS date, opened_at AS openedAt, closed_at AS closedAt, counted, variance, alone = 1 AS alone FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC LIMIT 30`,
         sql`SELECT counted FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC, opened_at DESC LIMIT 1`,
       ]);
       const now = (current as (Record<string, unknown> & { mine: number })[])[0];
@@ -73,6 +75,7 @@ export function drawerRoutes(app: App): void {
         current: now ? { ...now, mine: now.mine === 1 } : null,
         moves,
         past,
+        alone: now?.state === 'counted' && now.mine === 1 && (await isAlone(ctx, 'drawer.approve', params.branchId)),
         lastCounted: (last as { counted: number }[])[0]?.counted ?? 0,
         accounts: await ctx.db.all(
           sql`SELECT code, name_id AS nameId, name_en AS nameEn FROM accounts WHERE code IN (SELECT value FROM json_each(${JSON.stringify([...new Set([...MOVES.in, ...MOVES.out])])})) ORDER BY code`,
@@ -213,12 +216,12 @@ export function drawerRoutes(app: App): void {
       const actor = need(ctx, 'drawer.approve', params.branchId);
       const d = await getDrawer(ctx, params.id, params.branchId);
       if (d.state !== 'counted' || d.variance === null) throw conflict('invalid_transition');
-      if (d.counted_by === actor.id && body.accept) throw conflict('second_person_required');
+      const by = await approval(ctx, 'drawer.approve', params.branchId, body.accept ? d.counted_by : null);
       const { date } = await outlet(ctx, params.branchId);
       const note = [d.note, body.note].filter(Boolean).join('\n');
       const step: Statement[] = body.accept
         ? [
-            sql`UPDATE drawers SET state = 'closed', closed_by = ${actor.id}, closed_at = ${ctx.now}, note = ${note}, version = version + 1 WHERE id = ${d.id}`,
+            sql`UPDATE drawers SET state = 'closed', closed_by = ${actor.id}, closed_at = ${ctx.now}, note = ${note}, alone = ${by.alone}, version = version + 1 WHERE id = ${d.id}`,
             ...journalWrites(ctx, {
               branchId: params.branchId,
               date,
@@ -234,8 +237,8 @@ export function drawerRoutes(app: App): void {
           ];
       return {
         body: { state: body.accept ? 'closed' : 'open' },
-        write: [guard('stale_version', sql`(SELECT version FROM drawers WHERE id = ${d.id} AND state = 'counted') = ${body.version}`), ...step],
-        audit: { action: body.accept ? 'drawer.close' : 'drawer.recount', target: d.id, branchId: params.branchId, detail: { variance: d.variance } },
+        write: [guard('stale_version', sql`(SELECT version FROM drawers WHERE id = ${d.id} AND state = 'counted') = ${body.version}`), ...by.guard, ...step],
+        audit: { action: body.accept ? 'drawer.close' : 'drawer.recount', target: d.id, branchId: params.branchId, detail: { variance: d.variance, ...by.detail } },
       };
     },
   });
@@ -274,6 +277,7 @@ export function drawerRoutes(app: App): void {
         expected: d.expected,
         counted: d.counted,
         variance: d.variance,
+        alone: d.alone === 1,
         note: d.note,
         openedAt: d.opened_at,
         countedAt: d.counted_at,

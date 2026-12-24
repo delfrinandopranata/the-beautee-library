@@ -11,7 +11,7 @@
 | Payment | Cash and manual merchant verification initially | Merchant credentials and automatic reconciliation are validated |
 | Daily allowance | 80% for production, 20% for preview. Public booking pauses at 95% (2026-12-24, TBL-094) | Measured use shows another split, or a second outlet opens |
 | Losing a race for a place | The server looks for another free person or chair up to three times before it refuses (2026-12-24, TBL-032) | Logs show repeated retries |
-| Currency | One per salon, rupiah or ringgit, because all outlets share one price list. Amounts are whole rupiah or sen (2026-12-24, TBL-005). Alternative: a price list per outlet. The owner may switch until a visit, bill or delivery exists. Prices then keep the number they were typed with, as new versions. Cash totals are not rounded to 5 sen. Rollback: migration 0015 only replaces the column check | Outlets in two countries share one installation |
+| Currency | One per salon, rupiah or ringgit, because all outlets share one price list. Amounts are whole rupiah or sen (2026-12-24, TBL-005). Alternative: a price list per outlet. The owner may switch until a visit, bill or delivery exists. Prices then keep the number they were typed with, as new versions. Cash that settles a ringgit bill is rounded to the nearest 5 sen, see Cash rounding. Rollback: migration 0015 only replaces the column check | Outlets in two countries share one installation |
 | Unbilled visits | `visits.billed`, kept by triggers on invoices, instead of a search through recent invoices (2026-12-24, TBL-094). Rollback: drop the triggers, index and column and restore the search | A visit may have several bills |
 | Private media | Disabled by default | Access controls, lawful basis, retention and approved storage are demonstrated |
 
@@ -31,3 +31,30 @@ Made by the security thread. Each can be undone by reverting the commit that nam
 | Statement line seen before | It becomes an exception and is not posted again | Refuse the whole statement | None | TBL-069 |
 | Backups | Encrypted file made by the owner, with a restore drill | A scheduled copy to R2, which the Free operating plan keeps off | None | TBL-096 |
 | Ended invitations, queue entries without a visit | Removed after 30 days, the owner can change it | Keep them | Older ones are removed by the next runs | TBL-091 |
+
+## Limits in booking, team and stock, 24 December 2026
+
+Made while closing known limits. Each can be undone by reverting the commit that names it.
+
+| Topic | Choice | Considered | Effect on existing records | Tasks |
+|---|---|---|---|---|
+| Shorter opening hours or a nearer booking limit | Confirmed visits keep their time and join the list to decide. The screen says how many before it saves | Refuse the change while visits exist, or move them | None | TBL-005, TBL-046 |
+| Series beyond the booking limit | Not listed, because a repeat booking may reach further on purpose | List every later visit | None | TBL-039 |
+| Handing a service to someone off shift | Allowed. Those on shift come first and the others are marked | Forbid it, which leaves nobody to take over when a stand-in has no roster | None | TBL-053 |
+| Online start times | Only times on the outlet's grid. The desk may still book in between | Round the time | None | TBL-032 |
+| Cancelling after arrival | Reception does it | Keep it online until the start time | None | TBL-037, TBL-043 |
+| Birthdays on 29 February | Greeted on 28 February in other years | 1 March | None | TBL-084 |
+| Leave across New Year | Each day counts in its own year | Count all in the first year | Earlier requests are split by calendar days | TBL-077 |
+| Delivery without a cost | Stays unknown, also for a lot it joins | Count it as free | None, zeros already saved stay | TBL-073 |
+| Pace of messages | Up to 40 every five minutes until the day has used 60% of its allowance | A paid plan, or 20 every 50 minutes | None | TBL-083, TBL-094 |
+| Deposit not paid after a waiting list offer | The client goes back to their place and the next person gets the time | Take them off the list | None | TBL-038 |
+| Gift codes at the till | Only codes that lead nowhere count towards the 20 in 15 minutes | Count every use | None | TBL-070 |
+| Cash rounding in ringgit | Only the cash that settles a bill is rounded to 5 sen, the difference goes to account 5510, and part payments in cash are in steps of 5 sen. Refunds of one cash payment add up to exactly the cash received | Round every way of paying at the counter. Bank Negara Malaysia rounds the total bill and does not name cash only | Migration 0016 adds a column that is 0 for earlier payments | TBL-005, TBL-066 |
+| Ending a bill that is not paid in full | Void once every payment went back, or write off the rest to account 5700. Packages, memberships and gift cards cannot be written off, because they were never handed out | Leave it open | None | TBL-066, TBL-067 |
+| Second person in a salon of one | Voids, write-offs, refunds, expenses, drawer differences, manual journals and changes to one's own earnings need a second person. With no other active person who may approve, one person does both and it is marked in the list and the history | Lock the owner out | Migration 0016 | TBL-067, TBL-069, TBL-078 |
+| Money that arrives after a bill is done | Kept apart in account 2900 with a link to its bill, then given back as a refund. A payment above what is owed is kept apart as a whole, so the bill stays open | Split it over the bill and the rest | None | TBL-066 |
+| Client of another outlet at the desk | Found by the full phone number only, and choosing them is recorded with the colleague's name | Forbid it, or show clients of all outlets | None | TBL-034 |
+| Late cancellation called the salon's own | Cancelled at once. Someone who may waive fees decides about the fee, and the deposit waits | Trust reception, or block the cancellation | None, earlier ones stay as they were | TBL-037 |
+| Shared plans and services | Membership plans and services sold in several outlets are changed by someone who manages all of those outlets | A copy for each outlet | None. A manager of one outlet asks the owner | TBL-022, TBL-070 |
+| Sign-in addresses of colleagues | Only people who manage the team see them | Show them to everyone | None | TBL-006 |
+| Typed reasons next to money when a client is erased | The words are removed, amounts and accounts stay | Keep the reasons | Three triggers allow removing words only | TBL-091 |

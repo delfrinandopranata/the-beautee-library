@@ -2,15 +2,16 @@ import { CircleCheck, Clock, Printer, RotateCcw, TriangleAlert, Undo2, X } from 
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Field, Input, Note } from '@/components/ui';
+import { Badge, Button, Note } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { BackLink, List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, type IssuedSale, useMoneyKeys, useOutletPath } from './data.ts';
-import { FormSheet } from './draft-sheets.tsx';
+import { EndButtons, Ended, EndRequest, LateSheet } from './ending.tsx';
 import type { GiftCode } from './gift-codes.tsx';
 import { PaySheet, VerifySheet } from './pay.tsx';
+import { ReasonSheet } from './reason-sheet.tsx';
 import { RefundSheet } from './refund-sheet.tsx';
 import { Totals } from './totals.tsx';
 
@@ -24,10 +25,10 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
   const refresh = useMoneyKeys();
   const [way, setWay] = useState<Channel | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'refund' | 'void' | null>(null);
+  const [refunding, setRefunding] = useState(false);
+  const [late, setLate] = useState<{ tenderId: string | null } | null>(null);
   const [dispute, setDispute] = useState<{ id: string; open: boolean } | null>(null);
   const cancel = useAction({ refresh, success: 'pos.payment_cancelled' });
-  const withdraw = useAction({ refresh });
   const zone = s.snapshot.branch.timeZone;
   const owes = s.state === 'issued' || s.state === 'partially_paid';
   const sells = can('pos.sell');
@@ -59,39 +60,14 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
         <div className="min-w-0">
           <div className="mb-5">
             <Badge
-              tone={s.state === 'settled' ? 'success' : s.state === 'void' ? 'destructive' : 'attention'}
-              icon={s.state === 'settled' ? CircleCheck : s.state === 'void' ? Undo2 : Clock}
+              tone={s.totals.writtenOff > 0 ? 'neutral' : s.state === 'settled' ? 'success' : s.state === 'void' ? 'destructive' : 'attention'}
+              icon={s.totals.writtenOff > 0 ? Undo2 : s.state === 'settled' ? CircleCheck : s.state === 'void' ? Undo2 : Clock}
             >
-              {t(STATE[s.state])}
+              {t(s.totals.writtenOff > 0 ? 'pos.written_off' : STATE[s.state])}
             </Badge>
           </div>
-          {s.voidRequest && (
-            <Note
-              tone="attention"
-              className="mb-6"
-              title={t('pos.void_waits')}
-              action={
-                <span className="flex flex-wrap gap-2">
-                  {can('refunds.approve') && !s.voidRequest.mine && (
-                    <Button variant="destructive" busy={withdraw.busy} onClick={() => withdraw.run({ path: at(`sales/${s.id}/void`), body: { version: s.version } })}>
-                      {t('pos.void_approve')}
-                    </Button>
-                  )}
-                  {sells && (
-                    <Button
-                      variant="outline"
-                      busy={withdraw.busy}
-                      onClick={() => withdraw.run({ path: at(`sales/${s.id}/void-request`), body: { version: s.version, reason: null } })}
-                    >
-                      {t('pos.void_withdraw')}
-                    </Button>
-                  )}
-                </span>
-              }
-            >
-              {s.voidRequest.reason}
-            </Note>
-          )}
+          <EndRequest sale={s} />
+          <Ended sale={s} />
           {owes && sells && !s.voidRequest && (
             <Section title={t('pos.take_payment', { amount: money(s.totals.due) })}>
               <div className="flex flex-wrap gap-2">
@@ -114,7 +90,12 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                     end={
                       <>
                         <span className="tabular font-bold">{money(p.amount)}</span>
-                        {can('tenders.verify') && owes && <Button onClick={() => setChecking(p.id)}>{t('pos.check_payment')}</Button>}
+                        {can('tenders.verify') &&
+                          (owes ? (
+                            <Button onClick={() => setChecking(p.id)}>{t('pos.check_payment')}</Button>
+                          ) : (
+                            <Button onClick={() => setLate({ tenderId: p.id })}>{t('pos.late')}</Button>
+                          ))}
                         {sells && (
                           <Button
                             variant="ghost"
@@ -162,6 +143,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                         {date(p.at, zone, 'short')} {time(p.at, zone)}
                         {p.reference && <span className="block break-all">{t('pos.reference_is', { ref: p.reference })}</span>}
                         {p.change !== null && p.change > 0 && <span className="block">{t('pos.change_was', { given: money(p.given ?? 0), change: money(p.change) })}</span>}
+                        {p.rounding !== 0 && <span className="block">{`${t('pos.cash_rounding')} ${p.rounding < 0 ? '−' : ''}${money(Math.abs(p.rounding))}`}</span>}
                       </span>
                     }
                     end={
@@ -171,8 +153,13 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                             {t('pos.disputed')}
                           </Badge>
                         )}
+                        {p.state === 'unmatched' && (
+                          <Badge tone="attention" icon={Undo2}>
+                            {t('pos.not_counted')}
+                          </Badge>
+                        )}
                         <span className="tabular font-bold">{money(p.amount)}</span>
-                        {can('refunds.approve') && !['cash', 'credit'].includes(p.channel) && (
+                        {can('refunds.approve') && p.state !== 'unmatched' && !['cash', 'credit'].includes(p.channel) && (
                           <Button variant="link" onClick={() => setDispute({ id: p.id, open: p.state !== 'disputed' })}>
                             {t(p.state === 'disputed' ? 'pos.dispute_close' : 'pos.dispute')}
                           </Button>
@@ -219,33 +206,36 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
           {sells && (
             <div className="mt-5 grid gap-2">
               {(s.state === 'settled' || s.state === 'partially_paid') && s.totals.paid > s.totals.refunded && (
-                <Button variant="outline" onClick={() => setSheet('refund')}>
+                <Button variant="outline" onClick={() => setRefunding(true)}>
                   <RotateCcw aria-hidden /> {t('pos.refund')}
                 </Button>
               )}
-              {s.state === 'issued' && !s.voidRequest && (
-                <Button variant="outline" onClick={() => setSheet('void')}>
-                  <Undo2 aria-hidden /> {t('pos.void')}
-                </Button>
-              )}
+              <EndButtons sale={s} />
             </div>
+          )}
+          {!owes && can('tenders.verify') && (
+            <Button variant="link" className="mt-2" onClick={() => setLate({ tenderId: null })}>
+              {t('pos.late')}
+            </Button>
           )}
         </section>
       </div>
 
       {way && <PaySheet sale={s} way={way} onClose={() => setWay(null)} onGifts={onGifts} onStarted={setChecking} />}
-      {checking && pending.some((p) => p.id === checking) && <VerifySheet sale={s} tenderId={checking} onClose={() => setChecking(null)} onGifts={onGifts} />}
-      {sheet === 'refund' && <RefundSheet sale={s} onClose={() => setSheet(null)} />}
-      {sheet === 'void' && (
-        <ReasonSheet
-          title={t('pos.void')}
-          description={t('pos.void_hint')}
-          action={t('pos.void_request')}
-          path={at(`sales/${s.id}/void-request`)}
-          body={(reason) => ({ version: s.version, reason })}
-          onClose={() => setSheet(null)}
+      {checking && pending.some((p) => p.id === checking) && (
+        <VerifySheet
+          sale={s}
+          tenderId={checking}
+          onClose={() => setChecking(null)}
+          onGifts={onGifts}
+          onLate={(tenderId) => {
+            setChecking(null);
+            setLate({ tenderId });
+          }}
         />
       )}
+      {refunding && <RefundSheet sale={s} onClose={() => setRefunding(false)} />}
+      {late && <LateSheet sale={s} tenderId={late.tenderId} onClose={() => setLate(null)} />}
       {dispute && (
         <ReasonSheet
           title={t(dispute.open ? 'pos.dispute' : 'pos.dispute_close')}
@@ -257,41 +247,5 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
         />
       )}
     </>
-  );
-}
-
-/** One action that must be explained. */
-export function ReasonSheet({
-  title,
-  description,
-  action,
-  path,
-  body,
-  onClose,
-}: {
-  title: string;
-  description?: string;
-  action: string;
-  path: string;
-  body(reason: string): unknown;
-  onClose(): void;
-}) {
-  const { t } = useI18n();
-  const [reason, setReason] = useState('');
-  const run = useAction({ refresh: useMoneyKeys(), onDone: onClose });
-  return (
-    <FormSheet
-      title={title}
-      description={description}
-      action={action}
-      busy={run.busy}
-      disabled={!reason.trim()}
-      onClose={onClose}
-      onSave={() => run.run({ path, body: body(reason.trim()) })}
-    >
-      <Field label={t('common.reason')}>
-        <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Field>
-    </FormSheet>
   );
 }

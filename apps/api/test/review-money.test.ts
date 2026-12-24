@@ -42,19 +42,20 @@ let people = 0;
 async function newClient(): Promise<string> {
   const id = `cli_review_${++people}`;
   await sql("INSERT INTO clients (id, name, phone) VALUES (?, ?, '')", id, `Klien ${people}`);
+  await sql("INSERT INTO client_outlets (client_id, branch_id, how, actor) VALUES (?, ?, 'phone', 'staff:usr_desk')", id, w.branch);
   return id;
 }
 async function plan(kind: 'package' | 'membership', price: number, visits = 4): Promise<string> {
   const names = { nameId: 'Paket', nameEn: 'Plan', price };
   const id = ok(
-    await w.manager.post(
+    await w.owner.post(
       '/v1/plans',
       kind === 'package'
         ? { kind, ...names, serviceIds: [w.service.cut], branchIds: [w.branch], visits, validDays: 90 }
         : { kind, ...names, periodDays: 30, serviceDiscountBps: 0, termsId: 'Berlaku 30 hari.', termsEn: 'Valid for 30 days.' },
     ),
   ).id;
-  ok(await w.manager.post(`/v1/plans/${id}/state`, { kind, state: 'active' }));
+  ok(await w.owner.post(`/v1/plans/${id}/state`, { kind, state: 'active' }));
   return id;
 }
 const refundable = async (id: string) => ok(await w.desk.get(url(w, `sales/${id}/refundable`)));

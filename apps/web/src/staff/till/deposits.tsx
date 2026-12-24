@@ -1,5 +1,7 @@
+import { cashFor } from '@tbl/domain';
 import { Clock } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
@@ -8,8 +10,8 @@ import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
 import { FormSheet } from './draft-sheets.tsx';
-import { ReasonSheet } from './issued.tsx';
 import { MerchantCheck } from './pay.tsx';
+import { ReasonSheet } from './reason-sheet.tsx';
 
 interface Awaiting {
   id: string;
@@ -37,6 +39,9 @@ interface Loose {
   note?: string;
   code: string | null;
   client: string | null;
+  /** The bill it was meant for, when it is not a deposit. */
+  invoiceId?: string | null;
+  invoice?: string | null;
 }
 interface Queue {
   asOf: number;
@@ -46,6 +51,7 @@ interface Queue {
   toReturn: Ended[];
   toReview: Ended[];
   stranded: Ended[];
+  waivers: (Ended & { at: number; requestedBy: string | null; note: string | null })[];
 }
 type Ask = { title: MessageKey; hint: MessageKey; action: MessageKey; path: string; body(reason: string): unknown };
 
@@ -63,6 +69,7 @@ export default function Deposits() {
   const freed = useAction({ refresh, onDone: () => setRelease(null) });
   const verifies = can('tenders.verify');
   const decides = can('refunds.approve');
+  const waives = can('visits.override');
   const ended = (v: Ended, end: ReactNode) => (
     <Row
       key={v.id}
@@ -92,10 +99,54 @@ export default function Deposits() {
       <PageHeader title={t('pos.deposits')} description={t('pos.deposits_lead')} />
       <Loaded query={query}>
         {(d) => {
-          const count = d.awaiting.length + d.unmatched.length + d.disputed.length + d.toReturn.length + d.toReview.length + d.stranded.length;
+          const count = d.awaiting.length + d.unmatched.length + d.disputed.length + d.toReturn.length + d.toReview.length + d.stranded.length + d.waivers.length;
           if (count === 0) return <Empty title={t('pos.no_deposits')}>{t('pos.no_deposits_hint')}</Empty>;
           return (
             <>
+              {d.waivers.length > 0 && (
+                <Section title={t('pos.waive')} hint={t(waives ? 'pos.waive_hint' : 'pos.waive_wait')}>
+                  <List>
+                    {d.waivers.map((v) => (
+                      <Row
+                        key={v.id}
+                        title={v.client ?? t('pos.no_client')}
+                        detail={
+                          <>
+                            <span className="tabular block">
+                              {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
+                            </span>
+                            {v.requestedBy && <span className="block">{t('pos.waive_by', { name: v.requestedBy })}</span>}
+                            {v.note && <span className="block break-words">{v.note}</span>}
+                          </>
+                        }
+                        end={
+                          <>
+                            <span className="tabular font-bold">{money(v.amount)}</span>
+                            {waives &&
+                              (['approve', 'refuse'] as const).map((decision) => (
+                                <Button
+                                  key={decision}
+                                  variant="outline"
+                                  onClick={() =>
+                                    setAsk({
+                                      title: `pos.waive_${decision}`,
+                                      hint: `pos.waive_${decision}_hint`,
+                                      action: `pos.waive_${decision}`,
+                                      path: at(`visits/${v.id}/waiver`),
+                                      body: (reason) => ({ decision, reason }),
+                                    })
+                                  }
+                                >
+                                  {t(`pos.waive_${decision}`)}
+                                </Button>
+                              ))}
+                          </>
+                        }
+                      />
+                    ))}
+                  </List>
+                </Section>
+              )}
               {d.awaiting.length > 0 && (
                 <Section title={t('pos.dep_awaiting')} hint={t('pos.dep_awaiting_hint')}>
                   <List>
@@ -139,7 +190,7 @@ export default function Deposits() {
                                 <Button variant="outline" onClick={() => setAsk(refund(p.id, 'payment'))}>
                                   {t('pos.give_back')}
                                 </Button>
-                                <Button onClick={() => setAttach(p)}>{t('pos.dep_attach')}</Button>
+                                {!p.invoiceId && <Button onClick={() => setAttach(p)}>{t('pos.dep_attach')}</Button>}
                               </>
                             )}
                           </>
@@ -267,18 +318,28 @@ function PaymentDetail({ payment: p }: { payment: Loose }) {
       {[t(CHANNEL_LABEL[p.channel]), p.reference, `${date(p.at, timeZone, 'short')} ${time(p.at, timeZone)}`, p.code && t('pos.for_visit', { code: p.code })]
         .filter(Boolean)
         .join(', ')}
+      {p.invoiceId && p.invoice && (
+        <span className="block">
+          {t('pos.late_of')}{' '}
+          <Link className="underline underline-offset-4" to={`/team/till/${p.invoiceId}`}>
+            {p.invoice}
+          </Link>
+        </span>
+      )}
     </span>
   );
 }
 
 function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }) {
-  const { t, money } = useI18n();
+  const { t, money, currency } = useI18n();
   const at = useOutletPath();
   const [channel, setChannel] = useState<'transfer' | 'qris' | 'card' | 'cash'>('transfer');
   const [amount, setAmount] = useState<number | null>(v.required - v.received);
   const [reference, setReference] = useState('');
   const [seen, setSeen] = useState(false);
   const [late, setLate] = useState(false);
+  const take = channel === 'cash' && amount ? cashFor(amount, v.required - v.received, currency) : null;
+  const uneven = channel === 'cash' && Boolean(amount) && take === null;
   const save = useAction<{ outcome: 'confirmed' | 'partial' | 'review' }>({
     refresh: [...useMoneyKeys(), ['desk']],
     success: 'pos.dep_recorded',
@@ -290,7 +351,7 @@ function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }
       description={t('pos.dep_for', { name: v.client ?? '', code: v.code, amount: money(v.required - v.received) })}
       action={t(late ? 'common.close' : 'pos.confirm_received')}
       busy={save.busy}
-      disabled={!late && (!amount || !seen || (channel !== 'cash' && reference.trim().length < 4))}
+      disabled={!late && (!amount || uneven || !seen || (channel !== 'cash' && reference.trim().length < 4))}
       onClose={onClose}
       onSave={() =>
         late
@@ -317,9 +378,10 @@ function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }
             }}
             options={(['transfer', 'qris', 'card', 'cash'] as const).map((c) => ({ value: c, label: t(CHANNEL_LABEL[c]) }))}
           />
-          <Field label={t('pos.amount_received')}>
+          <Field label={t('pos.amount_received')} error={uneven ? t('error.cash_step') : undefined}>
             <MoneyInput value={amount} onValue={setAmount} />
           </Field>
+          {take && take.cash !== take.amount && <Note live>{t('pos.cash_rounded', { amount: money(take.cash) })}</Note>}
           {channel === 'cash' ? (
             <Checkbox label={t('pos.cash_seen')} checked={seen} onCheckedChange={(x) => setSeen(x === true)} />
           ) : (

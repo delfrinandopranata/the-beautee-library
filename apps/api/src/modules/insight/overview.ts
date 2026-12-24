@@ -39,9 +39,9 @@ export function overviewRoutes(app: App): void {
         SELECT COUNT(*) AS n FROM invoices i WHERE i.branch_id = ${b.id} AND i.business_date BETWEEN ${x.from} AND ${x.to} AND i.state = 'settled'
           AND EXISTS (SELECT 1 FROM invoice_lines l WHERE l.invoice_id = i.id AND l.kind IN ('service','product'))`;
       const money = (x: Range) => sql`
-        SELECT channel, SUM(amount) AS amount FROM tenders WHERE branch_id = ${b.id} AND verified_at >= ${x.start} AND verified_at < ${x.end} AND method <> 'credit' AND state IN ('verified','unmatched','disputed') GROUP BY channel`;
+        SELECT channel, SUM(amount + rounding) AS amount FROM tenders WHERE branch_id = ${b.id} AND verified_at >= ${x.start} AND verified_at < ${x.end} AND method <> 'credit' AND state IN ('verified','unmatched','disputed') GROUP BY channel`;
       const returned = (x: Range) =>
-        sql`SELECT COALESCE(SUM(f.amount),0) AS n FROM refunds f JOIN tenders t ON t.id = f.tender_id WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${x.from} AND ${x.to} AND f.state = 'succeeded' AND t.method <> 'credit'`;
+        sql`SELECT COALESCE(SUM(f.amount + f.rounding),0) AS n FROM refunds f JOIN tenders t ON t.id = f.tender_id WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${x.from} AND ${x.to} AND f.state = 'succeeded' AND t.method <> 'credit'`;
       const [now, was, states, statesWas, count, countWas, tenders, tendersWas, refunds, refundsWas, future, due, deposits, open] = (await ctx.db.many([
         ledger(r),
         ledger(p),
@@ -141,6 +141,7 @@ export function overviewRoutes(app: App): void {
       const b = params.branchId;
       const lists = [
         ['visits_decide', 'visits.read', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM interventions WHERE branch_id = ${b} AND state = 'open'`],
+        ['waivers', 'visits.override', sql`SELECT COUNT(*) AS n, MIN(requested_at) AS since FROM fee_waivers WHERE branch_id = ${b} AND state = 'pending'`],
         ['cases', 'cases.manage', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM cases WHERE branch_id = ${b} AND state <> 'resolved'`],
         [
           'unbilled',

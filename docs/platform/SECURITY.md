@@ -23,6 +23,27 @@ The [threat model](THREAT-MODEL.md) names each threat, its control and the test 
 Refused requests (401, 403, 423, 429) are logged as `request_refused` with the request id, code, route pattern and account id.
 The log never holds the address itself, a body or a name.
 
+## What erasing a client does
+
+Visits, bills, payments and postings stay, and point at a client without a name. `apps/api/test/limits-privacy.test.ts` holds the
+decision for every text column and fails when a new one has none.
+
+| Where | Columns | Decision |
+|---|---|---|
+| Person and sign-in | `clients`, `users`, `sessions`, `invites` | Erased. The sign-in is closed for good |
+| Desk records | `client_notes`, `client_tags`, `client_preferences`, `client_merges.reason`, `client_outlets`, `birthday_consents`, `referral_codes`, `guest_links`, `notifications` | Erased |
+| Care | `intakes`, `care_notes`, `care_grants.purpose`, `photos`, `stage_handoffs.note`, `visit_stages.handover`, `start_overrides.reason` | Words and pictures erased. Who did something and when stays |
+| Visits | `visits.request_note`, notes in `visit_events` and `visit_changes`, `interventions.note`, `parties.name`, `queue_tickets` | Erased. A ticket that never became a visit is found by the phone number. A group loses its name also for the other guests |
+| Opinions and complaints | `reviews`, `review_decisions.note`, `cases`, `case_notes` | Words erased |
+| Requests about data | `privacy_requests.detail`, `legal_holds.note` | Erased |
+| Reasons about money | `tenders.note`, `refunds.reason`, `deposit_reviews.reason`, `invoices.void_reason`, discount reasons in `invoices.cart`, `journals.memo` of a cancelled sale or goodwill credit | Words erased. Amounts, dates and accounts stay |
+| Products used | reasons in `usage_sheets.waste` and `stock_moves.reason` of the visit | Words erased. Quantities stay |
+| Day logs | `day_logs.handover`, `day_logs.exceptions` | Full name, phone number and email address replaced. A name of one word only within three days of a visit, because others may carry it. A nickname or a description is not found |
+| Stored answers | `idempotency.response` | Emptied. Answers with a one-time code are encrypted and are removed after 14 days |
+| Kept for the books | `tenders.reference`, `refunds.reference`, `receipts.reference`, `settlements.bank_reference`, `settlement_lines.reference`, `invoices.snapshot`, `packages.terms`, `memberships.terms` | Kept. Payments are matched with the bank by reference, and a bill has to stay as issued. The snapshot names the team, never the client |
+| Kept as proof | `consents.document`, `privacy_requests.outcome` of the deletion | Kept. It shows what was agreed and what the client was told |
+| Not possible | `blocks.reason`, `book_requests.note`, `cash_moves.reason`, `drawers.note`, `expenses.description`, `purchase_orders.note`, `receipts.discrepancy`, `transfers.note`, `stock_counts.reason`, `equipment_logs.note`, `lots.note`, `roster_exceptions.note`, `clock_events.reason`, `clock_requests.reason`, `earnings.note`, `saved_reports` | Nothing says which client is meant. Ask the team not to write client names there |
+
 ## What an untrusted change can reach
 
 CI runs with read access to the code and no deploy secrets, so a pull request cannot read any. The connected Cloudflare build

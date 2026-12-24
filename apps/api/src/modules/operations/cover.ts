@@ -1,9 +1,10 @@
 import { addDays, daysBetween, type Interval, toInstant, toLocal } from '@tbl/domain';
 import type { Ctx } from '../../core/context.ts';
 import { type Statement, sql } from '../../core/db.ts';
-import { onEvent } from '../../core/jobs.ts';
+import { type Delivery, onEvent } from '../../core/jobs.ts';
 import type { InterventionReason } from '../scheduling-writes.ts';
 import { entriesOn, openMinutes, type RosterException, type RosterRule } from './hours.ts';
+import { insideWeek, type WeekHours } from './outside.ts';
 
 /**
  * Put every live visit that uses a person or unit in a time range on the list of things to decide.
@@ -24,33 +25,93 @@ export function settle(ctx: Ctx, note: string, where: Statement): Statement {
   };
 }
 
-// A client may confirm a time they were already holding when the chair went out of use.
-onEvent('visit.confirmed', async (ctx, event) => {
-  const visitId = String(event.payload.visitId);
-  // Two days either side cover every zone. The local dates are compared below.
-  const closures = await ctx.db.all<{ id: string; branch_id: string; date_from: string; date_to: string; starts: number; ends: number; zone: string }>(sql`
-    SELECT x.id, x.branch_id, x.date_from, x.date_to, v.starts, v.ends, b.time_zone AS zone FROM visits v JOIN branches b ON b.id = v.branch_id JOIN branch_closures x ON x.branch_id = v.branch_id
-      AND x.date_to >= date(v.starts, 'unixepoch', '-2 days') AND x.date_from <= date(v.ends, 'unixepoch', '+2 days') WHERE v.id = ${visitId} AND v.state = 'confirmed'`);
-  const closed = closures.filter((c) => c.date_from <= toLocal(c.ends - 1, c.zone).date && toLocal(c.starts, c.zone).date <= c.date_to);
+/** The same for a whole outlet, for example when it closes on some dates. */
+export function flagOutlet(q: { branchId: string; from: number; to: number; reason: InterventionReason; source: string }): Statement {
+  return sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+    SELECT 'int_' || lower(hex(randomblob(16))), v.branch_id, v.id, NULL, ${q.reason}, ${q.source} FROM visits v
+    WHERE v.branch_id = ${q.branchId} AND v.starts < ${q.to} AND v.ends > ${q.from} AND v.state IN ('confirmed','arrived','in_service')
+    ON CONFLICT (visit_id, reason, source) DO NOTHING`;
+}
+
+// Moving a visit settles what was open for its old time. If the same cause also covers the new time, it opens again.
+const AGAIN = `ON CONFLICT (visit_id, reason, source) DO UPDATE SET state = 'open', note = '', resolved_at = NULL, resolved_by = NULL
+  WHERE interventions.state = 'resolved' AND interventions.note = 'moved'`;
+const again = (s: Statement): Statement => ({ sql: `${s.sql} ${AGAIN}`, args: s.args });
+
+interface Placed {
+  branch_id: string;
+  starts: number;
+  ends: number;
+  zone: string;
+  series_id: string | null;
+  horizon: number;
+}
+
+/**
+ * A client may confirm a time they were already holding when the salon changed something, and a move may land on a date
+ * in the same moment as a change to it. So every new time is compared once more with what holds now.
+ */
+async function recheck(ctx: Ctx, visitId: string): Promise<Delivery> {
+  const v =
+    await ctx.db.one<Placed>(sql`SELECT v.branch_id, v.starts, v.ends, v.series_id, b.time_zone AS zone, b.horizon_days AS horizon FROM visits v JOIN branches b ON b.id = v.branch_id
+    WHERE v.id = ${visitId} AND v.state IN ('confirmed','arrived','in_service')`);
+  if (!v) return { suppress: 'visit_changed' };
+  const [first, last] = [toLocal(v.starts, v.zone).date, toLocal(v.ends - 1, v.zone).date];
+  const [closures, week, claims] = (await ctx.db.many([
+    sql`SELECT id FROM branch_closures WHERE branch_id = ${v.branch_id} AND date_from <= ${last} AND date_to >= ${first}`,
+    sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${v.branch_id}`,
+    sql`SELECT c.resource_id AS resourceId, c.starts AS "from", c.ends AS "to", r.kind FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${visitId}`,
+  ])) as [{ id: string }[], WeekHours[], { resourceId: string; from: number; to: number; kind: string }[]];
+  const people = claims.filter((c) => c.kind === 'person').map((c) => ({ ...c, id: visitId, code: '', starts: v.starts }));
+  const rosters = await loadRosters(
+    ctx,
+    people.map((p) => p.resourceId),
+    addDays(first, -1),
+    addDays(last, 1),
+  );
+  const off = [...new Set(uncovered(rosters, v.branch_id, people).map((p) => p.resourceId))];
+  const inside = insideWeek(week, v.zone);
+  const outside = [
+    ...(claims.some((c) => !inside(c.from, c.to)) ? ['hours'] : []),
+    ...(!v.series_id && daysBetween(toLocal(ctx.now, v.zone).date, first) > v.horizon ? ['horizon'] : []),
+  ];
   return {
     write: [
-      ...closed.map(
-        (c) => sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
-          SELECT 'int_' || lower(hex(randomblob(16))), ${c.branch_id}, ${visitId}, NULL, 'closure', ${c.id} WHERE EXISTS (SELECT 1 FROM branch_closures WHERE id = ${c.id})
-          ON CONFLICT (visit_id, reason, source) DO NOTHING`,
+      ...closures.map((c) =>
+        again(sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+          SELECT 'int_' || lower(hex(randomblob(16))), branch_id, ${visitId}, NULL, 'closure', id FROM branch_closures WHERE id = ${c.id}`),
       ),
-      sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+      again(sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
         SELECT 'int_' || lower(hex(randomblob(16))), c.branch_id, c.visit_id, c.resource_id, CASE k.kind WHEN 'leave' THEN 'leave' WHEN 'maintenance' THEN 'maintenance' ELSE 'roster' END, k.id
-        FROM claims c JOIN visits v ON v.id = c.visit_id AND v.state = 'confirmed'
+        FROM claims c JOIN visits v ON v.id = c.visit_id AND v.state IN ('confirmed','arrived','in_service')
         JOIN blocks k ON k.resource_id = c.resource_id AND k.released_at IS NULL AND k.starts < c.ends AND c.starts < k.ends
-        WHERE c.visit_id = ${visitId} ON CONFLICT (visit_id, reason, source) DO NOTHING`,
-      sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+        WHERE c.visit_id = ${visitId}`),
+      again(sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
         SELECT 'int_' || lower(hex(randomblob(16))), c.branch_id, c.visit_id, r.id, 'maintenance', 'fault:' || r.id
-        FROM claims c JOIN visits v ON v.id = c.visit_id AND v.state = 'confirmed' JOIN resources r ON r.id = c.resource_id AND r.condition IN ('fault','retired')
-        WHERE c.visit_id = ${visitId} ON CONFLICT (visit_id, reason, source) DO NOTHING`,
+        FROM claims c JOIN visits v ON v.id = c.visit_id AND v.state IN ('confirmed','arrived','in_service') JOIN resources r ON r.id = c.resource_id AND r.condition IN ('fault','retired')
+        WHERE c.visit_id = ${visitId}`),
+      // Someone the salon paused here while the time was on hold.
+      again(sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+        SELECT 'int_' || lower(hex(randomblob(16))), v.branch_id, v.id, a.resource_id, 'roster', 'assignment:' || a.resource_id
+        FROM visits v JOIN assignments a ON a.branch_id = v.branch_id AND a.active = 0 AND a.resource_id IN (SELECT c.resource_id FROM claims c WHERE c.visit_id = v.id)
+        WHERE v.id = ${visitId} AND v.state IN ('confirmed','arrived','in_service')
+          AND NOT EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.resource_id = a.resource_id AND n.reason = 'roster' AND n.note <> 'moved')`),
+      ...off.map((staffId) =>
+        again(sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+          SELECT 'int_' || lower(hex(randomblob(16))), v.branch_id, v.id, ${staffId}, 'roster', 'roster:' || ${staffId} FROM visits v
+          WHERE v.id = ${visitId} AND v.starts = ${v.starts} AND v.state IN ('confirmed','arrived','in_service')
+            AND NOT EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.resource_id = ${staffId} AND n.reason IN ('roster','leave') AND n.note <> 'moved')`),
+      ),
+      ...outside.map((why) =>
+        again(sql`INSERT INTO interventions (id, branch_id, visit_id, resource_id, reason, source)
+          SELECT 'int_' || lower(hex(randomblob(16))), v.branch_id, v.id, NULL, 'closure', ${`${why}:check`} FROM visits v
+          WHERE v.id = ${visitId} AND v.starts = ${v.starts} AND v.state IN ('confirmed','arrived','in_service')
+            AND NOT EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.source >= ${`${why}:`} AND n.source < ${`${why};`} AND n.note <> 'moved')`),
+      ),
     ],
   };
-});
+}
+for (const topic of ['visit.confirmed', 'visit.moved']) onEvent(topic, (ctx, event) => recheck(ctx, String(event.payload.visitId)));
 
 export interface Rosters {
   rules: RosterRule[];
@@ -118,6 +179,18 @@ export function uncovered(r: Rosters, branchId: string, claims: readonly PersonC
     if (!windows.some((w) => w.start <= c.from && c.to <= w.end)) out.set(`${c.id}:${c.resourceId}`, c);
   }
   return [...out.values()];
+}
+
+/** Who of these people is rostered here and not away for the whole of a time, breaks counted as away. */
+export async function onShift(ctx: Ctx, branchId: string, zone: string, staffIds: readonly string[], from: number, to: number): Promise<Set<string>> {
+  if (staffIds.length === 0) return new Set();
+  const date = toLocal(from, zone).date;
+  const [rosters, away] = await Promise.all([
+    loadRosters(ctx, staffIds, date, date),
+    ctx.db.all<{ id: string }>(sql`SELECT DISTINCT resource_id AS id FROM blocks WHERE resource_id IN (SELECT value FROM json_each(${JSON.stringify(staffIds)}))
+      AND released_at IS NULL AND starts < ${to} AND ends > ${from}`),
+  ]);
+  return new Set(staffIds.filter((s) => !away.some((a) => a.id === s) && openOn(rosters, s, branchId, date).some((w) => w.start <= from && to <= w.end)));
 }
 
 export function datesBetween(from: string, to: string): string[] {

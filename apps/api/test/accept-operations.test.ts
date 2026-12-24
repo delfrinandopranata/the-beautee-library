@@ -245,8 +245,8 @@ describe('pausing prepaid value', () => {
     const v = await doneVisit(w, at(5, '10:00'), [pick(w.service.cut, w.staff.rani)]);
     const clientId = (await sql('SELECT client_id FROM visits WHERE id = ?', v.id))[0].client_id;
     const terms = { price: 300_000, periodDays: 30, serviceDiscountBps: 1000, termsId: 'Berlaku 30 hari.', termsEn: 'Valid for 30 days.' };
-    const plan = ok(await w.manager.post('/v1/plans', { kind: 'membership', nameId: 'Anggota', nameEn: 'Member', ...terms })).id;
-    ok(await w.manager.post(`/v1/plans/${plan}/state`, { kind: 'membership', state: 'active' }));
+    const plan = ok(await w.owner.post('/v1/plans', { kind: 'membership', nameId: 'Anggota', nameEn: 'Member', ...terms })).id;
+    ok(await w.owner.post(`/v1/plans/${plan}/state`, { kind: 'membership', state: 'active' }));
     await sold(w, { clientId, lines: [prepaid('membership', plan)] });
     const live = async () => (await sql('SELECT id, state, ends_at, version FROM memberships WHERE client_id = ?', clientId))[0];
     const before = await live();

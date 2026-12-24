@@ -1,9 +1,11 @@
+import { toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, obj, read, required, text, write } from '../../core/router.ts';
+import { getBranch } from '../branches.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { costOf, type Move, moveWrites } from './stock.ts';
@@ -97,6 +99,7 @@ export function transferRoutes(app: App): void {
       const lots = await ctx.db.all<{ id: string; product_id: string; cost_per_1000: number | null }>(sql`
         SELECT l.id, l.product_id, l.cost_per_1000 FROM lots l JOIN stock_levels s ON s.lot_id = l.id AND s.branch_id = ${params.branchId}
         WHERE l.id IN (SELECT value FROM json_each(${JSON.stringify(body.lines.map((l) => l.lotId))}))`);
+      const today = toLocal(ctx.now, (await getBranch(ctx, params.branchId)).time_zone).date;
       const transferId = newId('trf');
       const lines = body.lines.map((l): TransferLine => {
         const lot = lots.find((x) => x.id === l.lotId);
@@ -120,7 +123,7 @@ export function transferRoutes(app: App): void {
             sent_at: ctx.now,
             note: body.note,
           }),
-          ...moveWrites(ctx, moves),
+          ...moveWrites(ctx, moves, today),
           ...(await postMoves(ctx, params.branchId, { type: 'transfer_out', id: transferId }, moves)),
         ],
         audit: { action: 'transfer.send', target: transferId, branchId: params.branchId, detail: { to: body.toBranchId, lines: lines.length } },

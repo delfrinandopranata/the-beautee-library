@@ -82,7 +82,7 @@ describe('recurring appointments (TBL-039)', () => {
     const seen = (await w.desk.get(path(`/${seriesId}`))).body.visits;
     expect(seen.map((v: any) => v.changeable)).toEqual([false, true, true, true]);
     expect((await w.desk.post(path(`/${seriesId}/cancel`), { from: 4, reason: 'client', acceptFee: 5 })).body.code).toBe('fee_changed');
-    expect((await w.desk.post(path(`/${seriesId}/cancel`), { from: 4, reason: 'client', acceptFee: 0 })).body).toEqual({ cancelled: 2, fee: 0 });
+    expect((await w.desk.post(path(`/${seriesId}/cancel`), { from: 4, reason: 'client', acceptFee: 0 })).body).toEqual({ cancelled: 2, fee: 0, waits: 0 });
     expect((await sql('SELECT state FROM visits WHERE series_id = ? ORDER BY series_index', seriesId)).map((v) => v.state)).toEqual([
       'completed',
       'confirmed',

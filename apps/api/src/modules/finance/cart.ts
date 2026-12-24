@@ -2,7 +2,7 @@ import { type Discount, type PricedSale, priceSale, type SaleLine, toLocal, week
 import * as z from 'zod';
 import type { Ctx } from '../../core/context.ts';
 import { json, sql } from '../../core/db.ts';
-import { conflict, invalid, notFound } from '../../core/errors.ts';
+import { conflict, invalid } from '../../core/errors.ts';
 import { id, lazy, money, obj, required } from '../../core/router.ts';
 import { type BranchRow, featureOn } from '../branches.ts';
 import { getItems, getVisit, type VisitRow } from '../visits.ts';
@@ -300,8 +300,4 @@ export async function checkPeople(ctx: Ctx, branchId: string, cart: Pick<CartInp
     sql`SELECT COUNT(*) AS n FROM assignments WHERE branch_id = ${branchId} AND resource_id IN (SELECT value FROM json_each(${list([...ids])})) AND resource_id IN (SELECT id FROM staff)`,
   );
   if (row?.n !== ids.size) throw invalid('staff_not_here');
-}
-
-export async function checkClient(ctx: Ctx, clientId: string): Promise<void> {
-  if (!(await ctx.db.one(sql`SELECT 1 FROM clients WHERE id = ${clientId} AND merged_into IS NULL AND anonymized_at IS NULL`))) throw notFound();
 }

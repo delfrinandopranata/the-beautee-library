@@ -112,6 +112,8 @@ export function auditRoutes(app: App): void {
           action: r.action,
           target: /^[\w-]{3,80}$/.test(r.target) ? r.target : null,
           amount: BOOKS_ONLY.test(r.action) && !can(ctx, 'payouts.manage', branch) ? null : amountOf(r.detail),
+          /** One person did both halves of something that normally takes two. */
+          alone: json<{ alone?: unknown }>(r.detail, {}).alone === true,
           visit: r.visit && can(ctx, 'visits.read', q.branchId) ? { id: r.visit, code: r.code } : null,
           clientId: r.client && can(ctx, 'clients.read', q.branchId) ? r.client : null,
           requestId: r.request_id,

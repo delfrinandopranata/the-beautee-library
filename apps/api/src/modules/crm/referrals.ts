@@ -163,7 +163,7 @@ async function settle(ctx: Ctx, clientId: string): Promise<Delivery> {
       sql`(SELECT COUNT(*) FROM referrals x WHERE x.referrer_id = r.referrer_id AND x.state = 'rewarded' AND x.decided_at > ${ctx.now - 365 * DAY}) AS rewarded,
         i.id AS invoice_id, COALESCE(i.earned - (SELECT COALESCE(SUM(earned),0) FROM refunds f WHERE f.invoice_id = i.id AND f.state <> 'failed'),0) AS earned
       FROM referrals r JOIN clients a ON a.id = r.referrer_id JOIN clients b ON b.id = r.referred_id
-        LEFT JOIN visits v ON v.client_id = r.referred_id AND v.state = 'completed' AND v.source <> 'corrective' LEFT JOIN invoices i ON i.visit_id = v.id AND i.state = 'settled'
+        LEFT JOIN visits v ON v.client_id = r.referred_id AND v.state = 'completed' AND v.source <> 'corrective' LEFT JOIN invoices i ON i.visit_id = v.id AND i.state = 'settled' AND i.written_off = 0
       WHERE r.referred_id = ${clientId} AND r.state = 'pending' ORDER BY earned DESC LIMIT 1`,
     ),
   );

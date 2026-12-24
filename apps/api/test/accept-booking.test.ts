@@ -282,7 +282,7 @@ describe('retirement', () => {
     const sold = async () => (await sql('SELECT COUNT(*) AS n FROM visit_items WHERE service_id = ?', w.service.colour))[0].n;
     const count = await sold();
 
-    ok(await w.manager.patch(`/v1/services/${w.service.colour}`, { status: 'retired' }));
+    ok(await w.owner.patch(`/v1/services/${w.service.colour}`, { status: 'retired' }));
     const listed = ok(await shopper.get('/v1/catalog?branch=kemang')).services.map((s: any) => s.id);
     expect(listed).toContain(w.service.cut);
     expect(listed).not.toContain(w.service.colour);

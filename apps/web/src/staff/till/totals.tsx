@@ -11,7 +11,7 @@ export function Totals({
   promo,
   membership,
 }: {
-  totals: Omit<DraftSale['totals'], 'deposit'>;
+  totals: Omit<DraftSale['totals'], 'deposit'> & { writtenOff?: number };
   deposit?: number;
   paid?: number;
   promo?: { code: string; amount: number } | null;
@@ -27,6 +27,7 @@ export function Totals({
   if (s.prepaid > 0) rows.push({ key: 'prepaid', label: t('pos.prepaid'), value: -s.prepaid });
   if (deposit > 0) rows.push({ key: 'deposit', label: t('pos.deposit'), value: -deposit });
   if (paid) rows.push({ key: 'paid', label: t('pos.paid'), value: -paid });
+  if (s.writtenOff) rows.push({ key: 'written_off', label: t('pos.written_off'), value: -s.writtenOff });
   rows.push({ key: 'due', label: t('pos.due'), value: s.due, strong: true });
   return (
     <>

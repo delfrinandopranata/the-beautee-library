@@ -1,7 +1,7 @@
-import { allocate, reversal } from '@tbl/domain';
+import { allocate, cashBack, reversal } from '@tbl/domain';
 import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
-import { type Ctx, need } from '../../core/context.ts';
+import { type Ctx, can, need } from '../../core/context.ts';
 import { newId, randomCode } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
@@ -10,9 +10,10 @@ import { returnWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
 import { depositEvents, getInvoice, type InvoiceRow, type LineRow, linesOf } from './collect.ts';
 import { branchParams, cleanReference, itemParams, needAny, numberWrites, outlet, reference } from './common.ts';
-import { ACCOUNT, CHANNEL_ACCOUNT, type Channel, goodsCostWrites, journalWrites } from './ledger.ts';
+import { ACCOUNT, CHANNEL_ACCOUNT, type Channel, goodsCostWrites, journalWrites, REVENUE } from './ledger.ts';
 import { packageLeft } from './prepaid-rules.ts';
 import { getTender, openDrawer, type TenderRow } from './tenders.ts';
+import { approval, isAlone } from './two-people.ts';
 import { paymentsOf } from './views.ts';
 
 /** Part of a line given back. `amount` is net sales, `gross` is what the client receives. */
@@ -40,10 +41,9 @@ interface RefundRow {
   reason: string;
   state: 'pending' | 'succeeded' | 'failed';
   approved_by: string;
+  alone: number;
   created_by: string;
 }
-
-const DEBIT = { service: ACCOUNT.service, product: ACCOUNT.retail, package: ACCOUNT.packages, membership: ACCOUNT.membership, gift: ACCOUNT.credit } as const;
 
 async function getRefund(ctx: Ctx, refundId: string, branchId: string): Promise<RefundRow> {
   const row = await ctx.db.one<RefundRow>(sql`SELECT * FROM refunds WHERE id = ${refundId} AND branch_id = ${branchId}`);
@@ -73,14 +73,28 @@ export function refundRoutes(app: App): void {
     params: branchParams,
     handler: async (ctx, { params }) => {
       needAny(ctx, ['pos.sell', 'ledger.read'], params.branchId);
-      const rows = await ctx.db.all<{ approved: number; mine: number }>(sql`
-        SELECT r.id, r.number, r.amount, r.reason, r.state, r.reference, r.payout, r.created_at AS at, r.settled_at AS settledAt, r.approved_by <> '' AS approved, r.created_by = ${ctx.actor.id} AS mine,
-          r.invoice_id AS invoiceId, i.number AS invoice, t.channel, t.reference AS originalReference, COALESCE(c.name, d.name) AS client, u.name AS requestedBy, a.name AS approvedBy, v.code
-        FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = r.invoice_id LEFT JOIN clients c ON c.id = i.client_id
+      const { branch } = await outlet(ctx, params.branchId);
+      const rows = await ctx.db.all<{ approved: number; mine: number; alone: number; state: string; channel: string; amount: number; rounding: number; before: number }>(sql`
+        SELECT r.id, r.number, r.amount, r.rounding, r.alone, r.reason, r.state, r.reference, r.payout, r.created_at AS at, r.settled_at AS settledAt, r.approved_by <> '' AS approved, r.created_by = ${ctx.actor.id} AS mine,
+          COALESCE(r.invoice_id, t.invoice_id) AS invoiceId, i.number AS invoice, r.invoice_id IS NULL AND t.invoice_id IS NOT NULL AS late, t.channel, t.reference AS originalReference, COALESCE(c.name, d.name) AS client,
+          CASE WHEN r.state = 'pending' AND t.method = 'cash' THEN (SELECT COALESCE(SUM(x.amount), 0) FROM refunds x WHERE x.tender_id = t.id AND x.state = 'succeeded') ELSE 0 END AS before, u.name AS requestedBy, a.name AS approvedBy, v.code
+        FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = COALESCE(r.invoice_id, t.invoice_id) LEFT JOIN clients c ON c.id = i.client_id
           LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients d ON d.id = v.client_id
           LEFT JOIN users u ON r.created_by = 'staff:' || u.id LEFT JOIN users a ON r.approved_by = 'staff:' || a.id
         WHERE r.branch_id = ${params.branchId} ORDER BY r.state = 'pending' DESC, r.created_at DESC LIMIT 100`);
-      return { refunds: rows.map((r) => ({ ...r, approved: r.approved === 1, mine: r.mine === 1 })) };
+      const waits = rows.some((r) => r.mine && !r.approved && r.state === 'pending') && can(ctx, 'refunds.approve', params.branchId);
+      return {
+        // Nobody else could approve, so this person may decide about their own requests.
+        alone: waits && (await isAlone(ctx, 'refunds.approve', params.branchId)),
+        refunds: rows.map(({ before, rounding, ...r }) => ({
+          ...r,
+          approved: r.approved === 1,
+          mine: r.mine === 1,
+          alone: r.alone === 1,
+          /** What is handed over, which can differ from the amount by a few sen. */
+          cash: r.channel !== 'cash' ? null : r.state === 'pending' ? cashBack(r.amount, before, branch.currency) : r.amount + rounding,
+        })),
+      };
     },
   });
 
@@ -228,7 +242,7 @@ export function refundRoutes(app: App): void {
               args: [params.id, params.branchId],
             }
           : {
-              sql: `SELECT t.id, t.version, ${free} AS free FROM tenders t WHERE t.id = ? AND t.branch_id = ? AND t.purpose = 'deposit' AND t.state IN ('unmatched','disputed')`,
+              sql: `SELECT t.id, t.version, ${free} AS free FROM tenders t WHERE t.id = ? AND t.branch_id = ? AND (t.state = 'unmatched' OR (t.purpose = 'deposit' AND t.state = 'disputed'))`,
               args: [params.id, params.branchId],
             },
       );
@@ -279,13 +293,21 @@ export function refundRoutes(app: App): void {
       const actor = need(ctx, 'refunds.approve', params.branchId);
       const r = await getRefund(ctx, params.id, params.branchId);
       if (r.state !== 'pending' || r.approved_by) throw conflict('already_decided');
-      if (r.created_by === actor.id) throw conflict('second_person_required');
+      const by = await approval(ctx, 'refunds.approve', params.branchId, r.created_by);
       const open = guard('already_decided', sql`EXISTS (SELECT 1 FROM refunds WHERE id = ${r.id} AND state = 'pending' AND approved_by = '')`);
-      const audit = { action: body.approve ? 'refund.approve' : 'refund.decline', target: r.id, branchId: r.branch_id, detail: { amount: r.amount } };
-      if (!body.approve) return { body: { state: 'failed' }, write: [open, sql`UPDATE refunds SET state = 'failed', settled_at = ${ctx.now} WHERE id = ${r.id}`], audit };
+      const audit = { action: body.approve ? 'refund.approve' : 'refund.decline', target: r.id, branchId: r.branch_id, detail: { amount: r.amount, ...by.detail } };
+      if (!body.approve)
+        return { body: { state: 'failed' }, write: [open, ...by.guard, sql`UPDATE refunds SET state = 'failed', settled_at = ${ctx.now} WHERE id = ${r.id}`], audit };
       const t = await getTender(ctx, r.tender_id, r.branch_id);
-      if (t.method === 'cash' || t.method === 'credit') return { ...(await settle(ctx, r, { approver: actor.id, reference: null, payout: 'original' })), audit };
-      return { body: { state: 'pending', approved: true }, write: [open, sql`UPDATE refunds SET approved_by = ${actor.id}, approved_at = ${ctx.now} WHERE id = ${r.id}`], audit };
+      if (t.method === 'cash' || t.method === 'credit') {
+        const done = await settle(ctx, r, { approver: actor.id, alone: by.alone, reference: null, payout: 'original' });
+        return { ...done, write: [...by.guard, ...done.write], audit };
+      }
+      return {
+        body: { state: 'pending', approved: true },
+        write: [open, ...by.guard, sql`UPDATE refunds SET approved_by = ${actor.id}, alone = ${by.alone}, approved_at = ${ctx.now} WHERE id = ${r.id}`],
+        audit,
+      };
     },
   });
 
@@ -312,7 +334,7 @@ export function refundRoutes(app: App): void {
         };
       }
       if (!body.reference) throw invalid('reference_required');
-      return { ...(await settle(ctx, r, { approver: r.approved_by, reference: cleanReference(body.reference), payout: body.via })), audit };
+      return { ...(await settle(ctx, r, { approver: r.approved_by, alone: r.alone, reference: cleanReference(body.reference), payout: body.via })), audit };
     },
   });
 }
@@ -363,24 +385,32 @@ function spread(lines: readonly RefundLine[], tip: number, parts: readonly { ten
 }
 
 /** Give the money back and undo what depended on it, once. */
-async function settle(ctx: Ctx, r: RefundRow, how: { approver: string; reference: string | null; payout: 'original' | 'bank' }): Promise<Omit<Command, 'audit'>> {
-  const [t, { date }] = await Promise.all([getTender(ctx, r.tender_id, r.branch_id), outlet(ctx, r.branch_id)]);
+async function settle(ctx: Ctx, r: RefundRow, how: { approver: string; alone: number; reference: string | null; payout: 'original' | 'bank' }): Promise<Omit<Command, 'audit'>> {
+  const [t, { date, branch }] = await Promise.all([getTender(ctx, r.tender_id, r.branch_id), outlet(ctx, r.branch_id)]);
+  const earlierCash = sql`(SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE tender_id = ${t.id} AND state = 'succeeded')`;
+  const before = t.method === 'cash' ? ((await ctx.db.one<{ n: number }>({ sql: `SELECT ${earlierCash.sql} AS n`, args: earlierCash.args }))?.n ?? 0) : 0;
+  const cash = t.method === 'cash' ? cashBack(r.amount, before, branch.currency) : r.amount;
   const inv = r.invoice_id ? await getInvoice(ctx, r.invoice_id, r.branch_id) : null;
   const drawer = t.method === 'cash' ? await openDrawer(ctx, r.branch_id) : null;
   const effects = inv ? await saleEffects(ctx, inv, r, date) : await depositEffects(ctx, t, r.amount);
   const from = how.payout === 'bank' ? ACCOUNT.bank : CHANNEL_ACCOUNT[t.channel as Channel];
   return {
-    body: { state: 'succeeded', amount: r.amount },
+    body: { state: 'succeeded', amount: r.amount, cash: t.method === 'cash' ? cash : null },
     write: [
       guard('invalid_transition', sql`(SELECT state FROM refunds WHERE id = ${r.id}) = 'pending'`),
-      ...(drawer ? [drawer.guard] : []),
-      sql`UPDATE refunds SET state = 'succeeded', approved_by = ${how.approver}, approved_at = COALESCE(approved_at, ${ctx.now}), reference = ${how.reference}, payout = ${how.payout},
+      ...(drawer ? [drawer.guard, guard('stale_version', { sql: `${earlierCash.sql} = ?`, args: [...earlierCash.args, before] })] : []),
+      sql`UPDATE refunds SET state = 'succeeded', approved_by = ${how.approver}, alone = ${how.alone}, rounding = ${cash - r.amount}, approved_at = COALESCE(approved_at, ${ctx.now}), reference = ${how.reference}, payout = ${how.payout},
         drawer_id = ${drawer?.id ?? null}, business_date = ${date}, settled_at = ${ctx.now} WHERE id = ${r.id}`,
       ...numberWrites(r.branch_id, 'CN', date, 'refunds', r.id),
       ...(t.credit_account_id ? [insert('credit_entries', { id: newId('cre'), account_id: t.credit_account_id, amount: r.amount, source: `refund:${r.id}`, at: ctx.now })] : []),
       ...(!inv && t.visit_id ? depositEvents(ctx, t.visit_id, [{ tenderId: t.id, kind: 'refunded', amount: r.amount }]) : []),
       ...effects.write,
-      ...journalWrites(ctx, { branchId: r.branch_id, date, source: { type: 'refund', id: r.id }, entries: [...effects.entries, [from, -r.amount]] }),
+      ...journalWrites(ctx, {
+        branchId: r.branch_id,
+        date,
+        source: { type: 'refund', id: r.id },
+        entries: [...effects.entries, [from, -cash], [ACCOUNT.cashRounding, cash - r.amount]],
+      }),
     ],
     events: inv
       ? [{ topic: 'refund.settled', branchId: r.branch_id, payload: { refundId: r.id, invoiceId: inv.id, clientId: inv.client_id }, dedupe: `refund.settled:${r.id}` }]
@@ -437,7 +467,7 @@ async function saleEffects(ctx: Ctx, inv: InvoiceRow, r: RefundRow, date: string
   for (const p of parts) {
     const l = lines.find((x) => x.id === p.lineId);
     if (!l) throw notFound();
-    entries.push([DEBIT[l.kind], p.amount]);
+    entries.push([REVENUE[l.kind], p.amount]);
     for (const e of earned.filter((x) => x.kind === 'commission' && x.invoice_line_id === l.id)) {
       const done = -(earned.find((x) => x.kind === 'commission_reversal' && x.invoice_line_id === l.id && x.staff_id === e.staff_id)?.amount ?? 0);
       const amount = reversal(e.amount, l.earned, returned(l.id) + p.amount, done);

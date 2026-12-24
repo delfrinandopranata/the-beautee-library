@@ -83,7 +83,9 @@ export default function BookPage() {
 
   const submit = async () => {
     if (!personReady(person) || start === null) return;
-    const who = { ...personBody(person), note: note.trim(), termsExplained: true, locale: language };
+    // The price on screen is what the client was told, so it goes along.
+    const shown = quote ? { acceptTotal: quote.quote.total, acceptMax: quote.quote.totalMax } : {};
+    const who = { ...personBody(person), note: note.trim(), termsExplained: true, locale: language, ...shown };
     try {
       await save.runAsync(
         repeat
@@ -91,7 +93,7 @@ export default function BookPage() {
           : { path: `/v1/branches/${b.id}/visits`, body: { ...who, selections, start, source: 'reception' } },
       );
     } catch (e) {
-      if (!(e instanceof ApiFailure) || !TAKEN.includes(e.code)) return;
+      if (!(e instanceof ApiFailure) || ![...TAKEN, 'quote_changed'].includes(e.code)) return;
       // Everything typed stays. Only the times are read again.
       await Promise.all([queries.invalidateQueries({ queryKey: ['desk-times', b.id] }), repeat ? preview.refetch() : null]);
     }

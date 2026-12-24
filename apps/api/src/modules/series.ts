@@ -1,6 +1,6 @@
 import { addDays, type BookingPolicy, cancelOutcome, daysBetween, isLocalDate, toInstant, toLocal } from '@tbl/domain';
 import * as z from 'zod';
-import { type Ctx, need } from '../core/context.ts';
+import { type Ctx, can, need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { conflict, invalid, notFound } from '../core/errors.ts';
@@ -11,6 +11,7 @@ import { type BranchRow, currentPolicy, getBranch } from './branches.ts';
 import { versionsById } from './catalog.ts';
 import { SUGGESTED_POLICY } from './defaults.ts';
 import {
+  assertShown,
   claimWrites,
   loadSnapshot,
   manyVisits,
@@ -22,9 +23,10 @@ import {
   revisionGuard,
   type Snapshot,
   selections,
+  shownPrice,
   startsOn,
 } from './engine.ts';
-import { type ItemRow, newLink, type VisitRow, visitEvent } from './visits.ts';
+import { forgone, heldGuard, type ItemRow, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 /** One day is read for each occurrence, so a series stays within what a single request may do. */
 export const MAX_OCCURRENCES = 12;
@@ -155,6 +157,7 @@ export function seriesRoutes(app: App): void {
         selections: selections(),
         everyDays: z.number().int().min(1).max(180),
         occurrences: occurrences(),
+        ...shownPrice(),
         clientId: id.nullable().default(null),
         contact: contact().nullable().default(null),
         note: text(500).default(''),
@@ -167,6 +170,7 @@ export function seriesRoutes(app: App): void {
       if (!body.clientId && !body.contact) throw invalid('contact_required');
       const b = await getBranch(ctx, params.branchId);
       const [items, policy] = await Promise.all([priceSelections(ctx, b.id, body.selections), currentPolicy(ctx, b.id)]);
+      assertShown(items, body);
       if (body.clientId) await clientHere(ctx, b.id, body.clientId);
       const { rows, snaps } = await plan(ctx, b, items, body.occurrences);
       const bad = rows.filter((r) => r.problem);
@@ -232,6 +236,7 @@ export function seriesRoutes(app: App): void {
           changeable: v.state === 'confirmed' && v.starts > ctx.now,
           fee: { client: outcomeOf(ctx, v, 'client').fee, salon: 0 },
         })),
+        salonWaits: !can(ctx, 'visits.override', params.branchId),
       };
     },
   });
@@ -362,7 +367,13 @@ export function seriesRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const list = await following(ctx, params.branchId, params.id, body.from);
-      const outcomes = list.map((v) => ({ v, o: outcomeOf(ctx, v, body.reason) }));
+      const outcomes = list.map((v) => {
+        const lost = body.reason === 'salon' ? outcomeOf(ctx, v, 'client').fee : 0;
+        const waiver = forgone(ctx, v, lost);
+        const o = outcomeOf(ctx, v, body.reason);
+        return { v, o: waiver.waits ? { ...o, refundable: 0 } : o, lost, waiver };
+      });
+      const waiting = JSON.stringify(outcomes.filter((x) => x.waiver.waits).map((x) => x.v.id));
       const fee = outcomes.reduce((a, x) => a + x.o.fee, 0);
       if (fee !== body.acceptFee) throw conflict('fee_changed', { fee });
       const ids = JSON.stringify(list.map((v) => v.id));
@@ -379,21 +390,34 @@ export function seriesRoutes(app: App): void {
       );
       const writes: (Statement | Guard)[] = [
         sameVersions(list),
+        ...list.map((v) => heldGuard(v.id, v.deposit)),
         sql`UPDATE visits SET state = 'cancelled', closed_at = ${ctx.now}, close_reason = ${body.reason}, version = version + 1 WHERE id IN (SELECT value FROM json_each(${ids}))`,
         ...insertMany('deposit_events', ['id', 'visit_id', 'kind', 'amount', 'actor'], deposits),
-        sql`UPDATE package_uses SET state = CASE WHEN visit_id IN (SELECT value FROM json_each(${withFee})) THEN 'used' ELSE 'released' END, decided_at = ${ctx.now} WHERE visit_id IN (SELECT value FROM json_each(${ids})) AND state = 'reserved'`,
+        ...outcomes.flatMap((x) => x.waiver.write),
+        sql`UPDATE package_uses SET state = CASE WHEN visit_id IN (SELECT value FROM json_each(${withFee})) THEN 'used' ELSE 'released' END, decided_at = ${ctx.now} WHERE visit_id IN (SELECT value FROM json_each(${ids})) AND visit_id NOT IN (SELECT value FROM json_each(${waiting})) AND state = 'reserved'`,
         sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = 'cancelled' WHERE visit_id IN (SELECT value FROM json_each(${ids})) AND state = 'open'`,
         ...insertMany(
           'visit_events',
           ['visit_id', 'at', 'actor', 'kind', 'detail'],
-          outcomes.map(({ v, o }) => [v.id, ctx.now, ctx.actor.id, 'cancelled', JSON.stringify({ reason: body.reason, fee: o.fee, exempt: 0, note: '' })]),
+          outcomes.map(({ v, o, lost }) => [
+            v.id,
+            ctx.now,
+            ctx.actor.id,
+            'cancelled',
+            JSON.stringify({ reason: body.reason, fee: o.fee, exempt: 0, note: '', ...(lost ? { forgone: lost } : {}) }),
+          ]),
         ),
       ];
       return {
-        body: { cancelled: list.length, fee },
+        body: { cancelled: list.length, fee, waits: outcomes.filter((x) => x.waiver.waits).length },
         write: writes,
         events: list.map((v) => visitEvent('visit.cancelled', v, v.version + 1, { by: body.reason, starts: v.starts })),
-        audit: { action: 'series.cancel', target: params.id, branchId: params.branchId, detail: { from: body.from, visits: list.length, fee } },
+        audit: {
+          action: 'series.cancel',
+          target: params.id,
+          branchId: params.branchId,
+          detail: { from: body.from, visits: list.length, fee, forgone: outcomes.reduce((a, x) => a + x.lost, 0) },
+        },
       };
     },
   });

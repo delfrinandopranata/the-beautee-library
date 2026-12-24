@@ -7,7 +7,7 @@ import { conflict, notFound } from '../../core/errors.ts';
 import { type App, id, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
 import { branchClient, compose, DAY, live, seenAt } from '../crm/shared.ts';
 import { ANSWER_DAYS, KINDS, requestWrites } from './center.ts';
-import { erasable, eraseWrites } from './erase.ts';
+import { erasable, eraseMentions, eraseWrites } from './erase.ts';
 import { exportOf } from './export.ts';
 
 const branch = lazy(() => z.object({ branchId: id }));
@@ -253,8 +253,9 @@ export function privacyDeskRoutes(app: App): void {
       if (effect.blockers.length) throw conflict(effect.blockers.some((b) => b.kind === 'holds') ? 'legal_hold' : 'erase_blocked', { blockers: effect.blockers });
       const left = effect.remaining;
       if ((left.credit > 0 || left.packages > 0 || left.memberships > 0) && !body.forfeits) throw conflict('erase_forfeits', { ...left });
+      const mentions = await eraseMentions(ctx, q.client_id);
       const erase = eraseWrites(ctx, q.client_id, q.user_id);
-      return { body: { id: q.id, state: 'done' }, write: [...done, ...erase.write], events: erase.events, audit: { action: 'privacy.erase', ...audit } };
+      return { body: { id: q.id, state: 'done' }, write: [...done, ...mentions, ...erase.write], events: erase.events, audit: { action: 'privacy.erase', ...audit } };
     },
   });
 

@@ -233,7 +233,7 @@ describe('changes', () => {
   });
   it('retiring a service stops sales and keeps the old title', async () => {
     const b = (await bookDesk(w, at(22, '09:00'), [pick(w.service.colour)])).body;
-    await w.manager.patch(`/v1/services/${w.service.colour}`, { status: 'retired' });
+    await w.owner.patch(`/v1/services/${w.service.colour}`, { status: 'retired' });
     expect((await bookDesk(w, at(22, '14:00'), [pick(w.service.colour)])).body.code).toBe('service_unavailable');
     expect((await w.desk.get(`/v1/branches/${w.branch}/visits/${b.visitId}`)).body.items[0].title.en).toBe('Hair colour');
   });

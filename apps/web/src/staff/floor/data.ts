@@ -143,6 +143,8 @@ export interface VisitDetail {
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;
   outcomes: Record<'client' | 'salon' | 'no_show', Outcome>;
   noShowFrom: number;
+  /** The late fee that someone else has to agree to waive when the salon cancels, or 0. */
+  salonWaits: number;
   readiness: 'none' | 'missing' | 'review' | 'ready';
   history: { at: number; kind: string; actor: string | null; detail: Record<string, unknown> }[];
   attention: { id: string; reason: string; note: string; at: number }[];

@@ -6,7 +6,7 @@ import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { forbidden, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
-import { datesBetween, doubleBooked, loadRosters, personClaims, settle, uncovered } from './operations/cover.ts';
+import { datesBetween, doubleBooked, flagResource, loadRosters, personClaims, settle, uncovered } from './operations/cover.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
 const FAR = 9_999_999_999;
@@ -76,7 +76,8 @@ export function teamRoutes(app: App): void {
           active: s.active === 1,
           lastDay: s.last_day,
           linked: s.user_id !== null,
-          handle: s.handle,
+          // The sign-in address is for those who manage the team. Others see that an account exists.
+          handle: can(ctx, 'staff.manage', params.branchId) ? s.handle : null,
         })),
         skills,
         rules,
@@ -431,7 +432,7 @@ export function teamRoutes(app: App): void {
           inBranch(params.branchId, params.id),
           guard('stale_version', sql`(SELECT version FROM resources WHERE id = ${params.id} AND kind <> 'person') = ${body.version}`),
           sql`UPDATE resources SET name = ${body.name}, capabilities = ${JSON.stringify(body.capabilities)}, sort = ${body.sort}, condition = CASE WHEN ${body.retired ? 1 : 0} THEN 'retired' ELSE condition END, version = version + 1 WHERE id = ${params.id}`,
-          ...flag(params.branchId, visits, 'maintenance', `retired:${params.id}`),
+          ...(body.retired ? [flagResource({ resourceId: params.id, from: ctx.now, to: FAR, reason: 'maintenance', source: `retired:${params.id}` })] : []),
           bumpSchedule(),
         ],
         audit: { action: 'unit.update', target: params.id, branchId: params.branchId, detail: { retired: body.retired } },
@@ -466,7 +467,13 @@ export function teamRoutes(app: App): void {
             reason: body.reason,
             created_by: actor.userId,
           }),
-          ...flag(params.branchId, visits, body.kind === 'maintenance' ? 'maintenance' : 'roster', blockId),
+          flagResource({
+            resourceId: body.resourceId,
+            from: Math.max(body.starts, ctx.now),
+            to: body.ends,
+            reason: body.kind === 'maintenance' ? 'maintenance' : 'roster',
+            source: blockId,
+          }),
           bumpSchedule(),
         ],
         audit: { action: 'block.create', target: blockId, branchId: params.branchId, detail: { resourceId: body.resourceId, affected: visits.length } },

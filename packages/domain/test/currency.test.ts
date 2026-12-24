@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currencyOf, formatMoney, internationalPhone, likelyCash, parseMoney, toDecimal } from '../src/index.ts';
+import { cashBack, cashFor, currencyOf, formatMoney, internationalPhone, likelyCash, parseMoney, roundCash, toDecimal } from '../src/index.ts';
 
 const SAMPLES = [0, 7, 99, 100, 999, 1000, 12_345, 180_000, 1_234_567, 987_654_321, 1_000_000_000];
 
@@ -58,5 +58,26 @@ describe('TBL-005 currencies', () => {
     expect(internationalPhone('0812 3456 7890', 'IDR')).toBe('6281234567890');
     expect(currencyOf('Asia/Kuala_Lumpur')).toBe('MYR');
     expect(currencyOf('Asia/Makassar')).toBe('IDR');
+  });
+});
+
+describe('cash rounding', () => {
+  it('goes to the nearest 5 sen in ringgit and leaves rupiah alone', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => roundCash(1000 + n, 'MYR') - 1000)).toEqual([0, 0, 0, 5, 5, 5, 5, 5, 10, 10, 10]);
+    for (const n of SAMPLES) expect(roundCash(n, 'IDR')).toBe(n);
+  });
+
+  it('applies only to the cash that pays everything that is due', () => {
+    expect(cashFor(1003, 1003, 'MYR')).toEqual({ amount: 1003, cash: 1005 });
+    expect(cashFor(1005, 1003, 'MYR')).toEqual({ amount: 1003, cash: 1005 });
+    expect(cashFor(2, 2, 'MYR')).toEqual({ amount: 2, cash: 0 });
+    expect(cashFor(500, 1003, 'MYR')).toEqual({ amount: 500, cash: 500 });
+    expect(cashFor(501, 1003, 'MYR')).toBeNull();
+    expect(cashFor(501, 1003, 'IDR')).toEqual({ amount: 501, cash: 501 });
+  });
+
+  it('gives back in parts exactly what came in', () => {
+    for (let total = 1; total <= 60; total++)
+      for (let first = 0; first <= total; first++) expect(cashBack(first, 0, 'MYR') + cashBack(total - first, first, 'MYR')).toBe(roundCash(total, 'MYR'));
   });
 });

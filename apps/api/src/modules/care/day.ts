@@ -6,6 +6,7 @@ import { invalid } from '../../core/errors.ts';
 import { type App, id, localDate, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { versionsById } from '../catalog.ts';
+import { onShift } from '../operations/cover.ts';
 import { getItems, localDay, type VisitRow } from '../visits.ts';
 import { careOpen, workVisit } from './access.ts';
 import { changesOf, changeView } from './changes.ts';
@@ -145,6 +146,14 @@ export function dayRoutes(app: App): void {
       ]);
       // The same local day a hand-off is checked against.
       const on = localDay({ starts: Math.max(ctx.now, v.starts) }, b.time_zone);
+      // Someone off shift can still take over, so this only sorts and labels the list. It looks at the time that is left.
+      const left = (i: { starts: number; ends: number }) => ({ from: Math.max(ctx.now, i.starts), to: Math.max(ctx.now + 60, i.ends) });
+      const shifts = await Promise.all(
+        items.map((i) => {
+          const ids = ['confirmed', 'arrived', 'in_service'].includes(v.state) ? colleagues.filter((c) => c.serviceId === i.service_id).map((c) => c.id) : [];
+          return onShift(ctx, v.branch_id, b.time_zone, ids, left(i).from, left(i).to);
+        }),
+      );
       const own = (staffId: string | null) => mine && staffId === actor.staffId;
       const privateOpen = mine && careOpen(v, ctx.now);
       return {
@@ -168,7 +177,7 @@ export function dayRoutes(app: App): void {
         // Outside the visit itself, and for supervisors, only what helps to greet and seat someone.
         preferences: preferences.filter((p) => privateOpen || ['communication', 'accessibility', 'quiet'].includes(p.key)),
         price: { total: v.quote_total, max: v.quote_max, state: v.price_state },
-        items: items.map((i) => ({
+        items: items.map((i, n) => ({
           id: i.id,
           serviceId: i.service_id,
           title: { id: i.title_id, en: i.title_en },
@@ -189,7 +198,8 @@ export function dayRoutes(app: App): void {
           })),
           colleagues: colleagues
             .filter((c) => c.serviceId === i.service_id && c.id !== i.staff_id && c.validFrom <= on && (!c.validTo || c.validTo >= on))
-            .map((c) => ({ id: c.id, name: c.name })),
+            .map((c) => ({ id: c.id, name: c.name, onShift: shifts[n]?.has(c.id) ?? false }))
+            .sort((x, y) => Number(y.onShift) - Number(x.onShift)),
         })),
         stages: stages.map((s) => ({
           id: s.id,

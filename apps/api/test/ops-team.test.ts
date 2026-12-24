@@ -198,7 +198,7 @@ describe('joining and leaving', () => {
   it('a future last day keeps access until it has passed', async () => {
     const early = await book(16, '10:00', w.staff.mira);
     const late = await book(18, '10:00', w.staff.mira);
-    const r = await w.manager.post(b(`team/${w.staff.mira}/leaving`), { lastDay: day(17) });
+    const r = await w.owner.post(b(`team/${w.staff.mira}/leaving`), { lastDay: day(17) });
     expect(r.body).toMatchObject({ ended: false });
     expect([await open(early), await open(late)].map((x) => x.length)).toEqual([0, 1]);
     expect((await starts(17, w.staff.mira)).length).toBeGreaterThan(0);

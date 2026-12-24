@@ -110,8 +110,8 @@ describe('promotion rules at the till', () => {
     const m = await doneVisit(w, at(8, '14:00'), cut());
     const [{ client_id: clientId }] = await sql('SELECT client_id FROM visits WHERE id = ?', m.id);
     const plan = { kind: 'membership', nameId: 'Anggota', nameEn: 'Member', price: 300_000, periodDays: 30, serviceDiscountBps: 1000, termsId: 'Syarat.', termsEn: 'Terms.' };
-    const id = ok(await w.manager.post('/v1/plans', plan)).id;
-    ok(await w.manager.post(`/v1/plans/${id}/state`, { kind: 'membership', state: 'active' }));
+    const id = ok(await w.owner.post('/v1/plans', plan)).id;
+    ok(await w.owner.post(`/v1/plans/${id}/state`, { kind: 'membership', state: 'active' }));
     await sold(w, { clientId, lines: [prepaid('membership', id)] });
     const d = await draft(w, {}, m.id);
     expect(d.totals.total).toBe(162_000);

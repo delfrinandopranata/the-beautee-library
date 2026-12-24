@@ -1,4 +1,4 @@
-import { likelyCash } from '@tbl/domain';
+import { CURRENCIES, cashFor, likelyCash } from '@tbl/domain';
 import qrcode from 'qrcode-generator';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
@@ -46,14 +46,21 @@ export function PaySheet({
       if (r.state === 'pending') onStarted(r.id);
     },
   });
-  const short = way === 'cash' && given !== null && amount !== null && given < amount;
+  // What settles the bill in cash is rounded to the smallest coin. Every other way stays exact.
+  const take = way === 'cash' && amount ? cashFor(amount, s.totals.due, currency) : null;
+  const uneven = way === 'cash' && Boolean(amount) && take === null;
+  const short = take !== null && given !== null && given < take.cash;
+  const oddGiven = given !== null && given % CURRENCIES[currency].coin !== 0;
+  const over = Boolean(amount) && (take?.amount ?? amount ?? 0) > s.totals.due;
   const ready =
-    Boolean(amount && amount <= s.totals.due) &&
-    (way !== 'cash' || (given !== null && !short)) &&
+    Boolean(amount) &&
+    !over &&
+    (way !== 'cash' || (take !== null && (take.cash === 0 || (given !== null && !short && !oddGiven)))) &&
     (way !== 'credit' || credit.accountId !== null || credit.code.trim().length >= 8);
   const send = () => {
     if (!amount) return;
-    const extra = way === 'cash' ? { given } : way === 'credit' ? { code: credit.accountId ? null : credit.code.trim(), accountId: credit.accountId } : {};
+    const extra =
+      way === 'cash' ? { given: take?.cash === 0 ? 0 : given } : way === 'credit' ? { code: credit.accountId ? null : credit.code.trim(), accountId: credit.accountId } : {};
     pay.run({ path: at(`sales/${s.id}/tenders`), body: { method: way, amount, version: s.version, ...extra } });
   };
   return (
@@ -66,12 +73,15 @@ export function PaySheet({
       onClose={onClose}
       onSave={send}
     >
-      <Field label={t('pos.amount_now')} hint={t('pos.amount_hint')} error={amount && amount > s.totals.due ? t('pos.too_much') : undefined}>
+      <Field label={t('pos.amount_now')} hint={t('pos.amount_hint')} error={over ? t('pos.too_much') : uneven ? t('error.cash_step') : undefined}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-      {way === 'cash' && amount && (
+      {take && !over && take.cash !== take.amount && (
+        <Note live>{take.cash === 0 ? t('pos.cash_nothing', { amount: money(take.amount) }) : t('pos.cash_rounded', { amount: money(take.cash) })}</Note>
+      )}
+      {take && !over && take.cash > 0 && (
         <>
-          <Field label={t('pos.cash_given')} error={short ? t('error.cash_short') : undefined}>
+          <Field label={t('pos.cash_given')} error={oddGiven ? t('error.cash_step') : short ? t('error.cash_short') : undefined}>
             <MoneyInput value={given} onValue={setGiven} />
           </Field>
           <Choices
@@ -80,11 +90,11 @@ export function PaySheet({
             className="tabular"
             value={given === null ? null : String(given)}
             onValue={(v) => setGiven(Number(v))}
-            options={likelyCash(amount, currency).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : money(v) }))}
+            options={likelyCash(take.cash, currency).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : money(v) }))}
           />
-          {given !== null && !short && (
+          {given !== null && !short && !oddGiven && (
             <p role="status" className="tabular text-2xl font-bold">
-              {t('pos.change', { amount: money(given - amount) })}
+              {t('pos.change', { amount: money(given - take.cash) })}
             </p>
           )}
         </>
@@ -196,7 +206,19 @@ export function MerchantCheck({
   );
 }
 
-export function VerifySheet({ sale: s, tenderId, onClose, onGifts }: { sale: IssuedSale; tenderId: string; onClose(): void; onGifts(g: GiftCode[] | undefined): void }) {
+export function VerifySheet({
+  sale: s,
+  tenderId,
+  onClose,
+  onGifts,
+  onLate,
+}: {
+  sale: IssuedSale;
+  tenderId: string;
+  onClose(): void;
+  onGifts(g: GiftCode[] | undefined): void;
+  onLate(tenderId: string): void;
+}) {
   const { t, money } = useI18n();
   const at = useOutletPath();
   const till = useTill();
@@ -220,7 +242,7 @@ export function VerifySheet({ sale: s, tenderId, onClose, onGifts }: { sale: Iss
       description={`${t(CHANNEL_LABEL[channel])}, ${money(p.amount)}`}
       action={t('pos.confirm_received')}
       busy={verify.busy}
-      disabled={!seen || !amount || reference.trim().length < 4}
+      disabled={!seen || !amount || amount > s.totals.due || reference.trim().length < 4}
       onClose={onClose}
       onSave={() => verify.run({ path: at(`sales/${s.id}/tenders/${p.id}/verify`), body: { reference: reference.trim(), amount, seenInMerchantRecord: true, version: s.version } })}
       extra={
@@ -247,6 +269,18 @@ export function VerifySheet({ sale: s, tenderId, onClose, onGifts }: { sale: Iss
       <Field label={t('pos.amount_received')} error={amount && amount > s.totals.due ? t('pos.too_much') : undefined}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
+      {amount !== null && amount > s.totals.due && (
+        <Note
+          tone="attention"
+          action={
+            <Button variant="outline" onClick={() => onLate(p.id)}>
+              {t('pos.late_save')}
+            </Button>
+          }
+        >
+          {t('pos.too_much_late')}
+        </Note>
+      )}
       <MerchantCheck channel={channel} reference={reference} onReference={setReference} seen={seen} onSeen={setSeen} />
     </FormSheet>
   );

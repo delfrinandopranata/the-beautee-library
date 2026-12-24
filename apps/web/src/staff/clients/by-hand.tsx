@@ -3,7 +3,7 @@ import { Mail, MessageCircle, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Field, Loaded, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Empty, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -24,34 +24,41 @@ interface Item {
 
 /** Messages to clients without an account. A person sends them, from the salon's own phone or mail. */
 export default function ByHandPage() {
-  const { t } = useI18n();
+  const { t, time } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
   const [open, setOpen] = useState<Item | null>(null);
-  const q = useQuery({ queryKey: ['by-hand', branch.id], queryFn: () => get<{ items: Item[] }>(at('outreach/by-hand')), refetchInterval: 120_000 });
+  const q = useQuery({ queryKey: ['by-hand', branch.id], queryFn: () => get<{ quietUntil: number | null; items: Item[] }>(at('outreach/by-hand')), refetchInterval: 120_000 });
   return (
     <div className="max-w-3xl">
       <PageHeader title={t('crm.by_hand')} description={t('crm.by_hand_hint')} />
       <Loaded query={q}>
-        {({ items }) =>
+        {({ items, quietUntil }) =>
           items.length ? (
-            <List label={t('crm.by_hand')}>
-              {items.map((i) => (
-                <Row
-                  key={i.id}
-                  title={<Link to={`/team/clients/${i.clientId}`}>{i.name}</Link>}
-                  detail={t('crm.by_hand_since', { date: day(i.readyAt) })}
-                  end={
-                    <>
-                      <Badge>{t(`crm.outreach_kind.${i.kind}`)}</Badge>
-                      <Button variant="outline" onClick={() => setOpen(i)} aria-label={t('crm.by_hand_open', { name: i.name })}>
-                        {t('crm.by_hand_read')}
-                      </Button>
-                    </>
-                  }
-                />
-              ))}
-            </List>
+            <>
+              {quietUntil && (
+                <Note tone="attention" className="mb-4">
+                  {t('crm.by_hand_quiet', { time: time(quietUntil, branch.timeZone) })}
+                </Note>
+              )}
+              <List label={t('crm.by_hand')}>
+                {items.map((i) => (
+                  <Row
+                    key={i.id}
+                    title={<Link to={`/team/clients/${i.clientId}`}>{i.name}</Link>}
+                    detail={t('crm.by_hand_since', { date: day(i.readyAt) })}
+                    end={
+                      <>
+                        <Badge>{t(`crm.outreach_kind.${i.kind}`)}</Badge>
+                        <Button variant="outline" onClick={() => setOpen(i)} aria-label={t('crm.by_hand_open', { name: i.name })}>
+                          {t('crm.by_hand_read')}
+                        </Button>
+                      </>
+                    }
+                  />
+                ))}
+              </List>
+            </>
           ) : (
             <Empty title={t('crm.by_hand_none')}>{t('crm.by_hand_none_hint')}</Empty>
           )

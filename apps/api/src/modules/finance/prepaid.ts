@@ -4,9 +4,9 @@ import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, money, obj, read, required, version, write } from '../../core/router.ts';
+import { clientHere } from '../accounts.ts';
 import { featureOn } from '../branches.ts';
 import { getItems, getVisit, type VisitRow } from '../visits.ts';
-import { checkClient } from './cart.ts';
 import { newGiftCode } from './collect.ts';
 import { itemParams, needAny, outlet } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
@@ -74,7 +74,7 @@ export function prepaidRoutes(app: App): void {
     params: itemParams,
     handler: async (ctx, { params }) => {
       need(ctx, 'pos.sell', params.branchId);
-      await checkClient(ctx, params.id);
+      await clientHere(ctx, params.branchId, params.id);
       return entitlements(ctx, params.id);
     },
   });
@@ -153,6 +153,8 @@ export function prepaidRoutes(app: App): void {
         body: { ok: true },
         write: [
           guard('invalid_transition', sql`(SELECT state FROM package_uses WHERE id = ${params.id}) = 'reserved'`),
+          // Whether a late cancellation by the salon costs the package visit is not for the desk to decide.
+          guard('waiver_open', sql`NOT EXISTS (SELECT 1 FROM fee_waivers f JOIN package_uses u ON u.visit_id = f.visit_id WHERE u.id = ${params.id} AND f.state = 'pending')`),
           sql`UPDATE package_uses SET state = 'released', decided_at = ${ctx.now} WHERE id = ${params.id}`,
         ],
         audit: { action: 'package.release', target: row.package_id, branchId: params.branchId },
@@ -256,7 +258,7 @@ export function prepaidRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'credit.issue', params.branchId);
       if (!(await featureOn(ctx, params.branchId, 'stored_value'))) throw conflict('stored_value_off');
-      const [{ date }] = await Promise.all([outlet(ctx, params.branchId), checkClient(ctx, body.clientId)]);
+      const [{ date }] = await Promise.all([outlet(ctx, params.branchId), clientHere(ctx, params.branchId, body.clientId)]);
       const accountId = newId('crd');
       return {
         status: 201,

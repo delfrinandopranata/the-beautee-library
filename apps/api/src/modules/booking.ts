@@ -1,14 +1,28 @@
 import { cancelOutcome, depositRequired, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
-import { type Ctx, need } from '../core/context.ts';
+import { type Ctx, can, need } from '../core/context.ts';
 import { newId, seal, sha256, unseal } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
+import { clientHere } from './accounts.ts';
 import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
 import { readiness } from './care/readiness.ts';
-import { confirmWrites, holdWrites, nextDates, type PricedItem, placeAt, priceSelections, type Selection, searchDay, selections } from './engine.ts';
+import {
+  assertOffered,
+  assertShown,
+  confirmWrites,
+  holdWrites,
+  nextDates,
+  type PricedItem,
+  placeAt,
+  priceSelections,
+  type Selection,
+  searchDay,
+  selections,
+  shownPrice,
+} from './engine.ts';
 import { agreedItems, clientView, clientVisit, closeVisit, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 interface Quote {
@@ -166,7 +180,9 @@ export function bookingRoutes(app: App): void {
       if (view.total !== quote.t || view.totalMax !== quote.m || items.some((i, n) => i.version.id !== quote.v[n])) throw conflict('quote_changed');
       await assertTerms(ctx, b.id, quote.p, view.total, quote.d);
       const ignoreVisits = body.replaces ? [body.replaces] : [];
-      const { placement, rev } = await placeAt(ctx, b, items, Number(body.offerId.slice(3)), { ignoreVisits });
+      const start = Number(body.offerId.slice(3));
+      assertOffered(b, start);
+      const { placement, rev } = await placeAt(ctx, b, items, start, { ignoreVisits });
       const hold = holdWrites(ctx, {
         branch: b,
         items,
@@ -323,6 +339,7 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
       if (!(await clientView(ctx, v)).canChange) throw conflict('change_window_closed');
+      assertOffered(await getBranch(ctx, v.branch_id), body.start);
       const move = await moveVisit(ctx, v, { start: body.start, version: body.version, ignoreLead: false, reason: 'client' });
       const link = await newLink(ctx, { id: v.id, ends: move.ends }, true);
       return {
@@ -345,6 +362,7 @@ export function bookingRoutes(app: App): void {
     body: () => obj({ version, acceptFee: z.number().int().min(0) }),
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
+      if (v.state === 'arrived' || v.state === 'in_service') throw conflict('already_here');
       if (v.starts <= ctx.now) throw conflict('visit_started');
       const close = await closeVisit(ctx, v, { reason: 'client', exempt: false, note: '', version: body.version });
       // The fee can only have changed if the cutoff passed while the page was open.
@@ -406,7 +424,7 @@ export function bookingRoutes(app: App): void {
         ctx.db.many([
           sql`SELECT id, name, phone, email, contact, locale, user_id IS NOT NULL AS account FROM clients WHERE id = ${v.client_id}`,
           sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
-          sql`SELECT id, reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
+          sql`SELECT id, CASE WHEN source LIKE 'hours:%' THEN 'hours' WHEN source LIKE 'horizon:%' THEN 'horizon' ELSE reason END AS reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
         ]),
         clientView(ctx, v),
@@ -441,6 +459,8 @@ export function bookingRoutes(app: App): void {
         })),
         client: client[0] ? { ...client[0], account: client[0].account === 1 } : null,
         outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
+        // The fee that a manager has to waive when reception cancels on behalf of the salon.
+        salonWaits: can(ctx, 'visits.override', v.branch_id) ? 0 : outcome('client').fee,
         noShowFrom: v.starts + view.policy.rules.graceMinutes * 60,
         // Whether required forms are in order. The answers themselves stay with the practitioner.
         readiness:
@@ -468,6 +488,7 @@ export function bookingRoutes(app: App): void {
       obj({
         selections: selections(),
         start: instant,
+        ...shownPrice(),
         clientId: id.nullable().default(null),
         contact: contact().nullable().default(null),
         source: z.enum(['reception', 'walk_in']),
@@ -483,7 +504,12 @@ export function bookingRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       if (body.source === 'walk_in' && !(await featureOn(ctx, b.id, 'walk_ins'))) throw conflict('walk_ins_off');
       if (!body.clientId && !body.contact) throw invalid('contact_required');
-      const [items, policy] = await Promise.all([priceSelections(ctx, b.id, body.selections), currentPolicy(ctx, b.id)]);
+      const [items, policy] = await Promise.all([
+        priceSelections(ctx, b.id, body.selections),
+        currentPolicy(ctx, b.id),
+        body.clientId ? clientHere(ctx, b.id, body.clientId) : null,
+      ]);
+      assertShown(items, body);
       const { placement, rev } = await placeAt(ctx, b, items, body.start, { ignoreLead: true, pins: body.pins });
       const fresh = body.clientId || !body.contact ? null : newClient(body.contact, body.source, body.locale ?? ctx.locale);
       const clientId = body.clientId ?? fresh?.id ?? null;
@@ -583,10 +609,10 @@ export function bookingRoutes(app: App): void {
       // The amount on screen must be the amount recorded, even when the deadline passes in between.
       if (body.acceptFee !== undefined && close.outcome.fee !== body.acceptFee) throw conflict('fee_changed', { fee: close.outcome.fee });
       return {
-        body: { state: body.reason === 'no_show' ? 'no_show' : 'cancelled', ...close.outcome },
+        body: { state: body.reason === 'no_show' ? 'no_show' : 'cancelled', ...close.outcome, waits: close.waits },
         write: close.write,
         events: close.events ?? [],
-        audit: { action: 'visit.close', target: v.id, branchId: v.branch_id, detail: { reason: body.reason, fee: close.outcome.fee, exempt: body.exempt } },
+        audit: { action: 'visit.close', target: v.id, branchId: v.branch_id, detail: { reason: body.reason, fee: close.outcome.fee, exempt: body.exempt, forgone: close.forgone } },
       };
     },
   });
@@ -630,7 +656,8 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.read', params.branchId);
       return {
-        items: await ctx.db.all(sql`SELECT n.id, n.reason, n.created_at AS at, n.visit_id AS visitId, v.code, v.starts, v.state, c.name AS client, r.name AS resource
+        items:
+          await ctx.db.all(sql`SELECT n.id, CASE WHEN n.source LIKE 'hours:%' THEN 'hours' WHEN n.source LIKE 'horizon:%' THEN 'horizon' ELSE n.reason END AS reason, n.created_at AS at, n.visit_id AS visitId, v.code, v.starts, v.state, c.name AS client, r.name AS resource
           FROM interventions n JOIN visits v ON v.id = n.visit_id LEFT JOIN clients c ON c.id = v.client_id LEFT JOIN resources r ON r.id = n.resource_id
           WHERE n.branch_id = ${params.branchId} AND n.state = 'open' ORDER BY v.starts LIMIT 200`),
       };

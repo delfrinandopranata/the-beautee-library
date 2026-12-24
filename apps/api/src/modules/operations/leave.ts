@@ -46,7 +46,10 @@ export function leaveRoutes(app: App): void {
       const dates = datesBetween(body.from, body.to);
       // Days off in the roster cost no leave. Without a roster every day counts.
       const rostered = r.rules.length + r.exceptions.length > 0;
-      const days = rostered ? dates.filter((d) => [...r.zones.keys()].some((o) => plannedMinutes(entriesOn(r.rules, r.exceptions, staffId, o, d).rows) > 0)).length : dates.length;
+      const counted = rostered ? dates.filter((d) => [...r.zones.keys()].some((o) => plannedMinutes(entriesOn(r.rules, r.exceptions, staffId, o, d).rows) > 0)) : dates;
+      const days = counted.length;
+      // Leave across New Year takes each day from the year it falls in. It is never longer than 181 days, so two years at most.
+      const daysNext = counted.filter((d) => d.slice(0, 4) !== body.from.slice(0, 4)).length;
       const leaveId = newId('lve');
       return {
         status: 201,
@@ -56,7 +59,17 @@ export function leaveRoutes(app: App): void {
             'leave_overlap',
             sql`NOT EXISTS (SELECT 1 FROM leave_requests WHERE staff_id = ${staffId} AND state IN ('requested','approved') AND date_from <= ${body.to} AND date_to >= ${body.from})`,
           ),
-          insert('leave_requests', { id: leaveId, staff_id: staffId, branch_id: b.id, date_from: body.from, date_to: body.to, kind: body.kind, days, created_at: ctx.now }),
+          insert('leave_requests', {
+            id: leaveId,
+            staff_id: staffId,
+            branch_id: b.id,
+            date_from: body.from,
+            date_to: body.to,
+            kind: body.kind,
+            days,
+            days_next: daysNext,
+            created_at: ctx.now,
+          }),
         ],
         audit: { action: 'leave.request', target: leaveId, branchId: b.id, detail: { from: body.from, to: body.to, days } },
       };

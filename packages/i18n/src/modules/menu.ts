@@ -205,6 +205,8 @@ export const menu = define({
     'menu.retire_body': 'Layanan ini hilang dari menu dan tidak bisa dipesan lagi. Kunjungan yang sudah dipesan tetap berjalan, dan riwayat menyimpan nama serta harganya.',
     'menu.retired_done': 'Layanan tidak dijual lagi',
     'menu.retired_note': 'Layanan ini tidak dijual lagi. Aktifkan kembali di bawah kalau ingin mengubahnya.',
+    'menu.shared_note':
+      'Layanan ini juga dijual di cabang lain. Teks, harga, dan langkahnya diubah oleh orang yang mengelola menu di semua cabang itu, misalnya pemilik. Anda tetap bisa memilih apakah cabang Anda menjualnya.',
     'menu.bring_back': 'Jual lagi',
     'menu.bring_back_hint': 'Layanan ini kembali dengan nama dan harga terakhirnya.',
     'menu.bring_back_ask': 'Jual {name} lagi?',
@@ -483,6 +485,8 @@ export const menu = define({
     'menu.retire_body': 'It leaves the menu and nobody can book it any more. Visits already booked go ahead, and past visits keep their name and price.',
     'menu.retired_done': 'Service is no longer sold',
     'menu.retired_note': 'This service is no longer sold. Bring it back below if you want to change it.',
+    'menu.shared_note':
+      'Other outlets sell this service too. Its words, price and steps are changed by someone who manages the menu in all of them, such as the owner. You can still choose whether your outlet sells it.',
     'menu.bring_back': 'Bring back',
     'menu.bring_back_hint': 'The service returns with its last name and price.',
     'menu.bring_back_ask': 'Bring back {name}?',

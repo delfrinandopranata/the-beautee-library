@@ -27,9 +27,7 @@ export const costOf = (qty: number, costPer1000: number | null) => (costPer1000 
 /** Usable lots of some products in one outlet, the one that expires first at the top. */
 export async function usableLots(ctx: Ctx, branchId: string, productIds: readonly string[], timeZone?: string): Promise<LotLevel[]> {
   if (productIds.length === 0) return [];
-  const zone = timeZone ?? (await getBranch(ctx, branchId)).time_zone;
-  // The database trigger compares with the UTC date, so a lot has to be good on both calendars.
-  const today = [toLocal(ctx.now, zone).date, new Date(ctx.now * 1000).toISOString().slice(0, 10)].sort()[1] ?? '';
+  const today = toLocal(ctx.now, timeZone ?? (await getBranch(ctx, branchId)).time_zone).date;
   return ctx.db.all<LotLevel>(sql`
     SELECT l.id AS lotId, l.product_id AS productId, l.code, l.expires_on AS expiresOn, l.cost_per_1000 AS cost, s.qty
     FROM stock_levels s JOIN lots l ON l.id = s.lot_id
@@ -71,12 +69,16 @@ export interface Move {
   reason?: string;
 }
 
-/** Journal rows. A trigger keeps the shelf quantity in step and refuses anything below zero, expired, held back or recalled. */
-export function moveWrites(ctx: Ctx, moves: readonly Move[]): Statement[] {
+/**
+ * Journal rows. A trigger keeps the shelf quantity in step and refuses anything below zero, expired, held back or recalled.
+ * `today` is the outlet's own date, which decides what has expired. Without it the trigger falls back to the UTC date,
+ * which only matters for goods that are used, sold, sampled or sent away.
+ */
+export function moveWrites(ctx: Ctx, moves: readonly Move[], today: string | null = null): Statement[] {
   return insertMany(
     'stock_moves',
-    ['id', 'branch_id', 'product_id', 'lot_id', 'qty', 'kind', 'source', 'cost', 'reason', 'actor', 'at'],
-    moves.map((m) => [newId('mov'), m.branchId, m.productId, m.lotId, m.qty, m.kind, m.source, m.cost, m.reason ?? '', ctx.actor.id, ctx.now]),
+    ['id', 'branch_id', 'product_id', 'lot_id', 'qty', 'kind', 'source', 'cost', 'reason', 'actor', 'at', 'on_date'],
+    moves.map((m) => [newId('mov'), m.branchId, m.productId, m.lotId, m.qty, m.kind, m.source, m.cost, m.reason ?? '', ctx.actor.id, ctx.now, today]),
   );
 }
 
@@ -111,7 +113,8 @@ export async function sellWrites(ctx: Ctx, branchId: string, lines: readonly Lin
   const wanted = merge(lines);
   if (wanted.size === 0) return [];
   const ids = [...wanted.keys()];
-  const [sizes, lots] = await Promise.all([packs(ctx, ids), usableLots(ctx, branchId, ids)]);
+  const zone = (await getBranch(ctx, branchId)).time_zone;
+  const [sizes, lots] = await Promise.all([packs(ctx, ids), usableLots(ctx, branchId, ids, zone)]);
   const moves: Move[] = [];
   for (const [productId, count] of wanted) {
     const pack = sizes.get(productId);
@@ -120,7 +123,7 @@ export async function sellWrites(ctx: Ctx, branchId: string, lines: readonly Lin
     if (missing > 0) throw conflict('stock_insufficient', { productId, available: Math.floor((count * pack.size - missing) / pack.size) });
     for (const t of takes) moves.push({ branchId, productId, lotId: t.lot.lotId, qty: -t.qty, kind: 'sale', source: sourceOf(ref), cost: costOf(t.qty, t.lot.cost) });
   }
-  return moveWrites(ctx, moves);
+  return moveWrites(ctx, moves, toLocal(ctx.now, zone).date);
 }
 
 /**

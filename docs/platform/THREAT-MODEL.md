@@ -84,6 +84,25 @@ Before a real payment provider is connected, add a signature check over the raw 
 | A record of another outlet is named under one's own outlet | Records are looked up together with their outlet | `booking`: "another outlet cannot read or change visits", and the "is closed to other outlets" tests of each area |
 | A manager changes where another outlet sells | Each outlet added or removed needs permission there | `security`: "a manager decides only for their own outlet where a service or package is sold" |
 
+| A manager ends the account of someone who also works elsewhere | Permission is needed in every outlet where the person works, whether or not their account has a role there | `limits-access`: "needs permission in every outlet they work in, whatever roles their account has" |
+| A manager changes for all outlets what one outlet sells | Membership plans, and the words, price, steps, category and visibility of a service, need permission in every outlet where they count | `limits-access`: "a membership plan is created and changed only by someone who manages plans in all of them", "a service sold in several outlets is edited only by someone who manages the menu in all of them" |
+| The desk uses the record of a client who was never there | A booking, group, repeat booking, waiting list entry or sale takes only clients the outlet knows. A client of another outlet is added by their full phone number, and that is recorded with the name of the colleague | `limits-access`: "is refused everywhere the desk can name a client", "works once the desk has found them by their full phone number, and that is recorded" |
+| Reception reads the sign-in addresses of colleagues | Only people who manage the team receive them | `limits-access`: "shows sign-in addresses only to people who manage the team" |
+
+## Late fees
+
+| Threat | Control | Proof |
+|---|---|---|
+| Reception calls a late cancellation the salon's own, so that a friend pays nothing | The visit is cancelled at once. Whoever may waive a fee decides about it, and the deposit or package visit waits. A person who may waive fees decides alone, so an owner without a team is never stuck | `limits-waivers`: "by reception takes effect at once, and the money waits for someone who may waive the fee", "by someone who may waive fees needs nobody else, and is recorded with their name", "covers each late visit of a repeat booking" |
+
+## A client's own data
+
+| Threat | Control | Proof |
+|---|---|---|
+| Something about an erased client stays behind | Every text column in the database has a decision. A new column fails the test until it has one | `limits-privacy`: "have a decision for every text column in the database", "are all in their own copy, and erasing leaves none of the words anyone typed about them in the whole database" |
+| Erasing is used to rewrite the books | The database only lets the typed words be removed. Amounts, dates and accounts stay frozen | `limits-privacy`: "cannot be used to rewrite the ledger, a stock movement or the reason of an early start" |
+| The copy a client receives leaves something out | Every table that points at a client is in the copy or in a list with the reason why not. A new table fails the test until it is placed | The second `limits-privacy` test above |
+
 ## Public repository
 
 | Threat | Control | Proof |
@@ -94,24 +113,13 @@ Before a real payment provider is connected, add a signature check over the raw 
 
 ## Accepted for now
 
-- The service menu is shared by all outlets. A manager of one outlet can edit the text, price and steps of a service that others sell too. Which outlets sell it is protected, and every change is in the audit trail.
+- Names and order of menu categories, and which forms a service asks for, are shared by all outlets and can be changed by a manager of one. Every change is in the audit trail.
+- Reception can move a late visit to a day far ahead and then cancel it without a fee. Both steps are in the history of the visit with the name of whoever did them.
+- Notes that name a client without pointing at them, such as the reason of a cash movement, cannot be found when that client is erased. [Access, privacy and recovery](SECURITY.md#what-erasing-a-client-does) lists them.
 - Limits for each address rely on `CF-Connecting-IP`. Cloudflare sets this header itself in production. A salon's shared Wi-Fi counts as one address.
 - Someone who knows a team member's sign-in name can use up its attempts and delay a sign-in for up to 15 minutes.
 - Attack traffic that never reaches the application, such as a flood of requests, is left to Cloudflare's own protection. The free plan has a daily request limit, which such a flood could use up.
 
 ## Open findings
 
-Found by reading the code on 24 December 2026. None was reproduced with a test, and none is fixed. Remove a line together with the change that settles it.
-
-| Finding | Who could use it |
-|---|---|
-| Ending the account of someone who also works in another outlet needs no permission there | Manager |
-| A desk booking accepts any client id, also of a client who was never at this outlet | Reception |
-| Choosing "salon" as the reason for a cancellation avoids the late fee without a second person | Reception |
-| Membership plans apply to every outlet and can be changed by a manager of one | Manager |
-| The team list shows the sign-in emails of colleagues | Reception |
-| Someone can adjust their own earnings and then pay them out, and a manual journal needs no second person | Finance |
-| A partly paid package cannot be cancelled, and a deposit dispute that is won after the bill was issued stays held | Nobody gains, the books stay wrong |
-| Erasing a client leaves party names, payment and refund reasons and day logs | Privacy |
-| A client's data export leaves out referrals, messages, parties and repeat bookings | Privacy |
-| Reminders, repeat bookings, the waitlist and the queue were not part of the money review | Not known |
+None at the moment. Add what a review finds here, with who could use it, and remove the line together with the change that settles it.

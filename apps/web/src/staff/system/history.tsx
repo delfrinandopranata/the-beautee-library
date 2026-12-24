@@ -140,6 +140,7 @@ function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: bo
           <span className="font-bold">{by(e)}</span> {did(e.action)}
           {e.amount !== null && <span className="tabular">, {money(Math.abs(e.amount))}</span>}
         </p>
+        {e.alone && <p className="text-sm">{t('audit.alone')}</p>}
         <p className="flex flex-wrap items-center gap-x-5 text-sm">
           {e.visit && (
             <Link className={link} to={`/team/calendar?visit=${e.visit.id}`}>

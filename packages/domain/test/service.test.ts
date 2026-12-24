@@ -37,3 +37,11 @@ it('TBL-028 finds the lowest price that choices can lead to', () => {
   expect(serviceProblem(v)).toBe('option_price_below_zero');
   expect(serviceProblem({ ...v, options: [] })).toBeNull();
 });
+
+it('TBL-028 refuses the same person or place twice in one step', () => {
+  const v = { priceType: 'fixed', priceMin: 100, priceMax: 100, options: [] } as const;
+  const uses = (...needs: { kind: string; capability?: string }[]) => serviceProblem({ ...v, stages: [{ kind: 'hands_on', minutes: 30, needs }] });
+  expect(uses({ kind: 'person' }, { kind: 'chair' }, { kind: 'chair', capability: ' ' })).toBe('need_repeated');
+  expect(uses({ kind: 'person' }, { kind: 'person', capability: 'x' })).toBe('need_repeated');
+  expect(uses({ kind: 'person' }, { kind: 'device', capability: 'steam' }, { kind: 'device', capability: 'light' })).toBeNull();
+});

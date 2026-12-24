@@ -1,8 +1,10 @@
 import { dayBounds, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { need } from '../core/context.ts';
-import { json, sql } from '../core/db.ts';
+import { guard, json, sql } from '../core/db.ts';
+import { notFound } from '../core/errors.ts';
 import { type App, id, lazy, obj, read, required, write } from '../core/router.ts';
+import { knownClients } from './accounts.ts';
 import { getBranch } from './branches.ts';
 import { publicService, publishedServices } from './catalog.ts';
 import { getVisit, newLink } from './visits.ts';
@@ -20,7 +22,7 @@ interface Found {
 }
 
 /** 0812…, 62812… and +62 812… are the same number, and so are 012… and +60 12…. */
-function phoneForms(q: string): string[] {
+export function phoneForms(q: string): string[] {
   const digits = q.replace(/\D/g, '');
   if (digits.length < 8) return [];
   const own = digits.replace(/^(0|62|60)/, '');
@@ -90,7 +92,45 @@ export function frontDeskRoutes(app: App): void {
         // Only when nobody's name starts this way is the whole list read.
         if (clients.length === 0 && q.length >= 3) clients = await find(`${known} AND c.name LIKE ?2 ESCAPE '\\'`, `%${like}%`);
       }
-      return { visits, clients: clients.map((c) => ({ ...c, account: c.account === 1 })) };
+      // Someone found by their number alone may be a client of another outlet. The desk welcomes them here before using the record.
+      const here = clients.length
+        ? new Set(
+            (
+              await knownClients(
+                ctx,
+                p.branchId,
+                clients.map((c) => c.id),
+              )
+            ).map((c) => c.id),
+          )
+        : new Set();
+      return { visits, clients: clients.map((c) => ({ ...c, account: c.account === 1, here: here.has(c.id) })) };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/desk/clients/:id/welcome',
+    tag: 'desk',
+    summary: 'Use the record of a client of another outlet, after they gave their full phone number. Who did this is recorded',
+    access: 'staff',
+    params: one,
+    body: () => obj({ phone: required(30) }),
+    handler: async (ctx, { params: p, body }) => {
+      need(ctx, 'clients.read', p.branchId);
+      need(ctx, 'visits.write', p.branchId);
+      const forms = JSON.stringify(phoneForms(body.phone));
+      const known = sql`EXISTS (SELECT 1 FROM clients c WHERE c.id = ${p.id} AND c.merged_into IS NULL AND c.anonymized_at IS NULL
+        AND replace(replace(replace(c.phone, ' ', ''), '-', ''), '+', '') IN (SELECT value FROM json_each(${forms})))`;
+      // An unknown id and a wrong number answer the same.
+      if (!(await ctx.db.one({ sql: `SELECT 1 WHERE ${known.sql}`, args: known.args }))) throw notFound();
+      return {
+        body: { ok: true },
+        write: [
+          guard('client_not_found', known),
+          sql`INSERT INTO client_outlets (client_id, branch_id, how, actor, at) VALUES (${p.id}, ${p.branchId}, 'phone', ${ctx.actor.id}, ${ctx.now}) ON CONFLICT DO NOTHING`,
+        ],
+        audit: { action: 'client.welcome', target: p.id, branchId: p.branchId, detail: { how: 'phone' } },
+      };
     },
   });
 

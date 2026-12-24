@@ -27,6 +27,7 @@ interface Report {
   openedBy: string | null;
   countedBy: string | null;
   closedBy: string | null;
+  alone: boolean;
   others: { channel: Channel; n: number; amount: number }[];
   moves: { kind: 'in' | 'out'; amount: number; reason: string; at: number }[];
 }
@@ -88,6 +89,12 @@ export default function ShiftReport() {
                       <PaperRow key={o.channel} label={`${t(CHANNEL_LABEL[o.channel])} (${o.n})`} value={money(o.amount)} />
                     ))}
                   </dl>
+                </>
+              )}
+              {r.alone && (
+                <>
+                  <PaperRule />
+                  <p>{t('pos.alone')}</p>
                 </>
               )}
               {r.note && (

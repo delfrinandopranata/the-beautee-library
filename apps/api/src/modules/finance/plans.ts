@@ -1,8 +1,8 @@
 import * as z from 'zod';
-import { need, needAnywhere } from '../../core/context.ts';
+import { branchesFor, type Ctx, need, needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
-import { invalid } from '../../core/errors.ts';
+import { forbidden, invalid } from '../../core/errors.ts';
 import { type App, id, lazy, money, obj, read, required, write } from '../../core/router.ts';
 
 const packagePlan = lazy(() =>
@@ -30,6 +30,12 @@ const membershipPlan = lazy(() =>
   }),
 );
 
+/** A membership counts in every outlet, so deciding about one takes the permission in all of them. */
+async function everywhere(ctx: Ctx): Promise<boolean> {
+  const mine = branchesFor(ctx, 'plans.manage');
+  return mine === null || !(await ctx.db.one(sql`SELECT 1 FROM branches WHERE id NOT IN (SELECT value FROM json_each(${JSON.stringify(mine)})) LIMIT 1`));
+}
+
 export function planRoutes(app: App): void {
   read(app, {
     path: '/v1/plans',
@@ -48,6 +54,7 @@ export function planRoutes(app: App): void {
         sql`SELECT id, name FROM branches ORDER BY name`,
       ]);
       return {
+        everywhere: await everywhere(ctx),
         packages: (packages as { serviceIds: string; branchIds: string }[]).map((p) => ({
           ...p,
           serviceIds: json<string[]>(p.serviceIds, []),
@@ -71,6 +78,7 @@ export function planRoutes(app: App): void {
       const planId = newId('pln');
       const audit = { action: 'plan.create', target: planId, detail: { kind: body.kind, price: body.price } };
       if (body.kind === 'membership') {
+        if (!(await everywhere(ctx))) throw forbidden();
         return {
           status: 201,
           body: { id: planId },
@@ -122,6 +130,7 @@ export function planRoutes(app: App): void {
     body: () => obj({ kind: z.enum(['package', 'membership']), state: z.enum(['active', 'retired']) }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'plans.manage');
+      if (body.kind === 'membership' && !(await everywhere(ctx))) throw forbidden();
       const plan = body.kind === 'package' ? await ctx.db.one<{ branch_ids: string }>(sql`SELECT branch_ids FROM package_plans WHERE id = ${params.id}`) : null;
       for (const b of json<string[]>(plan?.branch_ids ?? '[]', [])) need(ctx, 'plans.manage', b);
       const from = body.state === 'active' ? 'draft' : 'active';

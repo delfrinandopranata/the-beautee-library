@@ -1,29 +1,37 @@
 import type { App } from '../../core/router.ts';
 import { bookRoutes } from '../finance/books.ts';
+import { closingRoutes } from '../finance/closing.ts';
 import { depositRoutes } from '../finance/deposits.ts';
 import { drawerRoutes } from '../finance/drawer.ts';
 import { financeEvents } from '../finance/events.ts';
 import { expenseRoutes } from '../finance/expenses.ts';
+import { lateRoutes } from '../finance/late.ts';
 import { payoutRoutes } from '../finance/payouts.ts';
 import { planRoutes } from '../finance/plans.ts';
 import { prepaidRoutes } from '../finance/prepaid.ts';
 import { providerRoutes } from '../finance/provider.ts';
 import { receiptRoutes } from '../finance/receipt.ts';
 import { refundRoutes } from '../finance/refunds.ts';
+import { bookRequestRoutes } from '../finance/requests.ts';
 import { saleRoutes } from '../finance/sales.ts';
 import { financeSettingRoutes } from '../finance/settings.ts';
 import { settlementRoutes } from '../finance/settlements.ts';
 import { tenderRoutes } from '../finance/tenders.ts';
+import { waiverRoutes } from '../finance/waivers.ts';
 
 export function financeArea(app: App): void {
   saleRoutes(app);
+  closingRoutes(app);
   tenderRoutes(app);
+  lateRoutes(app);
   providerRoutes(app);
   refundRoutes(app);
   depositRoutes(app);
+  waiverRoutes(app);
   receiptRoutes(app);
   drawerRoutes(app);
   bookRoutes(app);
+  bookRequestRoutes(app);
   settlementRoutes(app);
   payoutRoutes(app);
   planRoutes(app);

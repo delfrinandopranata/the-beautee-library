@@ -6,6 +6,7 @@ import { newId, randomToken, sha256 } from '../core/crypto.ts';
 import { insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid, notFound } from '../core/errors.ts';
 import { type App, id, instant, lazy, obj, read, required, write } from '../core/router.ts';
+import { knownClients } from './accounts.ts';
 import { contact } from './booking.ts';
 import { type BranchRow, currentPolicy, getBranch } from './branches.ts';
 import { publishedServices } from './catalog.ts';
@@ -142,14 +143,8 @@ export function partyRoutes(app: App): void {
       const known = body.members.flatMap((m) => (m.clientId ? [m.clientId] : []));
       if (new Set(known).size !== known.length) throw invalid('party_repeated');
       const b = await getBranch(ctx, params.branchId);
-      const [planned, policy, found] = await Promise.all([
-        planParty(ctx, b, body.members),
-        currentPolicy(ctx, b.id),
-        ctx.db.all<{ id: string }>(
-          sql`SELECT id FROM clients WHERE id IN (SELECT value FROM json_each(${JSON.stringify(known)})) AND merged_into IS NULL AND anonymized_at IS NULL`,
-        ),
-      ]);
-      if (found.length !== known.length) throw invalid('client_not_found');
+      const [planned, policy, found] = await Promise.all([planParty(ctx, b, body.members), currentPolicy(ctx, b.id), knownClients(ctx, b.id, known)]);
+      if (found.length !== known.length) throw notFound();
       const left = planned.rows.flatMap((r, i) => (r.ok ? [] : [i]));
       if (left.length && !body.allowPartial) throw conflict('party_conflict', { members: planned.rows });
       if (body.members.length - left.length < 1) throw conflict('party_conflict', { members: planned.rows });

@@ -81,6 +81,8 @@ export function OccurrenceList({ list, chosen, onChosen, skipLabel }: { list: Oc
 }
 
 interface SeriesView {
+  /** Someone else has to agree when the salon cancels late and no fee is due. */
+  salonWaits: boolean;
   visits: { id: string; index: number; code: string; state: VisitState; starts: number; ends: number; changeable: boolean; fee: { client: number; salon: number } }[];
 }
 
@@ -124,7 +126,7 @@ export function SeriesPanel({ seriesId, visitId }: { seriesId: string; visitId: 
               )}
               {here && dialog === 'move' && <SeriesMove seriesId={seriesId} from={here.index} start={here.starts} onClose={() => setDialog(null)} />}
               {here && dialog === 'cancel' && (
-                <SeriesCancel seriesId={seriesId} from={here.index} visits={following} onClose={() => setDialog(null)} onReload={() => q.refetch()} />
+                <SeriesCancel seriesId={seriesId} from={here.index} visits={following} salonWaits={s.salonWaits} onClose={() => setDialog(null)} onReload={() => q.refetch()} />
               )}
             </>
           );
@@ -195,12 +197,27 @@ function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from
   );
 }
 
-function SeriesCancel({ seriesId, from, visits, onClose, onReload }: { seriesId: string; from: number; visits: SeriesView['visits']; onClose(): void; onReload(): void }) {
+function SeriesCancel({
+  seriesId,
+  from,
+  visits,
+  salonWaits,
+  onClose,
+  onReload,
+}: {
+  seriesId: string;
+  from: number;
+  visits: SeriesView['visits'];
+  salonWaits: boolean;
+  onClose(): void;
+  onReload(): void;
+}) {
   const { t, money, date, time } = useI18n();
   const b = useBranch();
   const [reason, setReason] = useState<'client' | 'salon'>('client');
-  const save = useAction({ refresh: visitLists(b.id), success: 'desk.series_cancelled', onDone: onClose });
   const fee = visits.reduce((a, v) => a + v.fee[reason], 0);
+  const waiting = salonWaits && reason === 'salon' ? visits.reduce((a, v) => a + v.fee.client, 0) : 0;
+  const save = useAction({ refresh: visitLists(b.id), success: waiting ? 'desk.series_cancelled_waits' : 'desk.series_cancelled', onDone: onClose });
   return (
     <Sheet
       open
@@ -243,8 +260,8 @@ function SeriesCancel({ seriesId, from, visits, onClose, onReload }: { seriesId:
             { value: 'salon', label: t('desk.cancel_salon') },
           ]}
         />
-        <Note tone={fee ? 'attention' : 'info'} live>
-          {fee ? t('desk.fee', { amount: money(fee) }) : t('desk.fee_none')}
+        <Note tone={fee || waiting ? 'attention' : 'info'} live>
+          {waiting ? t('desk.salon_waits', { amount: money(waiting) }) : fee ? t('desk.fee', { amount: money(fee) }) : t('desk.fee_none')}
         </Note>
       </div>
     </Sheet>

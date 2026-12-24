@@ -95,6 +95,8 @@ export interface Payment {
   id: string;
   channel: Channel;
   amount: number;
+  /** Cash that was kept is the amount plus this. */
+  rounding: number;
   reference: string | null;
   given: number | null;
   change: number | null;
@@ -118,14 +120,18 @@ export interface Receipt {
     membership: { title: Bilingual; bps: number; amount: number } | null;
   };
   lines: ReceiptLine[];
-  totals: TotalsBase & { paid: number; refunded: number };
+  totals: TotalsBase & { paid: number; refunded: number; writtenOff: number };
   payments: Payment[];
-  refunds: { id: string; number: string; amount: number; at: number }[];
+  refunds: { id: string; number: string; amount: number; rounding: number; at: number }[];
 }
+/** The ways a sale ends without being paid in full. */
+export type Ending = 'void' | 'write_off';
 export interface IssuedSale extends Receipt {
   client: Person | null;
   visitId: string | null;
-  voidRequest: { reason: string; mine: boolean } | null;
+  /** Someone asked to cancel the sale or to give up the rest. `alone` when nobody else could approve that. */
+  voidRequest: { kind: Ending; reason: string; mine: boolean; alone: boolean } | null;
+  closed: { kind: Ending; reason: string | null; alone: boolean } | null;
   allPayments: (Payment & { state: 'pending' | 'verified' | 'failed' | 'disputed' | 'unmatched'; refundable: number })[];
   refundRequests: {
     id: string;
@@ -155,9 +161,9 @@ export interface Till {
     code: string | null;
     paid: number;
     waiting: boolean;
-    voiding: boolean;
+    closing: Ending | null;
   }[];
-  recent: { id: string; number: string; state: 'settled' | 'void'; total: number; at: number; client: string | null; code: string | null }[];
+  recent: { id: string; number: string; state: 'settled' | 'void'; total: number; writtenOff: number; at: number; client: string | null; code: string | null }[];
   refundRequests: number;
   drawer: { id: string; state: 'open' | 'counted'; opening: number; openedAt: number } | null;
   storedValue: boolean;

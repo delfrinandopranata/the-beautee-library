@@ -2,13 +2,13 @@ import { addDays, toCsv, toDecimal } from '@tbl/domain';
 import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
-import { newId } from '../../core/crypto.ts';
 import { guard, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, lazy, localDate, money, obj, read, required, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { branchParams, itemParams, outlet, periodGuard } from './common.ts';
-import { journalWrites, reverseWrites } from './ledger.ts';
+import { branchParams, itemParams, outlet } from './common.ts';
+import { reverseWrites } from './ledger.ts';
+import { ask, pendingRequests } from './requests.ts';
 
 const month = lazy(() => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/));
 const range = lazy(() => z.object({ from: localDate, to: localDate }));
@@ -70,29 +70,32 @@ export function bookRoutes(app: App): void {
     handler: async (ctx, { params, query: q }) => {
       need(ctx, 'ledger.read', params.branchId);
       checkRange(q);
-      const [balances, journals, accounts, periods] = await Promise.all([
+      const [balances, journals, accounts, periods, waiting] = await Promise.all([
         q.before ? null : trialBalance(ctx, params.branchId, q.from, q.to),
         // Ids start with the time they were made, so they also give a stable order for paging.
-        ctx.db.all<{ id: string; entries: string }>(sql`
-          SELECT j.id, j.date, j.source_type AS sourceType, j.source_id AS sourceId, j.memo, j.reverses, j.created_at AS at, u.name AS actor,
+        ctx.db.all<{ id: string; entries: string; alone: number }>(sql`
+          SELECT j.id, j.date, j.source_type AS sourceType, j.source_id AS sourceId, j.memo, j.reverses, j.created_at AS at, u.name AS actor, w.name AS requestedBy, COALESCE(b.alone, 0) AS alone,
             EXISTS (SELECT 1 FROM journals r WHERE r.source_type = 'reversal' AND r.source_id = j.id) AS reversed,
             (SELECT json_group_array(json_array(account, debit, credit)) FROM entries e WHERE e.journal_id = j.id) AS entries
-          FROM journals j LEFT JOIN users u ON j.created_by = 'staff:' || u.id
+          FROM journals j LEFT JOIN users u ON j.created_by = 'staff:' || u.id LEFT JOIN book_requests b ON j.source_type IN ('manual','earning_adjustment') AND b.id = j.source_id LEFT JOIN users w ON b.created_by = 'staff:' || w.id
           WHERE j.branch_id = ${params.branchId} AND j.date BETWEEN ${q.from} AND ${q.to} AND (${q.before ?? null} IS NULL OR j.id < ${q.before ?? null})
             AND (${q.account ?? null} IS NULL OR EXISTS (SELECT 1 FROM entries e WHERE e.journal_id = j.id AND e.account = ${q.account ?? null}))
           ORDER BY j.id DESC LIMIT 50`),
         ctx.db.all(sql`SELECT code, name_id AS nameId, name_en AS nameEn, type FROM accounts ORDER BY code`),
         ctx.db.all(sql`SELECT month, closed_at AS closedAt FROM periods WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY month DESC LIMIT 24`),
+        q.before ? { alone: false, requests: [] } : pendingRequests(ctx, params.branchId, 'journal'),
       ]);
       return {
         balances,
         journals: journals.map((j) => ({
           ...j,
+          alone: j.alone === 1,
           entries: (JSON.parse(j.entries) as [string, number, number][]).map(([account, debit, credit]) => ({ account, debit, credit })),
         })),
         next: journals.length === 50 ? (journals.at(-1)?.id ?? null) : null,
         accounts,
         closed: periods,
+        ...waiting,
       };
     },
   });
@@ -127,7 +130,7 @@ export function bookRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/journals',
     tag: 'ledger',
-    summary: 'Post a manual journal, for example paying a supplier or an opening balance',
+    summary: 'Enter a manual journal, for example paying a supplier or an opening balance. A second person approves it before it is posted',
     access: 'staff',
     params: branchParams,
     body: () =>
@@ -146,21 +149,20 @@ export function bookRoutes(app: App): void {
       if (body.entries.some((e) => (e.debit === 0) === (e.credit === 0))) throw invalid('entry_one_side');
       const debit = body.entries.reduce((a, e) => a + e.debit, 0);
       if (debit !== body.entries.reduce((a, e) => a + e.credit, 0)) throw invalid('journal_unbalanced');
-      const sourceId = newId('man');
-      const statements = journalWrites(ctx, {
+      // The same account on both sides would leave nothing to post.
+      const net = new Map<string, number>();
+      for (const e of body.entries) net.set(e.account, (net.get(e.account) ?? 0) + e.debit - e.credit);
+      if (![...net.values()].some((n) => n !== 0)) throw invalid('journal_unbalanced');
+      const known = await ctx.db.one<{ n: number }>(sql`SELECT COUNT(*) AS n FROM accounts WHERE code IN (SELECT value FROM json_each(${JSON.stringify([...net.keys()])}))`);
+      if (known?.n !== net.size) throw invalid('invalid_value');
+      return ask(ctx, {
         branchId: params.branchId,
+        kind: 'journal',
         date: body.date,
-        source: { type: 'manual', id: sourceId },
-        memo: body.memo,
-        entries: body.entries.map((e) => [e.account, e.debit - e.credit] as const),
+        amount: debit,
+        note: body.memo,
+        entries: body.entries.map((e) => [e.account, e.debit, e.credit] as [string, number, number]),
       });
-      if (!statements.length) throw invalid('journal_unbalanced');
-      return {
-        status: 201,
-        body: { id: sourceId },
-        write: [periodGuard(params.branchId, body.date), ...statements],
-        audit: { action: 'ledger.manual', target: sourceId, branchId: params.branchId, detail: { amount: debit, date: body.date } },
-      };
     },
   });
 

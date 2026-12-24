@@ -8,8 +8,10 @@ import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
-import { ReasonSheet } from '../till/issued.tsx';
+import { AloneBadge } from '../till/ending.tsx';
+import { ReasonSheet } from '../till/reason-sheet.tsx';
 import { DownloadButton, type Range, RangeFields, useDigits, useMonthRange, useToday } from './parts.tsx';
+import { type BookRequest, Requests } from './requests.tsx';
 
 interface Account {
   code: string;
@@ -24,6 +26,9 @@ interface Journal {
   memo: string;
   reversed: number;
   actor: string | null;
+  /** Who entered it, when someone else approved it. */
+  requestedBy: string | null;
+  alone: boolean;
   entries: { account: string; debit: number; credit: number }[];
 }
 interface Ledger {
@@ -32,6 +37,9 @@ interface Ledger {
   next: string | null;
   accounts: Account[];
   closed: { month: string; closedAt: number }[];
+  requests: BookRequest[];
+  /** Nobody else could approve a journal. */
+  alone: boolean;
 }
 const SOURCES = [
   'invoice',
@@ -51,6 +59,8 @@ const SOURCES = [
   'goodwill',
   'deposit_attach',
   'deposit_kept',
+  'sale_cancel',
+  'write_off',
 ] as const;
 
 export default function LedgerPage() {
@@ -82,6 +92,9 @@ export default function LedgerPage() {
       <Loaded query={query}>
         {(d) => (
           <>
+            <Requests requests={d.requests} alone={d.alone} decides={manages} approveBody={t('fin.approve_journal_body')}>
+              {(r) => <Entries caption={r.note} entries={r.entries} accounts={d.accounts} />}
+            </Requests>
             <Tabs
               label={t('fin.ledger')}
               value={tab}
@@ -114,7 +127,7 @@ export default function LedgerPage() {
                 </Section>
               </TabPanel>
             </Tabs>
-            {sheet === 'journal' && <JournalSheet accounts={d.accounts} onClose={() => setSheet(null)} />}
+            {sheet === 'journal' && <JournalSheet accounts={d.accounts} alone={d.alone} onClose={() => setSheet(null)} />}
           </>
         )}
       </Loaded>
@@ -186,8 +199,7 @@ function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
 }
 
 function Journals({ first, range }: { first: Ledger; range: Range }) {
-  const { t, pick, localDate } = useI18n();
-  const digits = useDigits();
+  const { t, localDate } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const [pages, setPages] = useState<string[]>([]);
@@ -195,7 +207,6 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
   const before = pages.at(-1);
   const more = useOutletQuery<Ledger>(`ledger:${range.from}:${range.to}:${before}`, `ledger?from=${range.from}&to=${range.to}&before=${before}`, { enabled: Boolean(before) });
   const page = before ? more.data : first;
-  const names = new Map(first.accounts.map((a) => [a.code, pick({ id: a.nameId, en: a.nameEn })]));
   if (!first.journals.length) return <Empty title={t('fin.no_postings')}>{t('fin.no_postings_hint')}</Empty>;
   const source = (s: string) => {
     const known = SOURCES.find((x) => x === s);
@@ -210,41 +221,26 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
               <Row
                 key={j.id}
                 title={source(j.sourceType)}
-                detail={[localDate(j.date), j.actor, j.memo].filter(Boolean).join(', ')}
+                detail={[localDate(j.date), j.requestedBy && !j.alone ? t('pos.refund_people', { asked: j.requestedBy, approved: j.actor ?? '' }) : j.actor, j.memo]
+                  .filter(Boolean)
+                  .join(', ')}
                 end={
-                  j.reversed ? (
-                    <Badge>{t('fin.reversed')}</Badge>
-                  ) : (
-                    ['manual', 'expense'].includes(j.sourceType) &&
-                    can('ledger.manage') && (
-                      <Button variant="link" onClick={() => setReverse(j)}>
-                        {t('fin.reverse')}
-                      </Button>
-                    )
-                  )
+                  <>
+                    {j.alone && <AloneBadge />}
+                    {j.reversed ? (
+                      <Badge>{t('fin.reversed')}</Badge>
+                    ) : (
+                      ['manual', 'expense'].includes(j.sourceType) &&
+                      can('ledger.manage') && (
+                        <Button variant="link" onClick={() => setReverse(j)}>
+                          {t('fin.reverse')}
+                        </Button>
+                      )
+                    )}
+                  </>
                 }
               >
-                <table className="tabular mt-2 w-full text-sm">
-                  <caption className="sr-only">{source(j.sourceType)}</caption>
-                  <thead className="sr-only">
-                    <tr>
-                      <th scope="col">{t('fin.account')}</th>
-                      <th scope="col">{t('fin.debit')}</th>
-                      <th scope="col">{t('fin.credit')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {j.entries.map((e, i) => (
-                      <tr key={`${e.account}-${String(i)}`}>
-                        <th scope="row" className={`py-0.5 text-left font-normal ${e.credit ? 'pl-5' : ''}`}>
-                          {names.get(e.account)}
-                        </th>
-                        <td className="w-24 text-right">{e.debit ? digits(e.debit) : ''}</td>
-                        <td className="w-24 text-right">{e.credit ? digits(e.credit) : ''}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <Entries caption={source(j.sourceType)} entries={j.entries} accounts={first.accounts} />
               </Row>
             ))}
           </List>
@@ -273,6 +269,35 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
         />
       )}
     </>
+  );
+}
+
+function Entries({ caption, entries, accounts }: { caption: string; entries: Journal['entries']; accounts: Account[] }) {
+  const { t, pick } = useI18n();
+  const digits = useDigits();
+  const names = new Map(accounts.map((a) => [a.code, pick({ id: a.nameId, en: a.nameEn })]));
+  return (
+    <table className="tabular mt-2 w-full text-sm">
+      <caption className="sr-only">{caption}</caption>
+      <thead className="sr-only">
+        <tr>
+          <th scope="col">{t('fin.account')}</th>
+          <th scope="col">{t('fin.debit')}</th>
+          <th scope="col">{t('fin.credit')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((e, i) => (
+          <tr key={`${e.account}-${String(i)}`}>
+            <th scope="row" className={`py-0.5 text-left font-normal ${e.credit ? 'pl-5' : ''}`}>
+              {names.get(e.account)}
+            </th>
+            <td className="w-24 text-right">{e.debit ? digits(e.debit) : ''}</td>
+            <td className="w-24 text-right">{e.credit ? digits(e.credit) : ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -335,14 +360,14 @@ interface EntryDraft {
 }
 const entry = (side: EntryDraft['side']): EntryDraft => ({ id: crypto.randomUUID(), account: '', side, amount: null });
 
-function JournalSheet({ accounts, onClose }: { accounts: Account[]; onClose(): void }) {
+function JournalSheet({ accounts, alone, onClose }: { accounts: Account[]; alone: boolean; onClose(): void }) {
   const { t, pick, money } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const [date, setDate] = useState(today);
   const [memo, setMemo] = useState('');
   const [entries, setEntries] = useState<EntryDraft[]>(() => [entry('debit'), entry('credit')]);
-  const save = useAction({ refresh: useMoneyKeys(), success: 'fin.posted', onDone: onClose });
+  const save = useAction({ refresh: useMoneyKeys(), success: alone ? 'fin.posted' : 'fin.journal_sent', onDone: onClose });
   const set = (id: string, change: Partial<EntryDraft>) => setEntries(entries.map((e) => (e.id === id ? { ...e, ...change } : e)));
   const sum = (side: EntryDraft['side']) => entries.reduce((a, e) => a + (e.side === side ? (e.amount ?? 0) : 0), 0);
   const off = sum('debit') - sum('credit');
@@ -350,8 +375,8 @@ function JournalSheet({ accounts, onClose }: { accounts: Account[]; onClose(): v
   return (
     <FormSheet
       title={t('fin.new_journal')}
-      description={t('fin.journal_hint')}
-      action={t('fin.post')}
+      description={`${t('fin.journal_hint')} ${t(alone ? 'fin.journal_alone' : 'fin.journal_second')}`}
+      action={t(alone ? 'fin.post' : 'fin.journal_send')}
       busy={save.busy}
       disabled={!complete || off !== 0}
       onClose={onClose}

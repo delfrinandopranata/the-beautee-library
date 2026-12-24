@@ -36,6 +36,13 @@ export const selection = lazy(() =>
 export const selections = lazy(() => z.array(selection()).min(1).max(5));
 export type Selection = z.output<ReturnType<typeof selection>>;
 
+/** The price that was on the screen. When it changed in the meantime, whoever books sees the new one before anything is saved. */
+export const shownPrice = lazy(() => ({ acceptTotal: z.number().int().min(0).optional(), acceptMax: z.number().int().min(0).optional() }));
+export function assertShown(items: readonly PricedItem[], shown: { acceptTotal?: number | undefined; acceptMax?: number | undefined }): void {
+  const sum = (key: 'price' | 'priceMax') => items.reduce((a, i) => a + i[key], 0);
+  if ((shown.acceptTotal ?? sum('price')) !== sum('price') || (shown.acceptMax ?? sum('priceMax')) !== sum('priceMax')) throw conflict('quote_changed');
+}
+
 export interface PricedItem {
   selection: Selection;
   version: VersionRow;
@@ -259,6 +266,12 @@ export function assertDate(ctx: Ctx, b: BranchRow, date: string): void {
   const today = toLocal(ctx.now, b.time_zone).date;
   if (date < today) throw invalid('date_past');
   if (daysBetween(today, date) > b.horizon_days) throw invalid('date_too_far', { horizonDays: b.horizon_days });
+}
+
+/** Clients choose from the times on offer. Only the desk may book in between them. */
+export function assertOffered(b: BranchRow, start: number): void {
+  const { date, minute } = toLocal(start, b.time_zone);
+  if (minute % b.slot_minutes !== 0 || toInstant(date, minute, b.time_zone) !== start) throw invalid('start_not_offered');
 }
 
 export function startsOn(ctx: Ctx, b: BranchRow, items: readonly PricedItem[], date: string, snap: Snapshot, opts: SearchOptions): Placement[] {

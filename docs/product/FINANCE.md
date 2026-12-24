@@ -25,5 +25,9 @@ If the approved commission rate is 30% on net service sales only, the commission
 - Price variants, add-ons and extra time on the server. Show differences before extending treatment. An approval is bound to the specific version.
 - Verify merchant receipt independently from client screenshots. Store provider reference, matching merchant, currency, gross amount, reviewer and timestamp. Do not store card details. Only settle a split tender after every component is verified.
 - Distinguish unpaid voids from posted refunds. Cap cumulative refunds at collected value less prior successful and reserved refunds. Repeated attempts share an operation key. A provider timeout is pending, never automatic success.
+- A bill that is not paid in full ends in one of two ways: it is voided after every payment went back, or the rest is written off as a bad debt with a reason. Both take two people.
+- Cash that settles a ringgit bill is rounded to the nearest 5 sen. The difference has its own account and shows on the receipt.
+- Money that arrives after a bill was settled or voided is kept apart for the client until it is given back.
+- Manual journals and changes to one's own earnings are posted only after a second person approves them. Someone without a colleague who may approve does both, and the record says so.
 - Protect prepaid and gift value with a liability ledger. Review local policy before enabling issuance. An entitlement booked for a future appointment remains reserved until use or eligible cancellation.
 - Expected cash equals opening float plus cash received less change, cash refunds and paid-outs plus cash-ins. Exclude digital tenders. Store counted balance, discrepancy, explanation and approval.

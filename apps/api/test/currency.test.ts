@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { journal } from './finance-helpers.ts';
 import { at, bookDesk, CUT, contact, guest, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
@@ -85,16 +86,14 @@ describe('TBL-005 the currency of the salon', () => {
 
   it('exports plain numbers with the currency beside them', async () => {
     const day = new Date().toISOString().slice(0, 10);
-    ok(
-      await w.owner.post(`/v1/branches/${w.branch}/journals`, {
-        date: day,
-        memo: 'Opening balance',
-        entries: [
-          { account: '1000', debit: 12_050, credit: 0 },
-          { account: '3000', debit: 0, credit: 12_050 },
-        ],
-      }),
-    );
+    await journal(w, {
+      date: day,
+      memo: 'Opening balance',
+      entries: [
+        { account: '1000', debit: 12_050, credit: 0 },
+        { account: '3000', debit: 0, credit: 12_050 },
+      ],
+    });
     const file = await w.owner.get(`/v1/branches/${w.branch}/ledger.csv?from=${day}&to=${day}`);
     const text = typeof file.body === 'string' ? file.body : String((file as any).text ?? '');
     expect(text).toContain(',120.5,0,MYR,Opening balance');

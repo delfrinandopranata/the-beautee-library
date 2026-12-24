@@ -8,6 +8,7 @@ import { place, ZONES } from '@/lib/zones';
 import { NumberInput } from '../stock/parts.tsx';
 import { toBps } from '../till/data.ts';
 import { type Outlet, type OutletValues, onSubmit, useOutletKeys } from './data.ts';
+import { useOutside } from './outside.tsx';
 
 const Pair = ({ children }: { children: ReactNode }) => <div className="grid gap-5 sm:grid-cols-2">{children}</div>;
 
@@ -15,20 +16,25 @@ const Pair = ({ children }: { children: ReactNode }) => <div className="grid gap
 export function Details({ outlet: o, part }: { outlet: Outlet; part: 'details' | 'booking' }) {
   const { t } = useI18n();
   const b = useBranch();
-  const [v, setV] = useState<OutletValues>(o.settings);
-  const save = useAction({ refresh: useOutletKeys() });
-  const set = (patch: Partial<OutletValues>) => setV((x) => ({ ...x, ...patch }));
-  const send = (body: OutletValues) => save.run({ method: 'PUT', path: `/v1/branches/${b.id}/settings`, body });
+  const outside = useOutside(`/v1/branches/${b.id}/settings`, 'settings.outside_horizon');
   return (
     <div className="grid max-w-2xl gap-10">
-      {part === 'details' ? <Contact v={v} set={set} busy={save.busy} onSave={() => send(v)} /> : <Booking v={v} set={set} busy={save.busy} onSave={send} />}
+      {/* A saved or newer version fills the form again. What was said about the visits stays below it. */}
+      <Values key={o.settings.version} outlet={o} part={part} busy={outside.busy} onSave={outside.save} />
+      {outside.view}
       {part === 'details' && <Zone outlet={o} />}
       {part === 'details' && <Money />}
       <p className="sr-only" role="status">
-        {save.busy ? t('common.loading') : ''}
+        {outside.busy ? t('common.loading') : ''}
       </p>
     </div>
   );
+}
+
+function Values({ outlet: o, part, busy, onSave }: { outlet: Outlet; part: 'details' | 'booking'; busy: boolean; onSave(v: OutletValues): void }) {
+  const [v, setV] = useState<OutletValues>(o.settings);
+  const set = (patch: Partial<OutletValues>) => setV((x) => ({ ...x, ...patch }));
+  return part === 'details' ? <Contact v={v} set={set} busy={busy} onSave={() => onSave(v)} /> : <Booking v={v} set={set} busy={busy} onSave={onSave} />;
 }
 
 interface Part {

@@ -29,6 +29,7 @@ const TIED = [
   'cases',
   'reviews',
   'deposit_events',
+  'fee_waivers',
   'package_uses',
   'outreach',
   'referrals',

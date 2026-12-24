@@ -27,6 +27,10 @@ export interface InvoiceRow {
   cart: string | null;
   void_reason: string | null;
   void_by: string | null;
+  voided_by: string | null;
+  close_as: 'void' | 'write_off';
+  written_off: number;
+  alone: number;
   created_by: string;
   created_at: number;
   issued_at: number | null;
@@ -214,14 +218,17 @@ export async function activateWrites(
 export async function advance(
   ctx: Ctx,
   inv: InvoiceRow,
-  amount: number,
-): Promise<{ before: Guard[]; after: (Statement | Guard)[]; events: EventSpec[]; gifts: GiftCode[]; due: number }> {
+  /** The amount, or how to work it out from what is still due. */
+  wanted: number | ((due: number) => number),
+): Promise<{ amount: number; before: Guard[]; after: (Statement | Guard)[]; events: EventSpec[]; gifts: GiftCode[]; due: number }> {
   if (inv.state !== 'issued' && inv.state !== 'partially_paid') throw conflict('invalid_transition');
   const due = inv.total - inv.prepaid - (await collected(ctx, inv.id));
+  const amount = typeof wanted === 'number' ? wanted : wanted(due);
   if (amount > due) throw conflict('tender_exceeds_due', { due });
   const paid = amount === due;
   const activation = paid ? await activateWrites(ctx, inv, await linesOf(ctx, inv.id)) : { write: [], gifts: [] };
   return {
+    amount,
     due: due - amount,
     gifts: activation.gifts,
     before: [guard('stale_version', sql`(SELECT version FROM invoices WHERE id = ${inv.id}) = ${inv.version}`)],

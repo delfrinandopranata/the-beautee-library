@@ -41,7 +41,7 @@ export function ReceiveForm({ order, onClose }: { order: Order; onClose(): void 
         invoiceReference,
         discrepancy,
         version: order.version,
-        lines: filled.map((r) => ({ productId: r.productId, qty: r.qty, cost: r.cost ?? 0, lotCode: r.lotCode, expiresOn: r.expiresOn || null })),
+        lines: filled.map((r) => ({ productId: r.productId, qty: r.qty, cost: r.cost, lotCode: r.lotCode, expiresOn: r.expiresOn || null })),
       },
     });
   };
@@ -93,7 +93,7 @@ export function ReceiveForm({ order, onClose }: { order: Order; onClose(): void 
                       <Field label={t('stock.expiry')} optional>
                         <Input type="date" value={r.expiresOn} onChange={(e) => change(r.key, { expiresOn: e.target.value })} />
                       </Field>
-                      <Field label={t('stock.cost')}>
+                      <Field label={t('stock.cost')} optional hint={t('stock.cost_empty')}>
                         <MoneyInput value={r.cost} onValue={(cost) => change(r.key, { cost, ownCost: true })} />
                       </Field>
                     </div>

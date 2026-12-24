@@ -104,13 +104,14 @@ function View({ o }: { o: Order }) {
                           return p ? (
                             <span key={`${l.productId}${l.lotCode}`} className="block">
                               {t('stock.delivery_line', { name: p.name, amount: packs(l.qty, p.baseUnit, p.packSize), lot: l.lotCode })}
+                              {l.cost === null && ` · ${t('stock.cost_missing')}`}
                             </span>
                           ) : null;
                         })}
                         {r.discrepancy && <span className="mt-1 block font-bold text-foreground">{r.discrepancy}</span>}
                       </>
                     }
-                    end={<span className="tabular font-bold">{money(r.total)}</span>}
+                    end={r.lines.every((l) => l.cost !== null) && <span className="tabular font-bold">{money(r.total)}</span>}
                   />
                 ))}
               </List>

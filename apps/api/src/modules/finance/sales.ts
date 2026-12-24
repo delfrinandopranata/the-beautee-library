@@ -1,23 +1,24 @@
+import { toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import type { Command, EventSpec } from '../../core/command.ts';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
-import { type App, id, money, obj, read, required, version, write } from '../../core/router.ts';
-import { featureOn } from '../branches.ts';
+import { type App, id, money, obj, read, version, write } from '../../core/router.ts';
+import { clientHere } from '../accounts.ts';
+import { featureOn, getBranch } from '../branches.ts';
 import { compose, seenAt } from '../crm/shared.ts';
-import { returnWrites, sellWrites } from '../operations/stock.ts';
+import { sellWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
-import { type Cart, cartInput, checkClient, checkPeople, EMPTY_CART, type Quoted, quoteCart } from './cart.ts';
-import { activateWrites, collected, depositEvents, depositPlan, getInvoice, type InvoiceRow, invoicePaid, linesOf } from './collect.ts';
+import { type Cart, cartInput, checkPeople, EMPTY_CART, type Quoted, quoteCart } from './cart.ts';
+import { activateWrites, depositEvents, depositPlan, getInvoice, type InvoiceRow, invoicePaid } from './collect.ts';
 import { commissionOn, rulesOn } from './commission.ts';
 import { branchParams, itemParams, needAny, numberWrites, outlet, outletStaff } from './common.ts';
-import { ACCOUNT, goodsCostWrites, journalWrites, reverseWrites } from './ledger.ts';
+import { ACCOUNT, goodsCostWrites, journalWrites, REVENUE } from './ledger.ts';
 import { PACKAGE_BILLED } from './prepaid-rules.ts';
 import { draftView, issuedView, type Snapshot } from './views.ts';
 
-const REVENUE = { service: ACCOUNT.service, product: ACCOUNT.retail, package: ACCOUNT.packages, membership: ACCOUNT.membership, gift: ACCOUNT.credit } as const;
 const versionGuard = (inv: Pick<InvoiceRow, 'id' | 'version'>) => guard('stale_version', sql`(SELECT version FROM invoices WHERE id = ${inv.id}) = ${inv.version}`);
 
 function draft(inv: InvoiceRow, wanted: number): Cart {
@@ -219,12 +220,12 @@ export function saleRoutes(app: App): void {
         sql`SELECT v.id, v.code, v.starts, v.completed_at AS completedAt, v.quote_total AS total, c.name AS client FROM visits v INDEXED BY visit_unbilled LEFT JOIN clients c ON c.id = v.client_id
           WHERE v.branch_id = ${b.id} AND v.state = 'completed' AND v.billed = 0 AND +v.starts > ${ctx.now - 14 * 86_400} AND +v.starts <= ${ctx.now + 86_400}
             AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state <> 'void') ORDER BY v.starts DESC LIMIT 50`,
-        sql`SELECT i.id, i.number, i.state, i.created_at AS at, i.total - i.prepaid AS total, c.name AS client, v.code, i.void_by IS NOT NULL AS voiding,
+        sql`SELECT i.id, i.number, i.state, i.created_at AS at, i.total - i.prepaid AS total, c.name AS client, v.code, CASE WHEN i.void_by IS NOT NULL THEN i.close_as END AS closing,
             (SELECT COALESCE(SUM(amount), 0) FROM tenders t WHERE t.invoice_id = i.id AND t.state IN ('verified','disputed')) + (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.invoice_id = i.id AND e.kind = 'applied') AS paid,
             i.state = 'draft' AND EXISTS (SELECT 1 FROM json_each(i.cart, '$.discounts') d WHERE json_extract(d.value, '$.approvedBy') IS NULL) AS waiting
           FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
           WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') ORDER BY i.created_at DESC LIMIT 50`,
-        sql`SELECT i.id, i.number, i.state, i.total, i.issued_at AS at, c.name AS client, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
+        sql`SELECT i.id, i.number, i.state, i.total, i.written_off AS writtenOff, i.issued_at AS at, c.name AS client, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
           WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY +i.number DESC LIMIT 100`,
         sql`SELECT COUNT(*) AS n FROM refunds WHERE branch_id = ${b.id} AND state = 'pending'`,
         sql`SELECT id, state, opening, opened_at AS openedAt FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed'`,
@@ -234,7 +235,7 @@ export function saleRoutes(app: App): void {
         asOf: ctx.now,
         date,
         ready,
-        open: (open as { voiding: number; waiting: number }[]).map((o) => ({ ...o, voiding: o.voiding === 1, waiting: o.waiting === 1 })),
+        open: (open as { waiting: number }[]).map((o) => ({ ...o, waiting: o.waiting === 1 })),
         recent,
         refundRequests: (requests as { n: number }[])[0]?.n ?? 0,
         drawer: drawers?.[0] ?? null,
@@ -254,9 +255,10 @@ export function saleRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'pos.sell', params.branchId);
       const stored = await featureOn(ctx, params.branchId, 'stored_value');
+      const today = toLocal(ctx.now, (await getBranch(ctx, params.branchId)).time_zone).date;
       const [products, packages, memberships] = await ctx.db.many([
         sql`SELECT p.id, p.sku, p.name, p.price, (SELECT COALESCE(SUM(s.qty), 0) FROM stock_levels s JOIN lots l ON l.id = s.lot_id WHERE s.product_id = p.id AND s.branch_id = ${params.branchId}
-            AND l.state = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= date('now'))) / p.pack_size AS available
+            AND l.state = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= ${today})) / p.pack_size AS available
           FROM products p WHERE p.kind = 'retail' AND p.status = 'active' ORDER BY p.name LIMIT 500`,
         sql`SELECT id, name_id AS nameId, name_en AS nameEn, price, visits, valid_days AS validDays FROM package_plans
           WHERE state = 'active' AND ${stored ? 1 : 0} = 1 AND EXISTS (SELECT 1 FROM json_each(branch_ids) WHERE value = ${params.branchId}) ORDER BY name_id LIMIT 100`,
@@ -369,7 +371,7 @@ export function saleRoutes(app: App): void {
       const [{ branch, settings }] = await Promise.all([
         outlet(ctx, params.branchId),
         checkPeople(ctx, params.branchId, rest),
-        clientId && clientId !== inv.client_id ? checkClient(ctx, clientId) : null,
+        clientId && clientId !== inv.client_id ? clientHere(ctx, params.branchId, clientId) : null,
       ]);
       const cart: Cart = {
         ...rest,
@@ -459,68 +461,6 @@ export function saleRoutes(app: App): void {
         body: { ok: true },
         write: [versionGuard(inv), sql`UPDATE invoices SET state = 'void', version = version + 1 WHERE id = ${inv.id}`],
         audit: { action: 'sale.discard', target: inv.id, branchId: inv.branch_id },
-      };
-    },
-  });
-
-  write(app, {
-    path: '/v1/branches/:branchId/sales/:id/void-request',
-    tag: 'checkout',
-    summary: 'Ask to void an issued invoice that has not been paid, or withdraw that request',
-    access: 'staff',
-    params: itemParams,
-    body: () => obj({ version, reason: required(300).nullable() }),
-    handler: async (ctx, { params, body }) => {
-      const actor = need(ctx, 'pos.sell', params.branchId);
-      const inv = await getInvoice(ctx, params.id, params.branchId);
-      if (inv.state !== 'issued') throw conflict('void_paid');
-      if (body.reason && inv.void_by) throw conflict('already_requested');
-      return {
-        body: { version: inv.version + 1 },
-        write: [
-          guard('stale_version', sql`(SELECT version FROM invoices WHERE id = ${inv.id} AND state = 'issued') = ${body.version}`),
-          sql`UPDATE invoices SET void_reason = ${body.reason}, void_by = ${body.reason ? actor.id : null}, version = version + 1 WHERE id = ${inv.id}`,
-        ],
-        audit: { action: body.reason ? 'invoice.void_request' : 'invoice.void_withdraw', target: inv.id, branchId: inv.branch_id },
-      };
-    },
-  });
-
-  write(app, {
-    path: '/v1/branches/:branchId/sales/:id/void',
-    tag: 'checkout',
-    summary: 'A second person voids an unpaid invoice. It keeps its number and every posting is reversed',
-    access: 'staff',
-    params: itemParams,
-    body: () => obj({ version }),
-    handler: async (ctx, { params, body }) => {
-      const actor = need(ctx, 'refunds.approve', params.branchId);
-      const inv = await getInvoice(ctx, params.id, params.branchId);
-      if (inv.state !== 'issued' || !inv.void_by) throw conflict('invalid_transition');
-      if (inv.void_by === actor.id) throw conflict('second_person_required');
-      if ((await collected(ctx, inv.id)) > 0) throw conflict('void_paid');
-      const { date } = await outlet(ctx, params.branchId);
-      const products = (await linesOf(ctx, inv.id)).filter((l) => l.kind === 'product').map((l) => ({ productId: l.ref_id, quantity: l.qty }));
-      const ref = { kind: 'void', id: inv.id };
-      return {
-        body: { version: inv.version + 1, state: 'void' },
-        write: [
-          guard('stale_version', sql`(SELECT version FROM invoices WHERE id = ${inv.id} AND state = 'issued') = ${body.version}`),
-          sql`UPDATE invoices SET state = 'void', voided_by = ${actor.id}, version = version + 1 WHERE id = ${inv.id}`,
-          sql`UPDATE tenders SET state = 'failed', note = 'invoice void' WHERE invoice_id = ${inv.id} AND state = 'pending'`,
-          sql`UPDATE promo_uses SET released_at = ${ctx.now} WHERE invoice_id = ${inv.id} AND released_at IS NULL`,
-          sql`INSERT INTO earnings (id, branch_id, staff_id, kind, amount, date, invoice_line_id, source, created_at)
-            SELECT ${`${newId('ern')}_`} || e.rowid, e.branch_id, e.staff_id, e.kind || '_reversal', -e.amount, ${date}, e.invoice_line_id, 'void:' || e.source, ${ctx.now} FROM earnings e
-            WHERE e.kind IN ('commission','tip') AND (e.source = ${inv.id} OR e.source IN (SELECT id FROM invoice_lines WHERE invoice_id = ${inv.id}))`,
-          ...(products.length
-            ? [
-                ...(await returnWrites(ctx, inv.branch_id, products, { ...ref, sale: { kind: 'invoice', id: inv.id } })),
-                ...goodsCostWrites(ctx, inv.branch_id, date, `void:${inv.id}`, 'sale_return'),
-              ]
-            : []),
-          ...(await reverseWrites(ctx, { type: 'invoice', id: inv.id }, date, 'void')),
-        ],
-        audit: { action: 'invoice.void', target: inv.id, branchId: inv.branch_id, detail: { total: inv.total } },
       };
     },
   });

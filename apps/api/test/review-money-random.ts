@@ -1,4 +1,4 @@
-import type { Currency } from '@tbl/domain';
+import { CURRENCIES, type Currency, cashFor } from '@tbl/domain';
 import { expect } from 'vitest';
 import { booked, openDay } from './care-helpers.ts';
 import { drain } from './desk-helpers.ts';
@@ -76,7 +76,7 @@ export async function check(w: World): Promise<void> {
   );
   await none(
     'a bill is settled exactly when nothing is due',
-    `SELECT i.id FROM invoices i WHERE i.number IS NOT NULL AND i.state <> 'void' AND (i.state = 'settled') <> (${PAID} = i.total - i.prepaid)`,
+    `SELECT i.id FROM invoices i WHERE i.number IS NOT NULL AND i.state <> 'void' AND (i.state = 'settled') <> (${PAID} = i.total - i.prepaid - i.written_off)`,
   );
   await none(
     'no payment gives back more than it brought in',
@@ -101,7 +101,7 @@ export async function check(w: World): Promise<void> {
   await owed(
     '2100',
     await one(
-      "SELECT (SELECT COALESCE(SUM(amount), 0) FROM tenders WHERE purpose = 'deposit') - (SELECT COALESCE(SUM(amount), 0) FROM deposit_events WHERE kind = 'applied') - (SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE invoice_id IS NULL AND state = 'succeeded') AS n",
+      "SELECT (SELECT COALESCE(SUM(amount), 0) FROM tenders WHERE purpose = 'deposit') - (SELECT COALESCE(SUM(amount), 0) FROM deposit_events WHERE kind = 'applied') - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE invoice_id IS NULL AND state = 'succeeded' AND (SELECT purpose FROM tenders t WHERE t.id = r.tender_id) = 'deposit') AS n",
     ),
     'deposits',
   );
@@ -109,12 +109,27 @@ export async function check(w: World): Promise<void> {
   await owed('2210', await one("SELECT SUM(amount) AS n FROM earnings WHERE kind IN ('commission','commission_reversal')"), 'commission');
   const sold = (column: string) =>
     one(
-      `SELECT (SELECT COALESCE(SUM(${column}), 0) FROM invoices WHERE number IS NOT NULL AND state <> 'void') - (SELECT COALESCE(SUM(${column}), 0) FROM refunds WHERE state = 'succeeded') AS n`,
+      `SELECT (SELECT COALESCE(SUM(${column}), 0) FROM invoices WHERE number IS NOT NULL AND state <> 'void') - (SELECT COALESCE(SUM(r.${column}), 0) FROM refunds r LEFT JOIN invoices i ON i.id = r.invoice_id WHERE r.state = 'succeeded' AND i.state IS NOT 'void') AS n`,
     );
   await owed('2300', await sold('tax'), 'tax');
   await owed('4010', await sold('service_charge'), 'service charge');
   expect(await balance(w, '1300'), 'what clients still have to pay').toBe(
     await one(`SELECT SUM(i.total - i.prepaid - ${PAID}) AS n FROM invoices i WHERE i.state IN ('issued','partially_paid')`),
+  );
+  expect(await balance(w, '5700'), 'bad debts').toBe(await one('SELECT SUM(written_off) AS n FROM invoices'));
+  expect(await balance(w, '5510'), 'what cash rounding cost').toBe(
+    await one('SELECT (SELECT COALESCE(SUM(rounding), 0) FROM refunds) - (SELECT COALESCE(SUM(rounding), 0) FROM tenders) AS n'),
+  );
+  await owed(
+    '2900',
+    await one(
+      "SELECT SUM(t.amount - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state = 'succeeded')) AS n FROM tenders t WHERE t.state = 'unmatched'",
+    ),
+    'money without a sale',
+  );
+  await none(
+    'cash given back in full is the cash that came in',
+    `SELECT t.id FROM tenders t JOIN refunds r ON r.tender_id = t.id AND r.state = 'succeeded' AND r.payout = 'original' WHERE t.method = 'cash' GROUP BY t.id HAVING SUM(r.amount) = t.amount AND SUM(r.rounding) <> t.rounding`,
   );
   const net = await one(
     `SELECT SUM(l.earned - ${LINE_BACK}) AS n FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id WHERE i.state <> 'void' AND i.number IS NOT NULL AND l.kind IN ('service','product')`,
@@ -147,17 +162,19 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
   const goods = [await retail(w, d.whole(1, 99), 200), await retail(w, d.whole(100, 9999), 200), await retail(w, d.whole(10_000, 99_999), 200)];
   const names = { nameId: 'Paket', nameEn: 'Plan' };
   const plan = async (body: { kind: string }) => {
-    const id = ok(await w.manager.post('/v1/plans', body)).id as string;
-    ok(await w.manager.post(`/v1/plans/${id}/state`, { kind: body.kind, state: 'active' }));
+    const id = ok(await w.owner.post('/v1/plans', body)).id as string;
+    ok(await w.owner.post(`/v1/plans/${id}/state`, { kind: body.kind, state: 'active' }));
     return id;
   };
   const course = await plan({ kind: 'package', ...names, price: 100_001, serviceIds: [w.service.cut], branchIds: [w.branch], visits: 3, validDays: 90 } as never);
   const club = await plan({ kind: 'membership', ...names, price: 77_777, periodDays: 30, serviceDiscountBps: 1500, termsId: 'Syarat', termsEn: 'Terms' } as never);
   const team = [w.staff.rani, w.staff.mira];
+  const { coin } = CURRENCIES[currency];
   const clients: string[] = [];
   for (let i = 0; i < 4; i++) {
     clients.push(`cli_random_${i}`);
     await sql("INSERT INTO clients (id, name, phone) VALUES (?, ?, '')", `cli_random_${i}`, `Klien ${i}`);
+    await sql("INSERT INTO client_outlets (client_id, branch_id, how, actor) VALUES (?, ?, 'phone', 'staff:usr_desk')", `cli_random_${i}`, w.branch);
   }
   const codes: string[] = [];
   let ref = 0;
@@ -169,7 +186,11 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
     const way = d.one(['cash', 'cash', 'qris', 'card', 'transfer', 'credit'] as const);
     const code = way === 'credit' && codes.length ? d.one(codes) : null;
     if (way === 'cash' || (way === 'credit' && !code)) {
-      const r = ok(await w.desk.post(url(w, `sales/${id}/tenders`), { method: 'cash', amount, given: amount + d.whole(0, 500), version: s.version }));
+      // Part of a bill is paid in whole coins. Whatever settles it is rounded to one.
+      const part = amount === s.totals.due ? amount : Math.floor(amount / coin) * coin || s.totals.due;
+      const cash = cashFor(part, s.totals.due, currency)?.cash ?? 0;
+      const r = ok(await w.desk.post(url(w, `sales/${id}/tenders`), { method: 'cash', amount: part, given: cash + coin * d.whole(0, 100), version: s.version }));
+      expect(r.cash).toBe(cash);
       return r.gifts;
     }
     if (code) {
@@ -191,6 +212,47 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
     if (r.body.state === 'pending') ok(await w.desk.post(url(w, `refunds/${id}/payout`), { sent: true, reference: reference(), via: d.one(['original', 'bank']) }));
   };
 
+  const approve = async (id: string) => {
+    const r = ok(await w.manager.post(url(w, `refunds/${id}/decide`), { approve: true }));
+    if (r.state === 'pending') ok(await w.desk.post(url(w, `refunds/${id}/payout`), { sent: true, reference: reference(), via: 'original' }));
+  };
+  /** Give everything back and cancel, write off, or leave it open. Some clients pay once more by mistake. */
+  let lost = 0;
+  const finish = async (id: string) => {
+    let s = await sale(w, id);
+    if (s.state === 'partially_paid') {
+      const planned = s.lines.some((l: any) => ['package', 'membership', 'gift'].includes(l.kind));
+      const way = planned ? d.one(['void', 'open']) : lost++ ? d.one(['void', 'write_off', 'open']) : 'write_off';
+      if (way === 'void') {
+        const r = ok(await w.desk.get(url(w, `sales/${id}/refundable`)));
+        let left = r.payments.reduce((a: number, p: any) => a + p.refundable, 0);
+        const lines: { lineId: string; amount: number }[] = [];
+        for (const l of r.lines) {
+          const amount = Math.min(l.left, left);
+          if (amount < 1) continue;
+          lines.push({ lineId: l.id, amount });
+          left -= amount;
+        }
+        const tip = Math.min(r.tip, left);
+        expect(left).toBe(tip);
+        const parts = r.payments.filter((p: any) => p.refundable > 0).map((p: any) => ({ tenderId: p.id, amount: p.refundable }));
+        if (parts.length) for (const x of ok(await w.desk.post(url(w, `sales/${id}/refunds`), { lines, tip, parts, restock: [], reason: 'Batal' })).ids) await approve(x);
+      }
+      if (way !== 'open') {
+        s = await sale(w, id);
+        const v = ok(await w.desk.post(url(w, `sales/${id}/void-request`), { version: s.version, reason: 'Batal', as: way }));
+        ok(await w.manager.post(url(w, `sales/${id}/${way === 'void' ? 'void' : 'write-off'}`), { version: v.version }));
+      }
+    } else if (d.chance(0.15)) {
+      const channel = d.one(['qris', 'transfer', 'card']);
+      const late = ok(await w.desk.post(url(w, `sales/${id}/late-payment`), { channel, amount: d.whole(1, 9999), reference: reference(), seenInMerchantRecord: true }));
+      if (d.chance(0.7)) {
+        ok(await w.desk.post(url(w, `deposits/${late.id}/refund`), { kind: 'payment', reason: 'Kembali' }));
+        await approve((await sql('SELECT id FROM refunds WHERE tender_id = ?', late.id))[0].id);
+      }
+    }
+  };
+
   let slot = 2;
   for (let n = 0; n < sales; n++) {
     if (n % 5 === 0) await rules(w, d);
@@ -199,12 +261,13 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
     if (n % 4 === 0) {
       const v = await booked(w, at(slot++, '10:00'), [pick(d.one([w.service.cut, w.service.cut, w.service.colour]), d.one(team))], { clientId, contact: undefined });
       visitId = v.id;
+      const channel = d.one(['cash', 'transfer', 'qris']);
       if (d.chance(0.5))
         ok(
           await w.desk.post(url(w, 'deposits/verify'), {
             visitId,
-            channel: d.one(['cash', 'transfer', 'qris']),
-            amount: d.whole(1, 200_000),
+            channel,
+            amount: channel === 'cash' ? coin * d.whole(1, 200_000 / coin) : d.whole(1, 200_000),
             reference: reference(),
             seenInMerchantRecord: true,
           }),
@@ -233,7 +296,7 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
       continue;
     }
     codes.push(...inv.gifts.map((g: any) => g.code));
-    const stop = d.chance(0.12);
+    const stop = d.chance(0.35);
     for (let part = 0; part < 6; part++) {
       const { due } = (await sale(w, cart.id)).totals;
       if (due === 0 || (stop && part === 1)) break;
@@ -264,6 +327,7 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
       const asked = ok(await w.desk.post(url(w, `sales/${cart.id}/refunds`), { lines: wanted, tip, parts, restock, reason: 'Uji' }));
       for (const id of asked.ids) await settleRefund(id);
     }
+    await finish(cart.id);
     if (n % 10 === 9) await check(w);
     // The test sells within minutes what takes a desk days; the guard on guessed gift codes would stop it.
     await sql('DELETE FROM rate_limits');
@@ -278,7 +342,8 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
   expect(ok(await w.desk.post(url(w, `drawers/${drawer}/count`), { counted: cash, version }))).toMatchObject({ state: 'closed', expected: cash, variance: 0 });
   // The run really covered what it is meant to cover.
   const [seen] =
-    await sql(`SELECT (SELECT COUNT(*) FROM invoices WHERE state = 'settled') AS settled, (SELECT COUNT(*) FROM invoices WHERE state = 'void') AS voided, (SELECT COUNT(*) FROM invoices WHERE state = 'partially_paid') AS open,
+    await sql(`SELECT (SELECT COUNT(*) FROM invoices WHERE state = 'settled') AS settled, (SELECT COUNT(*) FROM invoices WHERE state = 'void') AS voided, (SELECT COUNT(*) FROM refunds r JOIN invoices i ON i.id = r.invoice_id WHERE i.state = 'void') AS cancelled,
+    (SELECT COUNT(*) FROM invoices WHERE written_off > 0) AS lost, (SELECT COUNT(*) FROM tenders WHERE state = 'unmatched') AS late, (SELECT COUNT(*) FROM invoices WHERE state = 'partially_paid') AS open,
     (SELECT COUNT(*) FROM refunds WHERE state = 'succeeded') AS refunded, (SELECT COUNT(*) FROM invoice_lines WHERE package_use_id IS NOT NULL) AS used, (SELECT COUNT(DISTINCT kind) FROM invoice_lines) AS kinds,
     (SELECT COUNT(*) FROM deposit_events WHERE kind = 'applied') AS deposits, (SELECT COUNT(*) FROM tenders WHERE method = 'credit') AS credit`);
   expect(Math.min(...(Object.values(seen) as number[])), JSON.stringify(seen)).toBeGreaterThan(0);

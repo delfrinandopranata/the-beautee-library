@@ -40,6 +40,17 @@ export function every(name: string, essential: boolean, run: (ctx: Ctx) => Promi
   jobs.push({ name, essential, run });
 }
 
+const waiting: { name: string; run: (ctx: Ctx) => Promise<void> }[] = [];
+/**
+ * A task that also runs between its turns, for work that should not wait an hour. It must be cheap when there is nothing
+ * to do. It leaves a tick alone that already had many events to deliver, and a day that has used more than half its allowance.
+ */
+export function betweenTurns(name: string, run: (ctx: Ctx) => Promise<void>): void {
+  waiting.push({ name, run });
+}
+const ROOM_UNTIL = 0.6;
+const FEW_EVENTS = 5;
+
 export const MAX_ATTEMPTS = 6;
 const LEASE = 120;
 const BATCH = 15;
@@ -115,19 +126,21 @@ export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknow
     setHeader: () => {},
     defer: (p) => exec.waitUntil(p),
   };
-  const tight = (await pressure(ctx)) >= DEFER_AT;
+  const used = await pressure(ctx);
+  const tight = used >= DEFER_AT;
   if (tight) log('warn', 'allowance_low', { requestId: ctx.requestId });
   if (storageUsed(ctx) >= DEFER_AT) log('warn', 'storage_low', { requestId: ctx.requestId, bytes: ctx.db.usage.size });
-  await dispatch(ctx);
+  const delivered = await dispatch(ctx);
   // One job per tick keeps each run inside the CPU allowance. All of them come round in turn,
   // whatever the schedule of this environment is.
   const eligible = jobs.filter((j) => j.essential || !tight);
   const job = eligible[Math.floor(at / cadence(cron)) % Math.max(1, eligible.length)];
-  if (job) {
+  const room = used < ROOM_UNTIL && delivered < FEW_EVENTS;
+  for (const task of [...(job ? [job] : []), ...(room ? waiting.filter((x) => x.name !== job?.name) : [])]) {
     try {
-      await job.run(ctx);
+      await task.run(ctx);
     } catch (error) {
-      log('error', 'job_failed', { job: job.name, requestId: ctx.requestId, reason: databaseCode(error) ?? (error instanceof Error ? error.name : 'unknown') });
+      log('error', 'job_failed', { job: task.name, requestId: ctx.requestId, reason: databaseCode(error) ?? (error instanceof Error ? error.name : 'unknown') });
     }
   }
   count(ctx, 'cron');

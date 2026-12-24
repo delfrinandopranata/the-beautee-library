@@ -9,11 +9,17 @@ import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
 import { FormSheet } from './draft-sheets.tsx';
+import { AloneBadge } from './ending.tsx';
 
 interface Refund {
   id: string;
   number: string;
   amount: number;
+  /** What leaves the drawer. Different from the amount when cash is rounded. */
+  cash: number | null;
+  /** Money that arrived after its bill was done. */
+  late: number;
+  alone: boolean;
   reason: string;
   state: 'pending' | 'succeeded' | 'failed';
   reference: string | null;
@@ -34,12 +40,12 @@ interface Refund {
 
 export default function Refunds() {
   const { t } = useI18n();
-  const query = useOutletQuery<{ refunds: Refund[] }>('refunds');
+  const query = useOutletQuery<{ refunds: Refund[]; alone: boolean }>('refunds');
   return (
     <>
       <PageHeader title={t('pos.refunds')} description={t('pos.refunds_lead')} />
       <Loaded query={query}>
-        {({ refunds }) => {
+        {({ refunds, alone }) => {
           const asked = refunds.filter((r) => r.state === 'pending' && !r.approved);
           const toSend = refunds.filter((r) => r.state === 'pending' && r.approved);
           const past = refunds.filter((r) => r.state !== 'pending');
@@ -50,7 +56,7 @@ export default function Refunds() {
                 <Section title={t('pos.refund_to_approve')}>
                   <List>
                     {asked.map((r) => (
-                      <Decide key={r.id} refund={r} />
+                      <Decide key={r.id} refund={r} alone={alone} />
                     ))}
                   </List>
                 </Section>
@@ -103,6 +109,7 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
         <>
           <span className="tabular block">
             {r.state === 'succeeded' ? `${r.number}, ` : ''}
+            {r.late === 1 && `${t('pos.late_of')} `}
             {r.invoiceId ? (
               <Link className="underline underline-offset-4" to={`/team/till/${r.invoiceId}`}>
                 {r.invoice}
@@ -123,6 +130,7 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
           <span className="tabular font-bold">
             {money(r.amount)} <span className="font-normal text-muted-foreground">({t(CHANNEL_LABEL[r.channel])})</span>
           </span>
+          {r.alone && <AloneBadge />}
           {end}
         </>
       }
@@ -130,7 +138,7 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
   );
 }
 
-function Decide({ refund: r }: { refund: Refund }) {
+function Decide({ refund: r, alone }: { refund: Refund; alone: boolean }) {
   const { t, money } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
@@ -142,7 +150,7 @@ function Decide({ refund: r }: { refund: Refund }) {
       <Line
         refund={r}
         end={
-          can('refunds.approve') && !r.mine ? (
+          can('refunds.approve') && (!r.mine || alone) ? (
             <>
               <Button variant="outline" onClick={() => setOpen('decline')}>
                 {t('pos.decline')}
@@ -161,7 +169,18 @@ function Decide({ refund: r }: { refund: Refund }) {
         onOpenChange={(o) => !o && setOpen(null)}
         destructive={open === 'decline'}
         title={t(open === 'decline' ? 'pos.decline_title' : 'pos.approve_title', { amount: money(r.amount) })}
-        body={t(open === 'decline' ? 'pos.decline_body' : r.channel === 'cash' ? 'pos.approve_cash' : direct ? 'pos.approve_credit' : 'pos.approve_digital')}
+        body={t(
+          open === 'decline'
+            ? 'pos.decline_body'
+            : r.channel === 'cash'
+              ? (r.cash ?? r.amount) === r.amount
+                ? 'pos.approve_cash'
+                : 'pos.approve_cash_rounded'
+              : direct
+                ? 'pos.approve_credit'
+                : 'pos.approve_digital',
+          { amount: money(r.cash ?? r.amount) },
+        )}
         action={t(open === 'decline' ? 'pos.decline' : 'pos.approve')}
         busy={run.busy}
         onConfirm={() => run.run({ path: at(`refunds/${r.id}/decide`), body: { approve: open === 'approve' } })}

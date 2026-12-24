@@ -1,4 +1,4 @@
-import { type BookingPolicy, type Currency, dayBounds, isTimeZone } from '@tbl/domain';
+import { type BookingPolicy, type Currency, dayBounds, isTimeZone, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
@@ -7,6 +7,8 @@ import { invalid, notFound } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
 import { PAUSE_INTAKE_AT, pressure, storageUsed } from '../core/usage.ts';
 import { FEATURES, type Feature, SUGGESTED_POLICY, seedBranch } from './defaults.ts';
+import { flagOutlet, settle } from './operations/cover.ts';
+import { acceptOutside, brief, idsOf, movedByHorizon, movedByHours, upcoming, type WeekHours } from './operations/outside.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
 export interface BranchRow {
@@ -104,6 +106,7 @@ const settings = lazy(() =>
     receiptFooterId: text(300),
     receiptFooterEn: text(300),
     status: z.enum(['draft', 'open', 'closed']),
+    acceptOutside: z.number().int().min(0).default(0),
     version,
   }),
 );
@@ -205,8 +208,14 @@ export function branchRoutes(app: App): void {
     body: settings,
     handler: async (ctx, { params: p, body: s }) => {
       need(ctx, 'branch.manage', p.branchId);
+      const b = await getBranch(ctx, p.branchId);
+      const shift =
+        s.horizonDays === b.horizon_days
+          ? { out: [], back: [] }
+          : movedByHorizon(await upcoming(ctx, b.id), b.time_zone, toLocal(ctx.now, b.time_zone).date, b.horizon_days, s.horizonDays);
+      acceptOutside(shift.out, s.acceptOutside);
       return {
-        body: { version: s.version + 1 },
+        body: { version: s.version + 1, affected: brief(shift.out) },
         write: [
           guard('stale_version', sql`(SELECT version FROM branches WHERE id = ${p.branchId}) = ${s.version}`),
           ...(s.status === 'open'
@@ -220,6 +229,12 @@ export function branchRoutes(app: App): void {
             lead_minutes = ${s.leadMinutes}, horizon_days = ${s.horizonDays}, transition_minutes = ${s.transitionMinutes}, hold_seconds = ${s.holdSeconds}, tax_bps = ${s.taxBps},
             tax_inclusive = ${s.taxInclusive ? 1 : 0}, receipt_footer_id = ${s.receiptFooterId}, receipt_footer_en = ${s.receiptFooterEn}, status = ${s.status}, version = version + 1
             WHERE id = ${p.branchId}`,
+          settle(
+            ctx,
+            'horizon_changed',
+            sql`branch_id = ${b.id} AND source >= 'horizon:' AND source < 'horizon;' AND visit_id IN (SELECT value FROM json_each(${idsOf(shift.back)}))`,
+          ),
+          ...flag(b.id, shift.out, 'closure', `horizon:${newId('chg')}`),
           bumpSchedule(),
         ],
         audit: { action: 'branch.settings', target: p.branchId, branchId: p.branchId, detail: { status: s.status, taxBps: s.taxBps } },
@@ -234,15 +249,20 @@ export function branchRoutes(app: App): void {
     summary: 'Replace weekly opening hours',
     access: 'staff',
     params,
-    body: () => obj({ hours: z.array(obj({ weekday: z.number().int().min(0).max(6), opens: minuteOfDay, closes: minuteOfDay })).max(28) }),
+    body: () =>
+      obj({ hours: z.array(obj({ weekday: z.number().int().min(0).max(6), opens: minuteOfDay, closes: minuteOfDay })).max(28), acceptOutside: z.number().int().min(0).default(0) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'branch.manage', p.branchId);
       for (const h of body.hours) {
         if (h.opens >= h.closes) throw invalid('hours_order');
         if (body.hours.some((o) => o !== h && o.weekday === h.weekday && o.opens < h.closes && h.opens < o.closes)) throw invalid('hours_overlap');
       }
+      const b = await getBranch(ctx, p.branchId);
+      const was = await ctx.db.all<WeekHours>(sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${b.id}`);
+      const shift = movedByHours(await upcoming(ctx, b.id), b.time_zone, was, body.hours);
+      acceptOutside(shift.out, body.acceptOutside);
       return {
-        body: { ok: true },
+        body: { ok: true, affected: brief(shift.out) },
         write: [
           sql`DELETE FROM branch_hours WHERE branch_id = ${p.branchId}`,
           ...insertMany(
@@ -250,9 +270,11 @@ export function branchRoutes(app: App): void {
             ['branch_id', 'weekday', 'opens', 'closes'],
             body.hours.map((h) => [p.branchId, h.weekday, h.opens, h.closes]),
           ),
+          settle(ctx, 'hours_changed', sql`branch_id = ${b.id} AND source >= 'hours:' AND source < 'hours;' AND visit_id IN (SELECT value FROM json_each(${idsOf(shift.back)}))`),
+          ...flag(b.id, shift.out, 'closure', `hours:${newId('chg')}`),
           bumpSchedule(),
         ],
-        audit: { action: 'branch.hours', target: p.branchId, branchId: p.branchId },
+        audit: { action: 'branch.hours', target: p.branchId, branchId: p.branchId, detail: { affected: shift.out.length } },
       };
     },
   });
@@ -269,13 +291,14 @@ export function branchRoutes(app: App): void {
       if (body.dateFrom > body.dateTo) throw invalid('date_order');
       const b = await getBranch(ctx, p.branchId);
       const closureId = newId('clo');
-      const visits = await affectedVisits(ctx, { branchId: b.id, from: dayBounds(body.dateFrom, b.time_zone).start, to: dayBounds(body.dateTo, b.time_zone).end });
+      const [from, to] = [dayBounds(body.dateFrom, b.time_zone).start, dayBounds(body.dateTo, b.time_zone).end];
+      const visits = await affectedVisits(ctx, { branchId: b.id, from, to });
       return {
         status: 201,
         body: { id: closureId, affected: visits.map((v) => ({ id: v.id, code: v.code, starts: v.starts })) },
         write: [
           insert('branch_closures', { id: closureId, branch_id: b.id, date_from: body.dateFrom, date_to: body.dateTo, reason_id: body.reasonId, reason_en: body.reasonEn }),
-          ...flag(b.id, visits, 'closure', closureId),
+          flagOutlet({ branchId: b.id, from: Math.max(from, ctx.now), to, reason: 'closure', source: closureId }),
           bumpSchedule(),
         ],
         audit: { action: 'branch.closure', target: closureId, branchId: b.id, detail: { affected: visits.length } },

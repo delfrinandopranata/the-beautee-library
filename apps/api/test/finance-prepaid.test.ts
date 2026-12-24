@@ -188,7 +188,7 @@ describe('TBL-070 stored value', () => {
 
   it('gives members their price, renews without losing time and earns the fee over the term', async () => {
     const id = ok(
-      await w.manager.post('/v1/plans', {
+      await w.owner.post('/v1/plans', {
         kind: 'membership',
         nameId: 'Anggota',
         nameEn: 'Member',
@@ -199,7 +199,7 @@ describe('TBL-070 stored value', () => {
         termsEn: 'Valid for 30 days.',
       }),
     ).id;
-    ok(await w.manager.post(`/v1/plans/${id}/state`, { kind: 'membership', state: 'active' }));
+    ok(await w.owner.post(`/v1/plans/${id}/state`, { kind: 'membership', state: 'active' }));
     await sold(w, { clientId, lines: [prepaid('membership', id)] });
     const live = async () => (await sql("SELECT id, ends_at, price, version FROM memberships WHERE client_id = ? AND state = 'active'", clientId))[0];
     const one = await live();

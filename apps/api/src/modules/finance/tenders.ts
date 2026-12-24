@@ -1,3 +1,4 @@
+import { CURRENCIES, type Currency, cashFor } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import type { Command } from '../../core/command.ts';
@@ -21,7 +22,9 @@ export interface TenderRow {
   visit_id: string | null;
   method: 'cash' | 'qris' | 'card' | 'credit';
   channel: Channel;
+  /** What it settles. Cash that was kept is this plus the rounding. */
   amount: number;
+  rounding: number;
   state: 'pending' | 'verified' | 'failed' | 'disputed' | 'unmatched';
   reference: string | null;
   merchant: string;
@@ -63,6 +66,21 @@ export async function openDrawer(ctx: Ctx, branchId: string): Promise<{ id: stri
   return { id: row.id, guard: guard('drawer_needed', sql`EXISTS (SELECT 1 FROM drawers WHERE id = ${row.id} AND state = 'open')`) };
 }
 
+/** Cash for what is due, to the smallest coin. `given` has to be possible in cash as well. */
+export function takeCash(amount: number, due: number, currency: Currency, given = 0) {
+  const take = cashFor(amount, due, currency);
+  if (!take || given % CURRENCIES[currency].coin !== 0) throw invalid('cash_step');
+  return { ...take, rounding: take.cash - take.amount };
+}
+
+/** The ledger side of money that arrived. What rounding adds or leaves out has an account of its own. */
+export const received = (account: string, amount: number, against: string, rounding = 0) =>
+  [
+    [account, amount + rounding],
+    [against, -amount],
+    [ACCOUNT.cashRounding, -rounding],
+  ] as const;
+
 export function tenderRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/sales/:id/tenders',
@@ -72,7 +90,7 @@ export function tenderRoutes(app: App): void {
     params: itemParams,
     body: () =>
       z.discriminatedUnion('method', [
-        obj({ method: z.literal('cash'), amount: positive(), given: positive(), version }),
+        obj({ method: z.literal('cash'), amount: positive(), given: money, version }),
         obj({ method: z.literal('credit'), amount: positive(), code: z.string().trim().min(8).max(40).nullable().default(null), accountId: id.nullable().default(null), version }),
         obj({ method: z.enum(['qris', 'transfer', 'card']), amount: positive(), version }),
       ]),
@@ -81,43 +99,49 @@ export function tenderRoutes(app: App): void {
       const inv = await getInvoice(ctx, params.id, params.branchId);
       if (inv.version !== body.version) throw conflict('stale_version', { version: inv.version });
       if (inv.void_by) throw conflict('void_requested');
-      const { date } = await outlet(ctx, params.branchId);
+      const { date, branch } = await outlet(ctx, params.branchId);
       const tenderId = newId('tnd');
       const audit = { action: 'tender.create', target: tenderId, branchId: inv.branch_id, detail: { invoiceId: inv.id, method: body.method, amount: body.amount } };
       const row = { id: tenderId, branch_id: inv.branch_id, purpose: 'sale', invoice_id: inv.id, amount: body.amount, created_by: actor.id, created_at: ctx.now };
       const done = { state: 'verified', verified_by: actor.id, verified_at: ctx.now };
-      const posting = (channel: Channel) =>
+      const posting = (channel: Channel, amount = body.amount, rounding = 0) =>
         journalWrites(ctx, {
           branchId: inv.branch_id,
           date,
           source: { type: 'tender', id: tenderId },
-          entries: [
-            [CHANNEL_ACCOUNT[channel], body.amount],
-            [ACCOUNT.receivable, -body.amount],
-          ],
+          entries: received(CHANNEL_ACCOUNT[channel], amount, ACCOUNT.receivable, rounding),
         });
 
       if (body.method === 'cash') {
-        if (body.given < body.amount) throw invalid('cash_short');
-        const [step, drawer] = await Promise.all([advance(ctx, inv, body.amount), openDrawer(ctx, inv.branch_id)]);
-        const change = body.given - body.amount;
+        let rounding = 0;
+        const [step, drawer] = await Promise.all([
+          advance(ctx, inv, (due) => {
+            const take = takeCash(body.amount, due, branch.currency, body.given);
+            if (body.given < take.cash) throw invalid('cash_short');
+            rounding = take.rounding;
+            return take.amount;
+          }),
+          openDrawer(ctx, inv.branch_id),
+        ]);
+        const cash = step.amount + rounding;
+        const change = body.given - cash;
         return {
           status: 201,
           secret: true,
-          body: { id: tenderId, state: 'verified', change, due: step.due, gifts: step.gifts },
+          body: { id: tenderId, state: 'verified', change, cash, rounding, due: step.due, gifts: step.gifts },
           write: [
             ...step.before,
             drawer.guard,
-            insert('tenders', { ...row, ...done, method: 'cash', cash_given: body.given, change_given: change, drawer_id: drawer.id }),
-            ...posting('cash'),
+            insert('tenders', { ...row, ...done, amount: step.amount, rounding, method: 'cash', cash_given: body.given, change_given: change, drawer_id: drawer.id }),
+            ...posting('cash', step.amount, rounding),
             ...step.after,
           ],
           events: step.events,
-          audit,
+          audit: { ...audit, detail: { ...audit.detail, amount: step.amount, rounding } },
         };
       }
       if (body.method === 'credit') {
-        if (body.code) await throttle(ctx, 'gift-code', actor.userId, 20, 900);
+        const tries = body.code ? await throttle(ctx, 'gift-code', actor.userId, 20, 900) : null;
         const account = await ctx.db.one<{ id: string; branch_id: string; client_id: string | null }>(
           body.code
             ? sql`SELECT id, branch_id, client_id FROM credit_accounts WHERE code_hash = ${await giftHash(body.code)}`
@@ -125,6 +149,8 @@ export function tenderRoutes(app: App): void {
         );
         if (!account) throw conflict('credit_unknown');
         if (account.branch_id !== inv.branch_id) throw conflict('credit_other_outlet');
+        // A real card is not a guess. Only codes that lead nowhere use up the limit.
+        if (tries) await ctx.db.write([tries.forgive]);
         const step = await advance(ctx, inv, body.amount);
         return {
           status: 201,
@@ -185,10 +211,7 @@ export function tenderRoutes(app: App): void {
             branchId: inv.branch_id,
             date,
             source: { type: 'tender', id: t.id },
-            entries: [
-              [CHANNEL_ACCOUNT[channel], body.amount],
-              [ACCOUNT.receivable, -body.amount],
-            ],
+            entries: received(CHANNEL_ACCOUNT[channel], body.amount, ACCOUNT.receivable),
           }),
           ...step.after,
         ],

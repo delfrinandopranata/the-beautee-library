@@ -77,6 +77,13 @@ export async function sold(w: World, change: object) {
   return d.id as string;
 }
 
+/** A manual journal: finance enters it and the owner approves it. */
+export async function journal(w: World, body: object): Promise<string> {
+  const { id } = ok(await w.finance.post(url(w, 'journals'), body));
+  ok(await w.owner.post(url(w, `book-requests/${id}/decide`), { approve: true }));
+  return id;
+}
+
 /** Balance of an account: debits minus credits. */
 export async function balance(w: World, account: string): Promise<number> {
   const [r] = await sql(

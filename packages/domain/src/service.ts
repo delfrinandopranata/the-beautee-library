@@ -4,7 +4,7 @@ export type StageKind = 'prep' | 'hands_on' | 'processing' | 'rinse' | 'cleanup'
 export interface ServiceStage {
   kind: StageKind;
   minutes: number;
-  needs: readonly { kind: string }[];
+  needs: readonly { kind: string; capability?: string | null | undefined }[];
 }
 export interface ServiceOption {
   key: string;
@@ -21,7 +21,8 @@ export interface ServiceDraft {
   stages: readonly ServiceStage[];
   options: readonly ServiceOption[];
 }
-export type ServiceProblem = 'price_order' | 'stage_needs_person' | 'cleanup_last' | 'duration_range' | 'option_key_repeated' | 'option_stage_missing' | 'option_price_below_zero';
+export type ServiceProblem =
+  'price_order' | 'stage_needs_person' | 'need_repeated' | 'cleanup_last' | 'duration_range' | 'option_key_repeated' | 'option_stage_missing' | 'option_price_below_zero';
 
 /** Minutes the client is there. Cleaning up afterwards does not count. */
 export const clientMinutes = (stages: readonly Pick<ServiceStage, 'kind' | 'minutes'>[]): number => stages.filter((s) => s.kind !== 'cleanup').reduce((a, s) => a + s.minutes, 0);
@@ -44,6 +45,9 @@ export function lowestPrice(v: Pick<ServiceDraft, 'priceMin' | 'options'>): numb
 export function serviceProblem(v: ServiceDraft): ServiceProblem | null {
   if (v.priceMin > v.priceMax || (v.priceType === 'fixed' && v.priceMin !== v.priceMax)) return 'price_order';
   if (!v.stages.some((s) => s.needs.some((n) => n.kind === 'person'))) return 'stage_needs_person';
+  // One person does a step, and the plan books one unit for each need. Two devices are fine when they do different things.
+  for (const s of v.stages)
+    if (new Set(s.needs.map((n) => (n.kind === 'person' ? n.kind : `${n.kind}:${n.capability?.trim() ?? ''}`))).size !== s.needs.length) return 'need_repeated';
   const lead = v.stages.findIndex((s) => s.kind === 'cleanup');
   if (lead === 0 || (lead > 0 && v.stages.slice(lead).some((s) => s.kind !== 'cleanup'))) return 'cleanup_last';
   const minutes = clientMinutes(v.stages);

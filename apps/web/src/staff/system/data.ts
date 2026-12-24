@@ -12,6 +12,8 @@ export interface Change {
   target: string | null;
 }
 export interface HistoryEntry extends Change {
+  /** One person did both halves of something that normally takes two. */
+  alone: boolean;
   amount: number | null;
   visit: { id: string; code: string } | null;
   clientId: string | null;

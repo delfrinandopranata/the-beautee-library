@@ -35,6 +35,8 @@ Example only — 300 browsing sessions × 12 API calls plus 80 visits × 20 addi
 | **Total** | **15,400** | **2,626,000** | **26,500** |
 | **Share of production's part** | **19%** | **66%** | **33%** |
 
+Messages to clients come on top. One run sends up to 40 and takes two calls to the database, 12 rows written and 23 read for each message, and under 3 ms of code on the test machine (`apps/api/test/limits-sending.test.ts`; 80 took under 5 ms). While messages wait they go out every five minutes, up to 480 an hour, as long as the day has used less than 60% of its allowance and the run had few events to deliver. After that they go out once per round of all jobs, about every 50 minutes, and at 85% they stop until the next day. Next to a busy day of 80 visits that leaves room for roughly 1,000 messages at full pace.
+
 Rows read is the tightest limit. A further calendar left open all day adds about 13 percentage points, a further phone about 6. Storage grows by about 160 MB a year at this pace. CPU time is not covered: it needs the deployed Worker. A month that finance never closes makes the ledger read all entries since the last close, about 107,000 rows at ten months.
 
 The daily limits belong to the account, so `ALLOWANCE_SHARE` in `wrangler.jsonc` gives production 80% and preview 20%. Storage is counted per database.

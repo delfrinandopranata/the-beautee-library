@@ -195,6 +195,13 @@ every('expire_holds', true, async (ctx) => {
       ['visit_id', 'at', 'actor', 'kind', 'detail'],
       rows.map((r) => [r.id, ctx.now, ctx.actor.id, 'expired', '{}']),
     ),
+    // Someone from the waiting list who did not pay the deposit in time goes back to their place in line,
+    // and the time goes on to the next person. The offer stays marked, so the same time is not offered to them again.
+    sql`UPDATE waitlist SET state = 'waiting', version = version + 1 WHERE state = 'claimed' AND id IN (
+      SELECT o.waitlist_id FROM waitlist_offers o JOIN visits v ON v.id = o.visit_id AND v.state = 'expired' WHERE v.id IN (SELECT value FROM json_each(${ids})))`,
+    sql`INSERT INTO outbox (id, topic, branch_id, payload, dedupe, due_at, request_id)
+      SELECT 'evt_' || lower(hex(randomblob(16))), 'waitlist.next', o.branch_id, json_object('from', o.starts, 'until', COALESCE(o.slot_until, o.starts + 60)), 'waitlist.next:' || o.id, ${ctx.now}, ${ctx.requestId}
+      FROM waitlist_offers o JOIN visits v ON v.id = o.visit_id AND v.state = 'expired' WHERE v.id IN (SELECT value FROM json_each(${ids})) ON CONFLICT (dedupe) DO NOTHING`,
   ]);
 });
 

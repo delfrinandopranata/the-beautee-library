@@ -11,7 +11,7 @@ import { BackLink, Section } from '../stock/parts.tsx';
 import { type Category, contentOf, emptyForm, type Form, formOf, MENU_KEYS, type Menu, type MenuService, problemsOf, timeline, toSlug, unsaved, useMenu } from './data.ts';
 import { CategoryField, OutletChecks, type Part, Price, Words } from './fields.tsx';
 import { Options } from './options.tsx';
-import { BeforeBooking, Retire, StatusBadge, Versions, WhereShown } from './parts.tsx';
+import { BeforeBooking, Retire, StatusBadge, useDecides, Versions, WhereShown } from './parts.tsx';
 import { Preview, PublishSheet } from './review.tsx';
 import { TimeAndPlace } from './steps.tsx';
 
@@ -140,6 +140,7 @@ function Editor({ first, service, menu, onSaved }: { first: MenuService | null; 
   const part: Part = { f, set: (patch) => setF((x) => ({ ...x, ...patch })), problems: tried ? problems : {} };
   const name = pick({ id: f.nameId, en: f.nameEn });
   const retired = base?.status === 'retired';
+  const locked = !useDecides(service);
   const actions = (
     <>
       <Button variant="outline" busy={busy && !checking} disabled={!dirty} onClick={() => attempt(() => store(null))}>
@@ -180,9 +181,9 @@ function Editor({ first, service, menu, onSaved }: { first: MenuService | null; 
           {t('menu.changed_elsewhere_hint')}
         </Note>
       )}
-      {retired ? (
+      {retired || locked ? (
         <div className="grid max-w-2xl gap-8">
-          <Note>{t('menu.retired_note')}</Note>
+          <Note>{t(locked ? 'menu.shared_note' : 'menu.retired_note')}</Note>
           <Preview content={content} />
         </div>
       ) : (
@@ -228,10 +229,10 @@ function Editor({ first, service, menu, onSaved }: { first: MenuService | null; 
         <div className="mt-10 max-w-2xl border-t border-border pt-8">
           <WhereShown key={service.version} s={service} categories={menu.categories} onDone={onSaved} />
           <Versions s={service} onDone={onSaved} />
-          <Retire s={service} name={name} onDone={onSaved} />
+          {!locked && <Retire s={service} name={name} onDone={onSaved} />}
         </div>
       )}
-      {!retired && (dirty || l?.draft || !base) && (
+      {!retired && !locked && (dirty || l?.draft || !base) && (
         <div data-dock className="fixed inset-x-0 bottom-0 z-30 grid gap-1 border-t border-border bg-card px-4 pb-safe pt-3 lg:hidden">
           <Unsaved shown={dirty} missing={tried && !ready} onDrop={drop} />
           <div className="flex gap-2">{actions}</div>

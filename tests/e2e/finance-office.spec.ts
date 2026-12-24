@@ -21,12 +21,19 @@ test.describe('finance office', () => {
     await sheet.getByLabel('Account').nth(1).selectOption('3000');
     await sheet.getByLabel('Amount').nth(1).fill('400000');
     await expect(sheet.getByText('Debits and credits differ by Rp100.000.')).toBeVisible();
-    await expect(sheet.getByRole('button', { name: 'Post', exact: true })).toBeDisabled();
+    await expect(sheet.getByRole('button', { name: 'Send for approval' })).toBeDisabled();
     await sheet.getByLabel('Amount').nth(1).fill('500000');
     await checkPage(page);
-    await sheet.getByRole('button', { name: 'Post', exact: true }).click();
+    await sheet.getByRole('button', { name: 'Send for approval' }).click();
     await expect(sheet).toBeHidden();
+    // It waits for a second person, and only then reaches the books.
+    const asked = page.getByRole('listitem').filter({ hasText: 'Owner adds bank money' });
+    await expect(asked).toContainText('Waiting for another person');
     await checkPage(page);
+    const owner = await person('owner');
+    const { requests } = await owner.get(`${outlet()}/ledger?from=${today()}&to=${today()}`);
+    await owner.post(`${outlet()}/book-requests/${requests[0].id}/decide`, { approve: true });
+    await page.reload();
     await page.getByRole('tab', { name: 'Journals' }).click();
     const row = page.getByRole('listitem').filter({ hasText: 'Owner adds bank money' });
     await checkPage(page);

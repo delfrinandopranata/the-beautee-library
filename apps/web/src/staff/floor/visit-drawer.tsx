@@ -258,6 +258,8 @@ const HISTORY = [
   'offer_declined',
   'start_override',
   'redo_booked',
+  'fee_waived',
+  'fee_kept',
 ] as const;
 
 function History({ visit: v }: { visit: VisitDetail }) {

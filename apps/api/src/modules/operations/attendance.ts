@@ -148,8 +148,9 @@ export function attendanceRoutes(app: App): void {
         sql`SELECT id, event_id AS eventId, action, kind, at, reason, state FROM clock_requests WHERE staff_id = ${actor.staffId} AND branch_id = ${b.id} ORDER BY created_at DESC LIMIT 20`,
         sql`SELECT id, kind, date_from AS dateFrom, date_to AS dateTo, days, state FROM leave_requests WHERE staff_id = ${actor.staffId} ORDER BY date_from DESC LIMIT 30`,
         sql`SELECT days FROM leave_allowances WHERE staff_id = ${actor.staffId} AND year = ${year}`,
-        sql`SELECT COALESCE(SUM(CASE WHEN state = 'approved' THEN days END), 0) AS taken, COALESCE(SUM(CASE WHEN state = 'requested' THEN days END), 0) AS waiting
-            FROM leave_requests WHERE staff_id = ${actor.staffId} AND kind = 'annual' AND date_from >= ${`${year}-01-01`} AND date_from <= ${`${year}-12-31`}`,
+        sql`SELECT COALESCE(SUM(CASE WHEN l.state = 'approved' THEN l.days_in END), 0) AS taken, COALESCE(SUM(CASE WHEN l.state = 'requested' THEN l.days_in END), 0) AS waiting
+            FROM (SELECT state, CASE WHEN date_from >= ${`${year}-01-01`} THEN days - days_next ELSE days_next END AS days_in FROM leave_requests
+              WHERE staff_id = ${actor.staffId} AND kind = 'annual' AND date_from <= ${`${year}-12-31`} AND date_to >= ${`${year}-01-01`}) l`,
       ])) as [EntryRow[], unknown[], unknown[], { days: number }[], { taken: number; waiting: number }[]];
       const last = effective(entries).at(-1) ?? null;
       return {
@@ -319,7 +320,8 @@ export function attendanceRoutes(app: App): void {
       const year = Number(query.to.slice(0, 4));
       const [people, requests, leave, approved] = (await ctx.db.many([
         sql`SELECT s.id, s.name, s.user_id AS userId, (SELECT days FROM leave_allowances WHERE staff_id = s.id AND year = ${year}) AS allowance,
-              (SELECT COALESCE(SUM(days), 0) FROM leave_requests WHERE staff_id = s.id AND kind = 'annual' AND state = 'approved' AND date_from BETWEEN ${`${year}-01-01`} AND ${`${year}-12-31`}) AS taken
+              (SELECT COALESCE(SUM(CASE WHEN l.date_from >= ${`${year}-01-01`} THEN l.days - l.days_next ELSE l.days_next END), 0) FROM leave_requests l WHERE l.staff_id = s.id AND l.kind = 'annual' AND l.state = 'approved'
+                AND l.date_from <= ${`${year}-12-31`} AND l.date_to >= ${`${year}-01-01`}) AS taken
             FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${b.id}
             WHERE s.status = 'active' OR s.ended_at >= ${dayBounds(query.from, b.time_zone).start} ORDER BY s.name LIMIT 200`,
         sql`SELECT r.id, r.action, r.kind, r.at, r.reason, s.name, r.staff_id AS staffId, e.at AS originalAt FROM clock_requests r JOIN staff s ON s.id = r.staff_id LEFT JOIN clock_events e ON e.id = r.event_id

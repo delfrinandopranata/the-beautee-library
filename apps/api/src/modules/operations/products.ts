@@ -251,6 +251,7 @@ export function productRoutes(app: App): void {
         sql`SELECT l.product_id, l.cost_per_1000 FROM lots l JOIN stock_levels s ON s.lot_id = l.id AND s.branch_id = ${params.branchId} WHERE l.id = ${params.id}`,
       );
       if (!lot) throw notFound();
+      const today = toLocal(ctx.now, (await getBranch(ctx, params.branchId)).time_zone).date;
       const moveId = newId('adj');
       const moves: Move[] = [
         {
@@ -266,7 +267,7 @@ export function productRoutes(app: App): void {
       ];
       return {
         body: { ok: true },
-        write: [...moveWrites(ctx, moves), ...(await postMoves(ctx, params.branchId, { type: 'stock', id: moveId }, moves))],
+        write: [...moveWrites(ctx, moves, today), ...(await postMoves(ctx, params.branchId, { type: 'stock', id: moveId }, moves))],
         audit: { action: `stock.${body.kind}`, target: params.id, branchId: params.branchId, detail: { qty: body.qty } },
       };
     },

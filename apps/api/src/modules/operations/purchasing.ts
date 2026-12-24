@@ -26,7 +26,9 @@ interface OrderRow {
   created_by: string;
   version: number;
 }
-interface ReceiptLine extends OrderLine {
+interface ReceiptLine extends Omit<OrderLine, 'cost'> {
+  /** Amount for the whole line, or null while it is not known. */
+  cost: number | null;
   lotId: string;
   lotCode: string;
 }
@@ -276,7 +278,8 @@ export function purchaseRoutes(app: App): void {
         discrepancy: text(300).default(''),
         version,
         lines: z
-          .array(obj({ productId: id, qty: quantity(), cost: money, lotCode: text(60).default(''), expiresOn: localDate.nullable().default(null) }))
+          // An empty cost means it is not known yet, which is not the same as free.
+          .array(obj({ productId: id, qty: quantity(), cost: money.nullable(), lotCode: text(60).default(''), expiresOn: localDate.nullable().default(null) }))
           .min(1)
           .max(80),
       }),
@@ -306,11 +309,11 @@ export function purchaseRoutes(app: App): void {
         const lot = known.find((k) => k.product_id === l.productId && k.code === code);
         if (lot && lot.expires_on !== l.expiresOn) throw invalid('lot_expiry_differs', { lotCode: code });
         const lotId = lot?.id ?? newId('lot');
-        const per = Math.round((l.cost * 1000) / l.qty);
+        const per = l.cost === null ? null : Math.round((l.cost * 1000) / l.qty);
         if (lot) {
-          // The lot carries the average cost of what is left. Movements already written keep theirs.
-          writes.push(sql`UPDATE lots SET cost_per_1000 = (SELECT CASE WHEN COALESCE(SUM(s.qty), 0) = 0 THEN ${per} WHEN lots.cost_per_1000 IS NULL THEN NULL
-              ELSE CAST(ROUND((SUM(s.qty) * lots.cost_per_1000 + ${l.cost * 1000}) * 1.0 / (SUM(s.qty) + ${l.qty})) AS INTEGER) END FROM stock_levels s WHERE s.lot_id = lots.id) WHERE id = ${lotId}`);
+          // The lot carries the average cost of what is left, unknown as soon as one part is. Movements already written keep theirs.
+          writes.push(sql`UPDATE lots SET cost_per_1000 = (SELECT CASE WHEN COALESCE(SUM(s.qty), 0) = 0 THEN ${per} WHEN lots.cost_per_1000 IS NULL OR ${per} IS NULL THEN NULL
+              ELSE CAST(ROUND((SUM(s.qty) * lots.cost_per_1000 + ${(l.cost ?? 0) * 1000}) * 1.0 / (SUM(s.qty) + ${l.qty})) AS INTEGER) END FROM stock_levels s WHERE s.lot_id = lots.id) WHERE id = ${lotId}`);
         } else {
           writes.push(insert('lots', { id: lotId, product_id: l.productId, code, expires_on: l.expiresOn, cost_per_1000: per, created_at: ctx.now }));
         }
@@ -320,7 +323,7 @@ export function purchaseRoutes(app: App): void {
       const ordered = json<OrderLine[]>(o.lines, []);
       for (const l of ordered) if ((received.get(l.productId) ?? 0) > l.qty) throw conflict('over_receipt', { productId: l.productId, ordered: l.qty });
       const complete = ordered.every((l) => received.get(l.productId) === l.qty);
-      const total = stored.reduce((a, l) => a + l.cost, 0);
+      const total = stored.reduce((a, l) => a + (l.cost ?? 0), 0);
       return {
         status: 201,
         body: { id: receiptId, state: complete ? 'received' : 'partial', version: body.version + 1 },

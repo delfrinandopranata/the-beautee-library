@@ -31,7 +31,7 @@ export const marketingOk = (column: string) =>
   `COALESCE((SELECT granted FROM consents WHERE client_id = ${column} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1),0) = 1`;
 
 /**
- * A client belongs to an outlet through a visit, a waiting list entry or a request made there.
+ * A client belongs to an outlet through a visit, a waiting list entry, or because the desk found them there by their full phone number.
  * The plus sign keeps the lookup on the client's own few visits instead of all visits of the outlet.
  */
 export const seenAt = (column: string, branchId: string): Statement =>
@@ -39,6 +39,8 @@ export const seenAt = (column: string, branchId: string): Statement =>
     `(EXISTS (SELECT 1 FROM visits sv WHERE sv.client_id = ${column} AND +sv.branch_id = `,
     sql`${branchId} AND sv.state NOT IN ('held','expired'))`,
     ` OR EXISTS (SELECT 1 FROM waitlist sw WHERE sw.client_id = ${column} AND sw.branch_id = `,
+    sql`${branchId})`,
+    ` OR EXISTS (SELECT 1 FROM client_outlets so WHERE so.client_id = ${column} AND so.branch_id = `,
     sql`${branchId}))`,
   );
 

@@ -1,6 +1,6 @@
 import { type BookingPolicy, cancelOutcome, canMarkNoShow, toLocal } from '@tbl/domain';
 import type { Command, EventSpec } from '../core/command.ts';
-import type { Ctx } from '../core/context.ts';
+import { type Ctx, can } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, notFound } from '../core/errors.ts';
@@ -210,22 +210,53 @@ export async function moveVisit(
   };
 }
 
+/**
+ * When the salon cancels, the client owes nothing. Late, that forgoes a fee, so someone who may waive fees has to agree.
+ * Whoever holds that permission agrees by cancelling. For anyone else the visit is cancelled and the money waits.
+ */
+export function forgone(ctx: Ctx, v: { id: string; branch_id: string }, fee: number): { waits: boolean; write: Statement[] } {
+  if (fee <= 0) return { waits: false, write: [] };
+  const waits = !can(ctx, 'visits.override', v.branch_id);
+  return {
+    waits,
+    write: [
+      insert('fee_waivers', {
+        visit_id: v.id,
+        branch_id: v.branch_id,
+        fee,
+        requested_by: ctx.actor.id,
+        requested_at: ctx.now,
+        state: waits ? 'pending' : 'approved',
+        decided_by: waits ? null : ctx.actor.id,
+        decided_at: waits ? null : ctx.now,
+      }),
+    ],
+  };
+}
+export const waiverOpen = (visitId: string) => sql`EXISTS (SELECT 1 FROM fee_waivers WHERE visit_id = ${visitId} AND state = 'pending')`;
+
 /** Cancel or mark as a no-show. Money kept from a deposit always goes to a review queue first. */
 export async function closeVisit(
   ctx: Ctx,
   v: VisitRow,
   how: { reason: 'client' | 'salon' | 'no_show'; exempt: boolean; note: string; version: number },
-): Promise<Pick<Command, 'write' | 'events'> & { outcome: ReturnType<typeof cancelOutcome> }> {
+): Promise<Pick<Command, 'write' | 'events'> & { outcome: ReturnType<typeof cancelOutcome>; waits: boolean; forgone: number }> {
   const { rules } = await acceptedPolicy(ctx, v);
   const to = how.reason === 'no_show' ? 'no_show' : 'cancelled';
   if (to === 'no_show' && !canMarkNoShow(rules, v.starts, ctx.now)) throw conflict('grace_period');
   if (!['confirmed', 'arrived', 'held'].includes(v.state) || (to === 'no_show' && v.state !== 'confirmed')) throw conflict('invalid_transition');
   const held = await depositHeld(ctx, v.id);
-  const outcome = cancelOutcome({ policy: rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: held, reason: how.reason, exempt: how.exempt });
+  const terms = { policy: rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: held };
+  const outcome = cancelOutcome({ ...terms, reason: how.reason, exempt: how.exempt });
+  const lost = how.reason === 'salon' ? cancelOutcome({ ...terms, reason: 'client' }).fee : 0;
+  const waiver = forgone(ctx, v, lost);
+  if (waiver.waits) outcome.refundable = 0;
   const deposit = (kind: 'released' | 'withheld', amount: number) =>
     amount > 0 ? [insert('deposit_events', { id: newId('dep'), visit_id: v.id, kind, amount, actor: ctx.actor.id })] : [];
   return {
     outcome,
+    waits: waiver.waits,
+    forgone: lost,
     events: [visitEvent(to === 'no_show' ? 'visit.no_show' : 'visit.cancelled', v, v.version + 1, { by: how.reason, starts: v.starts })],
     write: [
       guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${how.version}`),
@@ -233,10 +264,11 @@ export async function closeVisit(
       sql`UPDATE visits SET state = ${to}, closed_at = ${ctx.now}, close_reason = ${how.reason}, version = version + 1 WHERE id = ${v.id}`,
       ...deposit('released', outcome.refundable),
       ...deposit('withheld', outcome.withheld),
+      ...waiver.write,
       // A prepaid visit goes back to the package unless it was a late or missed one with a fee.
-      sql`UPDATE package_uses SET state = ${outcome.fee > 0 ? 'used' : 'released'}, decided_at = ${ctx.now} WHERE visit_id = ${v.id} AND state = 'reserved'`,
+      sql`UPDATE package_uses SET state = ${outcome.fee > 0 ? 'used' : 'released'}, decided_at = ${ctx.now} WHERE visit_id = ${v.id} AND state = 'reserved' AND NOT ${waiver.waits ? 1 : 0}`,
       sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = ${to} WHERE visit_id = ${v.id} AND state = 'open'`,
-      history(ctx, v.id, to, { reason: how.reason, fee: outcome.fee, exempt: how.exempt ? 1 : 0, note: how.note }),
+      history(ctx, v.id, to, { reason: how.reason, fee: outcome.fee, exempt: how.exempt ? 1 : 0, note: how.note, ...(lost ? { forgone: lost } : {}) }),
     ],
   };
 }

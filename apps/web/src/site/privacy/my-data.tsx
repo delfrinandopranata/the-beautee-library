@@ -13,6 +13,9 @@ const PARTS = [
   'client',
   'preferences',
   'visits',
+  'groups',
+  'repeats',
+  'queue',
   'bills',
   'choices',
   'birthday',
@@ -31,6 +34,7 @@ const PARTS = [
   'notes',
   'requests',
   'openedByStaff',
+  'outlets',
 ] as const;
 const MONEY = new Set(['price', 'total', 'tax', 'tip', 'amount']);
 const TIME = /(^at$|_at$|^starts$|^ends$)/;
@@ -97,9 +101,9 @@ export function MyData() {
 const rowsOf = (v: Value | undefined): Row[] =>
   Array.isArray(v) ? v.map((x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? x : { text: x })) : v && typeof v === 'object' ? [v] : [];
 
-function Fields({ row, part }: { row: Row; part: string }) {
+function Fields({ row, part, within }: { row: Row; part: string; within?: string }) {
   const { t, pick, money, number, date, time } = useI18n();
-  const zone = typeof row.time_zone === 'string' ? row.time_zone : homeZone();
+  const zone = typeof row.time_zone === 'string' ? row.time_zone : (within ?? homeZone());
   const title = pick({ id: String(row.title_id ?? row.name_id ?? ''), en: String(row.title_en ?? row.name_en ?? '') });
   const label = (k: string) => {
     const key = `privacy.field.${k}`;
@@ -107,7 +111,7 @@ function Fields({ row, part }: { row: Row; part: string }) {
   };
   const write = (k: string, v: Value): string => {
     if (typeof v === 'boolean') return t(v ? 'common.yes' : 'common.no');
-    if (k === 'granted') return t(v ? 'common.yes' : 'common.no');
+    if (k === 'granted' || k === 'payer') return t(v ? 'common.yes' : 'common.no');
     if (typeof v === 'number') {
       if (TIME.test(k)) return `${date(v, zone, 'medium')} ${new Date(v * 1000).getUTCFullYear()}, ${time(v, zone)}`;
       return MONEY.has(k) && part !== 'points' ? money(v) : number(v);
@@ -120,7 +124,8 @@ function Fields({ row, part }: { row: Row; part: string }) {
         : String(v);
   };
   const plain = Object.entries(row).filter(
-    ([k, v]) => !QUIET.has(k) && v !== null && v !== '' && !(Array.isArray(v) && v.some((x) => typeof x === 'object')) && !(typeof v === 'object' && !Array.isArray(v)),
+    ([k, v]) =>
+      !QUIET.has(k) && v !== null && v !== '' && !(Array.isArray(v) && (!v.length || v.some((x) => typeof x === 'object'))) && !(typeof v === 'object' && !Array.isArray(v)),
   );
   const nested = Object.entries(row).filter(([, v]) => v !== null && typeof v === 'object' && (!Array.isArray(v) || v.some((x) => typeof x === 'object')));
   return (
@@ -141,7 +146,7 @@ function Fields({ row, part }: { row: Row; part: string }) {
             {rowsOf(v).map((r, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: a finished list that never changes order
               <li key={i}>
-                <Fields row={r} part={part} />
+                <Fields row={r} part={part} within={zone} />
               </li>
             ))}
           </ul>

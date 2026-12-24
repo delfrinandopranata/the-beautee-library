@@ -254,7 +254,7 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
   );
 }
 
-const PLACES = { reviews: '/team/reviews', privacy: '/team/privacy', messages: '/team/follow-up' } as const;
+const PLACES = { reviews: '/team/reviews', privacy: '/team/privacy', messages: '/team/follow-up', waivers: '/team/deposits' } as const;
 type AttentionKind = 'visits_decide' | 'cases' | 'unbilled' | 'unpaid' | 'unverified' | keyof typeof PLACES;
 
 function Attention() {

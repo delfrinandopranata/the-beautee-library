@@ -44,8 +44,8 @@ function mayEnd(ctx: Ctx, grants: readonly Grant[], outlets: readonly string[]):
   const mine = staff(ctx).grants;
   if (permits(mine, 'access.manage', null)) return;
   for (const g of grants) if (['owner', 'manager', 'finance'].includes(g.role) || !permits(mine, 'staff.manage', g.branchId)) throw forbidden();
-  // Without an account there are no roles to go by, so the outlets they work in decide.
-  if (!grants.length && outlets.some((o) => !permits(mine, 'staff.manage', o))) throw forbidden();
+  // Roles and work are kept apart, so someone can be rostered in an outlet where their account has no role.
+  if (outlets.some((o) => !permits(mine, 'staff.manage', o))) throw forbidden();
 }
 
 const lastOwner = () => guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`);

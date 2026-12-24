@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Badge, Button, Empty, Failed, Field, Input, Loaded, MoneyInput, Sheet } from '@/components/ui';
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
+import { useWelcome } from '../floor/lookup.tsx';
 import { List } from '../stock/parts.tsx';
 import { type CartLine, onSubmit, type TillItems, useItems, useOutletPath } from './data.ts';
 
@@ -117,12 +118,28 @@ function Stored({ items, busy, onAdd }: { items: TillItems; busy: boolean; onAdd
   );
 }
 
+interface Match {
+  id: string;
+  name: string;
+  phone: string;
+  here?: boolean;
+}
+
 /** Search by name or phone. The search text travels in the body, never in an address. */
 export function ClientSearch({ onPick, busy }: { onPick(c: { id: string; name: string }): void; busy?: boolean }) {
   const { t } = useI18n();
   const at = useOutletPath();
   const [q, setQ] = useState('');
-  const search = useMutation({ mutationFn: () => ask<{ clients: { id: string; name: string; phone: string }[] }>(at('till/clients'), { search: q.trim() }) });
+  const welcome = useWelcome(onPick);
+  const search = useMutation({
+    mutationFn: async () => {
+      const phone = q.trim();
+      const known = await ask<{ clients: Match[] }>(at('till/clients'), { search: phone });
+      // Nobody here has this number. A client of another outlet, or one who never visited, is found by all of it.
+      const more = known.clients.length === 0 && phone.replace(/\D/g, '').length >= 8;
+      return { phone, clients: more ? (await ask<{ clients: Match[] }>(at('desk/find'), { q: phone })).clients : known.clients };
+    },
+  });
   return (
     <div className="grid gap-4">
       <form className="flex items-end gap-2" onSubmit={onSubmit(() => search.mutate())}>
@@ -142,12 +159,13 @@ export function ClientSearch({ onPick, busy }: { onPick(c: { id: string; name: s
               <li key={c.id}>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => onPick(c)}
+                  disabled={busy || welcome.busy}
+                  onClick={() => welcome.choose(c, search.data.phone)}
                   className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-left hover:bg-secondary"
                 >
                   <span className="font-bold">{c.name}</span>
                   <span className="tabular text-sm text-muted-foreground">{c.phone}</span>
+                  {c.here === false && <span className="basis-full text-sm">{t('desk.other_outlet')}</span>}
                 </button>
               </li>
             ))}

@@ -8,6 +8,7 @@ import { useAction } from '@/lib/use-action';
 import { type Affected, AffectedVisits, TimeInput, WEEK } from '../people/parts.tsx';
 import { List, Row, Section, useToday } from '../stock/parts.tsx';
 import { type Outlet, onSubmit, useOutletKeys } from './data.ts';
+import { useOutside } from './outside.tsx';
 
 interface Span {
   key: string;
@@ -30,7 +31,7 @@ function WeekForm({ outlet: o }: { outlet: Outlet }) {
   const { t } = useI18n();
   const b = useBranch();
   const [week, setWeek] = useState<Week>(() => Object.fromEntries(WEEK.map((d) => [d, o.hours.filter((h) => h.weekday === d).map((h) => span(h.opens, h.closes))])));
-  const save = useAction({ refresh: useOutletKeys() });
+  const outside = useOutside(`/v1/branches/${b.id}/hours`, 'settings.outside_hours');
   const first = WEEK.map((d) => week[d] ?? []).find((l) => l.length);
   const wrong = (list: Span[]) =>
     list.some((s) => s.opens >= s.closes) ? 'hours_order' : list.some((s) => list.some((x) => x !== s && x.opens < s.closes && s.opens < x.closes)) ? 'hours_overlap' : null;
@@ -38,15 +39,7 @@ function WeekForm({ outlet: o }: { outlet: Outlet }) {
     <section>
       <h2>{t('settings.weekly')}</h2>
       <p className="mb-3 mt-1 text-muted-foreground">{t('settings.weekly_hint')}</p>
-      <form
-        onSubmit={onSubmit(() =>
-          save.run({
-            method: 'PUT',
-            path: `/v1/branches/${b.id}/hours`,
-            body: { hours: WEEK.flatMap((weekday) => (week[weekday] ?? []).map(({ opens, closes }) => ({ weekday, opens, closes }))) },
-          }),
-        )}
-      >
+      <form onSubmit={onSubmit(() => outside.save({ hours: WEEK.flatMap((weekday) => (week[weekday] ?? []).map(({ opens, closes }) => ({ weekday, opens, closes }))) }))}>
         <div className="divide-y divide-border border-y border-border">
           {WEEK.map((d) => {
             const list = week[d] ?? [];
@@ -91,10 +84,11 @@ function WeekForm({ outlet: o }: { outlet: Outlet }) {
             );
           })}
         </div>
-        <Button type="submit" className="mt-4" busy={save.busy} disabled={WEEK.some((d) => wrong(week[d] ?? []))}>
+        <Button type="submit" className="mt-4" busy={outside.busy} disabled={WEEK.some((d) => wrong(week[d] ?? []))}>
           {t('settings.save_hours')}
         </Button>
       </form>
+      {outside.view}
     </section>
   );
 }

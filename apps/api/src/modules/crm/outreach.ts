@@ -1,13 +1,14 @@
-import { addDays, toInstant, toLocal } from '@tbl/domain';
+import { addDays, isLocalDate, toInstant, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId, seal, unseal } from '../../core/crypto.ts';
 import { guard, type Statement, sql } from '../../core/db.ts';
 import { ApiError } from '../../core/errors.ts';
-import { every, onEvent } from '../../core/jobs.ts';
+import { betweenTurns, every, onEvent } from '../../core/jobs.ts';
 import { type App, id, lazy, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
+import { getBranch } from '../branches.ts';
 import { compose, DAY, marketingOk } from './shared.ts';
 
 export const KINDS = ['checkin', 'rebooking', 'missed_visit', 'birthday'] as const;
@@ -228,7 +229,11 @@ export function outreachRoutes(app: App): void {
           ' ORDER BY o.ready_at, o.id LIMIT 50',
         ),
       );
+      const [s, b] = await Promise.all([outreachSettings(ctx, params.branchId), getBranch(ctx, params.branchId)]);
+      const quietUntil = afterQuiet(ctx.now, b.time_zone, s.quiet_from, s.quiet_to);
       return {
+        // The app holds its own messages back during quiet hours. Whoever sends by hand is told to do the same.
+        quietUntil: quietUntil > ctx.now ? quietUntil : null,
         items: await Promise.all(
           rows.map(async (r) => ({
             id: r.id,
@@ -329,10 +334,12 @@ every('birthdays', false, async (ctx) => {
     branches.map((b) => {
       const { date } = toLocal(ctx.now, b.time_zone);
       const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+      // Someone born on 29 February is greeted a day early in the years without one.
+      const leapDay = month === 2 && day === 28 && !isLocalDate(`${year}-02-29`);
       return compose(
         sql`INSERT INTO outreach (id, branch_id, client_id, kind, dedupe, due_at, created_at)
           SELECT 'otr_' || lower(hex(randomblob(16))), ${b.id}, d.client_id, 'birthday', 'birthday:' || d.client_id || ${`:${year}`}, ${ctx.now}, ${ctx.now} FROM birthday_consents d
-          WHERE d.month = ${month} AND d.day = ${day} AND d.granted = 1
+          WHERE ((d.month = ${month} AND d.day = ${day}) OR (${leapDay ? 1 : 0} = 1 AND d.month = 2 AND d.day = 29)) AND d.granted = 1
             AND NOT EXISTS (SELECT 1 FROM birthday_consents n WHERE n.client_id = d.client_id AND (n.at, n.rowid) > (d.at, d.rowid))
             AND EXISTS (SELECT 1 FROM visits v WHERE v.branch_id = ${b.id} AND v.state = 'completed' AND v.client_id = d.client_id)
             AND NOT EXISTS (SELECT 1 FROM outreach o WHERE o.dedupe = 'birthday:' || d.client_id || ${`:${year}`}) AND `,
@@ -384,7 +391,8 @@ function blocked(d: Due, now: number): string | null {
   return null;
 }
 
-const BATCH = 20;
+// Fits well inside the 10 ms of one scheduled run, see docs/platform/CLOUDFLARE.md. One run is four round trips, however many messages.
+const BATCH = 40;
 /** Follow-ups and greetings go first. They belong to a day, while a large campaign can take several. */
 export async function sendDue(ctx: Ctx): Promise<void> {
   const rows = await ctx.db.all<Due>(
@@ -437,3 +445,4 @@ export async function sendDue(ctx: Ctx): Promise<void> {
   await ctx.db.write(parts);
 }
 every('outreach.send', false, sendDue);
+betweenTurns('outreach.send', sendDue);

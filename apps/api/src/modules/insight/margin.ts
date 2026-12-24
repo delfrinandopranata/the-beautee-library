@@ -27,7 +27,8 @@ export function marginRoutes(app: App): void {
         // Returns count on the date of the credit note, also when the sale was earlier.
         sql`SELECT l.kind, l.ref_id AS id, MAX(l.title_id) AS title_id, MAX(l.title_en) AS title_en, SUM(json_extract(x.value,'$.amount')) AS amount
             FROM refunds f JOIN json_each(f.lines) x JOIN invoice_lines l ON l.id = json_extract(x.value,'$.lineId')
-            WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND l.kind IN ('service','product') GROUP BY l.kind, l.ref_id`,
+            WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND l.kind IN ('service','product')
+              AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.id = f.invoice_id AND i.state = 'void') GROUP BY l.kind, l.ref_id`,
         // Each treatment is complete only if its product use was written down with a cost for every product.
         w(sql`, u AS (SELECT s.ref_id AS id,
               (SELECT SUM(c.cost) FROM visit_stages g JOIN consumptions c ON c.stage_id = g.id WHERE g.item_id = s.visit_item_id) AS cost,

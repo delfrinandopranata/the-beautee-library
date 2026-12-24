@@ -120,7 +120,7 @@ function View({ p, team }: { p: Person; team: Team }) {
         <Section title={t('people.account')}>
           <Facts
             items={[
-              { key: 'login', label: t('people.signs_in_with'), value: p.handle ?? t('people.no_account') },
+              { key: 'login', label: t('people.signs_in_with'), value: p.handle ?? t(p.linked ? 'people.account_hidden' : 'people.no_account') },
               { key: 'outlets', label: t('people.works_in'), value: outlets.join(', ') || t('common.none') },
               { key: 'public', label: t('people.public_profile'), value: t(p.profileState === 'published' ? 'people.shown' : 'people.hidden') },
             ]}

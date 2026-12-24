@@ -180,8 +180,11 @@ export function assertSameOrigin(req: Request): void {
   }
 }
 
-/** Fixed window counter. Keys are hashed, so addresses and handles are not stored. */
-export async function throttle(ctx: Ctx, name: string, subject: string, limit: number, seconds: number): Promise<void> {
+/**
+ * Fixed window counter. Keys are hashed, so addresses and handles are not stored. Every attempt counts at once, so many at
+ * the same moment cannot slip past the limit. Where only failures should count, `forgive` takes a successful one off again.
+ */
+export async function throttle(ctx: Ctx, name: string, subject: string, limit: number, seconds: number): Promise<{ forgive: Statement }> {
   const window = Math.floor(ctx.now / seconds) * seconds;
   const bucket = `${name}:${(await hmac(ctx.env.SESSION_PEPPER, subject)).slice(0, 22)}`;
   const row = await ctx.db.one<{ hits: number }>(sql`
@@ -191,4 +194,5 @@ export async function throttle(ctx: Ctx, name: string, subject: string, limit: n
     ctx.setHeader('Retry-After', String(window + seconds - ctx.now));
     throw new ApiError(429, 'too_many_attempts', { retryAfter: window + seconds - ctx.now });
   }
+  return { forgive: sql`UPDATE rate_limits SET hits = hits - 1 WHERE bucket = ${bucket} AND window = ${window} AND hits > 0` };
 }

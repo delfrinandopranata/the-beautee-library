@@ -1,12 +1,13 @@
 import { addDays } from '@tbl/domain';
 import * as z from 'zod';
-import { type Ctx, need } from '../../core/context.ts';
+import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
 import { branchParams, itemParams, needAny, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
+import { approval, isAlone } from './two-people.ts';
 
 export function expenseRoutes(app: App): void {
   read(app, {
@@ -21,14 +22,16 @@ export function expenseRoutes(app: App): void {
       if (q.from > q.to) throw invalid('date_order');
       const [expenses, accounts] = await ctx.db.many([
         sql`SELECT x.id, x.date, x.account, a.name_id AS accountId, a.name_en AS accountEn, x.supplier, x.description, x.amount, x.paid_from AS paidFrom, x.invoice_reference AS reference, x.state, x.version,
-              x.created_by = ${ctx.actor.id} AS mine, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId
+              x.created_by = ${ctx.actor.id} AS mine, x.alone, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId
             FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON x.created_by = 'staff:' || u.id LEFT JOIN users d ON x.decided_by = 'staff:' || d.id
               LEFT JOIN journals j ON j.source_type = 'expense' AND j.source_id = x.id
             WHERE x.branch_id = ${params.branchId} AND (x.state = 'submitted' OR x.date BETWEEN ${q.from} AND ${q.to}) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT 300`,
         sql`SELECT code, name_id AS nameId, name_en AS nameEn FROM accounts WHERE code >= '6000' AND type = 'expense' ORDER BY code`,
       ]);
       const { date } = await outlet(ctx, params.branchId);
-      return { today: date, expenses: (expenses as { mine: number }[]).map((e) => ({ ...e, mine: e.mine === 1 })), accounts };
+      const rows = (expenses as { mine: number; alone: number; state: string }[]).map((e) => ({ ...e, mine: e.mine === 1, alone: e.alone === 1 }));
+      const waits = rows.some((e) => e.mine && e.state === 'submitted') && can(ctx, 'expenses.approve', params.branchId);
+      return { today: date, expenses: rows, accounts, alone: waits && (await isAlone(ctx, 'expenses.approve', params.branchId)) };
     },
   });
 
@@ -105,15 +108,16 @@ export function expenseRoutes(app: App): void {
       }>(sql`SELECT * FROM expenses WHERE id = ${params.id} AND branch_id = ${params.branchId}`);
       if (!x) throw notFound();
       if (x.state !== 'submitted') throw conflict('already_decided');
-      if (body.approve && x.created_by === actor.id) throw conflict('second_person_required');
+      const by = await approval(ctx, 'expenses.approve', params.branchId, body.approve ? x.created_by : null);
       return {
         body: { state: body.approve ? 'approved' : 'rejected' },
         write: [
           guard('stale_version', sql`(SELECT version FROM expenses WHERE id = ${params.id} AND state = 'submitted') = ${body.version}`),
+          ...by.guard,
           ...(body.approve
             ? [stockGuard(params.branchId, { reference: x.invoice_reference, supplier: x.supplier, amount: x.amount, date: x.date }), periodGuard(params.branchId, x.date)]
             : []),
-          sql`UPDATE expenses SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.id}, version = version + 1 WHERE id = ${params.id}`,
+          sql`UPDATE expenses SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.id}, alone = ${by.alone}, version = version + 1 WHERE id = ${params.id}`,
           ...(body.approve
             ? journalWrites(ctx, {
                 branchId: params.branchId,
@@ -127,7 +131,7 @@ export function expenseRoutes(app: App): void {
               })
             : []),
         ],
-        audit: { action: body.approve ? 'expense.approve' : 'expense.reject', target: params.id, branchId: params.branchId, detail: { amount: x.amount } },
+        audit: { action: body.approve ? 'expense.approve' : 'expense.reject', target: params.id, branchId: params.branchId, detail: { amount: x.amount, ...by.detail } },
       };
     },
   });

@@ -51,7 +51,7 @@ export interface Order {
     total: number;
     at: number;
     receivedBy: string | null;
-    lines: { productId: string; qty: number; cost: number; lotCode: string }[];
+    lines: { productId: string; qty: number; cost: number | null; lotCode: string }[];
   }[];
 }
 export interface Supplier {

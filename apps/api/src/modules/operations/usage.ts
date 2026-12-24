@@ -1,3 +1,4 @@
+import { toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
@@ -172,7 +173,7 @@ onEvent('visit.completed', async (ctx, event) => {
     write: [
       ...sheets,
       ...insertMany('consumptions', consumptionColumns, rows),
-      ...moveWrites(ctx, moves),
+      ...moveWrites(ctx, moves, toLocal(ctx.now, d.visit.time_zone).date),
       ...(await postMoves(ctx, d.visit.branch_id, { type: 'usage', id: `${d.visit.id}:completed` }, moves)),
     ],
   };
@@ -309,7 +310,7 @@ export function usageRoutes(app: App): void {
       for (const u of oldUsed) before.set(`consume ${u.lot_id}`, (before.get(`consume ${u.lot_id}`) ?? 0) + u.actual);
       for (const w of oldWaste) before.set(`waste ${w.lotId}`, (before.get(`waste ${w.lotId}`) ?? 0) + w.qty);
       const priced = await ctx.db.all<{ id: string; cost_per_1000: number | null; usable: number }>(
-        sql`SELECT id, cost_per_1000, state = 'ok' AND (expires_on IS NULL OR expires_on >= date('now')) AS usable FROM lots WHERE id IN (SELECT value FROM json_each(${JSON.stringify(shelf.map((l) => l.lotId))}))`,
+        sql`SELECT id, cost_per_1000, state = 'ok' AND (expires_on IS NULL OR expires_on >= ${toLocal(ctx.now, d.visit.time_zone).date}) AS usable FROM lots WHERE id IN (SELECT value FROM json_each(${JSON.stringify(shelf.map((l) => l.lotId))}))`,
       );
       const costPer = (lotId: string) => {
         // A correction keeps the unit cost of the first entry.
@@ -405,7 +406,7 @@ export function usageRoutes(app: App): void {
               ]),
           sql`DELETE FROM consumptions WHERE stage_id IN (SELECT id FROM visit_stages WHERE item_id = ${item.id})`,
           ...insertMany('consumptions', consumptionColumns, rows),
-          ...moveWrites(ctx, moves),
+          ...moveWrites(ctx, moves, toLocal(ctx.now, d.visit.time_zone).date),
           ...(await postMoves(ctx, params.branchId, { type: 'usage', id: `${item.id}:${next}` }, moves, (m) => (m.source.endsWith(':consume') ? CONSUMED : undefined))),
         ],
         audit: { action: 'usage.record', target: item.id, branchId: params.branchId, detail: { version: next, lines: rows.length } },

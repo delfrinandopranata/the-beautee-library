@@ -55,14 +55,16 @@ export function ReceiptPaper({ receipt: r }: { receipt: Receipt }) {
         {r.payments.map((p) => (
           <Fragment key={`${p.id}${String(p.deposit)}`}>
             <PaperRow label={t(p.deposit ? 'pos.deposit_by' : CHANNEL_LABEL[p.channel], { way: t(CHANNEL_LABEL[p.channel]) })} value={money(p.amount)} />
-            {p.change ? (
+            {p.rounding !== 0 && <PaperRow label={t('pos.cash_rounding')} value={`${p.rounding < 0 ? '−' : ''}${money(Math.abs(p.rounding))}`} />}
+            {p.change || p.rounding !== 0 ? (
               <>
                 <PaperRow label={t('pos.cash_given')} value={money(p.given ?? 0)} />
-                <PaperRow label={t('pos.r.change')} value={money(p.change)} />
+                <PaperRow label={t('pos.r.change')} value={money(p.change ?? 0)} />
               </>
             ) : null}
           </Fragment>
         ))}
+        {x.writtenOff > 0 && <PaperRow label={t('pos.written_off')} value={`−${money(x.writtenOff)}`} />}
         {r.state !== 'void' && <PaperRow label={t('pos.r.due')} value={money(x.due)} strong />}
       </dl>
       {x.serviceCharge > 0 && x.taxInclusive && <p className="mt-1">{t('pos.service_inside', { rate: percent(x.serviceBps, number), amount: money(x.serviceCharge) })}</p>}
@@ -72,7 +74,10 @@ export function ReceiptPaper({ receipt: r }: { receipt: Receipt }) {
           <PaperRule />
           <dl>
             {r.refunds.map((f) => (
-              <PaperRow key={f.id} label={t('pos.r.refund', { number: f.number })} value={`−${money(f.amount)}`} />
+              <Fragment key={f.id}>
+                <PaperRow label={t('pos.r.refund', { number: f.number })} value={`−${money(f.amount)}`} />
+                {f.rounding !== 0 && <PaperRow label={t('pos.cash_rounding')} value={`${f.rounding > 0 ? '−' : ''}${money(Math.abs(f.rounding))}`} />}
+              </Fragment>
             ))}
           </dl>
         </>

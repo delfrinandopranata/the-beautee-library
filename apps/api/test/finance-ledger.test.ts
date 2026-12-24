@@ -1,7 +1,7 @@
 import { addDays } from '@tbl/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDay, pass } from './care-helpers.ts';
-import { balance, booksBalance, cart, doneVisit, draft, issue, ok, openDrawer, payWith, product, rate, retail, sale, sold, url } from './finance-helpers.ts';
+import { balance, booksBalance, cart, doneVisit, draft, issue, journal, ok, openDrawer, payWith, product, rate, retail, sale, sold, url } from './finance-helpers.ts';
 import { at, day, key, member, now, sql, type World, world } from './helpers.ts';
 
 let w: World;
@@ -34,7 +34,7 @@ describe('TBL-069 ledger', () => {
     });
     expect((await w.finance.post(url(w, 'journals'), lines(100, 90))).body.code).toBe('journal_unbalanced');
     expect((await w.manager.post(url(w, 'journals'), lines(100, 100))).status).toBe(403);
-    ok(await w.finance.post(url(w, 'journals'), lines(1_000_000, 1_000_000)));
+    await journal(w, lines(1_000_000, 1_000_000));
     await expect(sql("UPDATE entries SET debit = 5 WHERE account = '1010'")).rejects.toThrow('journal_immutable');
     await expect(sql('DELETE FROM journals')).rejects.toThrow();
     const book = ok(await w.finance.get(url(w, `ledger?from=${day(0)}&to=${day(0)}`)));
@@ -85,16 +85,14 @@ describe('TBL-069 ledger', () => {
 
   it('closes a finished month for good and still adds up afterwards', async () => {
     const date = lastMonth();
-    ok(
-      await w.finance.post(url(w, 'journals'), {
-        date,
-        memo: 'Saldo awal',
-        entries: [
-          { account: '1010', debit: 500_000, credit: 0 },
-          { account: '3000', debit: 0, credit: 500_000 },
-        ],
-      }),
-    );
+    await journal(w, {
+      date,
+      memo: 'Saldo awal',
+      entries: [
+        { account: '1010', debit: 500_000, credit: 0 },
+        { account: '3000', debit: 0, credit: 500_000 },
+      ],
+    });
     const month = date.slice(0, 7);
     const read = async () => ok(await w.finance.get(url(w, `ledger?from=${day(0)}&to=${day(0)}`))).balances;
     const before = await read();
@@ -114,16 +112,14 @@ describe('TBL-069 ledger', () => {
   });
 
   it('exports a safe file and leaves a trace', async () => {
-    ok(
-      await w.finance.post(url(w, 'journals'), {
-        date: day(0),
-        memo: '=HYPERLINK("x")',
-        entries: [
-          { account: '1010', debit: 5, credit: 0 },
-          { account: '3000', debit: 0, credit: 5 },
-        ],
-      }),
-    );
+    await journal(w, {
+      date: day(0),
+      memo: '=HYPERLINK("x")',
+      entries: [
+        { account: '1010', debit: 5, credit: 0 },
+        { account: '3000', debit: 0, credit: 5 },
+      ],
+    });
     const file = await w.finance.get(url(w, `ledger.csv?from=${day(0)}&to=${day(0)}`));
     expect(file.headers.get('content-type')).toContain('text/csv');
     expect(file.body).toContain(`'=HYPERLINK`);

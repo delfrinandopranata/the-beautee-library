@@ -66,6 +66,8 @@ function mergeWrites(ctx: { now: number; actor: { id: string }; locale: string }
       sql`INSERT INTO client_preferences (client_id, key, value, updated_by, updated_at)
           SELECT ${into.id}, key, value, updated_by, updated_at FROM client_preferences WHERE client_id = ${from.id} ON CONFLICT DO NOTHING`,
       sql`DELETE FROM client_preferences WHERE client_id = ${from.id}`,
+      sql`INSERT INTO client_outlets (client_id, branch_id, how, actor, at) SELECT ${into.id}, branch_id, how, actor, at FROM client_outlets WHERE client_id = ${from.id} ON CONFLICT DO NOTHING`,
+      sql`DELETE FROM client_outlets WHERE client_id = ${from.id}`,
       sql`INSERT INTO client_tags (client_id, tag, actor, at) SELECT ${into.id}, tag, actor, at FROM client_tags WHERE client_id = ${from.id} ON CONFLICT DO NOTHING`,
       sql`DELETE FROM client_tags WHERE client_id = ${from.id}`,
       // Requests of the same kind stay open once. The other one is closed with a pointer.

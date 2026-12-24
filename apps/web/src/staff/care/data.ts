@@ -46,7 +46,8 @@ export interface WorkItem {
   priceMax: number;
   priceType: string;
   options: { id: string; name: Bilingual; priceDelta: number; minutesDelta: number; chosen: boolean }[];
-  colleagues: { id: string; name: string }[];
+  /** Those on shift for the rest of the service come first. */
+  colleagues: { id: string; name: string; onShift: boolean }[];
 }
 export interface Work {
   now: number;

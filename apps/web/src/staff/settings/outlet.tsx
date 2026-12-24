@@ -50,8 +50,8 @@ export default function OutletSettings() {
             <Loaded query={query}>
               {(o) => (
                 <>
-                  {tab === 'details' && <Details key={o.settings.version} outlet={o} part="details" />}
-                  {tab === 'booking' && <Details key={o.settings.version} outlet={o} part="booking" />}
+                  {tab === 'details' && <Details key="details" outlet={o} part="details" />}
+                  {tab === 'booking' && <Details key="booking" outlet={o} part="booking" />}
                   {tab === 'hours' && <Hours outlet={o} />}
                   {tab === 'terms' && <TermsPanel outlet={o} />}
                   {tab === 'features' && <Features outlet={o} />}

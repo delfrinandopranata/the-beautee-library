@@ -74,7 +74,13 @@ export const settings = define({
     'settings.feature.integrations': 'Layanan luar',
     'settings.feature.integrations_hint': 'Belum ada layanan luar yang terhubung. Aplikasi berjalan tanpa itu.',
     'settings.weekly': 'Jam buka mingguan',
-    'settings.weekly_hint': 'Perubahan berlaku untuk pemesanan baru. Kunjungan yang sudah ada tidak berubah.',
+    'settings.weekly_hint': 'Perubahan berlaku untuk pemesanan baru. Kunjungan yang sudah ada tetap, dan Anda diberi tahu kalau ada yang jadi di luar jam buka.',
+    'settings.outside_ask': '{n} kunjungan jadi di luar',
+    'settings.outside_hours':
+      'Kunjungan itu sudah dikonfirmasi, tetapi tidak lagi masuk jam buka yang baru. Kalau disimpan, jadwalnya tetap dan masuk ke daftar yang perlu tindakan.',
+    'settings.outside_horizon':
+      'Kunjungan itu sudah dikonfirmasi, tetapi tanggalnya lewat dari batas yang baru. Kalau disimpan, jadwalnya tetap dan masuk ke daftar yang perlu tindakan.',
+    'settings.outside_save': 'Tetap simpan',
     'settings.opens': 'Buka',
     'settings.closes': 'Tutup',
     'settings.remove_hours': 'Hapus jam {day}',
@@ -264,7 +270,12 @@ export const settings = define({
     'settings.feature.integrations': 'Outside services',
     'settings.feature.integrations_hint': 'No outside service is connected. The app works without one.',
     'settings.weekly': 'Weekly hours',
-    'settings.weekly_hint': 'Changes apply to new bookings. Existing visits do not change.',
+    'settings.weekly_hint': 'Changes apply to new bookings. Existing visits stay, and you are told if any end up outside opening hours.',
+    'settings.outside_ask': '{n} {n|visit ends|visits end} up outside',
+    'settings.outside_hours':
+      'Already confirmed, but no longer within the new opening hours. If you save, the times stay as they are and join the list of visits that need attention.',
+    'settings.outside_horizon': 'Already confirmed, but later than the new limit. If you save, the times stay as they are and join the list of visits that need attention.',
+    'settings.outside_save': 'Save anyway',
     'settings.opens': 'Opens',
     'settings.closes': 'Closes',
     'settings.remove_hours': 'Remove hours on {day}',

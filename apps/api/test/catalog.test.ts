@@ -219,7 +219,7 @@ describe('TBL-030 menu versions', () => {
     const was = await frozen();
     const next = { ...CUT, nameEn: 'Signature haircut', priceMin: 220_000, priceMax: 220_000 };
     const tomorrow = at(1, '00:00');
-    expect((await w.manager.post(`/v1/services/${w.service.cut}/versions`, { content: next, publishAt: tomorrow })).body.effectiveAt).toBe(tomorrow);
+    expect((await w.owner.post(`/v1/services/${w.service.cut}/versions`, { content: next, publishAt: tomorrow })).body.effectiveAt).toBe(tomorrow);
     expect(await onSite(w.service.cut)).toMatchObject({ name: { en: 'Haircut' }, priceMin: 180_000 });
     expect((await inMenu(w.service.cut)).versions.map((v: any) => [v.number, v.state, v.effectiveAt! > now()])).toEqual([
       [2, 'published', true],

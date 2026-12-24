@@ -85,14 +85,18 @@ function adopt(clientId: string, fromClient: string, visits: readonly string[]):
   ];
 }
 
-/** A client this outlet knows: they visited, wait for a place, or registered and have not been anywhere yet. */
+/** A client this outlet knows: they visited, wait for a place, were found here by their full phone number, or registered and have not been anywhere yet. */
 export async function clientHere(ctx: Ctx, branchId: string, clientId: string) {
-  const c = await ctx.db.one<{ id: string; user_id: string | null; name: string; locale: string }>(sql`
-    SELECT id, user_id, name, locale FROM clients c WHERE id = ${clientId} AND merged_into IS NULL AND anonymized_at IS NULL
-      AND (EXISTS (SELECT 1 FROM visits WHERE client_id = c.id AND branch_id = ${branchId}) OR EXISTS (SELECT 1 FROM waitlist WHERE client_id = c.id AND branch_id = ${branchId})
-        OR (user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM visits WHERE client_id = c.id)))`);
+  const [c] = await knownClients(ctx, branchId, [clientId]);
   if (!c) throw notFound();
   return c;
+}
+export function knownClients(ctx: Ctx, branchId: string, clientIds: readonly string[]) {
+  return ctx.db.all<{ id: string; user_id: string | null; name: string; locale: string }>(sql`
+    SELECT id, user_id, name, locale FROM clients c WHERE id IN (SELECT value FROM json_each(${JSON.stringify(clientIds)})) AND merged_into IS NULL AND anonymized_at IS NULL
+      AND (EXISTS (SELECT 1 FROM visits WHERE client_id = c.id AND branch_id = ${branchId}) OR EXISTS (SELECT 1 FROM waitlist WHERE client_id = c.id AND branch_id = ${branchId})
+        OR EXISTS (SELECT 1 FROM client_outlets WHERE client_id = c.id AND branch_id = ${branchId})
+        OR (user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM visits WHERE client_id = c.id)))`);
 }
 
 export function accountRoutes(app: App): void {

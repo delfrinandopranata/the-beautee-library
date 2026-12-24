@@ -3,8 +3,8 @@
  * rupiah for IDR, sen for MYR. One salon uses one currency, because its price list is shared by all outlets.
  */
 export const CURRENCIES = {
-  IDR: { country: 'ID', symbol: 'Rp', decimals: 0, group: '.', point: ',', dial: '62', zone: 'Asia/Jakarta', notes: [10_000, 20_000, 50_000, 100_000] },
-  MYR: { country: 'MY', symbol: 'RM', decimals: 2, group: ',', point: '.', dial: '60', zone: 'Asia/Kuala_Lumpur', notes: [500, 1000, 5000, 10_000] },
+  IDR: { country: 'ID', symbol: 'Rp', decimals: 0, group: '.', point: ',', dial: '62', zone: 'Asia/Jakarta', coin: 1, notes: [10_000, 20_000, 50_000, 100_000] },
+  MYR: { country: 'MY', symbol: 'RM', decimals: 2, group: ',', point: '.', dial: '60', zone: 'Asia/Kuala_Lumpur', coin: 5, notes: [500, 1000, 5000, 10_000] },
 } as const;
 export type Currency = keyof typeof CURRENCIES;
 
@@ -41,6 +41,28 @@ export function internationalPhone(phone: string, currency: Currency): string {
   const digits = phone.replace(/\D/g, '');
   return digits.startsWith('0') ? `${CURRENCIES[currency].dial}${digits.slice(1)}` : digits;
 }
+
+/**
+ * Cash in Malaysia is counted to the nearest 5 sen, because 1 sen coins are no longer issued: 1, 2, 6 and 7
+ * go down, 3, 4, 8 and 9 go up. Rupiah stays as it is.
+ */
+export function roundCash(amount: number, currency: Currency): number {
+  const { coin } = CURRENCIES[currency];
+  return Math.round(amount / coin) * coin;
+}
+
+/**
+ * What a cash payment settles and what is really handed over. Only the cash that pays everything still due is
+ * rounded. Any other part has to be an amount that coins can make, or null comes back.
+ */
+export function cashFor(amount: number, due: number, currency: Currency): { amount: number; cash: number } | null {
+  const last = roundCash(due, currency);
+  if (amount === due || amount === last) return { amount: due, cash: last };
+  return amount % CURRENCIES[currency].coin === 0 ? { amount, cash: amount } : null;
+}
+
+/** Cash for one more refund of the same payment. All of them together give back exactly the cash that came in. */
+export const cashBack = (amount: number, before: number, currency: Currency): number => roundCash(before + amount, currency) - roundCash(before, currency);
 
 /** Amounts a client is likely to hand over: exactly, or with the notes of the country. */
 export function likelyCash(due: number, currency: Currency): number[] {

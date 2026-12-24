@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, Button, Confirm, Field, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { duration, usePrice } from '@/site/public/catalog.ts';
 import { equipmentQuery } from '../people/equipment.tsx';
@@ -21,17 +21,25 @@ export function StatusBadge({ s }: { s: MenuService }) {
 }
 
 /** Category and outlets belong to the service itself, so they change at once and not with a version. */
+/** The words, price and steps are the same in every outlet that sells a service, so they need someone who manages the menu in all of them. */
+export function useDecides(s: MenuService | null): boolean {
+  const { session } = useSession();
+  return s?.branchIds.every((id) => session?.branches.some((b) => b.id === id && b.permissions.includes('catalog.manage'))) ?? true;
+}
+
 export function WhereShown({ s, categories, onDone }: { s: MenuService; categories: readonly Category[]; onDone(): void }) {
   const { t, pick } = useI18n();
   const [categoryId, setCategory] = useState(s.categoryId);
   const [branchIds, setBranches] = useState(s.branchIds);
   const save = useAction({ refresh: MENU_KEYS, onDone });
-  const changed = categoryId !== s.categoryId || [...branchIds].sort().join() !== [...s.branchIds].sort().join();
+  const shared = useDecides(s);
+  const moved = categoryId !== s.categoryId;
+  const changed = moved || [...branchIds].sort().join() !== [...s.branchIds].sort().join();
   return (
     <Section title={t('menu.where_shown')} hint={t('menu.where_shown_hint')}>
       <div className="grid gap-4">
         <Field label={t('menu.category')} className="sm:max-w-sm">
-          <Select value={categoryId} onChange={(e) => setCategory(e.target.value)}>
+          <Select value={categoryId} disabled={!shared} onChange={(e) => setCategory(e.target.value)}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {pick({ id: c.nameId, en: c.nameEn })}
@@ -45,7 +53,7 @@ export function WhereShown({ s, categories, onDone }: { s: MenuService; categori
           className="justify-self-start"
           disabled={!changed}
           busy={save.busy}
-          onClick={() => save.run({ method: 'PATCH', path: `/v1/services/${s.id}`, body: { categoryId, branchIds, version: s.version } })}
+          onClick={() => save.run({ method: 'PATCH', path: `/v1/services/${s.id}`, body: { ...(moved ? { categoryId } : {}), branchIds, version: s.version } })}
         >
           {t('menu.where_save')}
         </Button>
@@ -60,6 +68,7 @@ export function Versions({ s, onDone }: { s: MenuService; onDone(): void }) {
   const b = useBranch();
   const price = usePrice();
   const l = timeline(s);
+  const decides = useDecides(s);
   const [asking, setAsking] = useState<Version | null>(null);
   const done = () => {
     setAsking(null);
@@ -86,6 +95,7 @@ export function Versions({ s, onDone }: { s: MenuService; onDone(): void }) {
             title={t('menu.version_draft')}
             detail={detail(l.draft)}
             end={
+              decides &&
               (l.current || l.planned.length > 0) && (
                 <Button variant="ghost" onClick={() => setAsking(l.draft)}>
                   {t('menu.discard_draft')}
@@ -100,6 +110,7 @@ export function Versions({ s, onDone }: { s: MenuService; onDone(): void }) {
             title={t('menu.version_from', { date: on(v) })}
             detail={detail(v)}
             end={
+              decides &&
               l.current && (
                 <Button variant="ghost" onClick={() => setAsking(v)}>
                   {t('menu.cancel_planned')}

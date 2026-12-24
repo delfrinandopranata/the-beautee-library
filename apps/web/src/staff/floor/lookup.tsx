@@ -6,6 +6,7 @@ import { StateBadge, type VisitState } from '@/components/visits';
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
 
 export interface FoundClient {
   id: string;
@@ -14,6 +15,8 @@ export interface FoundClient {
   account: boolean;
   visits: number;
   lastVisit: number | null;
+  /** False for a client of another outlet, who was found by their full phone number. */
+  here: boolean;
 }
 interface Found {
   visits: { id: string; code: string; state: VisitState; starts: number; ends: number; client: string | null }[];
@@ -42,6 +45,21 @@ function useFind() {
   // The search text is sent in the request body and is never kept in the address or history.
   const found = useQuery({ queryKey: ['desk-find', b.id, asked], queryFn: () => ask<Found>(`/v1/branches/${b.id}/desk/find`, { q: asked }), enabled: asked.length > 1, gcTime: 0 });
   return { q, setQ, asked, search: () => setAsked(q.trim()), found };
+}
+
+/** Choosing a client of another outlet first records who did that, with the number the client gave. */
+export function useWelcome<C extends { id: string; here?: boolean }>(use: (c: C) => void) {
+  const b = useBranch();
+  const note = useAction({ refresh: [], success: null });
+  const choose = (c: C, phone: string) => {
+    if (c.here !== false) return use(c);
+    note.runAsync({ path: `/v1/branches/${b.id}/desk/clients/${c.id}/welcome`, body: { phone } }).then(
+      () => use(c),
+      // The reason is already on the screen.
+      () => undefined,
+    );
+  };
+  return { choose, busy: note.busy };
 }
 
 /** A form inside another form is not allowed, so Enter is handled on the field. */
@@ -80,6 +98,7 @@ export function FindVisit({ onVisit, onBook }: { onVisit(id: string): void; onBo
   const { t, date, time } = useI18n();
   const { timeZone } = useBranch();
   const f = useFind();
+  const welcome = useWelcome(onBook);
   const data = f.found.data;
   return (
     <div className="grid gap-4">
@@ -101,7 +120,7 @@ export function FindVisit({ onVisit, onBook }: { onVisit(id: string): void; onBo
         {data?.clients.map((c) => (
           <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3">
             <ClientLine client={c} />
-            <Button variant="outline" onClick={() => onBook(c)}>
+            <Button variant="outline" busy={welcome.busy} onClick={() => welcome.choose(c, f.asked)}>
               {t('desk.book_for')}
             </Button>
           </div>
@@ -122,6 +141,7 @@ function ClientLine({ client: c }: { client: FoundClient }) {
         {', '}
         {c.lastVisit ? t('desk.last_visit', { date: date(c.lastVisit, timeZone, 'short') }) : t('desk.no_visits')}
       </span>
+      {!c.here && <span className="block text-sm">{t('desk.other_outlet')}</span>}
     </span>
   );
 }
@@ -143,6 +163,7 @@ export function PersonPicker({
   const { t } = useI18n();
   const f = useFind();
   const name = useId();
+  const welcome = useWelcome((c: FoundClient) => onValue({ kind: 'known', client: { id: c.id, name: c.name } }));
   if (value?.kind === 'known')
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary px-4 py-2">
@@ -205,7 +226,8 @@ export function PersonPicker({
           <button
             key={c.id}
             type="button"
-            onClick={() => onValue({ kind: 'known', client: { id: c.id, name: c.name } })}
+            disabled={welcome.busy}
+            onClick={() => welcome.choose(c, f.asked)}
             className="min-h-11 rounded-lg border border-input px-4 py-2 text-left hover:bg-secondary"
           >
             <ClientLine client={c} />

@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { percent, toBps, useMoneyKeys } from '../till/data.ts';
@@ -40,12 +40,16 @@ interface Data {
   memberships: MembershipPlan[];
   services: { id: string; nameId: string; nameEn: string }[];
   branches: { id: string; name: string }[];
+  /** Whether this person manages plans in every outlet. A membership counts in all of them. */
+  everywhere: boolean;
 }
 
 export default function Plans() {
   const { t, pick, money, number } = useI18n();
   const branch = useBranch();
   const query = useQuery({ queryKey: ['money', branch.id, 'plans'], queryFn: () => get<Data>('/v1/plans') });
+  const { session } = useSession();
+  const manages = (id: string) => session?.branches.some((b) => b.id === id && b.permissions.includes('plans.manage')) ?? false;
   const [adding, setAdding] = useState<'package' | 'membership' | null>(null);
   return (
     <>
@@ -66,6 +70,7 @@ export default function Plans() {
                       key={p.id}
                       kind="package"
                       plan={p}
+                      locked={!p.branchIds.every(manages)}
                       detail={
                         <>
                           <span className="block">{t('pos.package_terms', { n: p.visits, days: p.validDays })}</span>
@@ -91,7 +96,11 @@ export default function Plans() {
                 <Empty title={t('fin.no_packages')}>{t('fin.no_packages_hint')}</Empty>
               )}
             </Section>
-            <Section title={t('fin.memberships')} action={<Button onClick={() => setAdding('membership')}>{t('fin.new_membership')}</Button>}>
+            <Section
+              title={t('fin.memberships')}
+              hint={d.everywhere ? undefined : t('fin.memberships_everywhere')}
+              action={d.everywhere && <Button onClick={() => setAdding('membership')}>{t('fin.new_membership')}</Button>}
+            >
               {d.memberships.length ? (
                 <List>
                   {d.memberships.map((m) => (
@@ -99,6 +108,7 @@ export default function Plans() {
                       key={m.id}
                       kind="membership"
                       plan={m}
+                      locked={!d.everywhere}
                       detail={t('fin.member_benefit', { price: money(m.price), days: m.periodDays, rate: percent(m.serviceDiscountBps, number) })}
                     />
                   ))}
@@ -119,10 +129,13 @@ export default function Plans() {
 function Plan({
   kind,
   plan: p,
+  locked,
   detail,
 }: {
   kind: 'package' | 'membership';
   plan: { id: string; nameId: string; nameEn: string; price: number; state: State; sold: number };
+  /** Decided by someone who manages every outlet where the plan counts. */
+  locked: boolean;
   detail: React.ReactNode;
 }) {
   const { t, pick, money } = useI18n();
@@ -142,8 +155,8 @@ function Plan({
         <>
           <span className="tabular font-bold">{money(p.price)}</span>
           <Badge tone={p.state === 'active' ? 'success' : 'neutral'}>{t(`fin.plan.${p.state}`)}</Badge>
-          {p.state === 'draft' && <Button onClick={() => setAsk('active')}>{t('fin.start_selling')}</Button>}
-          {p.state !== 'retired' && (
+          {!locked && p.state === 'draft' && <Button onClick={() => setAsk('active')}>{t('fin.start_selling')}</Button>}
+          {!locked && p.state !== 'retired' && (
             <Button variant="outline" onClick={() => setAsk('retired')}>
               {t('fin.stop_selling')}
             </Button>

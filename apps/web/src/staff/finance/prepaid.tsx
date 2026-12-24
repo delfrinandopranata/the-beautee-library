@@ -10,7 +10,7 @@ import { ClientSearch } from '../till/add-items.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
 import { type GiftCode, GiftCodes } from '../till/gift-codes.tsx';
-import { ReasonSheet } from '../till/issued.tsx';
+import { ReasonSheet } from '../till/reason-sheet.tsx';
 import { type Entitled, EntitlementLists, type Entitlements } from './entitled.tsx';
 
 type Ask = { title: MessageKey; hint: MessageKey; path: string; body(reason: string): unknown };

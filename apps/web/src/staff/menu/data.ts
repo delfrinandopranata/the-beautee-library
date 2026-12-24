@@ -276,7 +276,7 @@ export function problemsOf(f: Form, isNew: boolean): Problems {
   if (p.steps || p.minutes || p.priceMin || p.priceMax) return p;
   const code = serviceProblem(contentOf(f));
   if (code === 'duration_range') p[f.detailed ? 'steps' : 'minutes'] = 'error.duration_range';
-  else if (code === 'stage_needs_person' || code === 'cleanup_last') p.steps = `error.${code}`;
+  else if (code === 'stage_needs_person' || code === 'need_repeated' || code === 'cleanup_last') p.steps = `error.${code}`;
   else if (code === 'price_order') p.priceMin = `error.${code}`;
   else if (code) p.options = `error.${code}`;
   return p;

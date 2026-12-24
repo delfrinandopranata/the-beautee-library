@@ -1,12 +1,13 @@
 import { CircleCheck, LockKeyhole, PencilLine } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Select } from '@/components/ui';
+import { Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
+import { type BookRequest, Requests } from './requests.tsx';
 
 export type PeriodState = 'open' | 'locked' | 'paid';
 interface Data {
@@ -15,6 +16,11 @@ interface Data {
   open: { staffId: string; staff: string; commission: number; adjustments: number; tips: number; total: number }[];
   staff: { id: string; name: string }[];
   nextFrom: string | null;
+  requests: BookRequest[];
+  /** Nobody else could approve a change to the viewer's own earnings. */
+  alone: boolean;
+  /** The viewer as a member of the team, if they are one. */
+  me: string | null;
 }
 
 export function PeriodBadge({ state }: { state: PeriodState }) {
@@ -49,6 +55,7 @@ export default function Payouts() {
       <Loaded query={query}>
         {(d) => (
           <>
+            <Requests requests={d.requests} alone={d.alone} decides approveBody={t('fin.approve_adjust_body')} />
             <Section title={t('fin.unpaid')} hint={t('fin.unpaid_hint')}>
               {d.open.length ? (
                 <List>
@@ -87,7 +94,7 @@ export default function Payouts() {
               )}
             </Section>
             {sheet === 'period' && <PeriodSheet from={d.nextFrom ?? `${d.today.slice(0, 7)}-01`} onClose={() => setSheet(null)} />}
-            {sheet === 'adjust' && <AdjustSheet staff={d.staff} onClose={() => setSheet(null)} />}
+            {sheet === 'adjust' && <AdjustSheet data={d} onClose={() => setSheet(null)} />}
           </>
         )}
       </Loaded>
@@ -136,19 +143,20 @@ function PeriodSheet({ from: first, onClose }: { from: string; onClose(): void }
   );
 }
 
-function AdjustSheet({ staff, onClose }: { staff: Data['staff']; onClose(): void }) {
+function AdjustSheet({ data: { staff, me, alone }, onClose }: { data: Data; onClose(): void }) {
   const { t } = useI18n();
   const at = useOutletPath();
   const [person, setPerson] = useState('');
   const [kind, setKind] = useState<'add' | 'less'>('add');
   const [amount, setAmount] = useState<number | null>(null);
   const [note, setNote] = useState('');
-  const save = useAction({ refresh: useMoneyKeys(), onDone: onClose });
+  const own = person !== '' && person === me;
+  const save = useAction({ refresh: useMoneyKeys(), success: own && !alone ? 'fin.journal_sent' : 'common.saved', onDone: onClose });
   return (
     <FormSheet
       title={t('fin.adjust')}
       description={t('fin.adjust_hint')}
-      action={t('fin.adjust_save')}
+      action={t(own && !alone ? 'fin.journal_send' : 'fin.adjust_save')}
       busy={save.busy}
       disabled={!person || !amount || !note.trim()}
       onClose={onClose}
@@ -164,6 +172,7 @@ function AdjustSheet({ staff, onClose }: { staff: Data['staff']; onClose(): void
           ))}
         </Select>
       </Field>
+      {own && <Note tone="attention">{t(alone ? 'fin.adjust_own_alone' : 'fin.adjust_own')}</Note>}
       <Choices
         layout="chips"
         label={t('fin.adjust')}

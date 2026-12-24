@@ -1,8 +1,9 @@
-import type { Ctx } from '../../core/context.ts';
+import { type Ctx, can } from '../../core/context.ts';
 import { json, sql } from '../../core/db.ts';
 import type { BranchRow } from '../branches.ts';
 import type { Cart, Quoted } from './cart.ts';
 import { depositPlan, type InvoiceRow, type LineRow, linesOf } from './collect.ts';
+import { isAlone } from './two-people.ts';
 
 interface Title {
   id: string;
@@ -89,7 +90,9 @@ export interface PaymentView {
   id: string;
   channel: string;
   state: string;
+  /** What it settles. Cash that was kept is this plus the rounding. */
   amount: number;
+  rounding: number;
   reference: string | null;
   given: number | null;
   change: number | null;
@@ -102,11 +105,11 @@ export interface PaymentView {
 /** Payments of an invoice, including deposits that were applied to it. */
 export function paymentsOf(ctx: Ctx, invoiceId: string): Promise<PaymentView[]> {
   return ctx.db.all<PaymentView>(sql`
-    SELECT id, channel, state, amount, reference, cash_given AS given, change_given AS change, COALESCE(verified_at, created_at) AS at, 0 AS deposit,
+    SELECT id, channel, state, amount, rounding, reference, cash_given AS given, change_given AS change, COALESCE(verified_at, created_at) AS at, 0 AS deposit,
       CASE WHEN state IN ('verified','disputed') THEN amount - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state <> 'failed') ELSE 0 END AS refundable
     FROM tenders t WHERE invoice_id = ${invoiceId}
     UNION ALL
-    SELECT t.id, t.channel, t.state, e.amount, t.reference, NULL, NULL, t.verified_at, 1,
+    SELECT t.id, t.channel, t.state, e.amount, 0, t.reference, NULL, NULL, t.verified_at, 1,
       e.amount - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.invoice_id = e.invoice_id AND r.state <> 'failed')
     FROM deposit_events e JOIN tenders t ON t.id = e.tender_id WHERE e.invoice_id = ${invoiceId} AND e.kind = 'applied'
     ORDER BY at, id`);
@@ -117,8 +120,8 @@ export async function receiptView(ctx: Ctx, inv: InvoiceRow) {
   const [lines, payments, refunds] = await Promise.all([
     linesOf(ctx, inv.id),
     paymentsOf(ctx, inv.id),
-    ctx.db.all<{ id: string; number: string; amount: number; at: number }>(
-      sql`SELECT id, number, amount, settled_at AS at FROM refunds WHERE invoice_id = ${inv.id} AND state = 'succeeded' ORDER BY settled_at, id`,
+    ctx.db.all<{ id: string; number: string; amount: number; rounding: number; at: number }>(
+      sql`SELECT id, number, amount, rounding, settled_at AS at FROM refunds WHERE invoice_id = ${inv.id} AND state = 'succeeded' ORDER BY settled_at, id`,
     ),
   ]);
   const paid = payments.filter((p) => p.state === 'verified' || p.state === 'disputed').reduce((a, p) => a + p.amount, 0);
@@ -143,12 +146,23 @@ export async function receiptView(ctx: Ctx, inv: InvoiceRow) {
       total: inv.total,
       prepaid: inv.prepaid,
       paid,
-      due: inv.state === 'void' ? 0 : inv.total - inv.prepaid - paid,
+      due: inv.state === 'void' ? 0 : inv.total - inv.prepaid - paid - inv.written_off,
+      writtenOff: inv.written_off,
       refunded: refunds.reduce((a, r) => a + r.amount, 0),
     },
     payments: payments
       .filter((p) => p.state === 'verified' || p.state === 'disputed')
-      .map(({ id, channel, amount, reference, given, change, at, deposit }) => ({ id, channel, amount, reference, given, change, at, deposit: Boolean(deposit) })),
+      .map(({ id, channel, amount, rounding, reference, given, change, at, deposit }) => ({
+        id,
+        channel,
+        amount,
+        rounding,
+        reference,
+        given,
+        change,
+        at,
+        deposit: Boolean(deposit),
+      })),
     refunds,
   };
 }
@@ -156,18 +170,22 @@ export type Receipt = Awaited<ReturnType<typeof receiptView>>;
 
 /** The same invoice for the desk, with what can still be done to it. */
 export async function issuedView(ctx: Ctx, inv: InvoiceRow) {
-  const [receipt, client, payments, open] = await Promise.all([
+  const asked = inv.void_by !== null && (inv.state === 'issued' || inv.state === 'partially_paid');
+  const [receipt, client, payments, open, alone] = await Promise.all([
     receiptView(ctx, inv),
     clientName(ctx, inv.client_id),
     paymentsOf(ctx, inv.id),
     ctx.db.all(sql`SELECT r.id, r.number, r.amount, r.reason, r.state, r.approved_by <> '' AS approved, r.created_by = ${ctx.actor.id} AS mine, r.created_at AS at, u.name AS requestedBy
       FROM refunds r LEFT JOIN users u ON r.created_by = 'staff:' || u.id WHERE r.invoice_id = ${inv.id} ORDER BY r.created_at, r.id`),
+    asked && can(ctx, 'refunds.approve', inv.branch_id) ? isAlone(ctx, 'refunds.approve', inv.branch_id) : false,
   ]);
   return {
     ...receipt,
     client,
     visitId: inv.visit_id,
-    voidRequest: inv.void_by && inv.state !== 'void' ? { reason: inv.void_reason, mine: inv.void_by === ctx.actor.id } : null,
+    voidRequest: asked ? { kind: inv.close_as, reason: inv.void_reason, mine: inv.void_by === ctx.actor.id, alone } : null,
+    /** How it ended without being paid in full, and whether one person did both halves. */
+    closed: inv.voided_by ? { kind: inv.close_as, reason: inv.void_reason, alone: inv.alone === 1 } : null,
     allPayments: payments.map((p) => ({ ...p, deposit: Boolean(p.deposit) })),
     refundRequests: (open as { approved: number; mine: number }[]).map((r) => ({ ...r, approved: r.approved === 1, mine: r.mine === 1 })),
   };

@@ -126,7 +126,9 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
               size="lg"
               disabled={!agreed}
               busy={accept.busy}
-              onClick={() => accept.run({ path: `/v1/offers/${o.id}/accept`, body: { acceptTotal: o.total, policyId: o.policyId } })}
+              onClick={() =>
+                accept.run({ path: `/v1/offers/${o.id}/accept`, body: { acceptTotal: o.total, acceptMax: o.totalMax, acceptDeposit: o.deposit, policyId: o.policyId } })
+              }
             >
               {t('account.offer_accept')}
             </Button>

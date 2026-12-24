@@ -8,6 +8,7 @@ import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
+import { AloneBadge } from '../till/ending.tsx';
 import { RangeFields, useMonthRange, yearBack } from './parts.tsx';
 
 interface Expense {
@@ -23,12 +24,15 @@ interface Expense {
   state: 'submitted' | 'approved' | 'rejected';
   version: number;
   mine: boolean;
+  alone: boolean;
   submittedBy: string | null;
   decidedBy: string | null;
   journalId: string | null;
 }
 interface Data {
   today: string;
+  /** Nobody else could approve an expense. */
+  alone: boolean;
   expenses: Expense[];
   accounts: { code: string; nameId: string; nameEn: string }[];
 }
@@ -64,7 +68,7 @@ export default function Expenses() {
                 <Section title={t('fin.to_approve')}>
                   <List>
                     {waiting.map((e) => (
-                      <Item key={e.id} expense={e} />
+                      <Item key={e.id} expense={e} alone={d.alone} />
                     ))}
                   </List>
                 </Section>
@@ -73,7 +77,7 @@ export default function Expenses() {
                 <Section title={t('fin.approved_total', { amount: money(spent) })}>
                   <List>
                     {decided.map((e) => (
-                      <Item key={e.id} expense={e} />
+                      <Item key={e.id} expense={e} alone={d.alone} />
                     ))}
                   </List>
                 </Section>
@@ -88,7 +92,7 @@ export default function Expenses() {
   );
 }
 
-function Item({ expense: e }: { expense: Expense }) {
+function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
   const { t, money, pick, localDate } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
@@ -111,13 +115,14 @@ function Item({ expense: e }: { expense: Expense }) {
       end={
         <>
           <span className="tabular font-bold">{money(e.amount)}</span>
+          {e.alone && <AloneBadge />}
           {e.state === 'approved' && (
             <Badge tone="success" icon={CircleCheck}>
               {t('fin.state.approved')}
             </Badge>
           )}
           {e.state === 'rejected' && <Badge icon={XCircle}>{t('fin.state.rejected')}</Badge>}
-          {e.state === 'submitted' && (!decides || e.mine) && (
+          {e.state === 'submitted' && (!decides || (e.mine && !alone)) && (
             <Badge tone="attention" icon={Hourglass}>
               {t('pos.waits_other')}
             </Badge>
@@ -127,7 +132,7 @@ function Item({ expense: e }: { expense: Expense }) {
               <Button variant="outline" onClick={() => setAsk('reject')}>
                 {t('fin.reject')}
               </Button>
-              {!e.mine && <Button onClick={() => setAsk('approve')}>{t('fin.approve')}</Button>}
+              {(!e.mine || alone) && <Button onClick={() => setAsk('approve')}>{t('fin.approve')}</Button>}
             </>
           )}
         </>
