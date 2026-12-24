@@ -206,7 +206,7 @@ export async function moveVisit(
   if (v.state !== 'confirmed') throw conflict('invalid_transition');
   if (v.version !== to.version) throw conflict('stale_version', { version: v.version });
   const [b, items] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id)]);
-  const priced = await agreedItems(ctx, items, to.staffIds);
+  const [priced, { rules }] = await Promise.all([agreedItems(ctx, items, to.staffIds), acceptedPolicy(ctx, v)]);
   const { placement, rev } = await placeAt(ctx, b, priced, to.start, { ignoreLead: to.ignoreLead, ignoreVisits: [v.id], ...(to.pins ? { pins: to.pins } : {}) });
   return {
     starts: placement.start,
@@ -227,11 +227,26 @@ export async function moveVisit(
         items.map((i) => i.id),
         placement,
       ),
-      history(ctx, v.id, 'moved', { fromStarts: v.starts, toStarts: placement.start, reason: to.reason }),
+      history(ctx, v.id, 'moved', { fromStarts: v.starts, toStarts: placement.start, reason: to.reason, ...lateMove(ctx, v, rules, placement.start) }),
       sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = 'moved' WHERE visit_id = ${v.id} AND state = 'open'`,
     ],
   };
 }
+
+/**
+ * Someone without the permission to waive fees who moves a late visit further away also moves it out of the late window.
+ * The fee of that moment is noted with the move, so that cancelling afterwards still asks for a waiver.
+ */
+export function lateMove(ctx: Ctx, v: Pick<VisitRow, 'branch_id' | 'starts' | 'quote_total'>, policy: BookingPolicy, start: number): { late?: number } {
+  if (ctx.actor.kind !== 'staff' || start <= v.starts || can(ctx, 'visits.override', v.branch_id)) return {};
+  const { fee } = cancelOutcome({ policy, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: 0, reason: 'client' });
+  return fee > 0 ? { late: fee } : {};
+}
+/** The largest fee that such a move left open. The argument is a column, never input. */
+export const movedFee = (visitColumn: string) => `COALESCE((SELECT MAX(json_extract(detail, '$.late')) FROM visit_events WHERE visit_id = ${visitColumn} AND kind = 'moved'), 0)`;
+/** The fee nobody pays when staff cancel now for this reason, given the fee that is due now and one left open by a move. */
+export const lostFee = (reason: 'client' | 'salon' | 'no_show', due: number, moved: number): number =>
+  reason === 'salon' ? Math.max(due, moved) : reason === 'client' && due === 0 ? moved : 0;
 
 /**
  * When the salon cancels, the client owes nothing. Late, that forgoes a fee, so someone who may waive fees has to agree.
@@ -271,7 +286,9 @@ export async function closeVisit(
   const held = await depositHeld(ctx, v.id);
   const terms = { policy: rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: held };
   const outcome = cancelOutcome({ ...terms, reason: how.reason, exempt: how.exempt });
-  const lost = how.reason === 'salon' ? cancelOutcome({ ...terms, reason: 'client' }).fee : 0;
+  // A client who cancels online follows the time they see. Staff answer for a move that they made.
+  const moved = ctx.actor.kind === 'staff' && !how.exempt ? ((await ctx.db.one<{ fee: number }>({ sql: `SELECT ${movedFee('?')} AS fee`, args: [v.id] }))?.fee ?? 0) : 0;
+  const lost = lostFee(how.reason, cancelOutcome({ ...terms, reason: 'client' }).fee, moved);
   const waiver = forgone(ctx, v, lost);
   if (waiver.waits) outcome.refundable = 0;
   const deposit = (kind: 'released' | 'withheld', amount: number) =>

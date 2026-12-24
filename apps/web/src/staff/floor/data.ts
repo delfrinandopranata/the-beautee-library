@@ -148,6 +148,8 @@ export interface VisitDetail {
   noShowFrom: number;
   /** The late fee that someone else has to agree to waive when the salon cancels, or 0. */
   salonWaits: number;
+  /** The same when the client cancels after reception moved a late visit further away. */
+  clientWaits: number;
   readiness: DeskReadiness;
   history: { at: number; kind: string; actor: string | null; detail: Record<string, unknown> }[];
   attention: { id: string; reason: string; note: string; at: number }[];

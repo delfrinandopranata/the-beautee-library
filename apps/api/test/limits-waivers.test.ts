@@ -150,4 +150,45 @@ describe('a late cancellation recorded as the salon’s own', () => {
       { visit_id: r.visits[0].id, state: 'pending' },
     ]);
   });
+
+  it('is still asked for after a late visit was moved out of the late window', async () => {
+    const move = async (c: Client, id: string, start: number) => ok(await c.post(url(w, `visits/${id}/move`), { start, version: await versionOf(id), reason: 'Minta pindah' }));
+    const byClient = { reason: 'client', acceptFee: 0 };
+    const id = await visit(50_000);
+    await move(w.desk, id, at(15, '09:00'));
+    expect(ok(await w.desk.get(url(w, `visits/${id}`)))).toMatchObject({ clientWaits: FEE, salonWaits: FEE });
+    expect(ok(await cancel(w.desk, id, byClient))).toMatchObject({ fee: 0, refundable: 0, waits: true });
+    expect(await waiver(id)).toMatchObject([{ state: 'pending', fee: FEE }]);
+    ok(await decide(w.manager, id, 'refuse'));
+    expect(await deposits(id)).toEqual([{ kind: 'withheld', amount: 50_000 }]);
+    // A manager who moves it has agreed, and a move in good time leaves nothing open.
+    const agreed = await visit();
+    await move(w.manager, agreed, at(15, '11:00'));
+    expect(ok(await cancel(w.desk, agreed, byClient)).waits).toBe(false);
+    const early = ok(await bookDesk(w, at(16, '10:00'), [pick(w.service.cut, w.staff.rani)])).visitId;
+    await move(w.desk, early, at(17, '10:00'));
+    expect(ok(await cancel(w.desk, early, byClient)).waits).toBe(false);
+  });
+
+  it('is still asked for after a late repeat booking was moved together', async () => {
+    const r = ok(
+      await w.desk.post(url(w, 'series'), {
+        selections: [pick(w.service.cut, w.staff.mira)],
+        everyDays: 7,
+        occurrences: [
+          { index: 0, start: at(6, '10:00') },
+          { index: 1, start: at(13, '10:00') },
+        ],
+        contact: contact('Pindah'),
+        termsExplained: true,
+      }),
+    );
+    const occurrences = [
+      { index: 0, start: at(9, '10:00') },
+      { index: 1, start: at(16, '14:00') },
+    ];
+    ok(await w.desk.post(url(w, `series/${r.seriesId}/move`), { from: 0, occurrences, reason: 'Libur' }));
+    expect(ok(await w.desk.get(url(w, `series/${r.seriesId}`))).visits.map((v: any) => v.lost.client)).toEqual([FEE, 0]);
+    expect(ok(await w.desk.post(url(w, `series/${r.seriesId}/cancel`), { from: 0, reason: 'client', acceptFee: 0 })).waits).toBe(1);
+  });
 });

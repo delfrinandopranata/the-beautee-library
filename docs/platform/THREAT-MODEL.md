@@ -94,6 +94,7 @@ Before a real payment provider is connected, add a signature check over the raw 
 | Threat | Control | Proof |
 |---|---|---|
 | Reception calls a late cancellation the salon's own, so that a friend pays nothing | The visit is cancelled at once. Whoever may waive a fee decides about it, and the deposit or package visit waits. A person who may waive fees decides alone, so an owner without a team is never stuck | `limits-waivers`: "by reception takes effect at once, and the money waits for someone who may waive the fee", "by someone who may waive fees needs nobody else, and is recorded with their name", "covers each late visit of a repeat booking" |
+| Reception moves a late visit far ahead and cancels it from there | The move keeps the fee of that moment. Cancelling afterwards asks for the same waiver | `limits-waivers`: "is still asked for after a late visit was moved out of the late window" |
 
 ## A client's own data
 
@@ -114,7 +115,6 @@ Before a real payment provider is connected, add a signature check over the raw 
 ## Accepted for now
 
 - Names and order of menu categories, and which forms a service asks for, are shared by all outlets and can be changed by a manager of one. Every change is in the audit trail.
-- Reception can move a late visit to a day far ahead and then cancel it without a fee. Both steps are in the history of the visit with the name of whoever did them.
 - Notes that name a client without pointing at them, such as the reason of a cash movement, cannot be found when that client is erased. [Access, privacy and recovery](SECURITY.md#what-erasing-a-client-does) lists them.
 - Limits for each address rely on `CF-Connecting-IP`. Cloudflare sets this header itself in production. A salon's shared Wi-Fi counts as one address.
 - Someone who knows a team member's sign-in name can use up its attempts and delay a sign-in for up to 15 minutes.
@@ -124,4 +124,4 @@ Before a real payment provider is connected, add a signature check over the raw 
 
 Add what a review finds here, with who could use it, and remove the line together with the change that settles it.
 
-- Reception can move a visit that is already inside the late cancellation window to a later date and then cancel it without a fee. No waiver is asked for. The history of the visit and the audit show the move and who made it. Reproduced on `ebdd07c`.
+None at the moment.

@@ -23,7 +23,7 @@ import {
   selections,
   shownPrice,
 } from './engine.ts';
-import { agreedItems, clientView, clientVisit, closeVisit, depositClaim, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
+import { agreedItems, clientView, clientVisit, closeVisit, depositClaim, getItems, getVisit, lostFee, movedFee, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 interface Quote {
   b: string;
@@ -470,11 +470,13 @@ export function bookingRoutes(app: App): void {
           sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
           sql`SELECT id, CASE WHEN source LIKE 'hours:%' THEN 'hours' WHEN source LIKE 'horizon:%' THEN 'horizon' ELSE reason END AS reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
+          { sql: `SELECT ${movedFee('?')} AS fee`, args: [v.id] },
         ]),
         clientView(ctx, v),
         readiness(ctx, v),
       ]);
-      const [client, events, attention, units] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[]];
+      const [client, events, attention, units, moved] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[], { fee: number }[]];
+      const open = can(ctx, 'visits.override', v.branch_id) ? null : (moved[0]?.fee ?? 0);
       const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
         const o = cancelOutcome({ policy: view.policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: view.deposit.verified, reason, exempt });
         return { late: o.late, fee: o.fee, refundable: o.refundable, withheld: o.withheld };
@@ -504,8 +506,9 @@ export function bookingRoutes(app: App): void {
         })),
         client: client[0] ? { ...client[0], account: client[0].account === 1 } : null,
         outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
-        // The fee that a manager has to waive when reception cancels on behalf of the salon.
-        salonWaits: can(ctx, 'visits.override', v.branch_id) ? 0 : outcome('client').fee,
+        // The fee that a manager has to waive when reception cancels on behalf of the salon, or for the client after a late move.
+        salonWaits: open === null ? 0 : lostFee('salon', outcome('client').fee, open),
+        clientWaits: open === null ? 0 : lostFee('client', outcome('client').fee, open),
         noShowFrom: v.starts + view.policy.rules.graceMinutes * 60,
         // Whether required forms are in order, by the rule that lets work start. The answers stay with the practitioner.
         readiness: deskReadiness(ready),

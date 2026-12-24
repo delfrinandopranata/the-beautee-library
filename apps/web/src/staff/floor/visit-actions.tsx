@@ -92,9 +92,11 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
   const [exempt, setExempt] = useState(false);
   const [note, setNote] = useState('');
   const [changed, setChanged] = useState(false);
+  // The fee that waits for a manager's decision.
+  const waits = reason === 'salon' ? v.salonWaits : reason === 'client' ? v.clientWaits : 0;
   const save = useAction({
     refresh: visitLists(b.id),
-    success: reason === 'no_show' ? 'desk.no_show_done' : reason === 'salon' && v.salonWaits > 0 ? 'desk.cancel_done_waits' : 'desk.cancel_done',
+    success: reason === 'no_show' ? 'desk.no_show_done' : waits > 0 ? 'desk.cancel_done_waits' : 'desk.cancel_done',
     onDone: onClose,
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: start fresh each time the dialog opens
@@ -107,7 +109,6 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
     save.reset();
   }, [initial]);
   const outcome = v.outcomes[reason];
-  const waits = reason === 'salon' && v.salonWaits > 0;
   const tooEarly = reason === 'no_show' && Date.now() / 1000 < v.noShowFrom;
   const submit = async () => {
     setChanged(false);
@@ -153,7 +154,11 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
               value={reason}
               onValue={setReason}
               options={[
-                { value: 'client', label: t('desk.cancel_client'), hint: t(v.outcomes.client.late ? 'desk.cancel_client_late' : 'desk.cancel_client_hint') },
+                {
+                  value: 'client',
+                  label: t('desk.cancel_client'),
+                  hint: t(v.clientWaits > 0 ? 'desk.cancel_client_moved' : v.outcomes.client.late ? 'desk.cancel_client_late' : 'desk.cancel_client_hint'),
+                },
                 { value: 'salon', label: t('desk.cancel_salon'), hint: t(v.salonWaits > 0 ? 'desk.cancel_salon_waits' : 'desk.cancel_salon_hint') },
               ]}
             />
@@ -161,9 +166,9 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
         )}
         {tooEarly ? (
           <Note tone="attention">{t('desk.no_show_from', { time: time(v.noShowFrom, v.branch.timeZone) })}</Note>
-        ) : waits ? (
+        ) : waits > 0 ? (
           <Note tone="attention" live title={changed ? t('desk.fee_changed') : undefined}>
-            {t('desk.salon_waits', { amount: money(v.salonWaits) })}
+            {t('desk.salon_waits', { amount: money(waits) })}
           </Note>
         ) : (
           <Note tone={(exempt ? 0 : outcome.fee) > 0 ? 'attention' : 'info'} live title={changed ? t('desk.fee_changed') : undefined}>

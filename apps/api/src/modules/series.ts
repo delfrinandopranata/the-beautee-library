@@ -26,7 +26,7 @@ import {
   shownPrice,
   startsOn,
 } from './engine.ts';
-import { forgone, heldGuard, type ItemRow, newLink, type VisitRow, visitEvent } from './visits.ts';
+import { forgone, heldGuard, type ItemRow, lateMove, lostFee, movedFee, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 /** One day is read for each occurrence, so a series stays within what a single request may do. */
 export const MAX_OCCURRENCES = 12;
@@ -106,12 +106,16 @@ const occurrences = lazy(() =>
 interface SeriesVisit extends VisitRow {
   rules: string | null;
   deposit: number;
+  /** The fee that a late move left open. */
+  moved: number;
 }
 
 async function seriesVisits(ctx: Ctx, branchId: string, seriesId: string): Promise<SeriesVisit[]> {
-  const rows = await ctx.db.all<SeriesVisit>(sql`
-    SELECT v.*, p.rules, (SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) FROM deposit_events WHERE visit_id = v.id) AS deposit
-    FROM visits v LEFT JOIN policies p ON p.id = v.policy_id WHERE v.series_id = ${seriesId} AND v.branch_id = ${branchId} ORDER BY v.series_index`);
+  const rows = await ctx.db.all<SeriesVisit>({
+    sql: `SELECT v.*, p.rules, ${movedFee('v.id')} AS moved, (SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) FROM deposit_events WHERE visit_id = v.id) AS deposit
+    FROM visits v LEFT JOIN policies p ON p.id = v.policy_id WHERE v.series_id = ? AND v.branch_id = ? ORDER BY v.series_index`,
+    args: [seriesId, branchId],
+  });
   if (!rows.length) throw notFound();
   return rows;
 }
@@ -235,6 +239,7 @@ export function seriesRoutes(app: App): void {
           version: v.version,
           changeable: v.state === 'confirmed' && v.starts > ctx.now,
           fee: { client: outcomeOf(ctx, v, 'client').fee, salon: 0 },
+          lost: { client: lostFee('client', outcomeOf(ctx, v, 'client').fee, v.moved), salon: lostFee('salon', outcomeOf(ctx, v, 'client').fee, v.moved) },
         })),
         salonWaits: !can(ctx, 'visits.override', params.branchId),
       };
@@ -340,7 +345,18 @@ export function seriesRoutes(app: App): void {
           ...insertMany(
             'visit_events',
             ['visit_id', 'at', 'actor', 'kind', 'detail'],
-            moves.map((m) => [m.visit.id, ctx.now, ctx.actor.id, 'moved', JSON.stringify({ fromStarts: m.visit.starts, toStarts: m.placement.start, reason: body.reason })]),
+            moves.map((m) => [
+              m.visit.id,
+              ctx.now,
+              ctx.actor.id,
+              'moved',
+              JSON.stringify({
+                fromStarts: m.visit.starts,
+                toStarts: m.placement.start,
+                reason: body.reason,
+                ...lateMove(ctx, m.visit, json<BookingPolicy>(m.visit.rules, SUGGESTED_POLICY), m.placement.start),
+              }),
+            ]),
           ),
           sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = 'moved' WHERE visit_id IN (SELECT value FROM json_each(${inIds})) AND state = 'open'`,
         ],
@@ -368,7 +384,7 @@ export function seriesRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const list = await following(ctx, params.branchId, params.id, body.from);
       const outcomes = list.map((v) => {
-        const lost = body.reason === 'salon' ? outcomeOf(ctx, v, 'client').fee : 0;
+        const lost = lostFee(body.reason, outcomeOf(ctx, v, 'client').fee, v.moved);
         const waiver = forgone(ctx, v, lost);
         const o = outcomeOf(ctx, v, body.reason);
         return { v, o: waiver.waits ? { ...o, refundable: 0 } : o, lost, waiver };

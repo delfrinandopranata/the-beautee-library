@@ -81,9 +81,19 @@ export function OccurrenceList({ list, chosen, onChosen, skipLabel }: { list: Oc
 }
 
 interface SeriesView {
-  /** Someone else has to agree when the salon cancels late and no fee is due. */
+  /** Someone else has to agree when a late visit is cancelled and no fee is due. */
   salonWaits: boolean;
-  visits: { id: string; index: number; code: string; state: VisitState; starts: number; ends: number; changeable: boolean; fee: { client: number; salon: number } }[];
+  visits: {
+    id: string;
+    index: number;
+    code: string;
+    state: VisitState;
+    starts: number;
+    ends: number;
+    changeable: boolean;
+    fee: { client: number; salon: number };
+    lost: { client: number; salon: number };
+  }[];
 }
 
 const clockOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -216,7 +226,7 @@ function SeriesCancel({
   const b = useBranch();
   const [reason, setReason] = useState<'client' | 'salon'>('client');
   const fee = visits.reduce((a, v) => a + v.fee[reason], 0);
-  const waiting = salonWaits && reason === 'salon' ? visits.reduce((a, v) => a + v.fee.client, 0) : 0;
+  const waiting = salonWaits ? visits.reduce((a, v) => a + v.lost[reason], 0) : 0;
   const save = useAction({ refresh: visitLists(b.id), success: waiting ? 'desk.series_cancelled_waits' : 'desk.series_cancelled', onDone: onClose });
   return (
     <Sheet
@@ -261,7 +271,9 @@ function SeriesCancel({
           ]}
         />
         <Note tone={fee || waiting ? 'attention' : 'info'} live>
-          {waiting ? t('desk.salon_waits', { amount: money(waiting) }) : fee ? t('desk.fee', { amount: money(fee) }) : t('desk.fee_none')}
+          {fee > 0 && <p>{t('desk.fee', { amount: money(fee) })}</p>}
+          {waiting > 0 && <p>{t('desk.salon_waits', { amount: money(waiting) })}</p>}
+          {!fee && !waiting && t('desk.fee_none')}
         </Note>
       </div>
     </Sheet>
