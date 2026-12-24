@@ -53,6 +53,11 @@ test('knows files that are secret by their nature', () => {
   for (const f of ['.env.example', 'apps/api/.dev.vars.example', 'tests/e2e/env.ts', 'scripts/guard-env.mjs', 'apps/web/src/lib/password.ts']) assert.ok(!secretFile(f), f);
 });
 
+test('finds every random hexadecimal value, and leaves repeated samples alone', () => {
+  for (let i = 0; i < 500; i++) assert.deepEqual(kinds(`API_TOKEN=${value(43)}`), ['named secret']);
+  assert.deepEqual(kinds('API_TOKEN=0000000000000000000000000000000a'), []);
+});
+
 test('reads tracked files only, never prints the value, and lets one named find through', () => {
   const root = mkdtempSync(join(tmpdir(), 'secret-scan-'));
   try {
