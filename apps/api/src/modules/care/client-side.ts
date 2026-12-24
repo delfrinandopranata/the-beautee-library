@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, can } from '../../core/context.ts';
 import { json, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { clientVisit, getItems, getVisit, type VisitRow } from '../visits.ts';
 import { isAssigned } from './access.ts';
@@ -92,11 +92,11 @@ export async function clientCare(ctx: Ctx, v: VisitRow) {
  * when the client uses the salon's device. The record always says which session was used.
  */
 export function clientSideRoutes(app: App): void {
-  const own = { base: '/v1/visits/:id/care', access: 'guest' as const, params: z.object({ id }), find: (ctx: Ctx, p: { id: string }) => clientVisit(ctx, p.id) };
+  const own = { base: '/v1/visits/:id/care', access: 'guest' as const, params: () => z.object({ id }), find: (ctx: Ctx, p: { id: string }) => clientVisit(ctx, p.id) };
   const desk = {
     base: '/v1/branches/:branchId/visits/:id/client-care',
     access: 'staff' as const,
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     find: async (ctx: Ctx, p: { id: string; branchId?: string }) => {
       const branchId = p.branchId ?? '';
       if (!can(ctx, 'visits.write', branchId) && !(can(ctx, 'stages.work', branchId) && (await isAssigned(ctx, p.id)))) throw notFound();
@@ -105,8 +105,8 @@ export function clientSideRoutes(app: App): void {
   };
   for (const side of [own, desk]) {
     const { base, access, find } = side;
-    const params = side.params as z.ZodType<{ id: string; branchId?: string }>;
-    const withChange = z.intersection(params, z.object({ changeId: id }));
+    const params = lazy(side.params as () => z.ZodType<{ id: string; branchId?: string }>);
+    const withChange = lazy(() => z.intersection(params(), z.object({ changeId: id })));
     read(app, {
       path: base,
       tag: 'care',
@@ -124,7 +124,7 @@ export function clientSideRoutes(app: App): void {
       summary: 'Send the answers of one form',
       access,
       params,
-      body: obj({ templateId: id, answers }),
+      body: () => obj({ templateId: id, answers: answers() }),
       handler: async (ctx, { params: p, body }) => {
         const v = await find(ctx, p);
         // Forms the team fills in are only open to the practitioner of the visit.
@@ -138,7 +138,7 @@ export function clientSideRoutes(app: App): void {
       summary: 'Agree to, decline or withdraw one optional permission. None of them affects the booking',
       access,
       params,
-      body: obj({ purpose: z.enum(OPTIONAL_PURPOSES), granted: z.boolean(), document: z.string().max(60) }),
+      body: () => obj({ purpose: z.enum(OPTIONAL_PURPOSES), granted: z.boolean(), document: z.string().max(60) }),
       handler: async (ctx, { params: p, body }): Promise<Command> => {
         const v = await find(ctx, p);
         if (!v.client_id) throw conflict('visit_closed');
@@ -151,7 +151,7 @@ export function clientSideRoutes(app: App): void {
       summary: 'Accept or decline an extra service or a new price',
       access,
       params: withChange,
-      body: obj({ decision: z.enum(['accept', 'decline']) }),
+      body: () => obj({ decision: z.enum(['accept', 'decline']) }),
       handler: async (ctx, { params: p, body }) => decideChange(ctx, await find(ctx, p), p.changeId, body.decision),
     });
   }

@@ -1,11 +1,11 @@
 import { allocate, reversal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId, randomCode } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, money, obj, read, required, text, write } from '../../core/router.ts';
+import { type App, id, lazy, money, obj, read, required, text, write } from '../../core/router.ts';
 import { returnWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
 import { depositEvents, getInvoice, type InvoiceRow, type LineRow, linesOf } from './collect.ts';
@@ -62,7 +62,7 @@ async function earlier(ctx: Ctx, invoiceId: string) {
   return { byLine, tip: rows.reduce((a, r) => a + r.tip, 0), count: rows.length };
 }
 
-const line = obj({ lineId: id, amount: money.min(1) });
+const line = lazy(() => obj({ lineId: id, amount: money.min(1) }));
 
 export function refundRoutes(app: App): void {
   read(app, {
@@ -118,19 +118,20 @@ export function refundRoutes(app: App): void {
     summary: 'Ask for a full or partial refund. The amount is reserved at once and paid only after another person approves',
     access: 'staff',
     params: itemParams,
-    body: obj({
-      lines: z.array(line).max(40),
-      tip: money.default(0),
-      parts: z
-        .array(obj({ tenderId: id, amount: money.min(1) }))
-        .min(1)
-        .max(10),
-      restock: z
-        .array(obj({ lineId: id, qty: z.number().int().min(1).max(99) }))
-        .max(40)
-        .default([]),
-      reason: required(300),
-    }),
+    body: () =>
+      obj({
+        lines: z.array(line()).max(40),
+        tip: money.default(0),
+        parts: z
+          .array(obj({ tenderId: id, amount: money.min(1) }))
+          .min(1)
+          .max(10),
+        restock: z
+          .array(obj({ lineId: id, qty: z.number().int().min(1).max(99) }))
+          .max(40)
+          .default([]),
+        reason: required(300),
+      }),
     handler: async (ctx, { params, body }): Promise<Command> => {
       const actor = need(ctx, 'pos.sell', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -199,7 +200,7 @@ export function refundRoutes(app: App): void {
     summary: 'Ask to give a released deposit back, or money that arrived without a reservation',
     access: 'staff',
     params: itemParams,
-    body: obj({ kind: z.enum(['visit', 'payment']), reason: required(300) }),
+    body: () => obj({ kind: z.enum(['visit', 'payment']), reason: required(300) }),
     handler: async (ctx, { params, body }): Promise<Command> => {
       const actor = need(ctx, 'tenders.verify', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -269,7 +270,7 @@ export function refundRoutes(app: App): void {
     summary: 'A second person approves or declines a refund. Cash and credit are given back at once, other payments once they were sent',
     access: 'staff',
     params: itemParams,
-    body: obj({ approve: z.boolean(), note: text(300).default('') }),
+    body: () => obj({ approve: z.boolean(), note: text(300).default('') }),
     handler: async (ctx, { params, body }): Promise<Command> => {
       const actor = need(ctx, 'refunds.approve', params.branchId);
       const r = await getRefund(ctx, params.id, params.branchId);
@@ -290,7 +291,7 @@ export function refundRoutes(app: App): void {
     summary: 'Record that an approved refund was sent, with its reference, or that sending it failed',
     access: 'staff',
     params: itemParams,
-    body: obj({ sent: z.boolean(), reference: reference.nullable().default(null), via: z.enum(['original', 'bank']).default('original') }),
+    body: () => obj({ sent: z.boolean(), reference: reference().nullable().default(null), via: z.enum(['original', 'bank']).default('original') }),
     handler: async (ctx, { params, body }): Promise<Command> => {
       need(ctx, 'tenders.verify', params.branchId);
       const r = await getRefund(ctx, params.id, params.branchId);

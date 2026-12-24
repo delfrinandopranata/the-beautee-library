@@ -146,6 +146,9 @@ export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknow
   await ctx.db.write(takeUsage());
 }
 
+/** Which periodic tasks exist, and which of them wait while the allowance is low. */
+export const jobList = (): { name: string; essential: boolean }[] => jobs.map(({ name, essential }) => ({ name, essential }));
+
 /** Run every job once. Used by tests and by the operator console. */
 export async function runAllJobs(ctx: Ctx): Promise<void> {
   for (const j of jobs) await j.run(ctx);

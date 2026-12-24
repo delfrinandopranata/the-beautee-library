@@ -1,5 +1,5 @@
 import { addDays, dayBounds, type Interval, mergeIntervals, subtractIntervals, zoneOffset } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
@@ -47,7 +47,7 @@ export function capacityRoutes(app: App): void {
     tag: 'reports',
     summary: 'Staffed, booked and worked minutes, chair use, lost time and booking behaviour, up to 31 days',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     query: rangeQuery,
     handler: async (ctx, { params, query }) => {
       need(ctx, 'reports.capacity', params.branchId);

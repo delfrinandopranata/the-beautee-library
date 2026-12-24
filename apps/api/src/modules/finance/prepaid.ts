@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, client, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
@@ -108,7 +108,7 @@ export function prepaidRoutes(app: App): void {
     summary: 'Use a package visit for one service of a visit. It stays reserved until the service is finished',
     access: 'staff',
     params: itemParams,
-    body: obj({ itemId: id, packageId: id }),
+    body: () => obj({ itemId: id, packageId: id }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
@@ -136,7 +136,7 @@ export function prepaidRoutes(app: App): void {
     summary: 'Give a reserved package visit back to the client’s package',
     access: 'staff',
     params: itemParams,
-    body: obj({}),
+    body: () => obj({}),
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.write', params.branchId);
       const row = await ctx.db.one<{ package_id: string }>(
@@ -160,7 +160,7 @@ export function prepaidRoutes(app: App): void {
     summary: 'Pause a package or continue it. Paused days are added to the end',
     access: 'staff',
     params: itemParams,
-    body: obj({ frozen: z.boolean(), reason: required(200), version }),
+    body: () => obj({ frozen: z.boolean(), reason: required(200), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.adjust', params.branchId);
       const p = await ctx.db.one<{ state: string; frozen_at: number | null }>(
@@ -192,7 +192,7 @@ export function prepaidRoutes(app: App): void {
     summary: 'Pause, continue or cancel a membership. Money is only given back through a refund',
     access: 'staff',
     params: itemParams,
-    body: obj({ action: z.enum(['freeze', 'unfreeze', 'cancel']), reason: required(200), version }),
+    body: () => obj({ action: z.enum(['freeze', 'unfreeze', 'cancel']), reason: required(200), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.adjust', params.branchId);
       const m = await ctx.db.one<{ state: string }>(sql`SELECT state FROM memberships WHERE id = ${params.id} AND json_extract(terms, '$.branchId') = ${params.branchId}`);
@@ -217,7 +217,7 @@ export function prepaidRoutes(app: App): void {
     tag: 'prepaid',
     summary: 'Everything the salon owes in prepaid value, compared with the ledger',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       needAny(ctx, ['plans.manage', 'ledger.read'], params.branchId);
       const [credits, sums, ledger] = (await ctx.db.many([
@@ -245,8 +245,8 @@ export function prepaidRoutes(app: App): void {
     tag: 'prepaid',
     summary: 'Give a client goodwill credit. It becomes a debt of the salon right away',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    body: obj({ clientId: id, amount: money.min(1).max(100_000_000), reason: required(200), validDays: z.number().int().min(1).max(1095).nullable().default(null) }),
+    params: () => z.object({ branchId: id }),
+    body: () => obj({ clientId: id, amount: money.min(1).max(100_000_000), reason: required(200), validDays: z.number().int().min(1).max(1095).nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'credit.issue', params.branchId);
       if (!(await featureOn(ctx, params.branchId, 'stored_value'))) throw conflict('stored_value_off');
@@ -288,7 +288,7 @@ export function prepaidRoutes(app: App): void {
     summary: 'Block or unblock a gift or credit balance, or replace a lost gift code',
     access: 'staff',
     params: itemParams,
-    body: obj({ action: z.enum(['freeze', 'unfreeze', 'new_code']), reason: required(200) }),
+    body: () => obj({ action: z.enum(['freeze', 'unfreeze', 'new_code']), reason: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'credit.issue', params.branchId);
       const a = await ctx.db.one<{ kind: string; state: string }>(sql`SELECT kind, state FROM credit_accounts WHERE id = ${params.id} AND branch_id = ${params.branchId}`);

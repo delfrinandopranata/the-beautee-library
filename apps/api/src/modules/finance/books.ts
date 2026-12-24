@@ -1,16 +1,16 @@
 import { addDays, toCsv } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
-import { type App, id, localDate, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, lazy, localDate, money, obj, read, required, write } from '../../core/router.ts';
 import { branchParams, itemParams, outlet, periodGuard } from './common.ts';
 import { journalWrites, reverseWrites } from './ledger.ts';
 
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const range = z.object({ from: localDate, to: localDate });
+const month = lazy(() => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/));
+const range = lazy(() => z.object({ from: localDate, to: localDate }));
 const nextMonth = (m: string) => addDays(`${m}-28`, 4).slice(0, 7);
 
 /** A file for download. Every export is written to the audit trail. */
@@ -65,7 +65,7 @@ export function bookRoutes(app: App): void {
     summary: 'Trial balance and journals of a period',
     access: 'staff',
     params: branchParams,
-    query: range.extend({ account: z.string().max(8).optional(), before: id.optional() }),
+    query: () => range().extend({ account: z.string().max(8).optional(), before: id.optional() }),
     handler: async (ctx, { params, query: q }) => {
       need(ctx, 'ledger.read', params.branchId);
       checkRange(q);
@@ -127,14 +127,15 @@ export function bookRoutes(app: App): void {
     summary: 'Post a manual journal, for example paying a supplier or an opening balance',
     access: 'staff',
     params: branchParams,
-    body: obj({
-      date: localDate,
-      memo: required(300),
-      entries: z
-        .array(obj({ account: z.string().regex(/^\d{4}$/), debit: money, credit: money }))
-        .min(2)
-        .max(40),
-    }),
+    body: () =>
+      obj({
+        date: localDate,
+        memo: required(300),
+        entries: z
+          .array(obj({ account: z.string().regex(/^\d{4}$/), debit: money, credit: money }))
+          .min(2)
+          .max(40),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'ledger.manage', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -166,7 +167,7 @@ export function bookRoutes(app: App): void {
     summary: 'Undo a manual journal or an approved expense with an equal and opposite one. Sales and refunds are corrected where they were made',
     access: 'staff',
     params: itemParams,
-    body: obj({ reason: required(300) }),
+    body: () => obj({ reason: required(300) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'ledger.manage', params.branchId);
       const j = await ctx.db.one<{ source_type: string; source_id: string }>(
@@ -192,7 +193,7 @@ export function bookRoutes(app: App): void {
     summary: 'Lock a finished month. Nothing can be posted into it afterwards',
     access: 'staff',
     params: branchParams,
-    body: obj({ month }),
+    body: () => obj({ month: month() }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'ledger.manage', params.branchId);
       const { date } = await outlet(ctx, params.branchId);

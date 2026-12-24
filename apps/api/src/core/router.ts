@@ -1,8 +1,8 @@
 import { isLocalDate } from '@tbl/domain';
 import type { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { z } from 'zod';
-import { assertSameOrigin, clientAddress, issueGuest, replaceToken, resolveActor, retireToken } from './auth.ts';
+import * as z from 'zod';
+import { assertSameOrigin, clientAddress, issueGuest, type Resolved, replaceToken, resolveActor, retireToken } from './auth.ts';
 import { type Command, fingerprint, runCommand } from './command.ts';
 import type { Ctx, Locale } from './context.ts';
 import { newId, safeEqual } from './crypto.ts';
@@ -14,14 +14,28 @@ import { recordUsage } from './usage.ts';
 export type App = Hono<{ Bindings: Env }>;
 export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 type Shape = z.ZodType;
+/** A schema, or how to build it. Building hundreds of them when the Worker starts would use most of its CPU allowance. */
+type Late<S extends Shape> = S | (() => S);
+
+/** Build something the first time it is needed and keep it. Every schema at module level uses this. */
+export function lazy<T>(build: () => T): () => T {
+  let made: { value: T } | undefined;
+  return () => {
+    made ??= { value: build() };
+    return made.value;
+  };
+}
+
+const late = <S extends Shape>(schema: Late<S> | undefined): (() => S) | undefined => (typeof schema === 'function' ? lazy(schema) : schema && (() => schema));
 
 interface RouteBase<P extends Shape, Q extends Shape, B extends Shape> {
   path: string;
   summary: string;
   tag: string;
-  params?: P;
-  query?: Q;
-  body?: B;
+  /** Pass `() => schema`, so that it is built by the first request that needs it. */
+  params?: Late<P>;
+  query?: Late<Q>;
+  body?: Late<B>;
   /** Characters of JSON accepted instead of the default. Only for small encoded images. */
   maxBody?: number;
   /** Who may call this. The handler still checks outlet, assignment and ownership. */
@@ -37,6 +51,8 @@ interface Input<P extends Shape, Q extends Shape, B extends Shape> {
 export interface ReadRoute<P extends Shape, Q extends Shape, B extends Shape> extends RouteBase<P, Q, B> {
   /** Seconds a shared cache may keep this. Only for published content. */
   cache?: number;
+  /** Everyone gets the same answer, so nobody is looked up and no session can be renewed. Always true with `cache`. */
+  anonymous?: boolean;
   /** A read that takes a body, such as an availability search. */
   post?: boolean;
   handler: (ctx: Ctx, input: Input<P, Q, B>) => Promise<unknown>;
@@ -54,19 +70,31 @@ export interface RouteDoc {
   tag: string;
   access: string;
   write: boolean;
-  params?: Shape;
-  query?: Shape;
-  body?: Shape;
+  params?: () => Shape;
+  query?: () => Shape;
+  body?: () => Shape;
+  /** A schema was built before any request needed it. A test keeps this empty. */
+  eager: boolean;
 }
 
 export const routes: RouteDoc[] = [];
 const MAX_BODY = 256 * 1024;
 
-export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: Promise<unknown>): void }, headers: [string, string][], renew = true): Promise<Ctx> {
+/** On every answer of the Worker. Static files get theirs from the _headers file of the web app. */
+export const SAFE_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+
+/** A renewed session sets a cookie, so `headers` must reach the browser. Pass `anonymous` where they would not. */
+export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: Promise<unknown>): void }, headers: [string, string][], anonymous = false): Promise<Ctx> {
   const now = Math.floor(Date.now() / 1000);
   const db = new Db(env.DB);
   const requestId = newId('req');
-  const resolved = await resolveActor(db, env, req, now);
+  const resolved: Resolved = anonymous ? { actor: { kind: 'guest', id: '', csrf: '' }, renew: null } : await resolveActor(db, env, req, now);
   const wanted = req.headers.get('X-Locale') ?? req.headers.get('Accept-Language') ?? '';
   const ctx: Ctx = {
     env,
@@ -80,8 +108,8 @@ export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: P
     setHeader: (n, v) => headers.push([n, v]),
     defer: (p) => exec.waitUntil(p),
   };
-  if (renew && resolved.renew === 'replace') await replaceToken(ctx);
-  if (renew && resolved.renew === 'retire') await retireToken(ctx);
+  if (resolved.renew === 'replace') await replaceToken(ctx);
+  if (resolved.renew === 'retire') await retireToken(ctx);
   return ctx;
 }
 
@@ -90,17 +118,35 @@ function respond(status: ContentfulStatusCode, body: unknown, ctxId: string, hea
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Request-Id': ctxId,
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
+    ...SAFE_HEADERS,
   });
   for (const [n, v] of headers) n === 'Set-Cookie' ? h.append(n, v) : h.set(n, v);
   return new Response(JSON.stringify(body), { status, headers: h });
 }
 
+/** A file or an image from a handler. It keeps its own headers, and also carries a renewed session cookie. */
+function complete(file: Response, ctxId: string, headers: [string, string][]): Response {
+  for (const [n, v] of Object.entries({ ...SAFE_HEADERS, 'Cache-Control': 'no-store', 'X-Request-Id': ctxId })) if (!file.headers.has(n)) file.headers.set(n, v);
+  for (const [n, v] of headers) if (n === 'Set-Cookie') file.headers.append(n, v);
+  return file;
+}
+
+/** The length header may be missing, so the text is counted while it arrives and never held in full when it is too long. */
+async function readText(req: Request, max: number): Promise<string> {
+  if (Number(req.headers.get('Content-Length') ?? 0) > max) throw new ApiError(413, 'too_large');
+  if (req.headers.has('Content-Length') || !req.body) return req.text();
+  const decoder = new TextDecoder();
+  let text = '';
+  for await (const part of req.body) {
+    text += decoder.decode(part, { stream: true });
+    if (text.length > max) throw new ApiError(413, 'too_large');
+  }
+  return text + decoder.decode();
+}
+
 async function readBody(req: Request, max = MAX_BODY): Promise<unknown> {
   if (!req.headers.get('Content-Type')?.startsWith('application/json')) throw new ApiError(415, 'json_required');
-  if (Number(req.headers.get('Content-Length') ?? 0) > max) throw new ApiError(413, 'too_large');
-  const text = await req.text();
+  const text = await readText(req, max);
   if (text.length > max) throw new ApiError(413, 'too_large');
   try {
     return JSON.parse(text || '{}');
@@ -109,9 +155,9 @@ async function readBody(req: Request, max = MAX_BODY): Promise<unknown> {
   }
 }
 
-function parse<T extends Shape>(schema: T | undefined, value: unknown): z.output<T> {
-  if (!schema) return {} as z.output<T>;
-  const r = schema.safeParse(value);
+function parse<T extends Shape>(build: (() => T) | undefined, value: unknown): z.output<T> {
+  if (!build) return {} as z.output<T>;
+  const r = build().safeParse(value);
   if (!r.success) {
     throw new ApiError(422, 'invalid_input', {
       fields: r.error.issues.slice(0, 20).map((i) => ({ path: i.path.join('.'), problem: i.message })),
@@ -161,15 +207,28 @@ function mount(
   write: boolean,
   run: (ctx: Ctx, input: AnyInput) => Promise<{ status: ContentfulStatusCode; body: unknown; replayed?: boolean }>,
   cache?: number,
+  anonymous = cache !== undefined,
 ): void {
-  routes.push({ method, path: spec.path, summary: spec.summary, tag: spec.tag, access: spec.access, write, params: spec.params, query: spec.query, body: spec.body });
+  const [params, query, body] = [late(spec.params), late(spec.query), late(spec.body)];
+  routes.push({
+    method,
+    path: spec.path,
+    summary: spec.summary,
+    tag: spec.tag,
+    access: spec.access,
+    write,
+    params,
+    query,
+    body,
+    eager: [spec.params, spec.query, spec.body].some((x) => typeof x === 'object'),
+  });
   app.on(method.toUpperCase(), spec.path, async (c) => {
     const headers: [string, string][] = [];
     let ctx: Ctx | null = null;
     const started = Date.now();
     let response: Response;
     try {
-      ctx = await makeContext(c.env, c.req.raw, c.executionCtx, headers, cache === undefined);
+      ctx = await makeContext(c.env, c.req.raw, c.executionCtx, headers, anonymous);
       if (method !== 'get') {
         assertSameOrigin(c.req.raw);
         const sent = c.req.header('X-CSRF-Token') ?? '';
@@ -177,19 +236,14 @@ function mount(
       }
       checkAccess(ctx, spec.access, spec.path);
       const input: AnyInput = {
-        params: parse(spec.params, c.req.param()),
-        query: parse(spec.query, c.req.query()),
-        body: method === 'get' ? {} : parse(spec.body, await readBody(c.req.raw, spec.maxBody)),
+        params: parse(params, c.req.param()),
+        query: parse(query, c.req.query()),
+        body: method === 'get' ? {} : parse(body, await readBody(c.req.raw, spec.maxBody)),
       };
       const out = await run(ctx, input);
       if (cache !== undefined) headers.push(['Cache-Control', `public, max-age=${cache}`], ['Vary', 'X-Locale']);
       if (out.replayed) headers.push(['Idempotent-Replay', 'true']);
-      // A handler may answer with a file or an image.
-      if (out.body instanceof Response) {
-        response = new Response(out.body.body, out.body);
-        // A new session token has to reach the browser with a file as well.
-        for (const [n, v] of headers) if (n === 'Set-Cookie') response.headers.append(n, v);
-      } else response = respond(out.status, out.body, ctx.requestId, headers);
+      response = out.body instanceof Response ? complete(out.body, ctx.requestId, headers) : respond(out.status, out.body, ctx.requestId, headers);
     } catch (error) {
       response = failure(error, ctx?.requestId ?? newId('req'), headers);
       if (error instanceof ApiError && REFUSED.has(error.status))
@@ -220,6 +274,7 @@ export function read<P extends Shape = z.ZodObject, Q extends Shape = z.ZodObjec
       body: await spec.handler(ctx, input as Input<P, Q, B>),
     }),
     spec.cache,
+    spec.anonymous ?? spec.cache !== undefined,
   );
 }
 
@@ -251,5 +306,5 @@ export const instant = z.number().int().min(0).max(9_999_999_999);
 export const minuteOfDay = z.number().int().min(0).max(1440);
 export const version = z.number().int().min(1);
 export const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
-export const page = z.object({ cursor: z.string().max(200).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
+export const page = lazy(() => z.object({ cursor: z.string().max(200).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }));
 export const obj = z.strictObject;

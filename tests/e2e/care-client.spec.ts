@@ -8,6 +8,7 @@ import {
   enter,
   finishVisit,
   outlet,
+  ownService,
   person,
   publishForm,
   startVisit,
@@ -19,11 +20,12 @@ import { PASSWORD } from './salon.ts';
 
 test.describe.configure({ mode: 'serial' });
 let me: Colleague;
+let service: string;
 test.beforeAll(async () => {
   me = await colleague('Wulan Safitri');
+  service = await ownService(me, 'Gel nail care', 60);
 });
 
-const SERVICE = 'manicure';
 const form = () =>
   publishForm(
     'cek-kuku',
@@ -33,14 +35,14 @@ const form = () =>
       ask('allergy', 'Pernah alergi gel?', 'Have you ever reacted to gel?', { flag: ['yes'] }),
       { id: 'which', type: 'text', label_id: 'Apa yang terjadi?', label_en: 'What happened?', required: true, flag: ['any'], show_if: { question: 'allergy', value: 'yes' } },
     ],
-    [SERVICE],
+    [service],
   );
 
 test('TBL-049 TBL-050 a client answers at home on a phone and may refuse photos', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
   await form();
-  const v = await bookVisit(SERVICE, me.staffId, 'Ratna Sari', 30);
+  const v = await bookVisit(service, me.staffId, 'Ratna Sari', 30);
   await page.goto(`/visit#${v.token}`);
   await expect(page.getByRole('heading', { name: 'Before your treatment' })).toBeVisible();
   await page.getByRole('button', { name: 'Fill in' }).click();
@@ -107,7 +109,7 @@ test('TBL-058 the client declines one extra and agrees to another', async ({ pag
 test('the client fills in on the salon device, and giving it back needs the password', async ({ page }) => {
   let v: Visit | null = null;
   await form();
-  v = await bookVisit(SERVICE, me.staffId, 'Gita Rahayu', 45);
+  v = await bookVisit(service, me.staffId, 'Gita Rahayu', 45);
   await arriveVisit(v);
   await enter(page, me.api);
   await page.goto(`/team/care/${v.id}`);

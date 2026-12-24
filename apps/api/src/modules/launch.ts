@@ -1,12 +1,12 @@
 import { isTimeZone, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../core/context.ts';
 import { guard, type Statement, sql } from '../core/db.ts';
-import { type App, id, obj, read, write } from '../core/router.ts';
+import { type App, id, lazy, obj, read, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
 import { bumpSchedule } from './scheduling-writes.ts';
 
-const params = z.object({ branchId: id });
+const params = lazy(() => z.object({ branchId: id }));
 
 /** Runs a query against `offered`: the services of an outlet with the version that applies now. */
 function onOffered(branchId: string, now: number, query: Statement): Statement {
@@ -77,7 +77,7 @@ export function launchRoutes(app: App): void {
     summary: 'Correct the time zone of an outlet. Refused while upcoming visits were agreed in the current one',
     access: 'staff',
     params,
-    body: obj({ timeZone: z.string().max(60).refine(isTimeZone) }),
+    body: () => obj({ timeZone: z.string().max(60).refine(isTimeZone) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'branch.manage', p.branchId);
       return {

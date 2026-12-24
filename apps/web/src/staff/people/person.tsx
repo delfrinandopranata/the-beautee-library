@@ -10,6 +10,7 @@ import { useAction } from '@/lib/use-action';
 import { BackLink, List, Row, Section, useToday } from '../stock/parts.tsx';
 import { InviteForm } from './invite-form.tsx';
 import { type Affected, AffectedVisits, type Person, type Rule, type Skill, type Team, useHours, WEEK } from './parts.tsx';
+import { PortfolioSection } from './portfolio.tsx';
 import { ProfileForm } from './profile-form.tsx';
 import { SkillsForm } from './skills-form.tsx';
 import { teamQuery } from './team.tsx';
@@ -133,6 +134,7 @@ function View({ p, team }: { p: Person; team: Team }) {
             </div>
           )}
         </Section>
+        {manage && !ended && <PortfolioSection staffId={p.id} shown={p.profileState === 'published'} />}
         {manage && !ended && (
           <Section title={t('people.leaving')} hint={t('people.leaving_hint')}>
             <Button variant="outline" onClick={() => setOpen('leaving')}>

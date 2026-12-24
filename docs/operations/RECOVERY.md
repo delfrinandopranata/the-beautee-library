@@ -1,85 +1,122 @@
 # Backup and recovery
 
-The owner holds the backups and their passphrase. Name a second person who can reach both, and write both names here before
-opening the first outlet:
+A person carries out every step on a deployed database. One script here, `backup.mjs`, reads a deployed database, and it changes nothing. All others only work on the computer that runs them.
 
-- Backup owner: not assigned yet
-- Second person: not assigned yet
+## Who is responsible
 
-## What protects the data
-
-| What | Covers | Limit |
+| Task | Who | How often |
 |---|---|---|
-| D1 Time Travel | Any minute of the last 7 days on the Free plan | Restores in place and stays inside the same Cloudflare account |
-| Encrypted backup file | The whole database at one moment, outside Cloudflare | Everything after that moment is missing |
-| `SESSION_PEPPER` | Needed to check every password and authenticator | Cloudflare never shows it again |
+| Hold the Cloudflare account and decide on a restore | Owner | Always |
+| Export the salon's database and store the file encrypted | Named deputy with account access | Weekly, and before every release |
+| Check that the newest export can be opened and is not older than a week | Owner | Monthly |
+| Run the local drill below | Person who maintains the app | At least every 90 days, and before the first opening |
+| Restore a real export into a separate database and record it on the System page | Owner with the maintainer | Before the first opening, then every 90 days |
 
-Photos are not in the database. Photo storage is off, so there is nothing else to save today.
+Write the names here before launch. An empty line means the salon is not ready to open.
 
-Before the first production deploy, create a pepper with `openssl rand -base64 32`, keep it with the backup passphrase and pass it as
-the build secret `SESSION_PEPPER`. The deploy uses it once and never replaces a pepper that exists. The test site generated its
-own, so no copy of that one exists.
+- Owner: ____________________
+- Deputy for exports: ____________________
+- Maintainer: ____________________
+- Where the encrypted exports are kept: ____________________
 
-## Make a backup
+An export holds names, phone numbers, health answers and money. Encrypt it before it leaves the computer, keep the key somewhere else, and never put it in this repository, a chat or an email. The folder `private-exports/` is ignored by Git and is only a place to work in. Keep four weekly files and the last file of each of the past three months, unless the owner's retention decision says otherwise. Delete the rest, including copies.
 
-Run this weekly and before each release, after closing time. The database does not answer other requests while Cloudflare exports it.
-It needs a computer that is signed in to Cloudflare with `wrangler login`.
+## What Cloudflare keeps by itself
+
+D1 Time Travel can put a database back to any minute of the past **7 days on the Workers Free plan** (30 days on the paid plan). Checked on 24 December 2026 in Cloudflare's [Time Travel page](https://developers.cloudflare.com/d1/reference/time-travel/).
+
+Two things follow from how it works:
+
+- It restores **on top of** the live database. It cannot make a copy next to it. Everything saved after the chosen minute is gone from the live app, including sales.
+- A mistake that is noticed after seven days can only be repaired from an export. That is why the weekly export exists.
+
+Private photos are not part of the database. They are switched off in every deployed environment today.
+
+## Take an export
+
+Someone signed in to the Cloudflare account with `wrangler login` runs this. The database cannot answer requests while it is exported, so do it outside opening hours.
 
 ```sh
 export BACKUP_PASSPHRASE='…'   # 20 characters or more, kept apart from the file
 node scripts/recovery/backup.mjs production
 ```
 
-The file goes to `private-exports/`, which Git ignores. Copy it to storage outside Cloudflare. The export is encrypted before it is
-kept, and the readable copy is deleted. Keep the last four and delete older ones, because a backup still holds clients who
-were erased later.
-
-## Practise a restore
-
-Run this after each backup that you intend to keep, and at least monthly.
+The encrypted file goes to `private-exports/`, and the plain copy is deleted. Then check that it can be opened and restored:
 
 ```sh
-node scripts/recovery/drill.mjs private-exports/<file>.backup --record production --by "Name"
+node scripts/recovery/drill.mjs --file private-exports/<file>.backup
 ```
 
-The script restores the file into an empty database on that computer. It cannot reach the real one while restoring. It compares every
-statement and checks foreign keys, upcoming visits and their reserved time, double bookings, consents, deposits against the books,
-balanced journals and a working owner account. It prints the elapsed time, and `--record` adds one line to
-`recovery_drills`. Leave `--record` out to change nothing online.
+This restores the file into an empty database on that computer, compares every table with the file and looks for contradictions: upcoming visits without reserved time, double bookings, deposits that the books do not cover, unbalanced journals and a missing owner. It changes nothing online. It prints the times and the release to enter on the System page. Move the file to the agreed place and note the date.
 
-### Drill on 24 December 2026
+## The key for sign-in
 
-| | |
-|---|---|
-| Source | The browser-test salon, made through the real app: visits, sales, deposits, packages, stock and consents |
-| Contents | 1,401 statements, 388 KB |
-| Result | All eight checks passed |
-| Elapsed | 6.2 seconds from encrypted file to checked database |
+Passwords and authenticators are checked with the secret `SESSION_PEPPER`. **If it is lost, nobody can sign in, even after a perfect restore.** Cloudflare never shows a secret again.
 
-A drill with the online database still has to be done by someone who is signed in to Cloudflare.
+- Production: before the first deploy, make a value with `openssl rand -base64 32`, keep it with the passphrase and set it as the build secret `SESSION_PEPPER`. The deploy uses it once and never replaces one that exists.
+- Test site: its value was generated by the first deploy, so no copy exists.
 
-## Recover for real
-
-1. Stop taking bookings and payments in the app. Note the time.
-2. **Wrong data from the last 7 days:** find the moment before it with
-   `wrangler d1 time-travel info DB --env production --timestamp <time>`. Export the current state with `backup.mjs` first. A Time Travel
-   restore replaces everything after that moment, so list newer visits and payments to enter again.
-3. **Database gone:** run the drill on the newest backup. If it passes, create a new database, open the backup
-   with `node scripts/recovery/unseal.mjs <file> <file.sql>`, and import it with
-   `wrangler d1 execute <new database> --remote --file <file.sql>`. Put the new id in `apps/api/wrangler.jsonc` and deploy with the saved
-   `SESSION_PEPPER`. Delete the readable file.
-4. Compare the newest visits, open deposits and the last closing count with paper and merchant records. Enter what is missing.
-5. Record the start, end, data gap and who did it.
-
-## The pepper is lost
-
-Nobody can sign in, even with a perfect backup. Visits, money and care records are intact.
+If it is lost, visits, money and care records are still intact. Invite a new owner:
 
 ```sh
 node scripts/recovery/new-owner.mjs owner@example.com "Owner name" new-owner.sql
-wrangler d1 execute DB --remote --env production --file new-owner.sql
+cd apps/api && pnpm exec wrangler d1 execute DB --remote --env production --file ../../new-owner.sql
 ```
 
-The SQL closes every team account, frees their email addresses and opens one owner invitation. The script prints its link. The owner then
-invites the team again with the same addresses and links each person to their existing staff record. Clients
-ask the desk for a new password link.
+The SQL closes every team account, frees their email addresses and opens one owner invitation. The first command prints its link. The owner then invites the team again with the same addresses and links each person to their existing staff record. Clients ask the desk for a new password link. This was tried on 24 December 2026 on a test salon: the link opened an owner account under the old email address.
+
+## Restore for real
+
+Use this after lost or damaged data. For a faulty release, roll back the code instead, see [RELEASE.md](RELEASE.md).
+
+1. **Stop the intake.** In the app, open Outlet and close every outlet. If the app does not open, turn off the Worker's route in the Cloudflare dashboard. Tell the desk to work from the [day sheet](CAPACITY.md#when-the-app-stops).
+2. **Write down the time** of the last moment that was certainly right, and what happened after it.
+3. **Keep the present state.** Export the live database as above, even if it is damaged. Then note the bookmark that leads back to now:
+
+   ```sh
+   pnpm exec wrangler d1 time-travel info DB --env production
+   ```
+
+4. **Restore into a separate database first.** Create one and load the newest good export into it. This does not touch the live database. If wrangler offers to add the new database to the configuration, answer no.
+
+   ```sh
+   node ../../scripts/recovery/unseal.mjs ../../private-exports/<file>.backup ../../private-exports/restore.sql
+   pnpm exec wrangler d1 create beautee-recovery
+   pnpm exec wrangler d1 execute beautee-recovery --remote --file ../../private-exports/restore.sql
+   ```
+
+5. **Check the copy** with the list below. Stop if anything fails.
+6. **Compare it with the export from step 3.** List every visit, payment and permission that exists only in the newer file. Payments that a client made are never dropped: they are entered again in step 9.
+7. **Choose one way, and have the owner confirm it in writing.**
+   - The damage is at most seven days old and little was saved after it: `pnpm exec wrangler d1 time-travel restore DB --env production --timestamp <time>`. The command prints a bookmark that undoes it. Keep it.
+   - Otherwise: point the production environment to the recovered database in `apps/api/wrangler.jsonc` through a reviewed change, and deploy it to the same Worker, so that `SESSION_PEPPER` stays. The old database stays as evidence.
+8. **Before the schedule runs again**, look at System in the app. A restored database still remembers messages that were waiting at that time. Close the ones that are out of date with "Leave it".
+9. **Enter what is missing** from step 6 and from the paper sheets, oldest first. A time that is taken meanwhile is refused, so call that client.
+10. **Open the outlets** once the list below passes on the live app. Record the drill or restore on the System page with its true duration.
+11. **Tidy up.** Delete the recovery database if it is not the live one, and the plain copies of the exports. Write down the start, the end, what was lost and who decided.
+
+### What has to be right
+
+Run these with `pnpm exec wrangler d1 execute <database> --remote --command "..."`. They return no names.
+
+| Check on the System page | Question | Expected |
+|---|---|---|
+| Bookings | `SELECT state, COUNT(*) FROM visits GROUP BY state` | Same as the source |
+| Reserved chairs and people | `SELECT COUNT(*) FROM claims c JOIN visits v ON v.id = c.visit_id WHERE v.state IN ('confirmed','arrived','in_service')` | Same as the source |
+| Client consents | `SELECT purpose, granted, COUNT(*) FROM consents GROUP BY purpose, granted` | Same as the source |
+| Open deposits | `SELECT COUNT(*), SUM(t.amount) FROM tenders t JOIN visits v ON v.id = t.visit_id WHERE t.purpose = 'deposit' AND t.state = 'verified' AND v.state IN ('confirmed','arrived','in_service')` | Same as the source |
+| Balanced books | `SELECT journal_id FROM entries GROUP BY journal_id HAVING SUM(debit) <> SUM(credit)` | No rows |
+| Links between records | `PRAGMA foreign_key_check` | No rows |
+| Database protection rules | `SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger'` | Same as the source |
+
+## The local drill
+
+```sh
+node scripts/recovery/drill.mjs
+```
+
+It takes about half a minute and needs no account. It builds a test salon through the app's own API with finished, running, coming and held visits, permissions that were given and refused, an open deposit and posted books. It exports that database, restores it into a new one and compares every table. It then tries forbidden changes on a scratch copy (a double booking, deleting a consent, editing the books), starts the app on the restored database and checks that a clashing booking is refused.
+
+It removes Cloudflare credentials from the commands it starts and refuses `--remote`, `--env` and any other option it does not know. The result with the time taken is in [recovery-drill.json](../delivery/evidence/recovery-drill.json).
+
+The drill proves that the export format, the schema and its protections survive a restore. It says nothing about how long a real export takes or whether the deputy can sign in. Only the restore of a real export into a separate database shows that, and nobody has done it yet.

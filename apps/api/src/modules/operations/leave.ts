@@ -1,5 +1,5 @@
 import { dayBounds, daysBetween, isLocalDate, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
@@ -33,7 +33,7 @@ export function leaveRoutes(app: App): void {
     summary: 'Ask for time off. Only the broad type is stored, never a medical reason',
     access: 'staff',
     params: branchParam,
-    body: obj({ kind: z.enum(['annual', 'sick', 'unpaid', 'other']), from: localDate, to: localDate }),
+    body: () => obj({ kind: z.enum(['annual', 'sick', 'unpaid', 'other']), from: localDate, to: localDate }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.own', params.branchId);
       const staffId = selfStaff(actor);
@@ -90,7 +90,7 @@ export function leaveRoutes(app: App): void {
     summary: 'Approve or decline leave of someone else. Approval closes the calendar and lists affected visits',
     access: 'staff',
     params: oneParam,
-    body: obj({ approve: z.boolean() }),
+    body: () => obj({ approve: z.boolean() }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.manage', params.branchId);
       const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
@@ -176,7 +176,7 @@ export function leaveRoutes(app: App): void {
     summary: 'Set the paid leave days of one person for a year',
     access: 'staff',
     params: oneParam,
-    body: obj({ year: z.number().int().min(2020).max(2100), days: z.number().int().min(0).max(366) }),
+    body: () => obj({ year: z.number().int().min(2020).max(2100), days: z.number().int().min(0).max(366) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.manage', params.branchId);
       if (params.id === actor.staffId) throw conflict('needs_other_person');

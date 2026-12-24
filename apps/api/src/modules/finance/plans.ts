@@ -1,30 +1,34 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need, needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { invalid } from '../../core/errors.ts';
-import { type App, id, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, lazy, money, obj, read, required, write } from '../../core/router.ts';
 
-const packagePlan = obj({
-  kind: z.literal('package'),
-  nameId: required(80),
-  nameEn: required(80),
-  price: money.min(1),
-  serviceIds: z.array(id).min(1).max(50),
-  branchIds: z.array(id).min(1).max(50),
-  visits: z.number().int().min(1).max(100),
-  validDays: z.number().int().min(1).max(1095),
-});
-const membershipPlan = obj({
-  kind: z.literal('membership'),
-  nameId: required(80),
-  nameEn: required(80),
-  price: money.min(1),
-  periodDays: z.number().int().min(1).max(366),
-  serviceDiscountBps: z.number().int().min(0).max(10_000),
-  termsId: required(2000),
-  termsEn: required(2000),
-});
+const packagePlan = lazy(() =>
+  obj({
+    kind: z.literal('package'),
+    nameId: required(80),
+    nameEn: required(80),
+    price: money.min(1),
+    serviceIds: z.array(id).min(1).max(50),
+    branchIds: z.array(id).min(1).max(50),
+    visits: z.number().int().min(1).max(100),
+    validDays: z.number().int().min(1).max(1095),
+  }),
+);
+const membershipPlan = lazy(() =>
+  obj({
+    kind: z.literal('membership'),
+    nameId: required(80),
+    nameEn: required(80),
+    price: money.min(1),
+    periodDays: z.number().int().min(1).max(366),
+    serviceDiscountBps: z.number().int().min(0).max(10_000),
+    termsId: required(2000),
+    termsEn: required(2000),
+  }),
+);
 
 export function planRoutes(app: App): void {
   read(app, {
@@ -61,7 +65,7 @@ export function planRoutes(app: App): void {
     tag: 'prepaid',
     summary: 'Create a package or membership plan as a draft. What a client bought keeps its own terms',
     access: 'staff',
-    body: z.discriminatedUnion('kind', [packagePlan, membershipPlan]),
+    body: () => z.discriminatedUnion('kind', [packagePlan(), membershipPlan()]),
     handler: async (ctx, { body }) => {
       needAnywhere(ctx, 'plans.manage');
       const planId = newId('pln');
@@ -114,14 +118,12 @@ export function planRoutes(app: App): void {
     tag: 'prepaid',
     summary: 'Put a plan on sale or retire it. Retiring never touches what was already sold',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({ kind: z.enum(['package', 'membership']), state: z.enum(['active', 'retired']) }),
+    params: () => z.object({ id }),
+    body: () => obj({ kind: z.enum(['package', 'membership']), state: z.enum(['active', 'retired']) }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'plans.manage');
-      if (body.kind === 'package') {
-        const plan = await ctx.db.one<{ branch_ids: string }>(sql`SELECT branch_ids FROM package_plans WHERE id = ${params.id}`);
-        for (const b of json<string[]>(plan?.branch_ids, [])) need(ctx, 'plans.manage', b);
-      }
+      const plan = body.kind === 'package' ? await ctx.db.one<{ branch_ids: string }>(sql`SELECT branch_ids FROM package_plans WHERE id = ${params.id}`) : null;
+      for (const b of json<string[]>(plan?.branch_ids ?? '[]', [])) need(ctx, 'plans.manage', b);
       const from = body.state === 'active' ? 'draft' : 'active';
       return {
         body: { state: body.state },

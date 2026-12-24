@@ -1,10 +1,10 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, can } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, obj, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, text, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { history, type PricedItem } from '../engine.ts';
 import { notice } from '../notices.ts';
@@ -85,7 +85,7 @@ export function stageWrites(v: VisitRow, rows: { item: ItemRow; priced: PricedIt
   );
 }
 
-const visitParams = z.object({ branchId: id, id });
+const visitParams = lazy(() => z.object({ branchId: id, id }));
 const inService = (v: VisitRow): Guard => guard('invalid_transition', sql`(SELECT state FROM visits WHERE id = ${v.id}) = 'in_service'`);
 
 export function stageRoutes(app: App): void {
@@ -95,7 +95,7 @@ export function stageRoutes(app: App): void {
     summary: 'Start work. Refused while a required review is missing or a unit is not ready',
     access: 'staff',
     params: visitParams,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       const { visit: v, mine } = await workVisit(ctx, params.branchId, params.id);
       if (!mine) throw conflict('not_assigned');
@@ -144,8 +144,8 @@ export function stageRoutes(app: App): void {
     tag: 'care',
     summary: 'Start, pause, resume or finish one stage. Times come from the server',
     access: 'staff',
-    params: z.object({ branchId: id, id, stageId: id }),
-    body: obj({ action: z.enum(['start', 'pause', 'resume', 'finish']), version, startNext: z.boolean().default(false) }),
+    params: () => z.object({ branchId: id, id, stageId: id }),
+    body: () => obj({ action: z.enum(['start', 'pause', 'resume', 'finish']), version, startNext: z.boolean().default(false) }),
     handler: async (ctx, { params, body }) => {
       const { visit: v, actor, mine } = await workVisit(ctx, params.branchId, params.id);
       const all = await stagesOf(ctx, v.id);
@@ -162,7 +162,7 @@ export function stageRoutes(app: App): void {
     summary: 'Hand a service to a qualified colleague who is free. The previous practitioner loses access',
     access: 'staff',
     params: visitParams,
-    body: obj({ itemId: id, fromStaffId: id.nullable(), toStaffId: id, note: text(1000).default('') }),
+    body: () => obj({ itemId: id, fromStaffId: id.nullable(), toStaffId: id, note: text(1000).default('') }),
     handler: async (ctx, { params, body }) => {
       const { visit: v, actor, mine } = await workVisit(ctx, params.branchId, params.id);
       if (!['confirmed', 'arrived', 'in_service'].includes(v.state)) throw conflict('visit_closed');
@@ -181,7 +181,7 @@ export function stageRoutes(app: App): void {
     summary: 'Finish the visit once every stage is closed. Used units wait for their reset',
     access: 'staff',
     params: visitParams,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       const { visit: v } = await workVisit(ctx, params.branchId, params.id);
       if (v.state !== 'in_service') throw conflict('invalid_transition');

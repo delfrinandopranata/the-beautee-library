@@ -1,10 +1,10 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
 import { history } from '../engine.ts';
 import { notice } from '../notices.ts';
 import type { VisitRow } from '../visits.ts';
@@ -63,7 +63,7 @@ export async function submitIntake(ctx: Ctx, v: VisitRow, input: { templateId: s
   };
 }
 
-const visitParams = z.object({ branchId: id, id });
+const visitParams = lazy(() => z.object({ branchId: id, id }));
 
 export function intakeRoutes(app: App): void {
   read(app, {
@@ -118,8 +118,8 @@ export function intakeRoutes(app: App): void {
     tag: 'care',
     summary: 'The practitioner confirms the answers were reviewed, or defers the treatment',
     access: 'staff',
-    params: z.object({ branchId: id, id, intakeId: id }),
-    body: obj({ decision: z.enum(['reviewed', 'deferred']), note: text(1000).default('') }),
+    params: () => z.object({ branchId: id, id, intakeId: id }),
+    body: () => obj({ decision: z.enum(['reviewed', 'deferred']), note: text(1000).default('') }),
     handler: async (ctx, { params, body }) => {
       const { visit: v } = await careVisit(ctx, params.branchId, params.id);
       if (body.decision === 'deferred' && !body.note) throw conflict('reason_required');
@@ -145,7 +145,7 @@ export function intakeRoutes(app: App): void {
     summary: 'A supervisor accepts the missing prerequisites of one visit, with a reason. A deferral by the practitioner stands',
     access: 'staff',
     params: visitParams,
-    body: obj({ reason: required(500), version }),
+    body: () => obj({ reason: required(500), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stages.supervise', params.branchId);
       const { visit: v } = await workVisit(ctx, params.branchId, params.id);

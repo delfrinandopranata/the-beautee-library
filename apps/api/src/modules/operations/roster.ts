@@ -1,5 +1,5 @@
 import { addDays, dayBounds, isLocalDate } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insertMany, sql } from '../../core/db.ts';
@@ -18,7 +18,7 @@ export function rosterRoutes(app: App): void {
     summary: 'One week as it will be worked, with leave, opening hours and how many people are on at a time',
     access: 'staff',
     params: branchParam,
-    query: z.object({ from: localDate }),
+    query: () => z.object({ from: localDate }),
     handler: async (ctx, { params, query }) => {
       if (!can(ctx, 'staff.read', params.branchId)) throw forbidden();
       if (!isLocalDate(query.from)) throw invalid('invalid_date');
@@ -91,7 +91,7 @@ export function rosterRoutes(app: App): void {
     summary: 'Copy one week as worked onto another week. Leave in the target week still counts',
     access: 'staff',
     params: branchParam,
-    body: obj({ from: localDate, to: localDate }),
+    body: () => obj({ from: localDate, to: localDate }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'roster.manage', params.branchId);
       if (!isLocalDate(body.from) || !isLocalDate(body.to)) throw invalid('invalid_date');

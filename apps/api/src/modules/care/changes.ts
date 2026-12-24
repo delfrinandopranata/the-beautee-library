@@ -1,11 +1,11 @@
 import { place } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, money, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, money, obj, read, required, text, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { publicService, publishedServices, versionsById } from '../catalog.ts';
 import { claimWrites, history, loadSnapshot, type PricedItem, plans, priceItem, priceSelections, revisionGuard, selection } from '../engine.ts';
@@ -19,7 +19,7 @@ import { stageWrites } from './stages.ts';
 /** What an offer adds, kept exactly as it was quoted. */
 interface Offer {
   type: 'service' | 'option' | 'price';
-  selection?: z.output<typeof selection>;
+  selection?: z.output<ReturnType<typeof selection>>;
   versionId?: string;
   optionId?: string;
   /** New price of the service, or the price of the added one. */
@@ -56,12 +56,14 @@ export const changeView = (c: ChangeRow) => ({
 export const changesOf = (ctx: Ctx, visitId: string) =>
   ctx.db.all<ChangeRow>(sql`SELECT * FROM visit_changes WHERE visit_id = ${visitId} ORDER BY created_at DESC, rowid DESC LIMIT 30`);
 
-const visitParams = z.object({ branchId: id, id });
-const proposal = z.discriminatedUnion('type', [
-  obj({ type: z.literal('service'), selection, price: money.nullable().default(null), note: text(300).default(''), version }),
-  obj({ type: z.literal('option'), itemId: id, optionId: id, note: text(300).default(''), version }),
-  obj({ type: z.literal('price'), itemId: id, price: money, minutes: z.number().int().min(0).max(240), note: required(300), version }),
-]);
+const visitParams = lazy(() => z.object({ branchId: id, id }));
+const proposal = lazy(() =>
+  z.discriminatedUnion('type', [
+    obj({ type: z.literal('service'), selection: selection(), price: money.nullable().default(null), note: text(300).default(''), version }),
+    obj({ type: z.literal('option'), itemId: id, optionId: id, note: text(300).default(''), version }),
+    obj({ type: z.literal('price'), itemId: id, price: money, minutes: z.number().int().min(0).max(240), note: required(300), version }),
+  ]),
+);
 
 export function changeRoutes(app: App): void {
   read(app, {
@@ -69,7 +71,7 @@ export function changeRoutes(app: App): void {
     tag: 'care',
     summary: 'Services with options that can be offered to a client who is already here',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'changes.propose', params.branchId);
       return { discounts: can(ctx, 'pos.adjust', params.branchId), services: (await publishedServices(ctx, params.branchId)).map(publicService) };
@@ -138,7 +140,7 @@ export function changeRoutes(app: App): void {
     tag: 'care',
     summary: 'Take an offer back before the client decides',
     access: 'staff',
-    params: z.object({ branchId: id, id, changeId: id }),
+    params: () => z.object({ branchId: id, id, changeId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'changes.propose', params.branchId);
       if (!can(ctx, 'visits.write', params.branchId)) await workVisit(ctx, params.branchId, params.id);
@@ -161,7 +163,7 @@ export function changeRoutes(app: App): void {
 async function quote(
   ctx: Ctx,
   v: VisitRow,
-  p: z.output<typeof proposal>,
+  p: z.output<ReturnType<typeof proposal>>,
 ): Promise<{ item: ItemRow | null; title: { id: string; en: string }; priceDelta: number; minutes: number; offer: Offer }> {
   const discount = (below: boolean) => {
     if (below && !can(ctx, 'pos.adjust', v.branch_id)) throw forbidden();

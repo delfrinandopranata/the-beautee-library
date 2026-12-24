@@ -1,16 +1,17 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Ctx } from '../../core/context.ts';
 import { newId, randomToken } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { every } from '../../core/jobs.ts';
-import { type App, id, obj, read, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
 import { auditRead, type CareScope, careScope, careVisit, stillAssigned } from './access.ts';
 import { consentGuard, currentConsents, purgeWithdrawn } from './consents.ts';
 import { inspectImage, MAX_IMAGE_BYTES } from './image.ts';
+import { withdrawPhotos } from './portfolio-rules.ts';
 
-const PREFIX = 'vault/';
+export const PREFIX = 'vault/';
 export const PRIVATE_KINDS = ['before', 'after', 'reference'] as const;
 export type PhotoState = 'on' | 'feature_off' | 'storage_unavailable';
 
@@ -30,6 +31,7 @@ interface PhotoRow {
   id: string;
   branch_id: string;
   client_id: string | null;
+  visit_id: string;
   kind: string;
   state: string;
   storage_key: string;
@@ -38,10 +40,10 @@ interface PhotoRow {
 const LIVE = "('private','approved','published')";
 
 /** A private photo this person may open right now, checked again on every request. */
-async function openPhoto(ctx: Ctx, branchId: string, photoId: string): Promise<PhotoRow & { client_id: string; via: CareScope['via'] }> {
+export async function openPhoto(ctx: Ctx, branchId: string, photoId: string): Promise<PhotoRow & { client_id: string; via: CareScope['via'] }> {
   const row = await ctx.db.one<PhotoRow>({
     // The visit decides whose photo it is, also after a guest visit moved into an account.
-    sql: `SELECT p.id, p.branch_id, v.client_id, p.kind, p.state, p.storage_key, p.content_type FROM photos p JOIN visits v ON v.id = p.visit_id
+    sql: `SELECT p.id, p.branch_id, v.client_id, p.visit_id, p.kind, p.state, p.storage_key, p.content_type FROM photos p JOIN visits v ON v.id = p.visit_id
       WHERE p.id = ? AND p.branch_id = ? AND p.kind IN ('before','after','reference') AND p.state IN ${LIVE}`,
     args: [photoId, branchId],
   });
@@ -51,7 +53,7 @@ async function openPhoto(ctx: Ctx, branchId: string, photoId: string): Promise<P
   return { ...row, client_id: row.client_id, via };
 }
 
-const photoParams = z.object({ branchId: id, id });
+const photoParams = lazy(() => z.object({ branchId: id, id }));
 
 export function photoRoutes(app: App): void {
   read(app, {
@@ -111,18 +113,19 @@ export function photoRoutes(app: App): void {
     access: 'staff',
     maxBody: 1_000_000,
     params: photoParams,
-    body: obj({
-      kind: z.enum(PRIVATE_KINDS),
-      data: z
-        .string()
-        .min(100)
-        .max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4),
-    }),
+    body: () =>
+      obj({
+        kind: z.enum(PRIVATE_KINDS),
+        data: z
+          .string()
+          .min(100)
+          .max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4),
+      }),
     handler: async (ctx, { params, body }) => {
       const { visit: v } = await careVisit(ctx, params.branchId, params.id);
       const store = await vault(ctx, v.branch_id);
       if (!v.client_id || !(await currentConsents(ctx, v.client_id)).get('private_photo')?.granted) throw conflict('consent_missing');
-      const bytes = decode(body.data);
+      const bytes = decodeImage(body.data);
       const type = inspectImage(bytes);
       const photoId = newId('pho');
       const key = `${PREFIX}${randomToken()}`;
@@ -158,7 +161,7 @@ export function photoRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/care/photos/:id/remove',
     tag: 'photos',
-    summary: 'Delete a private photo. It closes at once and the file is deleted right after',
+    summary: 'Delete a private photo and any portfolio picture made from it. It closes at once and the file is deleted right after',
     access: 'staff',
     params: photoParams,
     handler: async (ctx, { params }) => {
@@ -167,7 +170,7 @@ export function photoRoutes(app: App): void {
       if (photo.via !== 'visit') throw notFound();
       return {
         body: { ok: true },
-        write: [sql`UPDATE photos SET state = 'withdrawn', removed_at = ${ctx.now} WHERE id = ${photo.id} AND state <> 'deleted'`],
+        write: [withdrawPhotos(sql`id = ${photo.id}`, ctx.now)],
         events: [{ topic: 'photos.withdrawn', branchId: photo.branch_id, payload: { clientId: photo.client_id }, dedupe: `photos.withdrawn:${photo.id}` }],
         audit: { action: 'photo.remove', target: photo.id, branchId: photo.branch_id },
       };
@@ -175,7 +178,7 @@ export function photoRoutes(app: App): void {
   });
 }
 
-function decode(data: string): Uint8Array<ArrayBuffer> {
+export function decodeImage(data: string): Uint8Array<ArrayBuffer> {
   try {
     // Native decoding keeps the request inside its processor allowance. The type library does not list it yet.
     return (Uint8Array as unknown as { fromBase64(text: string): Uint8Array<ArrayBuffer> }).fromBase64(data);

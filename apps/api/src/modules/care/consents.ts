@@ -4,6 +4,7 @@ import { type Guard, guard, type Statement, sql } from '../../core/db.ts';
 import { conflict } from '../../core/errors.ts';
 import { onEvent } from '../../core/jobs.ts';
 import { consentWrites } from '../booking.ts';
+import { withdrawPhotos } from './portfolio-rules.ts';
 
 export const OPTIONAL_PURPOSES = ['private_photo', 'portfolio', 'marketing'] as const;
 export type OptionalPurpose = (typeof OPTIONAL_PURPOSES)[number];
@@ -45,7 +46,8 @@ export async function currentConsents(ctx: Ctx, clientId: string | null): Promis
 
 /**
  * Record a decision. Every decision is a new row with its own copy of the text. Withdrawing photo
- * permission closes access in the same transaction. The files are deleted right after.
+ * permission closes access in the same transaction, also to portfolio pictures made from a private
+ * photo. The files are deleted right after.
  */
 export function decideConsent(
   ctx: Ctx,
@@ -62,12 +64,7 @@ export function decideConsent(
     write: [
       ...consentWrites(ctx, who.clientId, who.visitId, [{ purpose: d.purpose, granted: d.granted, document: `${documentId(d.purpose)}\n${CONSENT_TEXT[d.purpose][ctx.locale]}` }]),
       ...(photos
-        ? [
-            {
-              sql: `UPDATE photos SET state = 'withdrawn', removed_at = ? WHERE (client_id = ? OR visit_id IN (SELECT id FROM visits WHERE client_id = ?)) AND kind IN ${kinds} AND state NOT IN ('withdrawn','deleted')`,
-              args: [ctx.now, who.clientId, who.clientId],
-            },
-          ]
+        ? [withdrawPhotos({ sql: `(client_id = ? OR visit_id IN (SELECT id FROM visits WHERE client_id = ?)) AND kind IN ${kinds}`, args: [who.clientId, who.clientId] }, ctx.now)]
         : []),
     ],
     events: photos
@@ -97,6 +94,6 @@ export async function purgeWithdrawn(ctx: Ctx, clientId: string | null): Promise
 }
 
 onEvent('photos.withdrawn', async (ctx, event) => {
-  const write = await purgeWithdrawn(ctx, String(event.payload.clientId));
+  const write = await purgeWithdrawn(ctx, event.payload.clientId == null ? null : String(event.payload.clientId));
   return write.length ? { write } : { suppress: 'nothing_stored' };
 });

@@ -1,5 +1,5 @@
 import { addDays } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
@@ -15,7 +15,7 @@ export function expenseRoutes(app: App): void {
     summary: 'Expenses waiting for approval and those of a period',
     access: 'staff',
     params: branchParams,
-    query: z.object({ from: localDate, to: localDate }),
+    query: () => z.object({ from: localDate, to: localDate }),
     handler: async (ctx, { params, query: q }) => {
       needAny(ctx, ['expenses.submit', 'expenses.approve'], params.branchId);
       if (q.from > q.to) throw invalid('date_order');
@@ -38,15 +38,16 @@ export function expenseRoutes(app: App): void {
     summary: 'Submit an operating cost for approval. Stock is entered through receiving, not here',
     access: 'staff',
     params: branchParams,
-    body: obj({
-      date: localDate,
-      account: z.string().regex(/^6\d{3}$/),
-      supplier: text(120),
-      description: required(300),
-      amount: money.min(1),
-      paidFrom: z.enum([ACCOUNT.bank, ACCOUNT.payable]),
-      reference: text(80).transform((v) => v.toUpperCase()),
-    }),
+    body: () =>
+      obj({
+        date: localDate,
+        account: z.string().regex(/^6\d{3}$/),
+        supplier: text(120),
+        description: required(300),
+        amount: money.min(1),
+        paidFrom: z.enum([ACCOUNT.bank, ACCOUNT.payable]),
+        reference: text(80).transform((v) => v.toUpperCase()),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'expenses.submit', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -88,7 +89,7 @@ export function expenseRoutes(app: App): void {
     summary: 'Another person approves an expense, which posts it once, or rejects it',
     access: 'staff',
     params: itemParams,
-    body: obj({ approve: z.boolean(), version }),
+    body: () => obj({ approve: z.boolean(), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'expenses.approve', params.branchId);
       const x = await ctx.db.one<{

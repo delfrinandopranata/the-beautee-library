@@ -38,8 +38,35 @@ export function isLocalDate(value: string): boolean {
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === value;
 }
 
+/** Indonesia has kept these offsets since before 1990 and has no summer time, so no calendar lookup is needed. */
+const FIXED: Record<string, number> = { 'Asia/Jakarta': 7 * 3600, 'Asia/Pontianak': 7 * 3600, 'Asia/Makassar': 8 * 3600, 'Asia/Jayapura': 9 * 3600 };
+const FIXED_SINCE = Date.UTC(1990, 0, 1) / 1000;
+/** Offsets at UTC midnights. Asking the calendar is slow, and one search needs the offset hundreds of times. */
+const midnights = new Map<string, number>();
+const REMEMBER = 2000;
+
+function midnightOffset(day: number, zone: string): number {
+  const key = `${zone} ${day}`;
+  let offset = midnights.get(key);
+  if (offset === undefined) {
+    if (midnights.size >= REMEMBER) midnights.clear();
+    offset = calendarOffset(day * DAY, zone);
+    midnights.set(key, offset);
+  }
+  return offset;
+}
+
 /** Seconds to add to UTC to obtain local wall time at this instant. */
 export function zoneOffset(instant: number, zone: string): number {
+  const fixed = FIXED[zone];
+  if (fixed !== undefined && instant >= FIXED_SINCE) return fixed;
+  const day = Math.floor(instant / DAY);
+  const before = midnightOffset(day, zone);
+  // Only a day on which the clocks change needs an exact answer.
+  return before === midnightOffset(day + 1, zone) ? before : calendarOffset(instant, zone);
+}
+
+function calendarOffset(instant: number, zone: string): number {
   const p: Record<string, number> = {};
   for (const part of formatter(zone).formatToParts(instant * 1000)) {
     if (part.type !== 'literal') p[part.type] = Number(part.value);
@@ -48,10 +75,20 @@ export function zoneOffset(instant: number, zone: string): number {
   return wall - instant;
 }
 
+/** The last date that was checked. A search converts hundreds of times on one date. */
+let checked = { date: '', start: 0 };
+
+function startOfDate(date: LocalDate): number {
+  if (checked.date !== date) {
+    if (!isLocalDate(date)) throw new RangeError('invalid_date');
+    checked = { date, start: Date.parse(`${date}T00:00:00Z`) / 1000 };
+  }
+  return checked.start;
+}
+
 /** Convert a wall-clock minute of a local date to an instant. Skipped times move forward. */
 export function toInstant(date: LocalDate, minuteOfDay: number, zone: string): number {
-  if (!isLocalDate(date)) throw new RangeError('invalid_date');
-  const wall = Date.parse(`${date}T00:00:00Z`) / 1000 + minuteOfDay * MINUTE;
+  const wall = startOfDate(date) + minuteOfDay * MINUTE;
   const first = wall - zoneOffset(wall, zone);
   const offset = zoneOffset(first, zone);
   const second = wall - offset;

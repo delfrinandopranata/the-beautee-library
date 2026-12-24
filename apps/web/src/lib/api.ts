@@ -27,13 +27,23 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
 }
 
 async function parse(res: Response): Promise<unknown> {
-  const body: unknown = await res.json().catch(() => ({}));
+  const body: unknown = await res.json().catch(() => {
+    // An answer that broke off halfway is no answer, even if it began well.
+    if (res.ok) throw offline();
+    return {};
+  });
   if (res.ok) return body;
   const e = body as { code?: string; requestId?: string; details?: Record<string, unknown> };
   throw new ApiFailure(res.status, e.code ?? 'internal_error', e.requestId ?? '', e.details);
 }
 
 const offline = () => new ApiFailure(0, 'network', '');
+const noAnswer = () => new ApiFailure(0, 'no_answer', '');
+
+/** Nobody knows yet whether the change was made: no answer arrived, or something on the way answered for the server. */
+export const unanswered = (e: unknown): boolean => e instanceof ApiFailure && (e.status === 0 || (e.status >= 502 && e.status <= 504) || e.status >= 520);
+/** A slow line may take a while to send a photo. After this, the same request is sent again. */
+const PATIENCE = 60_000;
 
 export interface SessionBranch {
   id: string;
@@ -102,7 +112,7 @@ export const reconciling = new EventTarget();
  */
 export async function send<T>(method: Verb, path: string, body: unknown = {}, key: string = crypto.randomUUID()): Promise<T> {
   if (!csrf) await loadSession();
-  let last: unknown = offline();
+  let last: unknown = noAnswer();
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) {
       reconciling.dispatchEvent(new Event('retry'));
@@ -115,9 +125,10 @@ export async function send<T>(method: Verb, path: string, body: unknown = {}, ke
         headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Idempotency-Key': key }),
         body: JSON.stringify(body),
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(PATIENCE),
       });
     } catch {
-      last = offline();
+      last = noAnswer();
       continue;
     }
     try {
@@ -128,8 +139,9 @@ export async function send<T>(method: Verb, path: string, body: unknown = {}, ke
         last = error;
         continue;
       }
-      if (error instanceof ApiFailure && error.status === 503) {
-        last = error;
+      if (unanswered(error)) {
+        // Text from a server in between explains nothing. The salon's own answer does.
+        last = error instanceof ApiFailure && error.code === 'temporarily_unavailable' ? error : noAnswer();
         continue;
       }
       throw error;

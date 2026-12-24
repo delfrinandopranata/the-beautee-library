@@ -3,17 +3,23 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
-import { drillRecord, newOwner, open, seal, verify } from './recovery/lib.mjs';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { localDatabase, localEnv, options, root, wrangler } from './local/server.mjs';
+import { newOwner, open, seal } from './recovery/lib.mjs';
+import { contradictions, verify } from './recovery/verify.mjs';
 
-const root = resolve(import.meta.dirname, '..');
-const migrations = join(root, 'packages/data/migrations');
-
-function salon() {
+const script = (name, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(name, import.meta.url)), ...args], { encoding: 'utf8' });
+const migrations = new URL('../packages/data/migrations/', import.meta.url);
+const database = () => {
   const db = new DatabaseSync(':memory:');
-  for (const f of readdirSync(migrations).sort()) if (f.endsWith('.sql')) db.exec(readFileSync(join(migrations, f), 'utf8'));
+  for (const f of readdirSync(migrations).sort()) if (f.endsWith('.sql')) db.exec(readFileSync(new URL(f, migrations), 'utf8'));
+  return db;
+};
+const salon = () => {
+  const db = database();
   db.exec(`
     INSERT INTO org (id, name) VALUES ('org', 'Salon');
     INSERT INTO users (id, kind, handle, name, password_hash, totp_secret, totp_step, locale) VALUES ('usr_1', 'staff', 'owner@example.test', 'Owner', 'h', 's', 1, 'id');
@@ -21,12 +27,43 @@ function salon() {
     INSERT INTO branches (id, slug, name, time_zone) VALUES ('br_1', 'kemang', 'Kemang', 'Asia/Jakarta');
   `);
   return db;
-}
+};
+/** The checks that a database fails by itself. */
 const broken = (db) =>
-  verify(db)
-    .filter((r) => r.broken.length)
-    .map((r) => r.name);
+  Object.entries(contradictions(db))
+    .filter(([, found]) => found.length)
+    .map(([name]) => name);
 
+test('the drill and the load replay refuse every remote target', () => {
+  for (const file of ['recovery/drill.mjs', 'load/busy-day.mjs'])
+    for (const args of [['--remote'], ['--env', 'production'], ['--url', 'https://example.test'], ['--port', 'example.test:443']]) {
+      const r = script(file, ...args);
+      assert.equal(r.status, 1, `${file} ${args}`);
+      assert.match(r.stderr, /Refused/);
+    }
+  assert.throws(() => wrangler(['d1', 'export', 'DB']), /Refused/);
+  assert.throws(() => wrangler(['d1', 'export', 'DB', '--local', '--remote']), /Refused/);
+  assert.throws(() => wrangler(['d1', 'export', 'DB', '--local', '--env=preview']), /Refused/);
+  assert.deepEqual(options(['--port', '8791'], ['port']), { port: '8791' });
+});
+test('child processes get no Cloudflare credentials, and the local database is the placeholder', () => {
+  const env = localEnv({ CLOUDFLARE_API_TOKEN: 'x', CF_API_TOKEN: 'x', CLOUDFLARE_ACCOUNT_ID: 'x', PATH: '/bin' });
+  assert.deepEqual(Object.keys(env).sort(), ['CI', 'PATH', 'WRANGLER_SEND_METRICS']);
+  assert.match(localDatabase().database_id, /^0{8}-/);
+});
+test('the comparison notices a lost protection, a lost row and a restore of nothing', () => {
+  const source = database();
+  const lost = database();
+  lost.exec('DROP TRIGGER claim_guard');
+  const r = verify(source, lost, lost);
+  assert.deepEqual(r.missing, ['trigger claim_guard']);
+  assert.equal(r.checks.protections, false);
+  // An empty source proves nothing, so it never passes.
+  assert.equal(r.checks.bookings, false);
+  assert.equal(r.checks.deposits, false);
+  source.exec("INSERT INTO usage_daily (day, metric, value) VALUES ('2026-01-01', 'requests', 1)");
+  assert.deepEqual(verify(source, database(), database()).different, ['usage_daily']);
+});
 test('a backup opens only with its passphrase and only undamaged', () => {
   const plain = Buffer.from("INSERT INTO clients VALUES ('Sari');");
   const sealed = seal(plain, 'a passphrase of some length', { place: 'preview', created: '2026-01-01T00:00:00Z', release: 'abc' });
@@ -44,40 +81,31 @@ test('a backup opens only with its passphrase and only undamaged', () => {
   assert.throws(() => open(Buffer.from('PRAGMA defer_foreign_keys=TRUE;'), 'a passphrase of some length'), /not a backup file/);
 });
 
-test('a drill accepts a sound database and names what is wrong with a damaged one', () => {
+test('a drill accepts a sound database, also a new one, and names what is wrong with a damaged one', () => {
   const db = salon();
   assert.deepEqual(broken(db), []);
+  assert.ok(Object.values(verify(db, db, salon(), { real: true }).checks).every(Boolean));
   // A posted journal with one side missing, as a partial restore would leave it.
   for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all()) db.exec(`DROP TRIGGER ${name}`);
   db.exec(`
     INSERT INTO journals (id, branch_id, date, source_type, source_id, posted, created_by) VALUES ('j1', 'br_1', '2026-01-01', 'manual', 'x', 1, 'usr_1');`);
-  assert.deepEqual(broken(db), ['Every posted journal balances']);
+  assert.deepEqual(broken(db), ['journals']);
   db.exec('DELETE FROM grants');
-  assert.ok(broken(db).includes('An owner can sign in'));
+  assert.ok(broken(db).includes('relations'));
   const visit = (id, state) =>
     db.exec(`INSERT INTO visits (id, branch_id, code, source, state, starts, ends, hold_expires, holder, quote_total, price_state, quote_max, created_by)
       VALUES ('${id}', 'br_1', '${id}', 'reception', '${state}', 10, 9999999999, 0, 'x', 0, 'agreed', 0, 'x')`);
   db.exec('PRAGMA foreign_keys = OFF');
   visit('v1', 'confirmed');
   visit('v2', 'cancelled');
-  assert.ok(broken(db).includes('Upcoming visits still hold their time'));
+  assert.ok(broken(db).includes('bookings'));
   const claim = (id, visitId) => db.exec(`INSERT INTO claims (id, branch_id, visit_id, item_id, resource_id, starts, ends) VALUES ('${id}','br_1','${visitId}','i','r',10,20)`);
   claim('c1', 'v1');
   claim('c2', 'v2');
   // A cancelled visit no longer holds its time.
-  assert.equal(broken(db).includes('Nobody and nothing is booked twice'), false);
+  assert.equal(broken(db).includes('claims'), false);
   claim('c3', 'v1');
-  assert.ok(broken(db).includes('Nobody and nothing is booked twice'));
-  assert.ok(broken(db).includes('Foreign keys resolve'));
-});
-
-test('the result of a drill is stored without client details', () => {
-  const db = salon();
-  db.exec(drillRecord({ started: 1, finished: 9, release: 'abc', results: [{ name: "Client's deposits", broken: ['cli_1'] }], passed: false, by: "O'Neil" }));
-  const row = db.prepare('SELECT * FROM recovery_drills').get();
-  assert.equal(row.passed, 0);
-  assert.equal(row.actor, "O'Neil");
-  assert.deepEqual(JSON.parse(row.checks), [{ name: "Client's deposits", broken: 1 }]);
+  assert.ok(broken(db).includes('claims'));
 });
 
 test('after the pepper is lost a new owner can be invited with the same email', async () => {
@@ -97,7 +125,7 @@ test('after the pepper is lost a new owner can be invited with the same email', 
 test('a migration that fails stops the release and leaves the database at the last good one', { timeout: 120_000 }, () => {
   const scratch = mkdtempSync(join(tmpdir(), 'beautee-broken-'));
   try {
-    cpSync(migrations, join(scratch, 'migrations'), { recursive: true });
+    cpSync(fileURLToPath(migrations), join(scratch, 'migrations'), { recursive: true });
     const good = readdirSync(migrations).filter((f) => f.endsWith('.sql')).length;
     writeFileSync(join(scratch, 'migrations/9999_broken.sql'), 'CREATE TABLE half_done (id TEXT PRIMARY KEY) STRICT;\nALTER TABLE no_such_table ADD COLUMN x TEXT;\n');
     const config = join(scratch, 'wrangler.json');
@@ -113,7 +141,7 @@ test('a migration that fails stops the release and leaves the database at the la
     const r = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--config', config], {
       cwd: root,
       encoding: 'utf8',
-      env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' },
+      env: localEnv(),
     });
     assert.notEqual(r.status, 0);
     const state = join(scratch, '.wrangler/state/v3/d1/miniflare-D1DatabaseObject');

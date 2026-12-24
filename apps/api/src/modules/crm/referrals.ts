@@ -1,19 +1,19 @@
 import { toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId, randomCode } from '../../core/crypto.ts';
 import { guard, sql } from '../../core/db.ts';
 import { ApiError, conflict } from '../../core/errors.ts';
 import { type Delivery, onEvent } from '../../core/jobs.ts';
-import { type App, id, obj, read, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, write } from '../../core/router.ts';
 import { featureOn, getBranch } from '../branches.ts';
 import { clientVisit, type VisitRow } from '../visits.ts';
 import { creditWrites, takeBack } from './credit.ts';
 import { outreachSettings } from './outreach.ts';
 import { compose, DAY, phoneKey } from './shared.ts';
 
-const visitParams = z.object({ id });
+const visitParams = lazy(() => z.object({ id }));
 
 /** Two records that are, or look like, one person: same record, phone number or email. Used to refuse a reward, never to merge. */
 const samePerson = (a: string, b: string) =>
@@ -91,13 +91,14 @@ export function referralRoutes(app: App): void {
     summary: 'Enter a friend’s code before a first visit. The friend is rewarded after that visit is done and paid',
     access: 'guest',
     params: visitParams,
-    body: obj({
-      code: z
-        .string()
-        .trim()
-        .toUpperCase()
-        .regex(/^[A-Z0-9]{6,12}$/),
-    }),
+    body: () =>
+      obj({
+        code: z
+          .string()
+          .trim()
+          .toUpperCase()
+          .regex(/^[A-Z0-9]{6,12}$/),
+      }),
     handler: async (ctx, { params, body }) => {
       await throttle(ctx, 'referral', ctx.ip, 20, 3600);
       const v = await clientVisit(ctx, params.id);
@@ -129,7 +130,7 @@ export function referralRoutes(app: App): void {
     tag: 'referrals',
     summary: 'Referrals at an outlet and why some earned nothing',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'marketing.manage', params.branchId);
       return {

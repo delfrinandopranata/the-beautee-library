@@ -1,56 +1,60 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { invalid } from '../../core/errors.ts';
-import { obj, required, text } from '../../core/router.ts';
+import { lazy, obj, required, text } from '../../core/router.ts';
 
-const key = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
-export const formKey = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/);
+const key = lazy(() => z.string().regex(/^[a-z][a-z0-9_]{0,39}$/));
+export const formKey = lazy(() => z.string().regex(/^[a-z][a-z0-9-]{1,39}$/));
 
-const question = obj({
-  id: key,
-  type: z.enum(['yes_no', 'choice', 'multi', 'text']),
-  label_id: required(300),
-  label_en: required(300),
-  hint_id: text(300).default(''),
-  hint_en: text(300).default(''),
-  options: z
-    .array(obj({ id: key, label_id: required(120), label_en: required(120) }))
-    .max(20)
-    .default([]),
-  required: z.boolean(),
-  /** Only the assigned practitioner reads the answer. An open answer also helps the desk prepare. */
-  restricted: z.boolean().default(true),
-  /** Answers a practitioner has to look at: option ids, yes, no, or "any" for free text. */
-  flag: z.array(key).max(20).default([]),
-  show_if: obj({ question: key, value: key }).nullable().default(null),
-});
-export type Question = z.output<typeof question>;
+const question = lazy(() =>
+  obj({
+    id: key(),
+    type: z.enum(['yes_no', 'choice', 'multi', 'text']),
+    label_id: required(300),
+    label_en: required(300),
+    hint_id: text(300).default(''),
+    hint_en: text(300).default(''),
+    options: z
+      .array(obj({ id: key(), label_id: required(120), label_en: required(120) }))
+      .max(20)
+      .default([]),
+    required: z.boolean(),
+    /** Only the assigned practitioner reads the answer. An open answer also helps the desk prepare. */
+    restricted: z.boolean().default(true),
+    /** Answers a practitioner has to look at: option ids, yes, no, or "any" for free text. */
+    flag: z.array(key()).max(20).default([]),
+    show_if: obj({ question: key(), value: key() }).nullable().default(null),
+  }),
+);
+export type Question = z.output<ReturnType<typeof question>>;
 
 const values = (q: Question): string[] => (q.type === 'yes_no' ? ['yes', 'no'] : q.type === 'text' ? ['any'] : q.options.map((o) => o.id));
 
 /** A form must make sense before anyone can publish it: unique ids, real options, conditions that look back. */
-export const questions = z
-  .array(question)
-  .min(1)
-  .max(40)
-  .superRefine((list, c) => {
-    const seen = new Map<string, Question>();
-    list.forEach((q, i) => {
-      const bad = (message: string) => c.addIssue({ code: 'custom', message, path: [i] });
-      if (seen.has(q.id)) bad('question_repeated');
-      const choice = q.type === 'choice' || q.type === 'multi';
-      if (choice && q.options.length < 2) bad('options_missing');
-      if (new Set(q.options.map((o) => o.id)).size !== q.options.length) bad('option_repeated');
-      if (q.flag.some((f) => !values(q).includes(f))) bad('flag_unknown');
-      if (q.show_if) {
-        const on = seen.get(q.show_if.question);
-        if (!on || on.type === 'text' || !values(on).includes(q.show_if.value)) bad('condition_unknown');
-      }
-      seen.set(q.id, q);
-    });
-  });
+export const questions = lazy(() =>
+  z
+    .array(question())
+    .min(1)
+    .max(40)
+    .superRefine((list, c) => {
+      const seen = new Map<string, Question>();
+      list.forEach((q, i) => {
+        const bad = (message: string) => c.addIssue({ code: 'custom', message, path: [i] });
+        if (seen.has(q.id)) bad('question_repeated');
+        const choice = q.type === 'choice' || q.type === 'multi';
+        if (choice && q.options.length < 2) bad('options_missing');
+        if (new Set(q.options.map((o) => o.id)).size !== q.options.length) bad('option_repeated');
+        if (q.flag.some((f) => !values(q).includes(f))) bad('flag_unknown');
+        if (q.show_if) {
+          const on = seen.get(q.show_if.question);
+          if (!on || on.type === 'text' || !values(on).includes(q.show_if.value)) bad('condition_unknown');
+        }
+        seen.set(q.id, q);
+      });
+    }),
+);
 
-export const answers = z.record(key, z.union([z.string().trim().max(2000), z.array(key).max(20)])).refine((a) => Object.keys(a).length <= 40);
-export type Answers = z.output<typeof answers>;
+export const answers = lazy(() => z.record(key(), z.union([z.string().trim().max(2000), z.array(key()).max(20)])).refine((a) => Object.keys(a).length <= 40));
+export type Answers = z.output<ReturnType<typeof answers>>;
 
 const has = (value: Answers[string] | undefined, wanted: string) => (Array.isArray(value) ? value.includes(wanted) : value === wanted);
 

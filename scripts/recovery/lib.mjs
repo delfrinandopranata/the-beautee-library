@@ -1,14 +1,11 @@
-// Encryption, checks and paths shared by the backup and the restore drill. No network.
-import { spawnSync } from 'node:child_process';
+// Encryption of backups, and the way back in when the pepper is lost. No network.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
-import { resolve } from 'node:path';
 
-export const root = resolve(import.meta.dirname, '../..');
 const MAGIC = Buffer.from('TBLBAK1\n');
 const COST = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 const TAG = 16;
 
-export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
 export function passphrase() {
   const value = process.env.BACKUP_PASSPHRASE ?? '';
@@ -47,77 +44,7 @@ export function open(file, secret) {
   return { header, plain };
 }
 
-/**
- * What has to hold in a restored database. Each query returns the rows that break the rule,
- * by id only, so the output of a drill never shows client details.
- */
-export const CHECKS = [
-  ['Foreign keys resolve', 'SELECT "table" || \':\' || rowid AS id FROM pragma_foreign_key_check'],
-  [
-    'Upcoming visits still hold their time',
-    `SELECT v.id FROM visits v WHERE v.state IN ('confirmed','arrived','in_service') AND v.ends > unixepoch()
-      AND NOT EXISTS (SELECT 1 FROM claims c WHERE c.visit_id = v.id)`,
-  ],
-  [
-    'Nobody and nothing is booked twice',
-    `WITH active AS (SELECT c.* FROM claims c JOIN visits v ON v.id = c.visit_id
-        WHERE v.state IN ('confirmed','arrived','in_service') OR (v.state = 'held' AND v.hold_expires > unixepoch()))
-      SELECT a.id FROM active a JOIN active b ON b.resource_id = a.resource_id AND b.id > a.id AND a.starts < b.ends AND b.starts < a.ends`,
-  ],
-  ['Consents belong to a client', 'SELECT c.id FROM consents c LEFT JOIN clients k ON k.id = c.client_id WHERE k.id IS NULL'],
-  [
-    'Every posted journal balances',
-    `SELECT j.id FROM journals j LEFT JOIN entries e ON e.journal_id = j.id WHERE j.posted = 1
-      GROUP BY j.id HAVING COUNT(e.seq) < 2 OR SUM(e.debit) <> SUM(e.credit)`,
-  ],
-  [
-    'The books cover every deposit still held',
-    `SELECT b.id FROM branches b WHERE
-      (SELECT COALESCE(SUM(e.credit - e.debit),0) FROM entries e JOIN journals j ON j.id = e.journal_id WHERE e.account = '2100' AND j.posted = 1 AND j.branch_id = b.id)
-      < (SELECT COALESCE(SUM(CASE WHEN d.kind = 'verified' THEN d.amount WHEN d.kind IN ('applied','released','withheld','disputed') THEN -d.amount ELSE 0 END),0)
-          FROM deposit_events d JOIN visits v ON v.id = d.visit_id WHERE v.branch_id = b.id)`,
-  ],
-  ['An owner can sign in', `SELECT 'none' AS id WHERE NOT EXISTS (SELECT 1 FROM users u JOIN grants g ON g.user_id = u.id WHERE g.role = 'owner' AND u.status = 'active')`],
-];
-
-/** Runs every check on a node:sqlite database. */
-export function verify(db) {
-  return CHECKS.map(([name, query]) => ({
-    name,
-    broken: db
-      .prepare(query)
-      .all()
-      .map((r) => String(r.id)),
-  }));
-}
-
-export function wrangler(args, options = {}) {
-  const r = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' },
-    maxBuffer: 256 * 1024 * 1024,
-    ...options,
-  });
-  if (r.error) throw r.error;
-  if (r.status !== 0) throw new Error(`wrangler ${args.slice(0, 3).join(' ')} failed:\n${(r.stderr || r.stdout || '').slice(-2000)}`);
-  return r.stdout ?? '';
-}
-
-/** Rows and definitions of an export, whatever order they were written in. */
-export const contents = (dump) =>
-  dump
-    .split(/;\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .sort();
-
 const text = (value) => `'${String(value).replaceAll("'", "''")}'`;
-
-export function drillRecord({ started, finished, release, results, passed, by }) {
-  const checks = JSON.stringify(results.map((r) => ({ name: r.name, broken: r.broken.length })));
-  return `INSERT INTO recovery_drills (id, started_at, finished_at, source_release, checks, passed, actor) VALUES (${[text(`drl_${randomBytes(12).toString('hex')}`), started, finished, text(release), text(checks), passed ? 1 : 0, text(by)].join(', ')});\n`;
-}
 
 /**
  * For a restored database whose SESSION_PEPPER is gone. Passwords and authenticators cannot be checked without it,

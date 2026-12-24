@@ -66,13 +66,11 @@ function List({ launch: d }: { launch: Launch }) {
                     : t(detail)}
                 </p>
               </div>
-              {s !== 'services' && (
-                <Button asChild variant={done ? 'ghost' : 'outline'}>
-                  <Link to={WHERE[s]} aria-label={`${t(done ? 'settings.view' : 'settings.set_up')}: ${t(`settings.step.${s}`)}`}>
-                    {t(done ? 'settings.view' : 'settings.set_up')}
-                  </Link>
-                </Button>
-              )}
+              <Button asChild variant={done ? 'ghost' : 'outline'}>
+                <Link to={WHERE[s]} aria-label={`${t(done ? 'settings.view' : 'settings.set_up')}: ${t(`settings.step.${s}`)}`}>
+                  {t(done ? 'settings.view' : 'settings.set_up')}
+                </Link>
+              </Button>
             </li>
           );
         })}

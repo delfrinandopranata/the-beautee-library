@@ -92,6 +92,8 @@ test('walk-ins are called in order and seated once (TBL-045)', async ({ page, br
     await page.getByRole('button', { name: 'Add a walk-in' }).click();
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+    // A guest seated now must not take a person whom another test has booked for the next quarter of an hour.
+    await page.getByLabel('Practitioner').selectOption({ label: 'Rani' });
     await page.getByRole('button', { name: 'Give a number' }).click();
     await expect(page.getByText(`Number for ${name}`)).toBeVisible();
     numbers.push(await page.getByRole('status').locator('p').nth(1).innerText());

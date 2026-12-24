@@ -1,17 +1,17 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
-import { type App, id, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
 import { consentWrites, contact } from '../booking.ts';
 import { getBranch } from '../branches.ts';
 import { DESK_KEYS } from '../preferences.ts';
 import { stopWaiting } from './outreach.ts';
 import { branchClient, compose, DAY, live, marketingOk, phoneDigits, seenAt } from './shared.ts';
 
-const at = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const at = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 const PAGE = 40;
 /** A client counts as lapsed after this many days without a visit or a booking. */
 export const LAPSED_DAYS = 90;
@@ -36,14 +36,15 @@ export function clientRoutes(app: App): void {
     summary: 'Find clients of an outlet. The search text travels in the body, never in the address',
     access: 'staff',
     params: at,
-    body: obj({
-      q: text(80).default(''),
-      tag: text(40).default(''),
-      show: z.enum(['all', 'due', 'lapsed', 'new']).default('all'),
-      after: obj({ name: z.string().max(80), id })
-        .nullable()
-        .default(null),
-    }),
+    body: () =>
+      obj({
+        q: text(80).default(''),
+        tag: text(40).default(''),
+        show: z.enum(['all', 'due', 'lapsed', 'new']).default('all'),
+        after: obj({ name: z.string().max(80), id })
+          .nullable()
+          .default(null),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.read', params.branchId);
       const b = params.branchId;
@@ -184,7 +185,7 @@ export function clientRoutes(app: App): void {
     summary: 'Correct contact details and the preferred channel for booking messages',
     access: 'staff',
     params: one,
-    body: contact.extend({ locale: z.enum(['id', 'en']), version }),
+    body: () => contact().extend({ locale: z.enum(['id', 'en']), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));
@@ -216,7 +217,7 @@ export function clientRoutes(app: App): void {
     summary: 'Replace the tags of a client',
     access: 'staff',
     params: one,
-    body: obj({ tags: z.array(required(40)).max(12) }),
+    body: () => obj({ tags: z.array(required(40)).max(12) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));
@@ -238,7 +239,7 @@ export function clientRoutes(app: App): void {
     summary: 'Add an everyday note for the desk',
     access: 'staff',
     params: one,
-    body: obj({ body: required(400) }),
+    body: () => obj({ body: required(400) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));
@@ -279,7 +280,7 @@ export function clientRoutes(app: App): void {
     summary: 'Record what the client said about offers and follow-up messages',
     access: 'staff',
     params: one,
-    body: obj({ granted: z.boolean(), how: z.enum(['in_person', 'phone', 'message']) }),
+    body: () => obj({ granted: z.boolean(), how: z.enum(['in_person', 'phone', 'message']) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));

@@ -1,11 +1,11 @@
 import { toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { permits } from '../../core/permissions.ts';
-import { type App, id, instant, localDate, obj, read, required, version, write } from '../../core/router.ts';
+import { type App, id, instant, lazy, localDate, obj, read, required, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { creditWrites } from '../crm/credit.ts';
 import { confirmWrites, history, holdWrites, nextDates, type PricedItem, placeAt, searchDay } from '../engine.ts';
@@ -29,8 +29,8 @@ interface CaseRow {
   resolved_at: number | null;
   version: number;
 }
-const branch = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const branch = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 const CREDIT_DAYS = 365;
 
 async function getCase(ctx: Ctx, branchId: string, caseId: string): Promise<CaseRow> {
@@ -73,7 +73,7 @@ export function caseRoutes(app: App): void {
     summary: 'Complaints of an outlet with their owner and due date',
     access: 'staff',
     params: branch,
-    query: z.object({ state: z.enum(['active', 'resolved']).default('active') }),
+    query: () => z.object({ state: z.enum(['active', 'resolved']).default('active') }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'cases.open', params.branchId);
       const manage = can(ctx, 'cases.manage', params.branchId);
@@ -152,12 +152,13 @@ export function caseRoutes(app: App): void {
     summary: 'Open a complaint about a visit',
     access: 'staff',
     params: branch,
-    body: obj({
-      visitCode: z.string().trim().toUpperCase().min(4).max(12),
-      summary: required(1000),
-      dueOn: localDate.nullable().default(null),
-      assigneeId: id.nullable().default(null),
-    }),
+    body: () =>
+      obj({
+        visitCode: z.string().trim().toUpperCase().min(4).max(12),
+        summary: required(1000),
+        dueOn: localDate.nullable().default(null),
+        assigneeId: id.nullable().default(null),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.open', params.branchId);
       const v = await ctx.db.one<{ id: string; client_id: string | null; code: string }>(
@@ -197,7 +198,7 @@ export function caseRoutes(app: App): void {
     summary: 'Give a complaint an owner and a due date',
     access: 'staff',
     params: one,
-    body: obj({ assigneeId: id.nullable(), dueOn: localDate.nullable(), version }),
+    body: () => obj({ assigneeId: id.nullable(), dueOn: localDate.nullable(), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
@@ -221,7 +222,7 @@ export function caseRoutes(app: App): void {
     summary: 'Add a private note. Notes are kept in order and not edited',
     access: 'staff',
     params: one,
-    body: obj({ body: required(2000) }),
+    body: () => obj({ body: required(2000) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
@@ -240,7 +241,7 @@ export function caseRoutes(app: App): void {
     summary: 'Real free times for a corrective visit',
     access: 'staff',
     params: one,
-    query: z.object({ date: localDate, items: z.string().max(450).optional(), staffId: id.optional() }),
+    query: () => z.object({ date: localDate, items: z.string().max(450).optional(), staffId: id.optional() }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
@@ -260,7 +261,7 @@ export function caseRoutes(app: App): void {
     summary: 'Book a corrective visit. It takes a real time, person and chair like any other, and costs the client nothing',
     access: 'staff',
     params: one,
-    body: obj({ start: instant, itemIds: z.array(id).min(1).max(5), staffId: id.nullable().default(null), version }),
+    body: () => obj({ start: instant, itemIds: z.array(id).min(1).max(5), staffId: id.nullable().default(null), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
@@ -307,7 +308,7 @@ export function caseRoutes(app: App): void {
     summary: 'Give salon credit for the inconvenience. It is posted to the books as a cost, once per case',
     access: 'staff',
     params: one,
-    body: obj({ amount: z.number().int().min(1000).max(50_000_000), version }),
+    body: () => obj({ amount: z.number().int().min(1000).max(50_000_000), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       need(ctx, 'credit.issue', params.branchId);
@@ -344,7 +345,7 @@ export function caseRoutes(app: App): void {
     summary: 'Close a complaint with its outcome',
     access: 'staff',
     params: one,
-    body: obj({ outcome: required(1000), version }),
+    body: () => obj({ outcome: required(1000), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);

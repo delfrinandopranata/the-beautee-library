@@ -1,5 +1,5 @@
 import { dayBounds, toInstant, toLocal, weekday } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { can, need } from '../../core/context.ts';
 import { json, sql } from '../../core/db.ts';
 import { invalid } from '../../core/errors.ts';
@@ -22,8 +22,8 @@ export function dayRoutes(app: App): void {
     tag: 'care',
     summary: 'The signed-in practitioner’s own visits, units and breaks for one day',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    query: z.object({ date: localDate.optional() }),
+    params: () => z.object({ branchId: id }),
+    query: () => z.object({ date: localDate.optional() }),
     handler: async (ctx, { params, query }) => {
       const actor = need(ctx, 'visits.own', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -98,7 +98,7 @@ export function dayRoutes(app: App): void {
     tag: 'care',
     summary: 'The work screen of one visit, for its practitioner or a supervisor. Private notes are read separately',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: async (ctx, { params }) => {
       const { visit: v, actor, mine } = await workVisit(ctx, params.branchId, params.id);
       if (v.state === 'held' || v.state === 'expired') throw invalid('visit_closed');

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { EventSpec } from '../../core/command.ts';
 import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
@@ -65,13 +65,14 @@ export function depositRoutes(app: App): void {
     summary: 'Record a deposit that was seen in the merchant app or bank account. It confirms a live hold, or waits for review when the hold is gone',
     access: 'staff',
     params: branchParams,
-    body: obj({
-      visitId: id,
-      channel: z.enum(['cash', 'qris', 'transfer', 'card']),
-      amount: money.min(1),
-      reference: reference.nullable().default(null),
-      seenInMerchantRecord: z.literal(true),
-    }),
+    body: () =>
+      obj({
+        visitId: id,
+        channel: z.enum(['cash', 'qris', 'transfer', 'card']),
+        amount: money.min(1),
+        reference: reference().nullable().default(null),
+        seenInMerchantRecord: z.literal(true),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'tenders.verify', params.branchId);
       const [v, { date }] = await Promise.all([getVisit(ctx, body.visitId, params.branchId), outlet(ctx, params.branchId)]);
@@ -140,7 +141,7 @@ export function depositRoutes(app: App): void {
     summary: 'Use money that arrived too late for another live visit of the same client',
     access: 'staff',
     params: itemParams,
-    body: obj({ visitCode: z.string().trim().toUpperCase().length(6) }),
+    body: () => obj({ visitCode: z.string().trim().toUpperCase().length(6) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'tenders.verify', params.branchId);
       const t = await getTender(ctx, params.id, params.branchId);
@@ -183,7 +184,7 @@ export function depositRoutes(app: App): void {
     summary: 'Mark the money of a visit that ended as something to give back',
     access: 'staff',
     params: itemParams,
-    body: obj({}),
+    body: () => obj({}),
     handler: async (ctx, { params }) => {
       need(ctx, 'tenders.verify', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
@@ -205,7 +206,7 @@ export function depositRoutes(app: App): void {
     summary: 'Decide whether a deposit withheld after a late cancellation or no-show is kept or given back',
     access: 'staff',
     params: itemParams,
-    body: obj({ decision: z.enum(['keep', 'return']), reason: required(300) }),
+    body: () => obj({ decision: z.enum(['keep', 'return']), reason: required(300) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'refunds.approve', params.branchId);
       const [v, { date }] = await Promise.all([getVisit(ctx, params.id, params.branchId), outlet(ctx, params.branchId)]);

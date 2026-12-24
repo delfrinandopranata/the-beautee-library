@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
@@ -42,7 +42,7 @@ export function historyRoutes(app: App): void {
     tag: 'care',
     summary: 'Formulas, notes, products used and reviewed answers of a client. Needs an assignment or a live grant, and every opening is recorded',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: async (ctx, { params }) => {
       const scope = await careScope(ctx, params.branchId, params.id);
       // A grant reaches the outlet it was given for. A practitioner needs the whole history to work safely.
@@ -84,8 +84,8 @@ export function historyRoutes(app: App): void {
     tag: 'care',
     summary: 'Write a formula, an outcome or a private note about this visit',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
-    body: obj({ kind: z.enum(KINDS), body: required(4000) }),
+    params: () => z.object({ branchId: id, id }),
+    body: () => obj({ kind: z.enum(KINDS), body: required(4000) }),
     handler: async (ctx, { params, body }) => {
       const { visit: v } = await careVisit(ctx, params.branchId, params.id);
       if (!v.client_id || !['arrived', 'in_service', 'completed'].includes(v.state)) throw conflict('not_arrived');
@@ -118,8 +118,8 @@ export function historyRoutes(app: App): void {
     tag: 'care',
     summary: 'Correct a note. The earlier text and its author stay readable',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
-    body: obj({ number: z.number().int().min(1), body: required(4000), reason: required(300) }),
+    params: () => z.object({ branchId: id, id }),
+    body: () => obj({ number: z.number().int().min(1), body: required(4000), reason: required(300) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'care.write', params.branchId);
       const last = await ctx.db.one<{ number: number; client_id: string; visit_id: string; branch_id: string; kind: string }>(
@@ -159,7 +159,7 @@ export function historyRoutes(app: App): void {
     tag: 'care',
     summary: 'Temporary access to private care records: your own, and for managers all of them in the outlet',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'branch.read', params.branchId);
       const me = staff(ctx).userId;
@@ -181,8 +181,8 @@ export function historyRoutes(app: App): void {
     tag: 'care',
     summary: 'Open one client’s private records to one person for a limited time and a stated purpose',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    body: obj({ userId: id, visitCode: z.string().trim().toUpperCase().min(4).max(12), purpose: required(300), hours: z.number().int().min(1).max(168) }),
+    params: () => z.object({ branchId: id }),
+    body: () => obj({ userId: id, visitCode: z.string().trim().toUpperCase().min(4).max(12), purpose: required(300), hours: z.number().int().min(1).max(168) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'care.grant', params.branchId);
       if (!mayReceive(ctx, body.userId)) throw invalid('own_grant');
@@ -218,7 +218,7 @@ export function historyRoutes(app: App): void {
     tag: 'care',
     summary: 'End temporary access now',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: async (ctx, { params }) => {
       const mine = await ctx.db.one(sql`SELECT 1 FROM care_grants WHERE id = ${params.id} AND branch_id = ${params.branchId} AND user_id = ${staff(ctx).userId}`);
       if (!mine) need(ctx, 'care.grant', params.branchId);

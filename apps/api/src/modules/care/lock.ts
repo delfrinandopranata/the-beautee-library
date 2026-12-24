@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import { staff } from '../../core/context.ts';
 import { hmac, safeEqual } from '../../core/crypto.ts';
@@ -39,7 +39,7 @@ export function lockRoutes(app: App): void {
     tag: 'identity',
     summary: 'Unlock with the password of the same person',
     access: 'staff',
-    body: obj({ proof: z.string().regex(/^[\w-]{43}$/) }),
+    body: () => obj({ proof: z.string().regex(/^[\w-]{43}$/) }),
     handler: async (ctx, { body }) => {
       const actor = staff(ctx);
       await throttle(ctx, 'unlock', actor.userId, 8, 900);

@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, Checkbox, Choices, Facts, Failed, Field, Input, Textarea } from '@/components/ui';
-import { ApiFailure } from '@/lib/api';
+import { ApiFailure, unanswered } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -26,9 +26,11 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
   const [tried, setTried] = useState(false);
   const left = useMinutesLeft(held.expiresAt);
   const book = useAction<{ token: string }>({ success: null, quiet: true });
+  // Without an answer the visit may well be booked. Only asking again can tell, so the page stays.
+  const unsure = unanswered(book.error);
   useEffect(() => {
-    if (left <= 0 && !book.busy) onLost(problem(new ApiFailure(409, 'hold_expired', '')));
-  }, [left, book.busy, onLost, problem]);
+    if (left <= 0 && !book.busy && !unsure) onLost(problem(new ApiFailure(409, 'hold_expired', '')));
+  }, [left, book.busy, unsure, onLost, problem]);
 
   const badPhone = !client && !/^\+?[\d\s-]{8,20}$/.test(phone.trim());
   const submit = async (e: FormEvent) => {

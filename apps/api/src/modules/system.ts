@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../core/context.ts';
 import { sql } from '../core/db.ts';
 import { type App, read, routes } from '../core/router.ts';
@@ -9,6 +9,7 @@ export function systemRoutes(app: App): void {
     tag: 'system',
     summary: 'Whether the API and its database answer. Contains no private data',
     access: 'public',
+    anonymous: true,
     handler: async (ctx) => {
       const row = await ctx.db.one<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recovery_drills'`);
       return { ok: row !== null, environment: ctx.env.ENVIRONMENT, release: ctx.env.RELEASE };
@@ -46,7 +47,7 @@ export function openapi() {
       ['path', r.params],
       ['query', r.query],
     ] as const) {
-      const js = s ? (schema(s) as { properties?: Record<string, unknown>; required?: string[] }) : null;
+      const js = s ? (schema(s()) as { properties?: Record<string, unknown>; required?: string[] }) : null;
       for (const [name, prop] of Object.entries(js?.properties ?? {}))
         parameters.push({ name, in: where, required: where === 'path' || (js?.required ?? []).includes(name), schema: prop });
     }
@@ -58,7 +59,7 @@ export function openapi() {
       tags: [r.tag],
       'x-access': r.access,
       parameters,
-      ...(r.body ? { requestBody: { required: true, content: { 'application/json': { schema: schema(r.body) } } } } : {}),
+      ...(r.body ? { requestBody: { required: true, content: { 'application/json': { schema: schema(r.body()) } } } } : {}),
       responses: {
         200: { description: r.write ? 'Done, or the original response of an identical retry' : 'OK' },
         ...(r.write ? { 201: { description: 'Created' }, 409: errorBody } : {}),

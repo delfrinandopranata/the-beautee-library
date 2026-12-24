@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, insertMany, sql } from '../../core/db.ts';
@@ -38,16 +38,17 @@ export function settlementRoutes(app: App): void {
     summary: 'Import one provider statement. The same statement can only be imported once, so fees are never booked twice',
     access: 'staff',
     params: branchParams,
-    body: obj({
-      provider: required(60),
-      method: z.enum(['qris', 'card']),
-      statementId: reference,
-      date: localDate,
-      lines: z
-        .array(obj({ reference, gross: money.min(1), fee: money }))
-        .min(1)
-        .max(500),
-    }),
+    body: () =>
+      obj({
+        provider: required(60),
+        method: z.enum(['qris', 'card']),
+        statementId: reference(),
+        date: localDate,
+        lines: z
+          .array(obj({ reference: reference(), gross: money.min(1), fee: money }))
+          .min(1)
+          .max(500),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'ledger.manage', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -125,7 +126,7 @@ export function settlementRoutes(app: App): void {
     summary: 'Confirm that the net amount of a statement reached the bank',
     access: 'staff',
     params: itemParams,
-    body: obj({ bankReference: reference, amount: money, date: localDate }),
+    body: () => obj({ bankReference: reference(), amount: money, date: localDate }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'ledger.manage', params.branchId);
       const s = await ctx.db.one<{ net: number; method: 'qris' | 'card' }>(sql`SELECT net, method FROM settlements WHERE id = ${params.id} AND branch_id = ${params.branchId}`);
@@ -162,7 +163,7 @@ export function settlementRoutes(app: App): void {
     summary: 'Clear an exception by linking the right payment or explaining it',
     access: 'staff',
     params: itemParams,
-    body: obj({ tenderId: id.nullable(), note: required(300) }),
+    body: () => obj({ tenderId: id.nullable(), note: required(300) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'ledger.manage', params.branchId);
       const l = await ctx.db.one<{ method: string }>(

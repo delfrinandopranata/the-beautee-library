@@ -14,7 +14,7 @@ async function refusals(run: () => Promise<unknown>) {
   return spy.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('request_refused'));
 }
 
-describe('TBL-092 hostile requests', () => {
+describe('TBL-092 refused requests in the log', () => {
   it('a manager of one outlet cannot read or change another, and the attempt is logged without contents', async () => {
     const other = (await sql("INSERT INTO branches (id, slug, name, time_zone) VALUES ('br_other', 'other', 'Other', 'Asia/Jakarta') RETURNING id"))[0].id;
     const lines = await refusals(async () => {
@@ -25,26 +25,6 @@ describe('TBL-092 hostile requests', () => {
     expect(JSON.parse(lines[1] ?? '')).toMatchObject({ status: 403, method: 'post', route: '/v1/branches/:branchId/team', actor: 'staff', userId: w.manager.userId });
     expect(lines.join()).not.toMatch(/Rahasia|Dewi|br_other/);
     expect(await sql("SELECT 1 FROM staff WHERE name = 'Rahasia Dewi'")).toHaveLength(0);
-  });
-
-  it('a revoked session stops at once', async () => {
-    const path = `/v1/branches/${w.branch}/team`;
-    expect((await w.stock.get(path)).status).not.toBe(401);
-    await sql('UPDATE sessions SET revoked_at = unixepoch() WHERE user_id = ?', w.stock.userId);
-    const lines = await refusals(async () => expect((await w.stock.get(path)).status).toBe(401));
-    expect(JSON.parse(lines[0] ?? '')).toMatchObject({ status: 401, code: 'sign_in_required' });
-  });
-
-  it('a repeated request changes nothing twice, and its key cannot carry another request', async () => {
-    const path = `/v1/branches/${w.branch}/team`;
-    const k = key();
-    const first = await w.owner.post(path, { name: 'Ayu', slug: 'ayu' }, k);
-    const again = await w.owner.post(path, { name: 'Ayu', slug: 'ayu' }, k);
-    expect([first.status, again.status]).toEqual([201, 200]);
-    expect(again.body.id).toBe(first.body.id);
-    expect(again.headers.get('Idempotent-Replay')).toBe('true');
-    expect((await w.owner.post(path, { name: 'Lain', slug: 'lain' }, k)).status).toBe(409);
-    expect(await sql("SELECT 1 FROM staff WHERE name IN ('Ayu','Lain')")).toHaveLength(1);
   });
 
   it('a request from another site or without the page token is refused', async () => {

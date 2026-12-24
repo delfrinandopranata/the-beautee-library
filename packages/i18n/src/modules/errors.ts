@@ -5,6 +5,7 @@ export const errors = define({
   id: {
     'error.unknown': 'Terjadi kesalahan. Sebutkan kode {requestId} saat menghubungi salon.',
     'error.network': 'Koneksi terputus. Belum ada yang dikonfirmasi.',
+    'error.no_answer': 'Koneksi terputus sebelum hasilnya diterima. Kirim lagi tanpa mengubah isinya. Tidak akan tercatat dua kali.',
     'error.internal_error': 'Terjadi kesalahan di sistem. Coba lagi sebentar lagi.',
     'error.temporarily_unavailable': 'Sistem sedang tidak tersedia. Coba lagi sebentar lagi.',
     'error.not_found': 'Data tidak ditemukan.',
@@ -83,6 +84,7 @@ export const errors = define({
   en: {
     'error.unknown': 'Something went wrong. Quote {requestId} when you contact the salon.',
     'error.network': 'Connection lost. Nothing has been confirmed.',
+    'error.no_answer': 'The connection was lost before the result arrived. Send it again without changing anything. It will not be recorded twice.',
     'error.internal_error': 'Something failed on our side. Try again shortly.',
     'error.temporarily_unavailable': 'The system is unavailable right now. Try again shortly.',
     'error.not_found': 'Nothing was found.',
