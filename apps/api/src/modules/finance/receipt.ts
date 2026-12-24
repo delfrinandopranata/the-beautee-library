@@ -15,7 +15,7 @@ export function receiptRoutes(app: App): void {
     params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       const v = await clientVisit(ctx, params.id);
-      const inv = await ctx.db.one<InvoiceRow>(sql`SELECT * FROM invoices WHERE visit_id = ${v.id} AND state IN ('issued','partially_paid','settled')`);
+      const inv = await ctx.db.one<InvoiceRow>(sql`SELECT * FROM invoices WHERE visit_id = ${v.id} AND state <> 'void' AND state IN ('issued','partially_paid','settled')`);
       if (!inv) throw new ApiError(404, 'receipt_not_ready');
       const { snapshot, ...receipt } = await receiptView(ctx, inv);
       // Who worked on the visit and who took the payment stay inside the salon.

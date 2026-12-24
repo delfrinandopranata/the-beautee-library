@@ -9,7 +9,7 @@ import { type OutboxEvent, onEvent } from '../core/jobs.ts';
 import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, version, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
 import { consentWrites, contact, DEPOSIT_HOLD_SECONDS, newClient, quoteView } from './booking.ts';
-import { type BranchRow, currentPolicy, featureOn, getBranch } from './branches.ts';
+import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
 import { publishedServices } from './catalog.ts';
 import { confirmWrites, holdWrites, loadSnapshot, type PricedItem, placeAt, placeIn, priceItem, priceSelections, type Selection, selections, startsOn } from './engine.ts';
 import { tellClient } from './reminders.ts';
@@ -210,7 +210,7 @@ export function waitlistRoutes(app: App): void {
       if (!ctx.actor.id) throw new ApiError(401, 'session_required');
       await throttle(ctx, 'waitlist', ctx.ip, 10, 3600);
       const b = await getBranch(ctx, body.branchId);
-      if (b.status !== 'open' || !(await featureOn(ctx, b.id, 'online_booking'))) throw conflict('online_booking_off');
+      if (!(await intakeOpen(ctx, b))) throw conflict('online_booking_off');
       checkWish(ctx, b, body);
       await priceSelections(ctx, b.id, body.selections);
       const signedIn = ctx.actor.kind === 'client' ? ctx.actor.clientId : null;
@@ -417,6 +417,7 @@ export function waitlistRoutes(app: App): void {
             : confirmWrites(ctx, hold.id, 1)),
         ],
         events: [visitEvent(d.deposit > 0 ? 'visit.awaiting_deposit' : 'visit.confirmed', { id: hold.id, branch_id: d.b.id }, d.deposit > 0 ? 1 : 2)],
+        replan: true,
         audit: { action: 'waitlist.claim', target: hold.id, branchId: d.b.id, detail: { offerId: o.id } },
       };
     },

@@ -14,7 +14,7 @@
     "run_worker_first": ["/v1/*", "/s/*", "/sitemap.xml", "/robots.txt"]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "vars": { "ENVIRONMENT": "local", "RELEASE": "dev" },
+  "vars": { "ENVIRONMENT": "local", "RELEASE": "dev", "ALLOWANCE_SHARE": "1" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -29,7 +29,8 @@
   "env": {
     "preview": {
       "name": "beautee-library-preview",
-      "vars": { "ENVIRONMENT": "preview", "RELEASE": "preview" },
+      // The daily allowances belong to the account. The two shares add up to all of it.
+      "vars": { "ENVIRONMENT": "preview", "RELEASE": "preview", "ALLOWANCE_SHARE": "0.2" },
       "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
       "triggers": { "crons": ["*/30 * * * *"] },
       "d1_databases": [
@@ -43,7 +44,7 @@
     },
     "production": {
       "name": "beautee-library",
-      "vars": { "ENVIRONMENT": "production", "RELEASE": "production" },
+      "vars": { "ENVIRONMENT": "production", "RELEASE": "production", "ALLOWANCE_SHARE": "0.8" },
       "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
       "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [

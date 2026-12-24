@@ -323,6 +323,7 @@ export async function decideChange(ctx: Ctx, v: VisitRow, changeId: string, deci
       history(ctx, v.id, 'offer_accepted', { changeId: c.id, price: c.price_delta, minutes: c.minutes_delta }),
       ...tell,
     ],
+    replan: true,
     audit: { action: 'change.accept', ...audit },
   };
 }

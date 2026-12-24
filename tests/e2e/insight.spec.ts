@@ -28,10 +28,14 @@ test('every figure on the overview opens the records behind it, and gaps are nam
   await page.keyboard.press('Escape');
 
   const net = page.getByRole('button', { name: /See the records behind Net sales/ });
-  const shown = /Rp[\d.]+/.exec(await net.innerText())?.[0] ?? 'nothing';
-  await net.click();
   sheet = page.getByRole('dialog', { name: 'Net sales' });
-  await expect(sheet.getByText(`Together ${shown}.`)).toBeVisible();
+  // Other files sell while this one reads, so a sale between the figure and its records means looking again.
+  await expect(async () => {
+    await page.reload();
+    const shown = /Rp[\d.]+/.exec(await net.innerText())?.[0] ?? 'nothing';
+    await net.click();
+    await expect(sheet.getByText(`Together ${shown}.`)).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 25_000 });
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Show as table' }).first().click();

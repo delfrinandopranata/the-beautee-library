@@ -4,17 +4,16 @@ import { type Ctx, need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, json, sql } from '../core/db.ts';
 import { invalid } from '../core/errors.ts';
-import { DEFER_AT, jobList, pressure } from '../core/jobs.ts';
+import { jobList } from '../core/jobs.ts';
 import { type App, id, instant, lazy, obj, read, required, write } from '../core/router.ts';
-import { DAILY_LIMITS, STORAGE_LIMIT } from '../core/usage.ts';
+import { DAILY_LIMITS, DEFER_AT, PAUSE_INTAKE_AT, pressure, STORAGE_LIMIT } from '../core/usage.ts';
 
 const HOUR = 3600;
 const DAY = 86_400;
-/** The planning steps of docs/platform/CLOUDFLARE.md: look at 70%, optional work waits at 85%, protect the desk at 95%. */
+/** The planning steps of docs/platform/CLOUDFLARE.md: look at 70%, optional work waits at 85%, online booking pauses at 95%. */
 const LOOK_AT = 0.7;
-const CRITICAL_AT = 0.95;
 /** Recent records compared with the books. Bounded, so opening the page never reads the whole history. */
-const RECENT = 1000;
+const RECENT = 500;
 
 /** Everything a recovery drill has to prove. */
 export const DRILL_CHECKS = ['bookings', 'claims', 'consents', 'deposits', 'journals', 'relations', 'protections'] as const;
@@ -63,7 +62,7 @@ export function opsRoutes(app: App): void {
               FROM outbox o LEFT JOIN branches b ON b.id = o.branch_id WHERE o.state = 'dead' ORDER BY o.due_at DESC LIMIT 50`,
           // The clean-up comes round within an hour. A hold that is still there later means it does not run.
           sql`SELECT COUNT(*) AS n, MIN(hold_expires) AS since FROM visits WHERE state = 'held' AND hold_expires < ${ctx.now - 3 * HOUR}`,
-          sql`SELECT t.state, COUNT(*) AS n, MIN(t.created_at) AS since FROM tenders t WHERE t.branch_id IN (SELECT id FROM branches) AND (
+          sql`SELECT t.state, COUNT(*) AS n, MIN(t.created_at) AS since FROM tenders t WHERE t.branch_id IN (SELECT id FROM branches) AND t.state IN ('pending','unmatched') AND (
                 (t.state = 'pending' AND t.created_at < ${ctx.now - HOUR})
                 OR (t.state = 'unmatched' AND t.amount > (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state <> 'failed'))) GROUP BY t.state`,
           sql`SELECT
@@ -111,10 +110,12 @@ export function opsRoutes(app: App): void {
       const late = money.find((m) => m.state === 'unmatched');
       const pending = money.find((m) => m.state === 'pending');
       const last = drills[0];
+      // The free plan counts per account, so this environment is measured against its own part.
+      const part = Number(ctx.env.ALLOWANCE_SHARE) || 1;
       const share = (n: number) => n / Math.max(1, now.requests);
       const found: [Warning, boolean, number, number | null][] = [
-        ['allowance_critical', used >= CRITICAL_AT, Math.round(used * 100), null],
-        ['allowance_paused', used >= DEFER_AT && used < CRITICAL_AT, Math.round(used * 100), null],
+        ['allowance_critical', used >= PAUSE_INTAKE_AT, Math.round(used * 100), null],
+        ['allowance_paused', used >= DEFER_AT && used < PAUSE_INTAKE_AT, Math.round(used * 100), null],
         ['allowance_look', used >= LOOK_AT && used < DEFER_AT, Math.round(used * 100), null],
         ['storage', (size ?? 0) >= STORAGE_LIMIT * LOOK_AT, Math.round(((size ?? 0) / STORAGE_LIMIT) * 100), null],
         ['schedule_quiet', now.scheduled === 0 && ctx.now % DAY > HOUR, 0, null],
@@ -135,7 +136,7 @@ export function opsRoutes(app: App): void {
         environment: ctx.env.ENVIRONMENT,
         release: ctx.env.RELEASE,
         warnings: found.filter(([, on]) => on).map(([kind, , n, since]) => ({ kind, n, since })),
-        limits: { requests: DAILY_LIMITS.requests, read: DAILY_LIMITS.d1_read, written: DAILY_LIMITS.d1_written, storage: STORAGE_LIMIT },
+        limits: { requests: DAILY_LIMITS.requests * part, read: DAILY_LIMITS.d1_read * part, written: DAILY_LIMITS.d1_written * part, storage: STORAGE_LIMIT },
         storage: size,
         used,
         paused: used >= DEFER_AT,

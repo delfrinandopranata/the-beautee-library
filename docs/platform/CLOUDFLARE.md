@@ -17,7 +17,29 @@ These planning figures are from the linked provider documentation. Recheck befor
 
 Example only — 300 browsing sessions × 12 API calls plus 80 visits × 20 additional calls, four ten-hour displays at one call per minute and 800 other calls yields 8,400 requests per day. A five-second poll on the same four displays would consume 28,800 requests on its own. Measure actual database IO, CPU and storage independently. No transaction capacity guarantee follows from customer count alone.
 
-At a projected 70% investigate costly queries. At 85% defer optional reports, reminders and nonessential sync. At 95% pause public intake if reliability is at risk, preserve existing visits and notify the desk. These are application policies, not guaranteed reserved capacity. If the account stops accepting requests, use the interruption procedure. Never auto-upgrade.
+### Measured busy day
+
+`apps/api/test/day-load.test.ts` replays a day through the real API against ten months of history (12,000 finished visits, about 65 MB) and fails when a screen or the whole day goes over its budget. Database rows are the figures D1 reports. Six visits are played from booking to paid bill and scaled to 80. Screens are read once and multiplied by the pace at which `apps/web` asks again.
+
+| Part of the day | Requests | Rows read | Rows written |
+|---|---|---|---|
+| 80 visits, booked to paid | 1,787 | 107,000 | 19,000 |
+| 300 people browsing, 5 searches each | 2,100 | 185,000 | 0 |
+| Calendar open 10 hours | 2,100 | 523,000 | 0 |
+| Queue open 10 hours | 2,000 | 107,000 | 0 |
+| Two tills open 10 hours | 2,400 | 49,000 | 0 |
+| 4 phones on My day, 20 visits each | 3,600 | 910,000 | 0 |
+| Owner's overview open 10 hours | 1,140 | 284,000 | 500 |
+| Every long report, twice | 14 | 436,000 | 0 |
+| Events and schedule | 288 | 27,000 | 7,000 |
+| **Total** | **15,400** | **2,626,000** | **26,500** |
+| **Share of production's part** | **19%** | **66%** | **33%** |
+
+Rows read is the tightest limit. A further calendar left open all day adds about 13 percentage points, a further phone about 6. Storage grows by about 160 MB a year at this pace. CPU time is not covered: it needs the deployed Worker. A month that finance never closes makes the ledger read all entries since the last close, about 107,000 rows at ten months.
+
+The daily limits belong to the account, so `ALLOWANCE_SHARE` in `wrangler.jsonc` gives production 80% and preview 20%. Storage is counted per database.
+
+At a projected 70% investigate costly queries. At 85% defer optional reports, reminders and nonessential sync. At 95% public booking and the public waiting list pause by themselves until the next UTC day, 07:00 in Jakarta. The desk, held times and existing visits carry on. The same pause applies when the database reaches 95% of its storage, and then lasts until space is freed or the owner decides. These are application policies, not guaranteed reserved capacity. If the account stops accepting requests, use the interruption procedure. Never auto-upgrade.
 
 ## Deployment sequence
 

@@ -44,6 +44,8 @@ export interface Ctx {
   /** Network address for throttling only. It is hashed before storage. */
   ip: string;
   req: Request;
+  /** How often this command was planned again after someone else took the place it had picked. */
+  replans?: number;
   setHeader(name: string, value: string): void;
   defer(work: Promise<unknown>): void;
 }

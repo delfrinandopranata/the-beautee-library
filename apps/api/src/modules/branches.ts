@@ -5,6 +5,7 @@ import { newId } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { invalid, notFound } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
+import { PAUSE_INTAKE_AT, pressure, storageUsed } from '../core/usage.ts';
 import { FEATURES, type Feature, SUGGESTED_POLICY, seedBranch } from './defaults.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
@@ -45,6 +46,12 @@ export async function getBranch(ctx: Ctx, branchId: string): Promise<BranchRow> 
 
 export async function featureOn(ctx: Ctx, branchId: string, feature: Feature): Promise<boolean> {
   return (await ctx.db.one(sql`SELECT 1 FROM branch_features WHERE branch_id = ${branchId} AND feature = ${feature} AND enabled = 1`)) !== null;
+}
+
+/** Whether guests may book here right now. Close to a daily limit new bookings wait, so that the visits already made can still be served. */
+export async function intakeOpen(ctx: Ctx, b: BranchRow): Promise<boolean> {
+  if (b.status !== 'open' || !(await featureOn(ctx, b.id, 'online_booking'))) return false;
+  return Math.max(await pressure(ctx), storageUsed(ctx)) < PAUSE_INTAKE_AT;
 }
 
 export interface PolicyRow {
