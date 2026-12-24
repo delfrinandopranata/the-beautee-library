@@ -54,7 +54,7 @@ export const contact = obj({
 });
 
 /** Guests always get a fresh record. A matching phone or name is never treated as proof of identity. */
-export function newClient(ctx: Ctx, c: z.output<typeof contact>, source: string, locale: 'id' | 'en'): { id: string; write: Statement } {
+export function newClient(c: z.output<typeof contact>, source: string, locale: 'id' | 'en'): { id: string; write: Statement } {
   const clientId = newId('cli');
   return { id: clientId, write: insert('clients', { id: clientId, name: c.name, phone: c.phone, email: c.email, contact: c.preference, locale, source }) };
 }
@@ -212,7 +212,7 @@ export function bookingRoutes(app: App): void {
       const signedIn = ctx.actor.kind === 'client' ? ctx.actor.clientId : null;
       if (!signedIn && !body.contact) throw invalid('contact_required');
       if (v.client_id && v.client_id !== signedIn) throw conflict('already_submitted');
-      const fresh = signedIn || !body.contact ? null : newClient(ctx, body.contact, 'online', body.locale);
+      const fresh = signedIn || !body.contact ? null : newClient(body.contact, 'online', body.locale);
       const clientId = signedIn ?? fresh?.id ?? '';
       const link = await newLink(ctx, v, false);
       const waiting = v.deposit_required > 0;
@@ -434,7 +434,7 @@ export function bookingRoutes(app: App): void {
       if (!body.clientId && !body.contact) throw invalid('contact_required');
       const [items, policy] = await Promise.all([priceSelections(ctx, b.id, body.selections), currentPolicy(ctx, b.id)]);
       const { placement, rev } = await placeAt(ctx, b, items, body.start, { ignoreLead: true, pins: body.pins });
-      const fresh = body.clientId || !body.contact ? null : newClient(ctx, body.contact, body.source, ctx.locale);
+      const fresh = body.clientId || !body.contact ? null : newClient(body.contact, body.source, ctx.locale);
       const clientId = body.clientId ?? fresh?.id ?? null;
       const hold = holdWrites(ctx, {
         branch: b,

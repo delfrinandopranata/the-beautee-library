@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "The Beautee Library",
+  "short_name": "Beautee",
+  "description": "Pesan dan kelola kunjungan salon Anda.",
+  "lang": "id",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FCF8F3",
+  "theme_color": "#59283B",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pesan kunjungan", "url": "/book", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Kunjungan saya", "url": "/account", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

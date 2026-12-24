@@ -133,12 +133,12 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/domain:
     devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -148,6 +148,9 @@ importers:
 
   packages/i18n:
     devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
       typescript:
         specifier: 7.1.2
         version: 7.1.2

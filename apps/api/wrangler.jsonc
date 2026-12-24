@@ -36,7 +36,7 @@
         {
           "binding": "DB",
           "database_name": "beautee-preview",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "cf1cd1da-8891-448b-955a-fc2e875dd4bd",
           "migrations_dir": "../../packages/data/migrations"
         }
       ]
@@ -50,7 +50,7 @@
         {
           "binding": "DB",
           "database_name": "beautee-production",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "6f15bbb1-61e9-4844-97f8-9cbdfde3ca47",
           "migrations_dir": "../../packages/data/migrations"
         }
       ]

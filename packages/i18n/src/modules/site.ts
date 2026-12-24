@@ -1,0 +1,36 @@
+import { define } from '../define.ts';
+
+export const site = define({
+  id: {
+    'site.nav.services': 'Layanan',
+    'site.nav.visits': 'Kunjungan',
+    'site.nav.account': 'Akun',
+    'site.footer': 'Koleksi layanan untuk rutinitas Anda.',
+    'site.privacy': 'Privasi',
+    'site.team': 'Untuk tim salon',
+    'site.update': 'Versi baru siap.',
+    'site.update_now': 'Muat sekarang',
+    'site.page_failed': 'Halaman tidak bisa dibuka',
+    'site.page_failed_hint': 'Muat ulang halaman ini. Data yang sudah tersimpan tetap aman.',
+    'site.reload': 'Muat ulang',
+    'site.not_found': 'Halaman tidak ditemukan',
+    'site.not_found_hint': 'Tautan mungkin sudah berubah.',
+    'site.go_home': 'Lihat layanan',
+  },
+  en: {
+    'site.nav.services': 'Services',
+    'site.nav.visits': 'Visits',
+    'site.nav.account': 'Account',
+    'site.footer': 'A collection of services for your routine.',
+    'site.privacy': 'Privacy',
+    'site.team': 'For the salon team',
+    'site.update': 'A new version is ready.',
+    'site.update_now': 'Load it now',
+    'site.page_failed': 'This page could not open',
+    'site.page_failed_hint': 'Reload the page. Anything already saved is safe.',
+    'site.reload': 'Reload',
+    'site.not_found': 'Page not found',
+    'site.not_found_hint': 'The link may have changed.',
+    'site.go_home': 'See services',
+  },
+});

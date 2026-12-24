@@ -1,0 +1,132 @@
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly requestId: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(code);
+  }
+}
+
+let csrf = '';
+let locale = 'id';
+let visitToken = '';
+
+export function setApiLocale(value: string): void {
+  locale = value;
+}
+
+/** The private visit link lives in memory for this page only. */
+export function setVisitToken(value: string): void {
+  visitToken = value;
+}
+
+function headers(extra: Record<string, string> = {}): Record<string, string> {
+  return { 'X-Locale': locale, ...(visitToken ? { 'X-Visit-Token': visitToken } : {}), ...extra };
+}
+
+async function parse(res: Response): Promise<unknown> {
+  const body: unknown = await res.json().catch(() => ({}));
+  if (res.ok) return body;
+  const e = body as { code?: string; requestId?: string; details?: Record<string, unknown> };
+  throw new ApiFailure(res.status, e.code ?? 'internal_error', e.requestId ?? '', e.details);
+}
+
+const offline = () => new ApiFailure(0, 'network', '');
+
+export interface SessionBranch {
+  id: string;
+  name: string;
+  timeZone: string;
+  status: 'draft' | 'open' | 'closed';
+  features: string[];
+  permissions: string[];
+}
+
+export interface SessionView {
+  setupNeeded: boolean;
+  salon: string;
+  environment: string;
+  release: string;
+  csrf: string;
+  user:
+    | null
+    | { kind: 'client'; name: string; clientId: string }
+    | { kind: 'staff'; name: string; staffId: string | null; owner: boolean; roles: { role: string; branchId: string | null }[] };
+  branches: SessionBranch[];
+}
+
+export async function loadSession(): Promise<SessionView> {
+  const s = await get<SessionView>('/v1/session');
+  csrf = s.csrf;
+  return s;
+}
+
+export async function get<T>(path: string): Promise<T> {
+  const res = await fetch(path, { headers: headers(), credentials: 'same-origin' }).catch(() => {
+    throw offline();
+  });
+  return (await parse(res)) as T;
+}
+
+/** A read that takes a body. */
+export async function ask<T>(path: string, body: unknown): Promise<T> {
+  if (!csrf) await loadSession();
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }),
+    body: JSON.stringify(body),
+    credentials: 'same-origin',
+  }).catch(() => {
+    throw offline();
+  });
+  return (await parse(res)) as T;
+}
+
+export type Verb = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Called while a lost response is being reconciled, so the page can say so. */
+export const reconciling = new EventTarget();
+
+/**
+ * Send a change. The same key is reused when the response is lost or the server is briefly
+ * unavailable, so the server answers with the original result instead of doing the work twice.
+ */
+export async function send<T>(method: Verb, path: string, body: unknown = {}, key: string = crypto.randomUUID()): Promise<T> {
+  if (!csrf) await loadSession();
+  let last: unknown = offline();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) {
+      reconciling.dispatchEvent(new Event('retry'));
+      await new Promise((r) => setTimeout(r, 600 * 2 ** attempt));
+    }
+    let res: Response;
+    try {
+      res = await fetch(path, {
+        method,
+        headers: headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Idempotency-Key': key }),
+        body: JSON.stringify(body),
+        credentials: 'same-origin',
+      });
+    } catch {
+      last = offline();
+      continue;
+    }
+    try {
+      return (await parse(res)) as T;
+    } catch (error) {
+      if (error instanceof ApiFailure && error.code === 'bad_csrf' && attempt === 0) {
+        await loadSession();
+        last = error;
+        continue;
+      }
+      if (error instanceof ApiFailure && error.status === 503) {
+        last = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw last;
+}

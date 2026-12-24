@@ -22,4 +22,12 @@ test('a preview build that references the production database is rejected', () =
   byName.env.preview.d1_databases[0].database_name = 'beautee-production';
   assert.match(check(byName, 'preview').join(), /production database/);
 });
-test('placeholders are not deployable', () => assert.match(check(load(), 'production').join(), /placeholder/));
+test('placeholders are not deployable', () => {
+  const c = withIds();
+  c.env.production.d1_databases[0].database_id = '00000000-0000-0000-0000-000000000000';
+  assert.match(check(c, 'production').join(), /placeholder/);
+});
+test('the committed configuration keeps both environments apart', () => {
+  assert.deepEqual(check(load(), 'preview'), []);
+  assert.deepEqual(check(load(), 'production'), []);
+});
