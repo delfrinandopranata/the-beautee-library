@@ -1,4 +1,4 @@
-import { type BookingPolicy, dayBounds, isTimeZone } from '@tbl/domain';
+import { type BookingPolicy, type Currency, dayBounds, isTimeZone } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
@@ -14,7 +14,7 @@ export interface BranchRow {
   slug: string;
   name: string;
   time_zone: string;
-  currency: string;
+  currency: Currency;
   address: string;
   city: string;
   map_url: string;
@@ -186,6 +186,8 @@ export function branchRoutes(app: App): void {
         write: [
           guard('slug_taken', sql`NOT EXISTS (SELECT 1 FROM branches WHERE slug = ${body.slug})`),
           insert('branches', { id: branchId, slug: body.slug, name: body.name, time_zone: body.timeZone }),
+          // The price list is shared, so a new outlet charges in the currency of the salon.
+          sql`UPDATE branches SET currency = COALESCE((SELECT currency FROM branches WHERE id <> ${branchId} ORDER BY created_at, id LIMIT 1), currency) WHERE id = ${branchId}`,
           ...seedBranch(branchId),
         ],
         audit: { action: 'branch.create', target: branchId, branchId },

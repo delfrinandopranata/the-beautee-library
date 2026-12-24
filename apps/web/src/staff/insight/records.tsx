@@ -61,7 +61,7 @@ export function Figure({ kind, label, period, children, className }: { kind: Rec
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          'tabular inline-flex min-h-11 items-center rounded-sm text-left font-bold underline decoration-input decoration-1 underline-offset-4 hover:decoration-2',
+          'tabular inline-flex min-h-11 min-w-11 items-center rounded-sm text-left font-bold underline decoration-input decoration-1 underline-offset-4 hover:decoration-2',
           className,
         )}
       >
@@ -74,7 +74,7 @@ export function Figure({ kind, label, period, children, className }: { kind: Rec
 }
 
 export function RecordsSheet({ kind, label, period, onClose }: { kind: RecordKind; label: string; period: Period; onClose(): void }) {
-  const { t, idr, number } = useI18n();
+  const { t, money, number } = useI18n();
   const { branch, at } = useOutlet();
   const q = useQuery({
     queryKey: ['records', branch.id, kind, period.from, period.to],
@@ -90,7 +90,7 @@ export function RecordsSheet({ kind, label, period, onClose }: { kind: RecordKin
               {d.amount !== null && (
                 <>
                   {' '}
-                  <strong className="tabular">{t('insight.records_total', { amount: idr(d.amount) })}</strong>
+                  <strong className="tabular">{t('insight.records_total', { amount: money(d.amount) })}</strong>
                 </>
               )}
             </p>
@@ -114,7 +114,7 @@ export function RecordsSheet({ kind, label, period, onClose }: { kind: RecordKin
 const word = (key: string): MessageKey | null => (isKey(key) ? key : null);
 
 function EntryRow({ r, onOpen }: { r: Entry; onOpen(): void }) {
-  const { t, idr, date, time, localDate } = useI18n();
+  const { t, money, date, time, localDate } = useI18n();
   const { can } = useSession();
   const { branch } = useOutlet();
   const what = word(`insight.record.${r.what}`) ?? 'insight.record.other';
@@ -136,7 +136,7 @@ function EntryRow({ r, onOpen }: { r: Entry; onOpen(): void }) {
           {state ? `, ${t(state)}` : ''}. {when}
         </span>
       </span>
-      {r.amount !== null && <span className="tabular shrink-0 font-bold">{idr(r.amount)}</span>}
+      {r.amount !== null && <span className="tabular shrink-0 font-bold">{money(r.amount)}</span>}
     </li>
   );
 }

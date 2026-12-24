@@ -50,7 +50,7 @@ interface Data {
 }
 
 export default function Settlements() {
-  const { t, idr, localDate, date } = useI18n();
+  const { t, money, localDate, date } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
   const [adding, setAdding] = useState(false);
@@ -77,7 +77,7 @@ export default function Settlements() {
                           <Badge tone="attention" icon={TriangleAlert}>
                             {t(`fin.issue.${x.issue}`)}
                           </Badge>
-                          <span className="tabular font-bold">{idr(x.gross)}</span>
+                          <span className="tabular font-bold">{money(x.gross)}</span>
                           {manages && (
                             <Button variant="outline" onClick={() => setFix(x)}>
                               {t('fin.resolve')}
@@ -99,13 +99,13 @@ export default function Settlements() {
                       title={`${s.provider} ${s.statementId}`}
                       detail={
                         <>
-                          {localDate(s.date)}, {t('fin.statement_sum', { n: s.lines, gross: idr(s.gross), fee: idr(s.fee) })}
+                          {localDate(s.date)}, {t('fin.statement_sum', { n: s.lines, gross: money(s.gross), fee: money(s.fee) })}
                           {s.bankReference && <span className="block">{t('fin.bank_ref', { ref: s.bankReference })}</span>}
                         </>
                       }
                       end={
                         <>
-                          <span className="tabular font-bold">{idr(s.net)}</span>
+                          <span className="tabular font-bold">{money(s.net)}</span>
                           {s.bankMatchedAt ? (
                             <Badge tone="success" icon={CircleCheck}>
                               {t('fin.in_bank')}
@@ -134,7 +134,7 @@ export default function Settlements() {
                       key={p.id}
                       title={p.reference}
                       detail={[t(CHANNEL_LABEL[p.channel]), p.invoice, date(p.at, timeZone, 'short')].filter(Boolean).join(', ')}
-                      end={<span className="tabular font-bold">{idr(p.amount)}</span>}
+                      end={<span className="tabular font-bold">{money(p.amount)}</span>}
                     />
                   ))}
                 </List>
@@ -151,7 +151,7 @@ export default function Settlements() {
 }
 
 function ImportSheet({ onClose }: { onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money, currency } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const [method, setMethod] = useState<'qris' | 'card'>('qris');
@@ -160,7 +160,7 @@ function ImportSheet({ onClose }: { onClose(): void }) {
   const [date, setDate] = useState(today);
   const [text, setText] = useState('');
   const save = useAction({ refresh: useMoneyKeys(), success: 'fin.imported', onDone: onClose });
-  const { rows, bad } = parseStatement(text);
+  const { rows, bad } = parseStatement(text, currency);
   const gross = rows.reduce((a, r) => a + r.gross, 0);
   const fee = rows.reduce((a, r) => a + r.fee, 0);
   return (
@@ -192,13 +192,13 @@ function ImportSheet({ onClose }: { onClose(): void }) {
       <Field label={t('fin.rows')} hint={t('fin.rows_hint')} error={bad.length ? t('fin.rows_bad', { rows: bad.slice(0, 8).join(', ') }) : undefined}>
         <Textarea rows={7} className="font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
-      {rows.length > 0 && <Note>{t('fin.rows_sum', { n: rows.length, gross: idr(gross), fee: idr(fee), net: idr(gross - fee) })}</Note>}
+      {rows.length > 0 && <Note>{t('fin.rows_sum', { n: rows.length, gross: money(gross), fee: money(fee), net: money(gross - fee) })}</Note>}
     </FormSheet>
   );
 }
 
 function BankSheet({ statement: s, onClose }: { statement: Statement; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const [amount, setAmount] = useState<number | null>(null);
@@ -209,7 +209,7 @@ function BankSheet({ statement: s, onClose }: { statement: Statement; onClose():
   return (
     <FormSheet
       title={t('fin.match_bank')}
-      description={t('fin.match_bank_hint', { amount: idr(s.net) })}
+      description={t('fin.match_bank_hint', { amount: money(s.net) })}
       action={t('fin.match_save')}
       busy={save.busy}
       disabled={amount === null || differs || reference.trim().length < 4}
@@ -230,7 +230,7 @@ function BankSheet({ statement: s, onClose }: { statement: Statement; onClose():
 }
 
 function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; payments: OpenPayment[]; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const [tender, setTender] = useState('');
   const [note, setNote] = useState('');
@@ -238,7 +238,7 @@ function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; pay
   return (
     <FormSheet
       title={t('fin.resolve')}
-      description={`${x.reference}, ${idr(x.gross)}`}
+      description={`${x.reference}, ${money(x.gross)}`}
       action={t('fin.resolve_save')}
       busy={save.busy}
       disabled={!note.trim()}
@@ -253,7 +253,7 @@ function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; pay
             .filter((p) => p.channel === x.method)
             .map((p) => (
               <option key={p.id} value={p.id}>
-                {[p.reference, idr(p.amount), p.invoice].filter(Boolean).join(', ')}
+                {[p.reference, money(p.amount), p.invoice].filter(Boolean).join(', ')}
               </option>
             ))}
         </Select>

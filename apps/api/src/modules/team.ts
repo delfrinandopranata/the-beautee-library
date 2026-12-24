@@ -1,6 +1,6 @@
 import { addDays, dayBounds, toLocal } from '@tbl/domain';
 import * as z from 'zod';
-import { can, need, staff } from '../core/context.ts';
+import { branchesFor, can, need, staff } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { forbidden, invalid } from '../core/errors.ts';
@@ -170,11 +170,16 @@ export function teamRoutes(app: App): void {
     body: () => obj({ active: z.boolean() }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'staff.manage', params.branchId);
+      const mine = branchesFor(ctx, 'staff.manage');
       const visits = body.active ? [] : await affectedVisits(ctx, { branchId: params.branchId, resourceId: params.id, from: ctx.now, to: FAR });
       return {
         body: { affected: visits },
         write: [
           guard('not_found', sql`EXISTS (SELECT 1 FROM staff WHERE id = ${params.id} AND status = 'active')`),
+          // Ids are public in the catalogue, so a manager may only add people from the outlets they run.
+          ...(mine
+            ? [guard('not_found', sql`EXISTS (SELECT 1 FROM assignments WHERE resource_id = ${params.id} AND branch_id IN (SELECT value FROM json_each(${JSON.stringify(mine)})))`)]
+            : []),
           sql`INSERT INTO assignments (branch_id, resource_id, active) VALUES (${params.branchId}, ${params.id}, ${body.active ? 1 : 0}) ON CONFLICT DO UPDATE SET active = excluded.active`,
           ...flag(params.branchId, visits, 'roster', `assignment:${params.id}`),
           bumpSchedule(),
@@ -343,7 +348,8 @@ export function teamRoutes(app: App): void {
         sql`SELECT r.id, r.kind, r.name, r.capabilities, r.condition, r.sort, r.version, a.active,
               (SELECT COUNT(*) FROM resets x WHERE x.resource_id = r.id AND x.state = 'open' AND x.mandatory = 1) AS resets
             FROM resources r JOIN assignments a ON a.resource_id = r.id AND a.branch_id = ${params.branchId} WHERE r.kind <> 'person' AND r.condition <> 'retired' ORDER BY r.kind, r.sort, r.name`,
-        sql`SELECT id, resource_id AS resourceId, kind, starts, ends, reason FROM blocks WHERE branch_id = ${params.branchId} AND released_at IS NULL AND ends > ${ctx.now} ORDER BY starts`,
+        sql`SELECT k.id, k.resource_id AS resourceId, k.kind, k.starts, k.ends, k.reason FROM blocks k JOIN resources r ON r.id = k.resource_id
+            WHERE k.branch_id = ${params.branchId} AND k.released_at IS NULL AND k.ends > ${ctx.now} AND r.kind <> 'person' ORDER BY k.starts`,
       ])) as [Record<string, string | number>[], unknown[]];
       return { units: units.map((u) => ({ ...u, capabilities: json<string[]>(u.capabilities as string, []), active: u.active === 1 })), blocks };
     },

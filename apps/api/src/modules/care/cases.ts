@@ -89,7 +89,13 @@ export function caseRoutes(app: App): void {
         today,
         timeZone: b.time_zone,
         manage,
-        cases: rows.map((r) => ({ ...r, redo: r.redo === 1, overdue: query.state === 'active' && r.dueOn !== null && r.dueOn < today })),
+        // Private feedback is for the people who moderate reviews. The desk learns that there is a complaint.
+        cases: rows.map((r) => ({
+          ...r,
+          summary: manage || r.origin !== 'review' ? r.summary : '',
+          redo: r.redo === 1,
+          overdue: query.state === 'active' && r.dueOn !== null && r.dueOn < today,
+        })),
         people: manage ? await resolvers(ctx, params.branchId) : [],
       };
     },
@@ -303,7 +309,7 @@ export function caseRoutes(app: App): void {
     summary: 'Give salon credit for the inconvenience. It is posted to the books as a cost, once per case',
     access: 'staff',
     params: one,
-    body: () => obj({ amount: z.number().int().min(1000).max(50_000_000), version }),
+    body: () => obj({ amount: z.number().int().min(1).max(50_000_000), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       need(ctx, 'credit.issue', params.branchId);

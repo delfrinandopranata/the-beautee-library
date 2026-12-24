@@ -26,7 +26,7 @@ export function AddItems({ stored, busy, onAdd, onClose }: { stored: boolean; bu
 }
 
 function Products({ items, busy, onAdd }: { items: TillItems; busy: boolean; onAdd(l: CartLine): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const [q, setQ] = useState('');
   const find = q.trim().toLowerCase();
   const found = items.products.filter((p) => p.name.toLowerCase().includes(find) || p.sku.toLowerCase().includes(find));
@@ -51,7 +51,7 @@ function Products({ items, busy, onAdd }: { items: TillItems; busy: boolean; onA
                   <span className="block font-bold">{p.name}</span>
                   <span className="block text-sm text-muted-foreground">{p.available > 0 ? t('pos.on_shelf', { n: p.available }) : t('pos.out_of_stock')}</span>
                 </span>
-                <span className="tabular shrink-0 font-bold">{idr(p.price)}</span>
+                <span className="tabular shrink-0 font-bold">{money(p.price)}</span>
               </button>
             </li>
           ))}
@@ -62,7 +62,7 @@ function Products({ items, busy, onAdd }: { items: TillItems; busy: boolean; onA
 }
 
 function Stored({ items, busy, onAdd }: { items: TillItems; busy: boolean; onAdd(l: CartLine): void }) {
-  const { t, idr, pick } = useI18n();
+  const { t, money, pick } = useI18n();
   const [gift, setGift] = useState<number | null>(null);
   const plans = [
     ...items.packages.map((p) => ({
@@ -96,7 +96,7 @@ function Stored({ items, busy, onAdd }: { items: TillItems; busy: boolean; onAdd
                   <span className="block font-bold">{p.name}</span>
                   <span className="block text-sm text-muted-foreground">{p.detail}</span>
                 </span>
-                <span className="tabular shrink-0 font-bold">{idr(p.price)}</span>
+                <span className="tabular shrink-0 font-bold">{money(p.price)}</span>
               </button>
             </li>
           ))}

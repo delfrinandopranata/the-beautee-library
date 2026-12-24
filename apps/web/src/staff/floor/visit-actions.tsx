@@ -33,15 +33,15 @@ type Reason = 'client' | 'salon' | 'no_show';
 
 /** What cancelling costs, shown before it is confirmed. */
 export function OutcomeText({ outcome, exempt }: { outcome: Outcome; exempt?: boolean }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const fee = exempt ? 0 : outcome.fee;
   const back = exempt ? outcome.refundable + outcome.withheld : outcome.refundable;
   const kept = exempt ? 0 : outcome.withheld;
   return (
     <ul className="grid gap-1">
-      <li className="font-bold">{fee ? t('desk.fee', { amount: idr(fee) }) : t('desk.fee_none')}</li>
-      {back > 0 && <li>{t('desk.deposit_back', { amount: idr(back) })}</li>}
-      {kept > 0 && <li>{t('desk.deposit_kept', { amount: idr(kept) })}</li>}
+      <li className="font-bold">{fee ? t('desk.fee', { amount: money(fee) }) : t('desk.fee_none')}</li>
+      {back > 0 && <li>{t('desk.deposit_back', { amount: money(back) })}</li>}
+      {kept > 0 && <li>{t('desk.deposit_kept', { amount: money(kept) })}</li>}
     </ul>
   );
 }

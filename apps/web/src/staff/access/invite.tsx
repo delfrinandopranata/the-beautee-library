@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Button, Failed, Field, Input, Loaded } from '@/components/ui';
+import { Button, Failed, Field, Input, Loaded, Note } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
@@ -14,6 +14,7 @@ export interface InviteView {
   kind: 'staff' | 'reset';
   handle: string;
   name: string;
+  replaces: 'password' | 'authenticator';
 }
 /** The token sits after the # so it never reaches a server log. */
 export const linkToken = () => location.hash.slice(1);
@@ -21,10 +22,11 @@ export const linkToken = () => location.hash.slice(1);
 export default function Invite() {
   const { t } = useI18n();
   const [token] = useState(linkToken);
-  const q = useQuery({ queryKey: ['invite', token], queryFn: () => ask<InviteView>('/v1/auth/invite', { token }), retry: false, staleTime: Infinity });
+  const q = useQuery({ queryKey: ['invite', token], queryFn: () => ask<InviteView>('/v1/auth/invite', { token }), enabled: Boolean(token), retry: false, staleTime: Infinity });
   return (
     <AccessFrame title={t('staff.invite')} description={t('staff.invite_hint')}>
-      <Loaded query={q}>{(d) => <Accept token={token} invite={d} />}</Loaded>
+      {/* An address without its key was cut off when it was copied. Trying again would not help. */}
+      {token ? <Loaded query={q}>{(d) => <Accept token={token} invite={d} />}</Loaded> : <Note tone="attention">{t('staff.invite_incomplete')}</Note>}
     </AccessFrame>
   );
 }

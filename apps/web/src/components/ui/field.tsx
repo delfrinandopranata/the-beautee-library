@@ -1,5 +1,6 @@
+import { CURRENCIES, moneyDigits } from '@tbl/domain';
 import { CircleAlert } from 'lucide-react';
-import { type ComponentProps, createContext, type ReactNode, useContext, useId } from 'react';
+import { type ComponentProps, createContext, type ReactNode, useContext, useId, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 
@@ -65,29 +66,54 @@ export function Select({ className, ...props }: ComponentProps<'select'>) {
   return <select {...useControl()} className={cn(control, 'pr-8', className)} {...props} />;
 }
 
-/** Whole rupiah with a numeric keypad. */
+/** An amount in the salon's currency. Rupiah has no decimals, ringgit takes sen. */
 export function MoneyInput({
   value,
   onValue,
   className,
   ...props
 }: Omit<ComponentProps<'input'>, 'value' | 'onChange'> & { value: number | null; onValue(v: number | null): void }) {
-  const { number } = useI18n();
+  const { currency } = useI18n();
+  const { symbol, decimals, group, point } = CURRENCIES[currency];
+  // With decimals the text is kept as typed, because "12." is on its way to "12.50".
+  const [typed, setTyped] = useState<string | null>(null);
+  const shown = value === null ? '' : moneyDigits(value, currency);
+  const read = (text: string): number | null => {
+    if (!decimals) return Number(text.replace(/\D/g, '').slice(0, 10)) || (/\d/.test(text) ? 0 : null);
+    const [whole = '', part = ''] = text.replaceAll(group, '').split(point);
+    return whole || part ? Number(whole || 0) * 10 ** decimals + Number(part.padEnd(decimals, '0')) : null;
+  };
   return (
     <div className="relative">
       <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground" aria-hidden>
-        Rp
+        {symbol}
       </span>
       <Input
-        inputMode="numeric"
+        inputMode={decimals ? 'decimal' : 'numeric'}
         autoComplete="off"
-        className={cn('tabular pl-10', className)}
-        value={value === null ? '' : number(value)}
-        onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-          onValue(digits ? Number(digits) : null);
-        }}
         {...props}
+        className={cn('tabular pl-11', className)}
+        value={typed !== null && read(typed) === value ? typed : shown}
+        onChange={(e) => {
+          let text = e.target.value;
+          if (decimals) {
+            // Commas group thousands here, so only the point starts the sen.
+            text = text.replace(/[^\d.]/g, '');
+            const dot = text.indexOf(point);
+            if (dot >= 0)
+              text = `${text.slice(0, dot).slice(0, 8)}${point}${text
+                .slice(dot + 1)
+                .replaceAll(point, '')
+                .slice(0, decimals)}`;
+            else text = text.slice(0, 8);
+          }
+          setTyped(decimals ? text : null);
+          onValue(read(text));
+        }}
+        onBlur={(e) => {
+          setTyped(null);
+          props.onBlur?.(e);
+        }}
       />
     </div>
   );

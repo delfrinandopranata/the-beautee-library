@@ -1,12 +1,15 @@
 // Recovery drill on this computer: build a salon through the API, export its database, restore the export into
 // a new database and prove that nothing is missing. It cannot reach Cloudflare.
 //   node scripts/recovery/drill.mjs [--port 8791] [--out docs/delivery/evidence/recovery-drill.json]
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+// Or restore a backup that backup.mjs made, also only on this computer:
+//   BACKUP_PASSPHRASE=… node scripts/recovery/drill.mjs --file private-exports/<file>.backup
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { localDatabase, openState, options, root, serve, wrangler } from '../local/server.mjs';
+import { open, passphrase } from './lib.mjs';
 import { verify } from './verify.mjs';
 
 const seconds = (from) => Math.round((performance.now() - from) / 100) / 10;
@@ -79,6 +82,38 @@ async function tryRestored(seen) {
   };
 }
 
+/** A copy that the comparison may try forbidden changes on. */
+function scratchCopy(state, work) {
+  const dir = resolve(state, 'v3/d1/miniflare-D1DatabaseObject');
+  const name = readdirSync(dir).find((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
+  // Recent writes may still be in the file next to the database, so both are copied.
+  for (const end of ['', '-wal']) if (existsSync(resolve(dir, name + end))) copyFileSync(resolve(dir, name + end), resolve(work, `scratch.sqlite${end}`));
+  return new DatabaseSync(resolve(work, 'scratch.sqlite'));
+}
+
+/** Opens an encrypted backup, restores it as D1 would and compares the result with the file itself. */
+export function drillFile(file) {
+  const work = mkdtempSync(resolve(tmpdir(), 'tbl-drill-'));
+  const startedAt = new Date();
+  const t = performance.now();
+  try {
+    const { header, plain } = open(readFileSync(file), passphrase());
+    const dump = resolve(work, 'restore.sql');
+    writeFileSync(dump, plain, { mode: 0o600 });
+    const state = resolve(work, 'restored');
+    wrangler(['d1', 'execute', localDatabase().binding, '--local', '--persist-to', state, '--file', dump]);
+    // The same file read by plain SQLite, without wrangler in between.
+    const source = new DatabaseSync(':memory:');
+    source.exec(`PRAGMA foreign_keys = OFF; BEGIN; ${plain.toString('utf8')}; COMMIT;`);
+    const [restored, scratch] = [openState(state), scratchCopy(state, work)];
+    const result = verify(source, restored, scratch, { real: true });
+    for (const db of [source, restored, scratch]) db.close();
+    return { header, startedAt, finishedAt: new Date(), seconds: seconds(t), passed: Object.values(result.checks).every(Boolean) && result.different.length === 0, ...result };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 export async function drill({ port = '8791', out }) {
   const work = mkdtempSync(resolve(tmpdir(), 'tbl-drill-'));
   const database = localDatabase();
@@ -114,11 +149,7 @@ export async function drill({ port = '8791', out }) {
     console.log('Comparing.');
     t = performance.now();
     const [a, b] = [openState(sourceState), openState(restoredState)];
-    const dir = resolve(restoredState, 'v3/d1/miniflare-D1DatabaseObject');
-    const name = readdirSync(dir).find((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
-    // Recent writes may still be in the file next to the database, so both are copied.
-    for (const end of ['', '-wal']) if (existsSync(resolve(dir, name + end))) copyFileSync(resolve(dir, name + end), resolve(work, `scratch.sqlite${end}`));
-    const scratch = new DatabaseSync(resolve(work, 'scratch.sqlite'));
+    const scratch = scratchCopy(restoredState, work);
     const result = verify(a, b, scratch);
     for (const db of [a, b, scratch]) db.close();
     const compareSeconds = seconds(t);
@@ -157,10 +188,15 @@ export async function drill({ port = '8791', out }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { port, out = 'docs/delivery/evidence/recovery-drill.json' } = options(process.argv.slice(2), ['port', 'out']);
-    const e = await drill({ port, out: resolve(root, out) });
+    const { port, file, out = 'docs/delivery/evidence/recovery-drill.json' } = options(process.argv.slice(2), ['port', 'out', 'file']);
+    const e = file ? drillFile(resolve(file)) : await drill({ port, out: resolve(root, out) });
     for (const [name, ok] of Object.entries({ ...e.checks, ...e.app })) console.log(`${ok ? 'ok    ' : 'FAILED'} ${name}`);
-    console.log(`${e.passed ? 'Passed' : 'FAILED'}. Recovery took ${e.elapsedSeconds.recoveryTotal} seconds for ${e.rows} rows. Result: ${out}`);
+    for (const [name, found] of Object.entries(e.wrong)) if (found.length) console.log(`       ${name}: ${found.length} contradictions, first ${found.slice(0, 5).join(', ')}`);
+    if (e.different.length) console.log(`       tables that differ: ${e.different.join(', ')}`);
+    if (file) {
+      console.log(`${e.passed ? 'Passed' : 'FAILED'}. Recovery took ${e.seconds} seconds for ${e.rows} rows. Anything newer than ${e.header.created} is not in this backup.`);
+      console.log(`For the System page: started ${e.startedAt.toISOString()}, finished ${e.finishedAt.toISOString()}, release ${e.header.release.slice(0, 12)}.`);
+    } else console.log(`${e.passed ? 'Passed' : 'FAILED'}. Recovery took ${e.elapsedSeconds.recoveryTotal} seconds for ${e.rows} rows. Result: ${out}`);
     process.exitCode = e.passed ? 0 : 1;
   } catch (e) {
     console.error(e.message);

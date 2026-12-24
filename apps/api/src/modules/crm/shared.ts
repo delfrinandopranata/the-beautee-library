@@ -16,14 +16,14 @@ export function compose(...parts: readonly (string | Statement)[]): Statement {
   return { sql: out, args };
 }
 
-/** Same expression as the index client_phone_key. A match is a hint for a person, never proof of identity. */
+/** The number without 0 or a country code. Same expression as the index client_phone_key. A match is a hint for a person, never proof of identity. */
 export const phoneKey = (alias: string) => {
   const digits = `replace(replace(replace(${alias}.phone,' ',''),'-',''),'+','')`;
-  return `CASE WHEN substr(${digits},1,1) = '0' THEN '62' || substr(${digits},2) ELSE ${digits} END`;
+  return `CASE WHEN substr(${digits},1,1) = '0' THEN substr(${digits},2) WHEN substr(${digits},1,2) IN ('62','60') THEN substr(${digits},3) ELSE ${digits} END`;
 };
 export function phoneDigits(value: string): string {
   const digits = value.replace(/[\s+-]/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  return digits.replace(/^(0|62|60)/, '');
 }
 
 /** Newest marketing choice of a client. Expects the client id column as text, for example "c.id". */
@@ -73,11 +73,20 @@ export const DAY = 86_400;
 
 /**
  * When a client adds earlier visits to an account, the points, rewards and follow-ups of those visits
- * go along. Used by the account area next to the visits, bills and consents it moves itself.
+ * go along, and so do a refusal and an open legal hold. Used by the account area next to the visits, bills and consents it moves itself.
  */
 export function adoptRelations(clientId: string, fromClient: string, visits: readonly string[]): Statement[] {
   const ids = JSON.stringify(visits);
   return [
+    // A refusal given without a visit, for example through the stop link, keeps its own date.
+    sql`INSERT INTO consents (id, client_id, purpose, granted, document, locale, actor, origin_client_id, at)
+        SELECT 'con_' || lower(hex(randomblob(16))), ${clientId}, k.purpose, 0, k.document, k.locale, k.actor, k.origin_client_id, k.at FROM consents k
+        WHERE k.client_id = ${fromClient} AND k.purpose IN ('private_photo','portfolio','marketing') AND k.granted = 0
+          AND k.rowid = (SELECT n.rowid FROM consents n WHERE n.client_id = k.client_id AND n.purpose = k.purpose ORDER BY n.at DESC, n.rowid DESC LIMIT 1)
+          AND NOT EXISTS (SELECT 1 FROM consents d WHERE d.client_id = ${clientId} AND d.purpose = k.purpose AND d.granted = 0 AND d.origin_client_id = k.origin_client_id AND d.at = k.at)`,
+    sql`INSERT INTO legal_holds (id, client_id, reason, note, actor, at)
+        SELECT 'hld_' || lower(hex(randomblob(16))), ${clientId}, h.reason, h.note, h.actor, h.at FROM legal_holds h WHERE h.client_id = ${fromClient} AND h.released_at IS NULL AND ${visits.length} > 0
+          AND NOT EXISTS (SELECT 1 FROM legal_holds d WHERE d.client_id = ${clientId} AND d.released_at IS NULL AND d.reason = h.reason AND d.at = h.at AND d.actor = h.actor)`,
     sql`UPDATE credit_accounts SET client_id = ${clientId} WHERE client_id = ${fromClient}
         AND id IN (SELECT account_id FROM credit_entries WHERE source IN (SELECT 'points:' || value FROM json_each(${ids})))`,
     sql`UPDATE points SET client_id = ${clientId} WHERE client_id = ${fromClient} AND (source IN (SELECT 'visit:' || value FROM json_each(${ids}))

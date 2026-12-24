@@ -1,7 +1,8 @@
 import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck, UserRound } from 'lucide-react';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
-import { PageHeader, Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
+import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
+import { Missing } from '@/components/page';
 import { Badge, Button, Empty, Failed, Loading, Menu, MenuItem, MenuLabel, Select, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
@@ -49,7 +50,7 @@ export default function StaffApp() {
             {open.map((r) => (
               <Route key={r.path} path={r.path} element={<r.component />} />
             ))}
-            <Route path="*" element={<PageHeader title={t('staff.not_here')} description={t('staff.not_here_hint')} />} />
+            <Route path="*" element={<Missing title={t('staff.not_here')}>{t('staff.not_here_hint')}</Missing>} />
           </Routes>
         </Suspense>
       </Frame>
@@ -96,7 +97,7 @@ function OutletPicker() {
   const all = session?.branches ?? [];
   if (all.length < 2) return <p className="truncate font-bold">{branch?.name}</p>;
   return (
-    <Select aria-label={t('common.outlet')} value={branch?.id ?? ''} onChange={(e) => setBranch(e.target.value)} className="max-w-56 font-bold">
+    <Select aria-label={t('common.outlet')} value={branch?.id ?? ''} onChange={(e) => setBranch(e.target.value)} className="min-w-28 max-w-56 font-bold">
       {all.map((b) => (
         <option key={b.id} value={b.id}>
           {b.name}
@@ -117,12 +118,22 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
   useEffect(() => {
     void scrollTo(0, 0);
   }, [pathname]);
+  // The menu is longer than most screens, so the open page is brought into view in it.
+  const side = useRef<HTMLElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the menu moves when another page opens
+  useEffect(() => {
+    const list = side.current;
+    const on = list?.querySelector<HTMLElement>('[aria-current=page]');
+    if (!list || !on) return;
+    const top = on.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (top < 0 || top + on.clientHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2;
+  }, [pathname]);
   const bar = nav.slice(0, 4);
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <SkipLink />
-      <aside className="no-print sticky top-0 hidden h-dvh overflow-y-auto border-r border-border bg-card px-3 py-5 lg:block">
-        <Link to="/team" className="mb-6 block px-3">
+      <aside ref={side} className="no-print sticky top-0 hidden h-dvh overflow-y-auto border-r border-border bg-card px-3 py-5 lg:block">
+        <Link to="/team" className="mb-6 flex min-h-11 items-center px-3">
           <Wordmark />
         </Link>
         <Groups nav={nav} />
@@ -130,10 +141,14 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
       <div className="flex min-w-0 flex-col">
         <StatusStrip />
         <header className="no-print sticky top-0 z-20 border-b border-border bg-background pt-safe">
-          <div className="flex min-h-16 items-center justify-between gap-3 px-4 lg:px-8">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 px-4 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <OutletPicker />
-              {session && session.environment !== 'production' && <Badge tone="attention">{session.environment}</Badge>}
+              {session && session.environment !== 'production' && (
+                <Badge tone="attention" className="max-[23rem]:hidden">
+                  {session.environment}
+                </Badge>
+              )}
             </div>
             <div className="flex items-center">
               <Bell />
@@ -170,29 +185,42 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
             aria-label={t('staff.quick')}
             className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden [body:has([data-dock])_&]:hidden"
           >
-            <ul className="grid grid-flow-col auto-cols-fr">
+            <ul className="flex px-1">
               {bar.map(({ path, nav: { icon: Icon, label } }) => (
-                <li key={path} className="min-w-0">
+                <li key={path} className="flex-auto">
                   <NavLink
                     to={`/team/${path}`}
                     className={({ isActive }) =>
-                      cn('flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm text-muted-foreground', isActive && 'font-bold text-foreground')
+                      cn(
+                        'flex min-h-14 min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                        isActive && 'font-bold text-foreground',
+                      )
                     }
                   >
                     {({ isActive }) => (
                       <>
-                        <span className={cn('rounded-full px-3 py-0.5', isActive && 'bg-secondary')}>
+                        <span className={cn('rounded-full px-[12px] py-0.5', isActive && 'bg-secondary')}>
                           <Icon className="size-5" aria-hidden />
                         </span>
-                        <span className="max-w-full truncate px-1">{t(label)}</span>
+                        {/* The bold copy keeps its room, so nothing shifts when a page opens. */}
+                        <span className="grid grid-cols-[auto]">
+                          <span className="col-start-1 row-start-1">{t(label)}</span>
+                          <span aria-hidden className="invisible col-start-1 row-start-1 font-bold">
+                            {t(label)}
+                          </span>
+                        </span>
                       </>
                     )}
                   </NavLink>
                 </li>
               ))}
-              <li>
-                <button type="button" onClick={() => setMore(true)} className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-sm text-muted-foreground">
-                  <MenuIcon className="size-6" aria-hidden /> {t('common.menu')}
+              <li className="flex-auto">
+                <button
+                  type="button"
+                  onClick={() => setMore(true)}
+                  className="flex min-h-14 w-full min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground"
+                >
+                  <MenuIcon className="size-[min(1.5rem,28px)]" aria-hidden /> {t('common.menu')}
                 </button>
               </li>
             </ul>

@@ -70,7 +70,7 @@ export function VisitView({
   /** The link that replaced the old one, shown after a move. The page keeps it, because a new link reloads the visit. */
   fresh: string;
 }) {
-  const { t, pick, date, time, zone, priceRange, idr, problem } = useI18n();
+  const { t, pick, date, time, zone, priceRange, money, problem } = useI18n();
   const [dialog, setDialog] = useState<'move' | 'cancel' | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const z = v.branch.timeZone;
@@ -96,7 +96,7 @@ export function VisitView({
       />
       <div className="grid gap-8">
         {waiting && v.deposit.required > 0 && (
-          <Note tone="attention" title={t('account.deposit_title', { amount: idr(left), time: `${date(v.holdExpires ?? 0, z)}, ${time(v.holdExpires ?? 0, z)}` })}>
+          <Note tone="attention" title={t('account.deposit_title', { amount: money(left), time: `${date(v.holdExpires ?? 0, z)}, ${time(v.holdExpires ?? 0, z)}` })}>
             <p>{t('account.deposit_hint', { code: v.code })}</p>
             {contact && (
               <p className="mt-2">
@@ -140,7 +140,7 @@ export function VisitView({
             <span>{t(v.priceState === 'estimate' ? 'account.estimate' : 'common.total')}</span>
             <span className="tabular">{priceRange(v.total, v.totalMax)}</span>
           </p>
-          {v.deposit.verified > 0 && <p className="text-muted-foreground">{t('account.deposit_received', { amount: idr(v.deposit.verified) })}</p>}
+          {v.deposit.verified > 0 && <p className="text-muted-foreground">{t('account.deposit_received', { amount: money(v.deposit.verified) })}</p>}
           {v.priceState === 'estimate' && !over && <p className="text-muted-foreground">{t('account.estimate_hint')}</p>}
         </section>
 
@@ -214,14 +214,12 @@ export function VisitView({
 }
 
 function ContactLink({ branch }: { branch: ClientVisit['branch'] }) {
-  const { t } = useI18n();
-  const wa = branch.whatsapp.replace(/\D/g, '');
+  const { t, dial } = useI18n();
+  const wa = dial(branch.whatsapp);
   return (
     <a
       className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4"
-      {...(wa
-        ? { href: `https://wa.me/${wa.startsWith('0') ? `62${wa.slice(1)}` : wa}`, target: '_blank', rel: 'noreferrer' }
-        : { href: `tel:${branch.phone.replace(/[^\d+]/g, '')}` })}
+      {...(wa ? { href: `https://wa.me/${wa}`, target: '_blank', rel: 'noreferrer' } : { href: `tel:${branch.phone.replace(/[^\d+]/g, '')}` })}
     >
       <Phone className="size-5" aria-hidden /> {t(wa ? 'account.whatsapp' : 'account.phone')}
     </a>

@@ -160,3 +160,31 @@ test.describe('as manager', () => {
     await expect(drawer.getByRole('button', { name: 'Keep as it is' })).toHaveCount(0);
   });
 });
+
+test('visits that overlap in one lane stand side by side, and each can be opened (TBL-014)', async ({ page }) => {
+  const a = await book('Ayu Sebelah', at(19, '09:00'), 'cut', 'rani');
+  const b = await book('Bunga Sebelah', at(19, '13:00'), 'cut', 'rani');
+  // A visit that ended early leaves its planned time on the calendar, and the next guest starts inside it.
+  await page.route(/\/v1\/.*\/calendar\?/, async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const shift = b.start - at(19, '09:20');
+    for (const x of [...body.visits.filter((v: { id: string }) => v.id === b.id), ...body.claims.filter((v: { visitId: string }) => v.visitId === b.id)]) {
+      x.starts -= shift;
+      x.ends -= shift;
+    }
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.goto(calendar(19, 'day'));
+  const first = page.locator(`[data-visit="${a.code}"]`).first();
+  const second = page.locator(`[data-visit="${b.code}"]`).first();
+  await expect(second).toBeVisible();
+  const [x, y] = [await first.boundingBox(), await second.boundingBox()];
+  if (!x || !y) throw new Error('no card');
+  expect(y.y).toBeLessThan(x.y + x.height);
+  expect(x.x + x.width).toBeLessThanOrEqual(y.x);
+  await checkPage(page);
+  await second.click();
+  await expect(page.getByRole('heading', { name: 'Bunga Sebelah' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});

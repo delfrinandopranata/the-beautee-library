@@ -1,8 +1,9 @@
-import { formatIdr, toLocal, zoneLabel } from '@tbl/domain';
+import { type Currency, formatMoney, internationalPhone, toLocal, zoneLabel } from '@tbl/domain';
 import type { Locale, MessageKey } from '@tbl/i18n';
 import { format } from '@tbl/i18n/format';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ApiFailure, setApiLocale } from './api.ts';
+import { useCurrency } from './currency.ts';
 import { recall, remember } from './store.ts';
 
 export type { MessageKey } from '@tbl/i18n';
@@ -19,7 +20,11 @@ interface I18n {
   t: T;
   /** Pick the current language and fall back to the other when one is empty. */
   pick(value: Bilingual | null | undefined): string;
-  idr(amount: number): string;
+  /** An amount in rupiah or sen, written in the salon's currency. */
+  money(amount: number): string;
+  currency: Currency;
+  /** The form of a phone number that WhatsApp expects. */
+  dial(phone: string): string;
   priceRange(min: number, max: number): string;
   number(n: number): string;
   /** All dates are formatted in the outlet's zone, never the device's. */
@@ -81,6 +86,9 @@ export function useBothLanguages(): boolean {
 
 export const translate = (locale: Locale, key: string, params?: Record<string, string | number>) => format(lookUp(locale, key) ?? key, params);
 
+/** Malaysian shops know the national code as DuitNow QR. It has the same format as QRIS. */
+const local = (text: string, currency: Currency) => (currency === 'MYR' ? text.replaceAll('QRIS', 'DuitNow QR') : text);
+
 function errorText(locale: Locale, code: string, requestId: string): string {
   const key = `error.${code}`;
   return dictionaries[locale]?.[key] ? translate(locale, key, { requestId }) : translate(locale, 'error.unknown', { requestId: requestId || code });
@@ -107,6 +115,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return l;
   });
   const [texts, more] = useState(0);
+  const currency = useCurrency();
   useEffect(() => {
     changed = () => more((n) => n + 1);
     return () => {
@@ -128,16 +137,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: new texts must reach every screen that already asked for one.
   const value = useMemo<I18n>(() => {
     const tag = tags[locale];
-    const t: T = (key, params) => translate(locale, key, params);
+    const t: T = (key, params) => local(translate(locale, key, params), currency);
+    const money = (n: number) => formatMoney(n, currency);
     const onDay = (date: string, style: keyof typeof STYLES) => new Intl.DateTimeFormat(tag, { ...STYLES[style], timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
     return {
       locale,
       setLocale,
       t,
       pick: (v) => (v ? v[locale] || v[locale === 'id' ? 'en' : 'id'] : ''),
-      idr: (n) => formatIdr(n, locale),
-      priceRange: (min, max) => (min === max ? formatIdr(min, locale) : `${formatIdr(min, locale)}–${formatIdr(max, locale)}`),
-      number: (n) => new Intl.NumberFormat(tag).format(n),
+      currency,
+      money,
+      dial: (phone) => internationalPhone(phone, currency),
+      priceRange: (min, max) => (min === max ? money(min) : `${money(min)}–${money(max)}`),
+      number: (n) => new Intl.NumberFormat(currency === 'MYR' ? 'en-MY' : tag).format(n),
       date: (instant, zone, style = 'medium') => onDay(toLocal(instant, zone).date, style),
       time: (instant, zone) => {
         const m = toLocal(instant, zone).minute;
@@ -145,9 +157,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       },
       zone: zoneLabel,
       localDate: (date, style = 'medium') => onDay(date, style),
-      problem: (e) => (e instanceof ApiFailure ? errorText(locale, e.code, e.requestId) : translate(locale, 'error.internal_error')),
+      problem: (e) => local(e instanceof ApiFailure ? errorText(locale, e.code, e.requestId) : translate(locale, 'error.internal_error'), currency),
     };
-  }, [locale, setLocale, texts]);
+  }, [locale, setLocale, texts, currency]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

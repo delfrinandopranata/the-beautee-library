@@ -17,6 +17,7 @@ export function ChooseTime({
   today,
   query,
   holding,
+  taken,
   onDate,
   onHold,
 }: {
@@ -26,10 +27,12 @@ export function ChooseTime({
   today: string;
   query: UseQueryResult<Availability>;
   holding: number | null;
+  /** Why the last chosen time could not be held. */
+  taken: string | null;
   onDate(d: string): void;
   onHold(start: number): void;
 }) {
-  const { t, localDate, time, zone, idr } = useI18n();
+  const { t, localDate, time, zone, money } = useI18n();
   const last = addDays(today, b.horizonDays);
   const [picked, setPicked] = useState<number | null>(null);
   // The strip shows the week around the chosen date.
@@ -89,12 +92,19 @@ export function ChooseTime({
       </section>
       <section aria-labelledby="hour" className="grid gap-4">
         <div>
-          <h2 id="hour">{t('booking.time')}</h2>
+          <h2 id="hour" tabIndex={-1} className="outline-none">
+            {t('booking.time')}
+          </h2>
           <p className="text-muted-foreground">{t('booking.zone', { branch: b.name, zone: zone(b.timeZone) })}</p>
         </div>
         <p role="status" className="sr-only">
           {query.data && !query.isFetching ? t('booking.times_found', { n: query.data.slots.length, date: localDate(date, 'full') }) : ''}
         </p>
+        {taken && (
+          <Note tone="attention" live>
+            {taken}
+          </Note>
+        )}
         <Loaded query={query} rows={2}>
           {(a) =>
             a.slots.length ? (
@@ -111,7 +121,7 @@ export function ChooseTime({
                       title={`${time(chosen.start, b.timeZone)}–${time(chosen.end, b.timeZone)}`}
                     >
                       {[...new Set(chosen.staff.flatMap((s) => (s.name ? [s.name] : [])))].join(', ')}
-                      {a.quote.deposit > 0 && <span className="block">{t('booking.deposit_note', { amount: idr(a.quote.deposit) })}</span>}
+                      {a.quote.deposit > 0 && <span className="block">{t('booking.deposit_note', { amount: money(a.quote.deposit) })}</span>}
                     </Note>
                   </div>
                 )}

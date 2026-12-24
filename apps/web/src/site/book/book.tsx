@@ -105,6 +105,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
   const asked = params.get('step');
   const step = asked === 'details' && held ? 'details' : (asked === 'time' || asked === 'details') && ready ? 'time' : 'services';
   const [notice, setNotice] = useState<string | null>(null);
+  const [taken, setTaken] = useState<string | null>(null);
   const [holding, setHolding] = useState<number | null>(null);
   const latest = useRef<string | null>(held?.holdId ?? null);
   /** The last hold that got no answer. Asking for it again returns that hold instead of finding the time taken by it. */
@@ -113,7 +114,14 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
   const to = (next: Plan, at: (typeof STEPS)[number], opts: { replace?: boolean; held?: Held } = {}) => {
     const p = writePlan(next);
     if (at !== 'services') p.set('step', at);
-    go({ pathname: '/book', search: `?${p}` }, { replace: opts.replace ?? false, preventScrollReset: opts.replace ?? false, state: opts.held ? { held: opts.held } : null });
+    go(
+      { pathname: '/book', search: `?${p}` },
+      {
+        replace: opts.replace ?? false,
+        preventScrollReset: opts.replace ?? false,
+        state: opts.held ? { held: opts.held } : null,
+      },
+    );
   };
 
   const times = useQuery({
@@ -140,6 +148,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
     if (!a || !slot) return;
     setHolding(start);
     setNotice(null);
+    setTaken(null);
     const body = { branchId: b.id, quoteId: a.quote.id, offerId: slot.offerId, replaces: latest.current };
     const print = JSON.stringify(body);
     if (asking.current?.print !== print) asking.current = { print, key: crypto.randomUUID() };
@@ -150,9 +159,13 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
       to({ ...plan, date }, 'details', { held: { ...h, quote: a.quote, staff: slot.staff.map((s) => s.name) } });
     } catch (e) {
       // The page keeps every choice. Only the times are read again.
-      setNotice(problem(e));
+      setTaken(problem(e));
       if (!unanswered(e)) asking.current = null;
       if (e instanceof ApiFailure && e.status === 409) await times.refetch();
+      // The button that was pressed is gone, so the keyboard continues at the times that are left.
+      const hours = document.getElementById('hour');
+      hours?.focus({ preventScroll: true });
+      hours?.scrollIntoView({ block: 'start' });
     } finally {
       setHolding(null);
     }
@@ -185,8 +198,10 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
             today={today}
             query={times}
             holding={holding}
+            taken={taken}
             onDate={(d) => {
               setNotice(null);
+              setTaken(null);
               to({ ...plan, date: d }, 'time', { replace: true });
             }}
             onHold={hold}

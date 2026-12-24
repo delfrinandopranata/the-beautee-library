@@ -13,7 +13,7 @@ const DAY = 86_400;
 /** The planning steps of docs/platform/CLOUDFLARE.md: look at 70%, optional work waits at 85%, online booking pauses at 95%. */
 const LOOK_AT = 0.7;
 /** Recent records compared with the books. Bounded, so opening the page never reads the whole history. */
-const RECENT = 1000;
+const RECENT = 500;
 
 /** Everything a recovery drill has to prove. */
 export const DRILL_CHECKS = ['bookings', 'claims', 'consents', 'deposits', 'journals', 'relations', 'protections'] as const;
@@ -62,7 +62,7 @@ export function opsRoutes(app: App): void {
               FROM outbox o LEFT JOIN branches b ON b.id = o.branch_id WHERE o.state = 'dead' ORDER BY o.due_at DESC LIMIT 50`,
           // The clean-up comes round within an hour. A hold that is still there later means it does not run.
           sql`SELECT COUNT(*) AS n, MIN(hold_expires) AS since FROM visits WHERE state = 'held' AND hold_expires < ${ctx.now - 3 * HOUR}`,
-          sql`SELECT t.state, COUNT(*) AS n, MIN(t.created_at) AS since FROM tenders t WHERE t.branch_id IN (SELECT id FROM branches) AND (
+          sql`SELECT t.state, COUNT(*) AS n, MIN(t.created_at) AS since FROM tenders t WHERE t.branch_id IN (SELECT id FROM branches) AND t.state IN ('pending','unmatched') AND (
                 (t.state = 'pending' AND t.created_at < ${ctx.now - HOUR})
                 OR (t.state = 'unmatched' AND t.amount > (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state <> 'failed'))) GROUP BY t.state`,
           sql`SELECT

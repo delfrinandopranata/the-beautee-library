@@ -41,7 +41,7 @@ interface Drawers {
 
 /** One shift of the cash drawer: open, move, count, close. */
 export default function Drawer() {
-  const { t, idr, localDate, time } = useI18n();
+  const { t, money, localDate, time } = useI18n();
   const { timeZone } = useBranch();
   const query = useOutletQuery<Drawers>('drawers');
   return (
@@ -73,9 +73,9 @@ export default function Drawer() {
                               {t('pos.matches')}
                             </Badge>
                           ) : (
-                            <Badge tone="attention">{t(p.variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: idr(Math.abs(p.variance)) })}</Badge>
+                            <Badge tone="attention">{t(p.variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: money(Math.abs(p.variance)) })}</Badge>
                           )}
-                          <span className="tabular font-bold">{idr(p.counted)}</span>
+                          <span className="tabular font-bold">{money(p.counted)}</span>
                         </>
                       }
                     />
@@ -91,7 +91,7 @@ export default function Drawer() {
 }
 
 function Opening({ last }: { last: number }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const [opening, setOpening] = useState<number | null>(null);
   const [difference, setDifference] = useState<'1010' | '3000'>('1010');
@@ -100,7 +100,7 @@ function Opening({ last }: { last: number }) {
   return (
     <Section title={t('pos.open_drawer')}>
       <form className="grid max-w-md gap-5" onSubmit={onSubmit(() => open.run({ path: at('drawers'), body: { opening, difference } }))}>
-        <Field label={t('pos.float')} hint={t('pos.float_hint', { amount: idr(last) })}>
+        <Field label={t('pos.float')} hint={t('pos.float_hint', { amount: money(last) })}>
           <MoneyInput value={opening} onValue={setOpening} />
         </Field>
         {moved && (
@@ -125,7 +125,7 @@ function Opening({ last }: { last: number }) {
 }
 
 function Shift({ data: d, current: c }: { data: Drawers; current: Current }) {
-  const { t, idr, time, pick } = useI18n();
+  const { t, money, time, pick } = useI18n();
   const { timeZone } = useBranch();
   const at = useOutletPath();
   const [move, setMove] = useState<'in' | 'out' | null>(null);
@@ -137,7 +137,7 @@ function Shift({ data: d, current: c }: { data: Drawers; current: Current }) {
     <>
       <Section
         title={t('pos.drawer_open')}
-        hint={t('pos.drawer_open_hint', { time: time(c.openedAt, timeZone), name: c.openedBy ?? '', amount: idr(c.opening) })}
+        hint={t('pos.drawer_open_hint', { time: time(c.openedAt, timeZone), name: c.openedBy ?? '', amount: money(c.opening) })}
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setMove('in')}>
@@ -164,7 +164,7 @@ function Shift({ data: d, current: c }: { data: Drawers; current: Current }) {
                 end={
                   <span className="tabular font-bold">
                     {m.kind === 'in' ? '+' : '−'}
-                    {idr(m.amount)}
+                    {money(m.amount)}
                   </span>
                 }
               />
@@ -236,7 +236,7 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
 }
 
 function Difference({ current: c }: { current: Current }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const [note, setNote] = useState('');
@@ -245,8 +245,8 @@ function Difference({ current: c }: { current: Current }) {
   const variance = c.variance ?? 0;
   return (
     <Section
-      title={t(variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: idr(Math.abs(variance)) })}
-      hint={t('pos.difference_hint', { counted: idr(c.counted ?? 0), expected: idr(c.expected ?? 0), name: c.countedBy ?? '' })}
+      title={t(variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: money(Math.abs(variance)) })}
+      hint={t('pos.difference_hint', { counted: money(c.counted ?? 0), expected: money(c.expected ?? 0), name: c.countedBy ?? '' })}
     >
       {c.note && <Note className="mb-4">{c.note}</Note>}
       {can('drawer.approve') ? (

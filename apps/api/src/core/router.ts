@@ -1,7 +1,8 @@
+import { isLocalDate } from '@tbl/domain';
 import type { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as z from 'zod';
-import { assertSameOrigin, issueGuest, type Resolved, resolveActor, rotateSession } from './auth.ts';
+import { assertSameOrigin, clientAddress, issueGuest, type Resolved, replaceToken, resolveActor, retireToken } from './auth.ts';
 import { type Command, fingerprint, runCommand } from './command.ts';
 import type { Ctx, Locale } from './context.ts';
 import { newId, safeEqual } from './crypto.ts';
@@ -93,7 +94,7 @@ export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: P
   const now = Math.floor(Date.now() / 1000);
   const db = new Db(env.DB);
   const requestId = newId('req');
-  const resolved: Resolved = anonymous ? { actor: { kind: 'guest', id: '', csrf: '' }, rotate: false } : await resolveActor(db, env, req, now);
+  const resolved: Resolved = anonymous ? { actor: { kind: 'guest', id: '', csrf: '' }, renew: null } : await resolveActor(db, env, req, now);
   const wanted = req.headers.get('X-Locale') ?? req.headers.get('Accept-Language') ?? '';
   const ctx: Ctx = {
     env,
@@ -102,12 +103,13 @@ export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: P
     requestId,
     locale: (/^en\b/i.test(wanted) ? 'en' : 'id') satisfies Locale,
     now,
-    ip: req.headers.get('CF-Connecting-IP') ?? '0.0.0.0',
+    ip: clientAddress(req),
     req,
     setHeader: (n, v) => headers.push([n, v]),
     defer: (p) => exec.waitUntil(p),
   };
-  if (resolved.rotate) await rotateSession(ctx);
+  if (resolved.renew === 'replace') await replaceToken(ctx);
+  if (resolved.renew === 'retire') await retireToken(ctx);
   return ctx;
 }
 
@@ -195,6 +197,9 @@ export function failure(error: unknown, requestId: string, headers: [string, str
 
 type AnyInput = Input<Shape, Shape, Shape>;
 
+/** Not signed in, not allowed, locked, or asking too often. Worth seeing in the log when they pile up. */
+const REFUSED = new Set<number>([401, 403, 423, 429]);
+
 function mount(
   app: App,
   method: Method,
@@ -241,6 +246,17 @@ function mount(
       response = out.body instanceof Response ? complete(out.body, ctx.requestId, headers) : respond(out.status, out.body, ctx.requestId, headers);
     } catch (error) {
       response = failure(error, ctx?.requestId ?? newId('req'), headers);
+      if (error instanceof ApiError && REFUSED.has(error.status))
+        log('warn', 'request_refused', {
+          requestId: response.headers.get('X-Request-Id'),
+          status: error.status,
+          code: error.code,
+          method,
+          // The pattern, not the address, which can hold a private link.
+          route: spec.path,
+          actor: ctx?.actor.kind ?? null,
+          userId: ctx && 'userId' in ctx.actor ? ctx.actor.userId : null,
+        });
     }
     if (ctx) recordUsage(ctx, spec.path, response.status, Date.now() - started);
     return response;
@@ -282,7 +298,10 @@ export const id = z
 export const text = (max: number) => z.string().trim().max(max);
 export const required = (max: number) => z.string().trim().min(1).max(max);
 export const money = z.number().int().min(0).max(1_000_000_000);
-export const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const localDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isLocalDate, 'invalid_date');
 export const instant = z.number().int().min(0).max(9_999_999_999);
 export const minuteOfDay = z.number().int().min(0).max(1440);
 export const version = z.number().int().min(1);

@@ -1,10 +1,11 @@
-import { addDays } from '@tbl/domain';
+import { addDays, toDecimal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, localDate, obj, read, required, write } from '../../core/router.ts';
+import { getBranch } from '../branches.ts';
 import { csvFile } from './books.ts';
 import { checkPeople } from './cart.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
@@ -301,12 +302,14 @@ export function payoutRoutes(app: App): void {
       const rows = await ctx.db.all<{ staff: string; commission: number; adjustments: number; tips: number; total: number; minutes: number | null }>(
         sql`SELECT s.name AS staff, t.commission, t.adjustments, t.tips, t.total, t.minutes_worked AS minutes FROM payout_statements t JOIN staff s ON s.id = t.staff_id WHERE t.period_id = ${p.id} ORDER BY s.name`,
       );
+      const { currency } = await getBranch(ctx, params.branchId);
+      const amount = (v: number) => toDecimal(v, currency);
       return csvFile(
         ctx,
         params.branchId,
         `payout-${p.date_from}-${p.date_to}`,
-        ['name', 'from', 'to', 'commission', 'adjustments', 'tips', 'total', 'approved_minutes'],
-        rows.map((r) => [r.staff, p.date_from, p.date_to, r.commission, r.adjustments, r.tips, r.total, r.minutes]),
+        ['name', 'from', 'to', 'commission', 'adjustments', 'tips', 'total', 'currency', 'approved_minutes'],
+        rows.map((r) => [r.staff, p.date_from, p.date_to, amount(r.commission), amount(r.adjustments), amount(r.tips), amount(r.total), currency, r.minutes]),
       );
     },
   });

@@ -69,6 +69,12 @@ export function consentWrites(ctx: Ctx, clientId: string, visitId: string | null
   );
 }
 
+/** The terms and deposit someone saw have to be the ones in force now, or they look at them again. */
+async function assertTerms(ctx: Ctx, branchId: string, policyId: string | null, total: number, deposit: number): Promise<void> {
+  const [policy, deposits] = await Promise.all([currentPolicy(ctx, branchId), featureOn(ctx, branchId, 'deposits')]);
+  if ((policy?.id ?? null) !== policyId || (deposits && policy ? depositRequired(policy.rules, total) : 0) !== deposit) throw conflict('quote_changed');
+}
+
 const visitParams = lazy(() => z.object({ id }));
 const deskParams = lazy(() => z.object({ branchId: id, id }));
 /** Ids separated by commas. An empty place means anyone suitable. */
@@ -170,6 +176,7 @@ export function bookingRoutes(app: App): void {
       const items = await priceSelections(ctx, b.id, quote.s);
       const view = quoteView(items);
       if (view.total !== quote.t || view.totalMax !== quote.m || items.some((i, n) => i.version.id !== quote.v[n])) throw conflict('quote_changed');
+      await assertTerms(ctx, b.id, quote.p, view.total, quote.d);
       const ignoreVisits = body.replaces ? [body.replaces] : [];
       const { placement, rev } = await placeAt(ctx, b, items, Number(body.offerId.slice(3)), { ignoreVisits });
       const hold = holdWrites(ctx, {
@@ -239,6 +246,7 @@ export function bookingRoutes(app: App): void {
       if (v.state === 'confirmed') throw conflict('already_submitted');
       if (v.state !== 'held' || v.hold_expires <= ctx.now) throw conflict('hold_expired');
       if (v.quote_total !== body.acceptTotal || v.policy_id !== body.policyId) throw conflict('quote_changed');
+      await assertTerms(ctx, v.branch_id, v.policy_id, v.quote_total, v.deposit_required);
       const policy = v.policy_id ? await ctx.db.one<{ terms_id: string; terms_en: string }>(sql`SELECT terms_id, terms_en FROM policies WHERE id = ${v.policy_id}`) : null;
       const signedIn = ctx.actor.kind === 'client' ? ctx.actor.clientId : null;
       if (!signedIn && !body.contact) throw invalid('contact_required');

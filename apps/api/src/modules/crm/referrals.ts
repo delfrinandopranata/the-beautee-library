@@ -42,13 +42,10 @@ export function referralRoutes(app: App): void {
       const v = await clientVisit(ctx, params.id);
       const o = await offer(ctx, v);
       if (!v.client_id || !o.enabled) return { enabled: false, reward: 0, minSale: 0, code: null, canShare: false, canEnter: false, entered: null, friends: 0 };
-      const row = await ctx.db.one<{ code: string | null; done: number; entered: string | null; before: number; friends: number }>(
-        compose(
-          sql`SELECT (SELECT code FROM referral_codes WHERE client_id = ${v.client_id}) AS code, EXISTS (SELECT 1 FROM visits WHERE client_id = ${v.client_id} AND state = 'completed') AS done,
-            (SELECT state FROM referrals WHERE referred_id = ${v.client_id}) AS entered, (SELECT COUNT(*) FROM referrals WHERE referrer_id = ${v.client_id} AND state = 'rewarded') AS friends, `,
-          beenBefore(v.client_id),
-          ' AS before',
-        ),
+      // Only this record is looked at. Matching a phone number here would tell a stranger who is a client.
+      const row = await ctx.db.one<{ code: string | null; done: number; entered: string | null; friends: number }>(
+        sql`SELECT (SELECT code FROM referral_codes WHERE client_id = ${v.client_id}) AS code, EXISTS (SELECT 1 FROM visits WHERE client_id = ${v.client_id} AND state = 'completed') AS done,
+            (SELECT state FROM referrals WHERE referred_id = ${v.client_id}) AS entered, (SELECT COUNT(*) FROM referrals WHERE referrer_id = ${v.client_id} AND state = 'rewarded') AS friends`,
       );
       return {
         enabled: true,
@@ -56,7 +53,7 @@ export function referralRoutes(app: App): void {
         minSale: o.minSale,
         code: row?.code ?? null,
         canShare: row?.done === 1,
-        canEnter: !row?.entered && !row?.before && ['confirmed', 'arrived', 'in_service'].includes(v.state),
+        canEnter: !row?.entered && !row?.done && ['confirmed', 'arrived', 'in_service'].includes(v.state),
         entered: row?.entered ?? null,
         friends: row?.friends ?? 0,
       };

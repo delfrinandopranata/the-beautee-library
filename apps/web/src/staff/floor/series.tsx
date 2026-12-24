@@ -196,7 +196,7 @@ function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from
 }
 
 function SeriesCancel({ seriesId, from, visits, onClose, onReload }: { seriesId: string; from: number; visits: SeriesView['visits']; onClose(): void; onReload(): void }) {
-  const { t, idr, date, time } = useI18n();
+  const { t, money, date, time } = useI18n();
   const b = useBranch();
   const [reason, setReason] = useState<'client' | 'salon'>('client');
   const save = useAction({ refresh: visitLists(b.id), success: 'desk.series_cancelled', onDone: onClose });
@@ -230,7 +230,7 @@ function SeriesCancel({ seriesId, from, visits, onClose, onReload }: { seriesId:
               <span>
                 {date(v.starts, b.timeZone)}, {time(v.starts, b.timeZone)}
               </span>
-              {v.fee[reason] > 0 && <span>{idr(v.fee[reason])}</span>}
+              {v.fee[reason] > 0 && <span>{money(v.fee[reason])}</span>}
             </li>
           ))}
         </ul>
@@ -244,7 +244,7 @@ function SeriesCancel({ seriesId, from, visits, onClose, onReload }: { seriesId:
           ]}
         />
         <Note tone={fee ? 'attention' : 'info'} live>
-          {fee ? t('desk.fee', { amount: idr(fee) }) : t('desk.fee_none')}
+          {fee ? t('desk.fee', { amount: money(fee) }) : t('desk.fee_none')}
         </Note>
       </div>
     </Sheet>

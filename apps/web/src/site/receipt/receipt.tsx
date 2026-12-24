@@ -12,7 +12,7 @@ import { useLinkToken } from '../account/parts.tsx';
 /** A client's own receipt. Access is the visit itself: their account or their private link. */
 export default function ClientReceipt() {
   const { visitId = '' } = useParams();
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { width, controls } = usePaper();
   const link = useLinkToken();
   const query = useQuery({
@@ -38,7 +38,7 @@ export default function ClientReceipt() {
             <>
               {r.totals.due > 0 && (
                 <Note tone="attention" className="no-print mb-5">
-                  {t('pos.receipt_due', { amount: idr(r.totals.due) })}
+                  {t('pos.receipt_due', { amount: money(r.totals.due) })}
                 </Note>
               )}
               {controls}

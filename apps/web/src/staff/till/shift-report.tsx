@@ -33,7 +33,7 @@ interface Report {
 
 export default function ShiftReport() {
   const { drawerId = '' } = useParams();
-  const { t, idr, localDate, time } = useI18n();
+  const { t, money, localDate, time } = useI18n();
   const { width, controls } = usePaper();
   const query = useOutletQuery<Report>(`drawer:${drawerId}`, `drawers/${drawerId}/report`);
   return (
@@ -60,21 +60,21 @@ export default function ShiftReport() {
               </dl>
               <PaperRule />
               <dl>
-                <PaperRow label={t('pos.float')} value={idr(r.opening)} />
-                <PaperRow label={t('pos.s.cash_sales')} value={idr(r.cashSales)} />
-                <PaperRow label={t('pos.s.cash_refunds')} value={`−${idr(r.cashRefunds)}`} />
-                <PaperRow label={t('pos.cash_in')} value={idr(r.cashIn)} />
-                <PaperRow label={t('pos.cash_out')} value={`−${idr(r.cashOut)}`} />
-                <PaperRow label={t('pos.s.expected')} value={idr(r.expected)} strong />
-                <PaperRow label={t('pos.counted_cash')} value={idr(r.counted)} strong />
-                <PaperRow label={t('pos.s.difference')} value={r.variance < 0 ? `−${idr(-r.variance)}` : idr(r.variance)} strong />
+                <PaperRow label={t('pos.float')} value={money(r.opening)} />
+                <PaperRow label={t('pos.s.cash_sales')} value={money(r.cashSales)} />
+                <PaperRow label={t('pos.s.cash_refunds')} value={`−${money(r.cashRefunds)}`} />
+                <PaperRow label={t('pos.cash_in')} value={money(r.cashIn)} />
+                <PaperRow label={t('pos.cash_out')} value={`−${money(r.cashOut)}`} />
+                <PaperRow label={t('pos.s.expected')} value={money(r.expected)} strong />
+                <PaperRow label={t('pos.counted_cash')} value={money(r.counted)} strong />
+                <PaperRow label={t('pos.s.difference')} value={r.variance < 0 ? `−${money(-r.variance)}` : money(r.variance)} strong />
               </dl>
               {r.moves.length > 0 && (
                 <>
                   <PaperRule />
                   <dl>
                     {r.moves.map((m, i) => (
-                      <PaperRow key={`${m.at}-${String(i)}`} label={`${time(m.at, r.timeZone)} ${m.reason}`} value={m.kind === 'in' ? idr(m.amount) : `−${idr(m.amount)}`} />
+                      <PaperRow key={`${m.at}-${String(i)}`} label={`${time(m.at, r.timeZone)} ${m.reason}`} value={m.kind === 'in' ? money(m.amount) : `−${money(m.amount)}`} />
                     ))}
                   </dl>
                 </>
@@ -85,7 +85,7 @@ export default function ShiftReport() {
                   <p className="font-bold">{t('pos.s.others')}</p>
                   <dl>
                     {r.others.map((o) => (
-                      <PaperRow key={o.channel} label={`${t(CHANNEL_LABEL[o.channel])} (${o.n})`} value={idr(o.amount)} />
+                      <PaperRow key={o.channel} label={`${t(CHANNEL_LABEL[o.channel])} (${o.n})`} value={money(o.amount)} />
                     ))}
                   </dl>
                 </>

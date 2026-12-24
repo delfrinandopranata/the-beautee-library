@@ -1,4 +1,4 @@
-/** Money is always whole rupiah held in a safe integer. */
+/** Money is always a whole number of the smallest unit, rupiah or sen, held in a safe integer. */
 export class MoneyError extends RangeError {}
 
 export function idr(value: number): number {
@@ -188,10 +188,4 @@ export function reversal(original: number, base: number, returned: number, done:
 
 export function expectedCash(d: { opening: number; cashSales: number; cashRefunds: number; cashIn: number; cashOut: number }): number {
   return d.opening + d.cashSales + d.cashIn - d.cashRefunds - d.cashOut;
-}
-
-/** Rupiah is written with dots in both languages. The number formatter of the runtime gives the same text but is slow to start. */
-export function formatIdr(amount: number, _locale: 'id' | 'en' = 'id'): string {
-  const digits = String(Math.round(Math.abs(amount))).replace(/\B(?=(\d{3})+$)/g, '.');
-  return `${amount < 0 ? '−' : ''}Rp${digits}`;
 }

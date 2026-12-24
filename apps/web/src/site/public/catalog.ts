@@ -1,3 +1,5 @@
+import type { Currency } from '@tbl/domain';
+import { setCurrency } from '@/lib/currency';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { get } from '@/lib/api';
@@ -40,6 +42,7 @@ export interface Specialist {
 }
 export interface Outlet {
   id: string;
+  currency: Currency;
   slug: string;
   name: string;
   timeZone: string;
@@ -69,19 +72,26 @@ export interface Catalog {
   policy: { id: string; rules: { freeCancelMinutes: number; lateCancelFeeBps: number; noShowFeeBps: number; graceMinutes: number }; terms: Bilingual } | null;
 }
 
+async function loadCatalog(slug: string | null | undefined): Promise<Catalog> {
+  const c = await get<Catalog>(`/v1/catalog${slug ? `?branch=${slug}` : ''}`);
+  // Prices are shown the moment the menu arrives, which can be before the session does.
+  if (c.branch) setCurrency(c.branch.currency);
+  return c;
+}
+
 /** The published menu of the outlet named in ?branch, or of the first open outlet. */
 export function useCatalog() {
   const [params] = useSearchParams();
   const asked = params.get('branch') ?? '';
   const slug = /^[a-z0-9-]{1,60}$/.test(asked) ? asked : '';
-  return useQuery({ queryKey: ['catalog', slug], queryFn: () => get<Catalog>(`/v1/catalog${slug ? `?branch=${slug}` : ''}`), staleTime: 60_000 });
+  return useQuery({ queryKey: ['catalog', slug], queryFn: () => loadCatalog(slug), staleTime: 60_000 });
 }
 
 /** The price in words the client can rely on: a range or a consultation is never shown as a final amount. */
 export function usePrice() {
-  const { t, idr, priceRange } = useI18n();
+  const { t, money, priceRange } = useI18n();
   return (s: Pick<Service, 'priceType' | 'priceMin' | 'priceMax'>) =>
-    s.priceType === 'consultation' ? (s.priceMin > 0 ? t('site.price_from', { price: idr(s.priceMin) }) : t('site.price_consult')) : priceRange(s.priceMin, s.priceMax);
+    s.priceType === 'consultation' ? (s.priceMin > 0 ? t('site.price_from', { price: money(s.priceMin) }) : t('site.price_consult')) : priceRange(s.priceMin, s.priceMax);
 }
 
 export function duration(t: T, minutes: number): string {

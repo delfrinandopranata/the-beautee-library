@@ -213,7 +213,7 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
                   j.reversed ? (
                     <Badge>{t('fin.reversed')}</Badge>
                   ) : (
-                    j.sourceType === 'manual' &&
+                    ['manual', 'expense'].includes(j.sourceType) &&
                     can('ledger.manage') && (
                       <Button variant="link" onClick={() => setReverse(j)}>
                         {t('fin.reverse')}
@@ -334,7 +334,7 @@ interface EntryDraft {
 const entry = (side: EntryDraft['side']): EntryDraft => ({ id: crypto.randomUUID(), account: '', side, amount: null });
 
 function JournalSheet({ accounts, onClose }: { accounts: Account[]; onClose(): void }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const [date, setDate] = useState(today);
@@ -410,7 +410,7 @@ function JournalSheet({ accounts, onClose }: { accounts: Account[]; onClose(): v
           <Plus aria-hidden /> {t('fin.add_entry')}
         </Button>
       </div>
-      {off !== 0 && <Note tone="attention">{t('fin.off_by', { amount: idr(Math.abs(off)) })}</Note>}
+      {off !== 0 && <Note tone="attention">{t('fin.off_by', { amount: money(Math.abs(off)) })}</Note>}
     </FormSheet>
   );
 }

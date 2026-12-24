@@ -11,7 +11,23 @@
 | Payment | Cash and manual merchant verification initially | Merchant credentials and automatic reconciliation are validated |
 | Daily allowance | 80% for production, 20% for preview. Public booking pauses at 95% (2026-12-24, TBL-094) | Measured use shows another split, or a second outlet opens |
 | Losing a race for a place | The server looks for another free person or chair up to three times before it refuses (2026-12-24, TBL-032) | Logs show repeated retries |
+| Currency | One per salon, rupiah or ringgit, because all outlets share one price list. Amounts are whole rupiah or sen (2026-12-24, TBL-005). Alternative: a price list per outlet. The owner may switch until a visit, bill or delivery exists. Prices then keep the number they were typed with, as new versions. Cash totals are not rounded to 5 sen. Rollback: migration 0015 only replaces the column check | Outlets in two countries share one installation |
 | Unbilled visits | `visits.billed`, kept by triggers on invoices, instead of a search through recent invoices (2026-12-24, TBL-094). Rollback: drop the triggers, index and column and restore the search | A visit may have several bills |
 | Private media | Disabled by default | Access controls, lawful basis, retention and approved storage are demonstrated |
 
 For each change record the date, owner or agent, alternative considered, rationale, effect on existing records, rollback method and affected task IDs. Actual fee schedules, refund terms, hours, staffing and private-data policy remain salon inputs.
+
+## Security review, 24 December 2026
+
+Made by the security thread. Each can be undone by reverting the commit that names the task.
+
+| Topic | Choice | Considered | Effect on existing records | Tasks |
+|---|---|---|---|---|
+| Access to private care records | Only owners, managers and practitioners can hold a grant | Let a manager decide for reception | Open grants of other roles stop working | TBL-007, TBL-055 |
+| Session change | The old token works until 60 seconds after the new one is used | Change the token without a pause, which signed people out | None | TBL-006 |
+| Lost authenticator | An owner's link plus the password. New recovery codes, other sessions end | Reset both at once, which lets one link open an account | None | TBL-006 |
+| Terms that change after a quote | The client reads the new terms before the hold or the booking | Honour the old quote for 30 minutes | None | TBL-034 |
+| Wrong approved expense | Finance reverses its journal | Edit or delete the expense | None, the original stays | TBL-079 |
+| Statement line seen before | It becomes an exception and is not posted again | Refuse the whole statement | None | TBL-069 |
+| Backups | Encrypted file made by the owner, with a restore drill | A scheduled copy to R2, which the Free operating plan keeps off | None | TBL-096 |
+| Ended invitations, queue entries without a visit | Removed after 30 days, the owner can change it | Keep them | Older ones are removed by the next runs | TBL-091 |

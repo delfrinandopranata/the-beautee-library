@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/chrome';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Badge, Button, Empty, Loaded, Loading } from '@/components/ui';
 import { get } from '@/lib/api';
+import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { Page, SignInNeeded, useClient } from './parts.tsx';
@@ -53,7 +54,7 @@ function Inbox() {
               <ul className="border-t border-border">
                 {items.map((n) => {
                   const to = target(n);
-                  const zone = n.timeZone ?? 'Asia/Jakarta';
+                  const zone = n.timeZone ?? homeZone();
                   return (
                     <li key={n.id} className="grid gap-1 border-b border-border py-4">
                       <p className="flex items-center gap-3 text-sm text-muted-foreground">

@@ -15,10 +15,10 @@ export function MenuLine({ service: s, to }: { service: Service; to: string }) {
   return (
     <li className="border-b border-border last:border-0">
       <Link to={to} className="group block py-4">
-        <span className="flex items-baseline gap-2">
+        <span className="flex flex-wrap items-baseline gap-x-2">
           <span className="min-w-0 text-lg font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
           <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
-          <span className="tabular shrink-0 font-bold">{price(s)}</span>
+          <span className="tabular ml-auto font-bold">{price(s)}</span>
         </span>
         <span className="mt-1 block max-w-prose text-muted-foreground">
           {duration(t, s.minutes)}
@@ -47,9 +47,9 @@ export function OutletSwitch({ catalog: c }: { catalog: Catalog }) {
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 export function OutletFacts({ outlet: b }: { outlet: Outlet }) {
-  const { t, pick, localDate } = useI18n();
+  const { t, pick, localDate, dial } = useI18n();
   const contact = [
-    b.whatsapp && { href: `https://wa.me/${b.whatsapp.replace(/\D/g, '')}`, label: t('site.whatsapp'), icon: MessageCircle },
+    b.whatsapp && { href: `https://wa.me/${dial(b.whatsapp)}`, label: t('site.whatsapp'), icon: MessageCircle },
     b.phone && { href: `tel:${b.phone.replace(/[^\d+]/g, '')}`, label: b.phone, icon: Phone },
     b.mapUrl && { href: b.mapUrl, label: t('site.open_map'), icon: MapPin },
   ].filter((x) => x !== '');

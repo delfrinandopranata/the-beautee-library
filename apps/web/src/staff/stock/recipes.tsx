@@ -82,7 +82,7 @@ export default function Recipes() {
 }
 
 function ServiceRow({ s, products, onEdit }: { s: Service; products: Product[]; onEdit(): void }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const { amount } = useAmount();
   const lines = s.recipe?.lines ?? [];
   return (
@@ -106,20 +106,20 @@ function ServiceRow({ s, products, onEdit }: { s: Service; products: Product[]; 
                 );
               })}
             </ul>
-            <p className="mt-1">{s.expectedCost === null ? t('stock.cost_unknown') : t('stock.cost_expected', { cost: idr(s.expectedCost) })}</p>
+            <p className="mt-1">{s.expectedCost === null ? t('stock.cost_unknown') : t('stock.cost_expected', { cost: money(s.expectedCost) })}</p>
           </>
         )
       }
       end={
-        <Button variant="outline" onClick={onEdit} aria-label={`${s.recipe ? t('stock.change_recipe') : t('stock.write_recipe')}: ${pick(s.name)}`}>
+        <Button variant="outline" onClick={onEdit} aria-label={`${t(s.recipe ? 'stock.change_recipe' : 'stock.write_recipe')}: ${pick(s.name)}`}>
           {s.recipe ? t('stock.change_recipe') : t('stock.write_recipe')}
         </Button>
       }
     >
       {s.actual && (
         <p className="mt-1 text-sm">
-          {s.actual.average === null ? t('stock.cost_actual_unknown', { n: s.actual.visits }) : t('stock.cost_actual', { cost: idr(s.actual.average), n: s.actual.visits })}
-          {s.actual.waste ? ` ${t('stock.cost_waste', { cost: idr(s.actual.waste) })}` : ''}
+          {s.actual.average === null ? t('stock.cost_actual_unknown', { n: s.actual.visits }) : t('stock.cost_actual', { cost: money(s.actual.average), n: s.actual.visits })}
+          {s.actual.waste ? ` ${t('stock.cost_waste', { cost: money(s.actual.waste) })}` : ''}
         </p>
       )}
     </Row>

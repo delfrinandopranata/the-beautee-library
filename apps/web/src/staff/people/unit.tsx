@@ -3,7 +3,8 @@ import { addDays, toInstant } from '@tbl/domain';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, Select, Sheet, Textarea } from '@/components/ui';
+import { LoadedPage, Missing } from '@/components/page';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -37,13 +38,22 @@ export default function UnitPage() {
   const all = useQuery(equipmentQuery(branch.id));
   const detail = useQuery({ queryKey: ['equipment', branch.id, unitId], queryFn: () => get<Detail>(`/v1/branches/${branch.id}/equipment/${unitId}`) });
   return (
-    <Loaded query={all}>
+    <LoadedPage query={all} title={t('ops.equipment')} back={<BackLink to="/team/equipment">{t('ops.equipment')}</BackLink>}>
       {(e) => {
         const u = e.units.find((x) => x.id === unitId);
-        if (!u) return <Empty title={t('ops.unit_gone')}>{t('ops.unit_gone_hint')}</Empty>;
-        return <Loaded query={detail}>{(d) => <View u={u} d={d} />}</Loaded>;
+        if (!u)
+          return (
+            <Missing title={t('ops.unit_gone')} back={<BackLink to="/team/equipment">{t('ops.equipment')}</BackLink>}>
+              {t('ops.unit_gone_hint')}
+            </Missing>
+          );
+        return (
+          <LoadedPage query={detail} title={u.name} back={<BackLink to="/team/equipment">{t('ops.equipment')}</BackLink>}>
+            {(d) => <View u={u} d={d} />}
+          </LoadedPage>
+        );
       }}
-    </Loaded>
+    </LoadedPage>
   );
 }
 
@@ -105,7 +115,7 @@ function View({ u, d }: { u: Unit; d: Detail }) {
             </List>
           )}
         </Section>
-        <aside>
+        <aside aria-label={t('ops.downtime')}>
           <Section title={t('ops.downtime')} hint={t('ops.downtime_hint')}>
             {u.blocks.length > 0 && (
               <List className="mb-3">

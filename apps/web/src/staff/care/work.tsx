@@ -3,7 +3,8 @@ import { CircleAlert, TabletSmartphone, UserRoundCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Facts, Loaded, Note, TabPanel, Tabs } from '@/components/ui';
+import { LoadedPage, Missing } from '@/components/page';
+import { Badge, Button, Facts, Note, TabPanel, Tabs } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { ApiFailure } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -25,7 +26,7 @@ export default function WorkPage() {
   // A visit that was handed on also disappears from a screen that is already open.
   if (q.error instanceof ApiFailure && (q.error.status === 403 || q.error.status === 404))
     return (
-      <Empty
+      <Missing
         title={t('care.gone')}
         action={
           can('visits.own') && (
@@ -36,9 +37,13 @@ export default function WorkPage() {
         }
       >
         {t('care.gone_hint')}
-      </Empty>
+      </Missing>
     );
-  return <Loaded query={q}>{(w) => <Screen key={w.id} w={w} receivedAt={q.dataUpdatedAt} />}</Loaded>;
+  return (
+    <LoadedPage query={q} title={t('care.day.title')}>
+      {(w) => <Screen key={w.id} w={w} receivedAt={q.dataUpdatedAt} />}
+    </LoadedPage>
+  );
 }
 
 function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {

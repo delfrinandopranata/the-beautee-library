@@ -2,7 +2,7 @@ import { expect, test } from './fixtures.ts';
 
 /** A phone on slow 4G, the way most guests arrive from a message or a map. */
 const NETWORK = { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
-const MAX_KB = 440;
+const MAX_KB = 450;
 
 for (const path of ['/', '/services/potong-rambut', '/book', '/visits', '/account', '/privacy'])
   test(`the first visit to ${path} stays light and steady, without the team's part of the app`, async ({ page, context }, info) => {

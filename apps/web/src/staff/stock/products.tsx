@@ -100,9 +100,9 @@ function Shelf({ data }: { data: ProductList }) {
 }
 
 function ProductRow({ p }: { p: Product }) {
-  const { t, idr, localDate } = useI18n();
+  const { t, money, localDate } = useI18n();
   const { amount } = useAmount();
-  const detail = [p.sku, p.kind === 'retail' && p.price !== null ? idr(p.price) : t(`stock.kind.${p.kind}`)].join(', ');
+  const detail = [p.sku, p.kind === 'retail' && p.price !== null ? money(p.price) : t(`stock.kind.${p.kind}`)].join(', ');
   return (
     <LinkRow
       to={`/team/stock/${p.id}`}

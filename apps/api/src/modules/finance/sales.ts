@@ -6,6 +6,7 @@ import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statem
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, money, obj, read, required, version, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
+import { compose, seenAt } from '../crm/shared.ts';
 import { returnWrites, sellWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
 import { type Cart, cartInput, checkClient, checkPeople, EMPTY_CART, type Quoted, quoteCart } from './cart.ts';
@@ -13,6 +14,7 @@ import { activateWrites, collected, depositEvents, depositPlan, getInvoice, type
 import { commissionOn, rulesOn } from './commission.ts';
 import { branchParams, itemParams, needAny, numberWrites, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, goodsCostWrites, journalWrites, reverseWrites } from './ledger.ts';
+import { PACKAGE_BILLED } from './prepaid-rules.ts';
 import { draftView, issuedView, type Snapshot } from './views.ts';
 
 const REVENUE = { service: ACCOUNT.service, product: ACCOUNT.retail, package: ACCOUNT.packages, membership: ACCOUNT.membership, gift: ACCOUNT.credit } as const;
@@ -95,6 +97,16 @@ async function issueWrites(
     versionGuard(inv),
     ...(q.visit ? [guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${q.visit.id} AND state = 'completed') = ${q.visit.version}`)] : []),
     ...(deposit?.held ? [deposit.guard] : []),
+    // The package visits priced above are still exactly the ones set aside for this visit.
+    ...(q.visit
+      ? [
+          guard(
+            'stale_version',
+            sql`(SELECT COUNT(*) FROM package_uses WHERE visit_id = ${q.visit.id} AND state <> 'released') = ${uses.length}
+              AND (SELECT COUNT(*) FROM package_uses WHERE state <> 'released' AND id IN (SELECT value FROM json_each(${JSON.stringify(uses)}))) = ${uses.length}`,
+          ),
+        ]
+      : []),
     ...insertMany(
       'invoice_lines',
       [
@@ -142,7 +154,14 @@ async function issueWrites(
       snapshot = ${JSON.stringify(snapshot)}, cart = NULL, issued_at = ${ctx.now}, settled_at = ${state === 'settled' ? ctx.now : null}, version = version + 1 WHERE id = ${inv.id}`,
     ...(q.promo ? [insert('promo_uses', { id: newId('pru'), promotion_id: q.promo.id, invoice_id: inv.id, client_id: inv.client_id, amount: q.promo.amount, at: ctx.now })] : []),
     ...(uses.length
-      ? [sql`UPDATE package_uses SET state = 'used', decided_at = ${ctx.now} WHERE state = 'reserved' AND id IN (SELECT value FROM json_each(${JSON.stringify(uses)}))`]
+      ? [
+          sql`UPDATE package_uses SET state = 'used', decided_at = ${ctx.now} WHERE state = 'reserved' AND id IN (SELECT value FROM json_each(${JSON.stringify(uses)}))`,
+          // Another visit of the same package may have been billed at the same moment, with the same rounding.
+          guard('stale_version', {
+            sql: `NOT EXISTS (SELECT 1 FROM (SELECT p.price, ${PACKAGE_BILLED} FROM packages p WHERE p.id IN (SELECT package_id FROM package_uses WHERE id IN (SELECT value FROM json_each(?)))) WHERE billedValue > price)`,
+            args: [JSON.stringify(uses)],
+          }),
+        ]
       : []),
     ...(q.visit && deposit
       ? depositEvents(ctx, q.visit.id, [
@@ -261,8 +280,14 @@ export function saleRoutes(app: App): void {
       const digits = body.search.replace(/\D/g, '');
       const like = `%${body.search.replace(/[%_\\]/g, '\\$&')}%`;
       return {
-        clients: await ctx.db.all(sql`SELECT id, name, phone FROM clients WHERE merged_into IS NULL AND anonymized_at IS NULL
-          AND (name LIKE ${like} ESCAPE '\\' OR (${digits.length} >= 4 AND REPLACE(REPLACE(phone, ' ', ''), '-', '') LIKE ${`%${digits}%`})) ORDER BY name COLLATE NOCASE LIMIT 20`),
+        clients: await ctx.db.all(
+          compose(
+            sql`SELECT id, name, phone FROM clients WHERE merged_into IS NULL AND anonymized_at IS NULL
+              AND (name LIKE ${like} ESCAPE '\\' OR (${digits.length} >= 4 AND REPLACE(REPLACE(phone, ' ', ''), '-', '') LIKE ${`%${digits}%`})) AND `,
+            seenAt('clients.id', params.branchId),
+            ' ORDER BY name COLLATE NOCASE LIMIT 20',
+          ),
+        ),
       };
     },
   });

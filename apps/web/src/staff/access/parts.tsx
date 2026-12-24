@@ -82,7 +82,7 @@ export function Authenticator({
 export const useTotpSecret = () => useState(newTotpSecret)[0];
 
 /** Shown once. Continuing needs a deliberate tick because the codes cannot be shown again. */
-export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone(): void }) {
+export function RecoveryCodes({ codes, onDone, action }: { codes: string[]; onDone(): void; action?: string }) {
   const { t } = useI18n();
   const [kept, setKept] = useState(false);
   return (
@@ -102,7 +102,7 @@ export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone(): vo
       </div>
       <Checkbox className="no-print" label={t('staff.recovery_kept')} checked={kept} onCheckedChange={(v) => setKept(v === true)} />
       <Button className="no-print" disabled={!kept} onClick={onDone}>
-        {t('staff.go_to_workspace')}
+        {action ?? t('staff.go_to_workspace')}
       </Button>
     </div>
   );

@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Failed, Loaded, Loading, Note } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Button, Checkbox, Failed, Loading, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -48,13 +49,15 @@ export default function OfferPage() {
   if (!byId && !link.token) return <LinkNeeded title={t('account.offer')} />;
   return (
     <Page>
-      <Loaded query={q}>{(o) => <Answer offer={o} onReload={() => void q.refetch()} />}</Loaded>
+      <LoadedPage query={q} title={t('account.offer')}>
+        {(o) => <Answer offer={o} onReload={() => void q.refetch()} />}
+      </LoadedPage>
     </Page>
   );
 }
 
 function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
-  const { t, pick, date, time, zone, priceRange, idr } = useI18n();
+  const { t, pick, date, time, zone, priceRange, money } = useI18n();
   const navigate = useNavigate();
   const [agreed, setAgreed] = useState(false);
   const [gone, setGone] = useState(false);
@@ -110,7 +113,7 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
           </p>
           {o.deposit > 0 && (
             <Note tone="attention" className="mt-3">
-              {t('account.offer_deposit', { amount: idr(o.deposit) })}
+              {t('account.offer_deposit', { amount: money(o.deposit) })}
             </Note>
           )}
         </section>

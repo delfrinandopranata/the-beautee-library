@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Loaded, Loading } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Loading } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Page, SignInNeeded, useClient } from './parts.tsx';
@@ -31,7 +32,7 @@ export default function OwnVisitPage() {
       <Link to="/visits" className="mb-2 inline-flex min-h-11 items-center underline underline-offset-4">
         {t('account.all_visits')}
       </Link>
-      <Loaded query={q}>
+      <LoadedPage query={q} title={t('account.your_visit')}>
         {(v) => (
           <VisitView
             visit={v}
@@ -44,7 +45,7 @@ export default function OwnVisitPage() {
             }}
           />
         )}
-      </Loaded>
+      </LoadedPage>
     </Page>
   );
 }

@@ -111,7 +111,7 @@ export const menu = define({
     'menu.options': 'Pilihan dan tambahan',
     'menu.options_hint': 'Misalnya panjang rambut, atau lepas gel lama. Lewati kalau tidak ada.',
     'menu.extras': 'Tambahan',
-    'menu.extra_add': 'Tambah tambahan',
+    'menu.extra_add': 'Buat tambahan baru',
     'menu.extra_hint': 'Klien bebas memilihnya atau tidak.',
     'menu.extra_name_hint': 'Misalnya Lepas gel lama.',
     'menu.set_n': 'Pilih satu, bagian {n}',

@@ -132,7 +132,7 @@ export function dayRoutes(app: App): void {
         { name: string; locale: string }[],
         { key: string; value: string }[],
         { waiting: number; condition: string }[],
-        unknown[],
+        { note: string }[],
         { at: number | null }[],
         unknown[],
         { id: string; name: string; serviceId: string }[],
@@ -144,6 +144,7 @@ export function dayRoutes(app: App): void {
         ),
       ]);
       const own = (staffId: string | null) => mine && staffId === actor.staffId;
+      const privateOpen = mine && careOpen(v, ctx.now);
       return {
         now: ctx.now,
         timeZone: b.time_zone,
@@ -158,12 +159,12 @@ export function dayRoutes(app: App): void {
         correctiveOf: v.corrective_of,
         mine,
         supervisor: can(ctx, 'stages.supervise', v.branch_id),
-        privateOpen: mine && careOpen(v, ctx.now),
+        privateOpen,
         clientId: v.client_id,
         client: client[0]?.name ?? null,
         requestNote: v.request_note,
         // Outside the visit itself, and for supervisors, only what helps to greet and seat someone.
-        preferences: preferences.filter((p) => (mine && careOpen(v, ctx.now)) || ['communication', 'accessibility', 'quiet'].includes(p.key)),
+        preferences: preferences.filter((p) => privateOpen || ['communication', 'accessibility', 'quiet'].includes(p.key)),
         price: { total: v.quote_total, max: v.quote_max, state: v.price_state },
         items: items.map((i) => ({
           id: i.id,
@@ -205,7 +206,8 @@ export function dayRoutes(app: App): void {
         checks: r.checks.map((c) => ({ ...c, questions: c.audience === 'team' ? publicQuestions(json<Question[]>(team.find((t) => t.id === c.templateId)?.questions, [])) : [] })),
         overrides,
         units: units.map((u) => ({ ...u, waiting: u.waiting === 1 })),
-        handoffs,
+        // What a colleague wrote may be private, so a supervisor only learns who took over.
+        handoffs: handoffs.map((h) => ({ ...h, note: privateOpen ? h.note : '' })),
         nextAt: next[0]?.at ?? null,
         changes: changes.map(changeView),
         photos: { state: photos, allowed: consents.get('private_photo')?.granted ?? null },

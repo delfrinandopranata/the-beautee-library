@@ -17,6 +17,7 @@ Client identity and contact details, consultation answers, formulas and photos, 
 | Another website sends a change with the person's cookie | Same-origin check, a CSRF token bound to the session, `SameSite=Lax`, JSON bodies only | `security`: "that changes something refuses a foreign or missing origin, even for the owner", "that changes something refuses a missing or foreign CSRF token, even for the owner", "forms and plain text are not accepted, because a foreign page can send them without asking" |
 | A request is repeated or its key is used for something else | The result is stored with the change itself, by person, key and content | `security`: "the same key with another body, address or person never returns or repeats the first result"; `recovery`: "a booking confirmed again, also twice at once and after the hold has run out, is one booking with one event" |
 | Personal data ends up in logs or the audit trail | Both hold codes and identifiers only. Failures are logged without values | `security`: "logs and the audit trail hold codes and ids, never names, contact details, links or what was typed"; `ops`: "an unexpected failure is logged with its request and without the values" |
+| Repeated attempts go unnoticed | Every refused request is logged with its code, route pattern and account id | `hardening-refusals`: "a manager of one outlet cannot read or change another, and the attempt is logged without contents" |
 | A page is framed, a file is read as a page, or text from the catalog runs as a script | A strict content policy, no framing, no type guessing, and escaped text on server-rendered pages | `security`: "every kind of answer from the Worker is safe to open and tells other sites nothing", "a page from the catalog cannot carry a script"; browser `security`: "every page is served with a strict policy and cannot be framed" |
 
 ## Guest links
@@ -35,6 +36,8 @@ Client identity and contact details, consultation answers, formulas and photos, 
 |---|---|---|
 | Passwords are guessed | A second factor for staff, limits for each account and address, and one answer for every wrong part | `auth`: "locks out repeated guesses for one account", "needs both factors and never says which one was wrong" |
 | A session is stolen or outlives its owner | Tokens are stored as hashes, replaced every hour and ended after 12 hours for staff. Ending a session or an account works on the next request | `security`: "a revoked, an expired and a switched-off account open nothing", "a role that was taken away stops working on the next request"; `auth`: "replaces the token of an ageing session" |
+| Requests that cross at the hourly renewal sign someone out, or the old token lives on | The replaced token works until 60 seconds after the new one is first used, then never again | `hardening-session`: "keeps parallel requests signed in, then ends the old token" |
+| A recovery link opens an account | A link replaces the password or the authenticator and still asks for the other. Nobody can issue an authenticator link for their own account | `hardening-gaps`, group TBL-006; browser `access`: "someone who lost their authenticator connects a new one with a link and their password" |
 | A script reads the session cookie | `HttpOnly`, `Secure` and the `__Host-` prefix | `security`: "cookies cannot be read by scripts or sent from other sites" |
 | A shared cache hands a session to someone else | Public answers never look up or renew a session | `security`: "a session renewed by a download reaches the browser, and a public answer never renews one" |
 | An invitation is used twice or gives more than was offered | Single use, 72 hours, with the roles fixed by the inviter | `auth`: "an invited person gets exactly the invited role, and an offered link works once", "expired invitations are refused" |
@@ -93,5 +96,21 @@ Before a real payment provider is connected, add a signature check over the raw 
 - The service menu is shared by all outlets. A manager of one outlet can edit the text, price and steps of a service that others sell too. Which outlets sell it is protected, and every change is in the audit trail.
 - Limits for each address rely on `CF-Connecting-IP`. Cloudflare sets this header itself in production. A salon's shared Wi-Fi counts as one address.
 - Someone who knows a team member's sign-in name can use up its attempts and delay a sign-in for up to 15 minutes.
-- When two requests cross at the hourly renewal of a session, the later one is refused once. The app repeats reads by itself.
 - Attack traffic that never reaches the application, such as a flood of requests, is left to Cloudflare's own protection. The free plan has a daily request limit, which such a flood could use up.
+
+## Open findings
+
+Found by reading the code on 24 December 2026. None was reproduced with a test, and none is fixed. Remove a line together with the change that settles it.
+
+| Finding | Who could use it |
+|---|---|
+| Ending the account of someone who also works in another outlet needs no permission there | Manager |
+| A desk booking accepts any client id, also of a client who was never at this outlet | Reception |
+| Choosing "salon" as the reason for a cancellation avoids the late fee without a second person | Reception |
+| Membership plans apply to every outlet and can be changed by a manager of one | Manager |
+| The team list shows the sign-in emails of colleagues | Reception |
+| Someone can adjust their own earnings and then pay them out, and a manual journal needs no second person | Finance |
+| A partly paid package cannot be cancelled, and a deposit dispute that is won after the bill was issued stays held | Nobody gains, the books stay wrong |
+| Erasing a client leaves party names, payment and refund reasons and day logs | Privacy |
+| A client's data export leaves out referrals, messages, parties and repeat bookings | Privacy |
+| Reminders, repeat bookings, the waitlist and the queue were not part of the money review | Not known |

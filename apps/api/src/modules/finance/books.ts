@@ -1,4 +1,4 @@
-import { addDays, toCsv } from '@tbl/domain';
+import { addDays, toCsv, toDecimal } from '@tbl/domain';
 import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
@@ -6,7 +6,8 @@ import { newId } from '../../core/crypto.ts';
 import { guard, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, lazy, localDate, money, obj, read, required, write } from '../../core/router.ts';
-import { branchParams, itemParams, outlet } from './common.ts';
+import { getBranch } from '../branches.ts';
+import { branchParams, itemParams, outlet, periodGuard } from './common.ts';
 import { journalWrites, reverseWrites } from './ledger.ts';
 
 const month = lazy(() => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/));
@@ -109,14 +110,16 @@ export function bookRoutes(app: App): void {
       const rows = await ctx.db.all<Record<string, string | number>>(sql`
         SELECT j.date, j.id, j.source_type, j.source_id, e.account, a.name_id, a.name_en, e.debit, e.credit, j.memo FROM journals j JOIN entries e ON e.journal_id = j.id JOIN accounts a ON a.code = e.account
         WHERE j.branch_id = ${params.branchId} AND j.date BETWEEN ${q.from} AND ${q.to} AND j.posted = 1 ORDER BY j.date, j.id, e.seq LIMIT 20001`);
+      const { currency } = await getBranch(ctx, params.branchId);
+      const amount = (v: unknown) => toDecimal(Number(v), currency);
       if (rows.length > 20_000) throw invalid('range_too_long');
       const names = ctx.locale === 'en' ? 'name_en' : 'name_id';
       return csvFile(
         ctx,
         params.branchId,
         `ledger-${q.from}-${q.to}`,
-        ['date', 'journal', 'source', 'source_id', 'account', 'account_name', 'debit', 'credit', 'memo'],
-        rows.map((r) => [r.date, r.id, r.source_type, r.source_id, r.account, r[names], r.debit, r.credit, r.memo].map((v) => v ?? null)),
+        ['date', 'journal', 'source', 'source_id', 'account', 'account_name', 'debit', 'credit', 'currency', 'memo'],
+        rows.map((r) => [r.date, r.id, r.source_type, r.source_id, r.account, r[names], amount(r.debit), amount(r.credit), currency, r.memo].map((v) => v ?? null)),
       );
     },
   });
@@ -155,7 +158,7 @@ export function bookRoutes(app: App): void {
       return {
         status: 201,
         body: { id: sourceId },
-        write: statements,
+        write: [periodGuard(params.branchId, body.date), ...statements],
         audit: { action: 'ledger.manual', target: sourceId, branchId: params.branchId, detail: { amount: debit, date: body.date } },
       };
     },
@@ -164,7 +167,7 @@ export function bookRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/journals/:id/reverse',
     tag: 'ledger',
-    summary: 'Undo a manual journal with an equal and opposite one. Sales and refunds are corrected where they were made',
+    summary: 'Undo a manual journal or an approved expense with an equal and opposite one. Sales and refunds are corrected where they were made',
     access: 'staff',
     params: itemParams,
     body: () => obj({ reason: required(300) }),
@@ -173,7 +176,7 @@ export function bookRoutes(app: App): void {
       const j = await ctx.db.one<{ source_type: string; source_id: string }>(
         sql`SELECT source_type, source_id FROM journals WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
       );
-      if (j?.source_type !== 'manual') throw conflict('reverse_at_source');
+      if (!j || !['manual', 'expense'].includes(j.source_type)) throw conflict('reverse_at_source');
       const { date } = await outlet(ctx, params.branchId);
       return {
         status: 201,

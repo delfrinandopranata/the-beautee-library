@@ -11,6 +11,7 @@ import { InviteForm, RolePicker } from './invite-form.tsx';
 import { type Grant, OneTimeLink } from './parts.tsx';
 import { teamQuery } from './team.tsx';
 
+type Lost = 'password' | 'authenticator';
 interface Account {
   id: string;
   name: string;
@@ -33,7 +34,7 @@ export default function AccessPage() {
   const { t, date, time } = useI18n();
   const branch = useBranch();
   const [open, setOpen] = useState<Open>(null);
-  const [link, setLink] = useState<{ name: string; token: string } | null>(null);
+  const [link, setLink] = useState<{ name: string; token: string; lost: Lost } | null>(null);
   const query = useQuery({ queryKey: ['access'], queryFn: () => get<Access>('/v1/access') });
   const review = useQuery({ queryKey: ['access', 'review'], queryFn: () => get<{ unused: { id: string; name: string; seenAt: number | null }[] }>('/v1/access/review') });
   const team = useQuery(teamQuery(branch.id));
@@ -93,7 +94,7 @@ export default function AccessPage() {
               <Section title={t('people.accounts')}>
                 <List label={t('people.accounts')}>
                   {active.map((u) => (
-                    <AccountRow key={u.id} u={u} onOpen={(what) => setOpen({ what, user: u })} onLink={(token) => setLink({ name: u.name, token })} />
+                    <AccountRow key={u.id} u={u} onOpen={(what) => setOpen({ what, user: u })} onLink={(token, lost) => setLink({ name: u.name, token, lost })} />
                   ))}
                 </List>
               </Section>
@@ -131,8 +132,11 @@ export default function AccessPage() {
         onConfirm={() => user && end.run({ path: `/v1/access/users/${user.id}/end` })}
       />
       {link && (
-        <Sheet open onOpenChange={() => setLink(null)} title={t('people.reset_link')}>
-          <OneTimeLink url={`${location.origin}/team/reset#${link.token}`} hint={t('people.reset_link_hint', { name: link.name })} />
+        <Sheet open onOpenChange={() => setLink(null)} title={t(link.lost === 'authenticator' ? 'people.authenticator_link' : 'people.reset_link')}>
+          <OneTimeLink
+            url={`${location.origin}/team/reset#${link.token}`}
+            hint={t(link.lost === 'authenticator' ? 'people.authenticator_link_hint' : 'people.reset_link_hint', { name: link.name })}
+          />
         </Sheet>
       )}
     </>
@@ -154,11 +158,16 @@ function Roles({ grants }: { grants: Grant[] }) {
   );
 }
 
-function AccountRow({ u, onOpen, onLink }: { u: Account; onOpen(what: 'roles' | 'sessions' | 'end'): void; onLink(token: string): void }) {
+function AccountRow({ u, onOpen, onLink }: { u: Account; onOpen(what: 'roles' | 'sessions' | 'end'): void; onLink(token: string, lost: Lost): void }) {
   const { t, date } = useI18n();
   const { session } = useSession();
   const branch = useBranch();
-  const reset = useAction<{ token: string }>({ refresh, success: 'people.reset_made', onDone: (r) => onLink(r.token) });
+  const reset = useAction<{ token: string }>({ refresh, success: 'people.reset_made' });
+  const makeLink = (lost: Lost) =>
+    reset
+      .runAsync({ path: `/v1/access/users/${u.id}/reset`, body: { lost } })
+      .then((r) => onLink(r.token, lost))
+      .catch(() => {});
   const me = session?.user?.kind === 'staff' && u.staffId !== null && session.user.staffId === u.staffId;
   return (
     <Row
@@ -181,9 +190,14 @@ function AccountRow({ u, onOpen, onLink }: { u: Account; onOpen(what: 'roles' | 
           }
         >
           <MenuItem onSelect={() => onOpen('roles')}>{t('people.change_roles')}</MenuItem>
-          <MenuItem disabled={reset.busy} onSelect={() => reset.run({ path: `/v1/access/users/${u.id}/reset` })}>
+          <MenuItem disabled={reset.busy} onSelect={() => makeLink('password')}>
             {t('people.reset_link')}
           </MenuItem>
+          {!me && (
+            <MenuItem disabled={reset.busy} onSelect={() => makeLink('authenticator')}>
+              {t('people.authenticator_link')}
+            </MenuItem>
+          )}
           {!me && u.sessions > 0 && <MenuItem onSelect={() => onOpen('sessions')}>{t('people.sign_out_all')}</MenuItem>}
           {!me && !u.staffId && <MenuItem onSelect={() => onOpen('end')}>{t('people.close_account')}</MenuItem>}
         </Menu>

@@ -50,7 +50,7 @@ interface Queue {
 type Ask = { title: MessageKey; hint: MessageKey; action: MessageKey; path: string; body(reason: string): unknown };
 
 export default function Deposits() {
-  const { t, idr, date, time } = useI18n();
+  const { t, money, date, time } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
   const at = useOutletPath();
@@ -74,7 +74,7 @@ export default function Deposits() {
       }
       end={
         <>
-          <span className="tabular font-bold">{idr(v.amount)}</span>
+          <span className="tabular font-bold">{money(v.amount)}</span>
           {end}
         </>
       }
@@ -106,7 +106,7 @@ export default function Deposits() {
                         detail={
                           <span className="tabular">
                             {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
-                            {v.received > 0 && <span className="block">{t('pos.dep_partly', { amount: idr(v.received) })}</span>}
+                            {v.received > 0 && <span className="block">{t('pos.dep_partly', { amount: money(v.received) })}</span>}
                           </span>
                         }
                         end={
@@ -114,7 +114,7 @@ export default function Deposits() {
                             <Badge tone="attention" icon={Clock}>
                               {t('pos.held_until', { time: time(v.holdExpires, timeZone) })}
                             </Badge>
-                            <span className="tabular font-bold">{idr(v.required - v.received)}</span>
+                            <span className="tabular font-bold">{money(v.required - v.received)}</span>
                             {verifies && <Button onClick={() => setRecord(v)}>{t('pos.dep_record')}</Button>}
                           </>
                         }
@@ -133,7 +133,7 @@ export default function Deposits() {
                         detail={<PaymentDetail payment={p} />}
                         end={
                           <>
-                            <span className="tabular font-bold">{idr(p.amount)}</span>
+                            <span className="tabular font-bold">{money(p.amount)}</span>
                             {verifies && (
                               <>
                                 <Button variant="outline" onClick={() => setAsk(refund(p.id, 'payment'))}>
@@ -214,7 +214,7 @@ export default function Deposits() {
                         }
                         end={
                           <>
-                            <span className="tabular font-bold">{idr(p.amount)}</span>
+                            <span className="tabular font-bold">{money(p.amount)}</span>
                             {decides && (
                               <Button
                                 variant="outline"
@@ -250,7 +250,7 @@ export default function Deposits() {
         onOpenChange={(o) => !o && setRelease(null)}
         destructive={false}
         title={t('pos.dep_release')}
-        body={t('pos.dep_release_body', { amount: idr(release?.amount ?? 0) })}
+        body={t('pos.dep_release_body', { amount: money(release?.amount ?? 0) })}
         action={t('pos.dep_release')}
         busy={freed.busy}
         onConfirm={() => release && freed.run({ path: at(`deposits/${release.id}/release`) })}
@@ -272,7 +272,7 @@ function PaymentDetail({ payment: p }: { payment: Loose }) {
 }
 
 function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const [channel, setChannel] = useState<'transfer' | 'qris' | 'card' | 'cash'>('transfer');
   const [amount, setAmount] = useState<number | null>(v.required - v.received);
@@ -287,7 +287,7 @@ function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }
   return (
     <FormSheet
       title={t('pos.dep_record')}
-      description={t('pos.dep_for', { name: v.client ?? '', code: v.code, amount: idr(v.required - v.received) })}
+      description={t('pos.dep_for', { name: v.client ?? '', code: v.code, amount: money(v.required - v.received) })}
       action={t(late ? 'common.close' : 'pos.confirm_received')}
       busy={save.busy}
       disabled={!late && (!amount || !seen || (channel !== 'cash' && reference.trim().length < 4))}
@@ -332,14 +332,14 @@ function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }
 }
 
 function AttachSheet({ payment: p, onClose }: { payment: Loose; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const [code, setCode] = useState('');
   const save = useAction({ refresh: [...useMoneyKeys(), ['desk']], onDone: onClose });
   return (
     <FormSheet
       title={t('pos.dep_attach')}
-      description={t('pos.dep_attach_hint', { amount: idr(p.amount) })}
+      description={t('pos.dep_attach_hint', { amount: money(p.amount) })}
       action={t('pos.dep_attach')}
       busy={save.busy}
       disabled={code.trim().length !== 6}

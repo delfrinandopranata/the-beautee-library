@@ -1,5 +1,6 @@
 import { type ComponentType, lazy, Suspense } from 'react';
 import { createBrowserRouter, isRouteErrorResponse, type RouteObject, useRouteError } from 'react-router';
+import { Missing } from '@/components/page';
 import { Button, Loading, Note } from '@/components/ui';
 import { loadTeamTexts, useI18n } from '@/lib/i18n';
 import { accountRoutes } from './site/account-routes.tsx';
@@ -41,12 +42,17 @@ function RouteFailed() {
 function NotFound() {
   const { t } = useI18n();
   return (
-    <div className="mx-auto grid max-w-xl justify-items-start gap-4 px-5 py-16">
-      <h1>{t('site.not_found')}</h1>
-      <p className="text-muted-foreground">{t('site.not_found_hint')}</p>
-      <Button asChild>
-        <a href="/">{t('site.go_home')}</a>
-      </Button>
+    <div className="mx-auto w-full max-w-xl px-5 py-16">
+      <Missing
+        title={t('site.not_found')}
+        action={
+          <Button asChild>
+            <a href="/">{t('site.go_home')}</a>
+          </Button>
+        }
+      >
+        {t('site.not_found_hint')}
+      </Missing>
     </div>
   );
 }

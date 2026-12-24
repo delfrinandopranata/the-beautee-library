@@ -61,7 +61,7 @@ export default function DaySheet() {
 }
 
 function Paper({ calendar: c }: { calendar: Calendar }) {
-  const { t, time, pick, priceRange, idr } = useI18n();
+  const { t, time, pick, priceRange, money } = useI18n();
   const { when } = useWords();
   const b = useBranch();
   const visits = c.visits.filter((v) => !GONE.includes(v.state));
@@ -98,8 +98,8 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
                   <p className="text-sm text-muted-foreground">
                     {[...places].filter(Boolean).join(', ')}
                     {places.size > 0 && ', '}
-                    {v.priceState === 'agreed' ? priceRange(v.total, v.total) : t('system.sheet_from', { price: idr(v.total) })}
-                    {v.depositRequired > 0 && `. ${t('system.sheet_deposit', { price: idr(v.depositRequired) })}`}
+                    {v.priceState === 'agreed' ? priceRange(v.total, v.total) : t('system.sheet_from', { price: money(v.total) })}
+                    {v.depositRequired > 0 && `. ${t('system.sheet_deposit', { price: money(v.depositRequired) })}`}
                   </p>
                 </div>
                 <p className="col-start-2 mt-2 flex gap-5 sm:col-start-3 sm:mt-0 print:col-start-3 print:mt-0">
@@ -121,7 +121,7 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
         <table className="w-full table-fixed border-collapse text-left text-sm [&_td]:h-9 [&_td]:border [&_td]:border-input [&_th]:border [&_th]:border-input [&_th]:p-1.5 [&_th]:align-top">
           <thead>
             <tr>
-              <th scope="col" className="w-1/6">
+              <th scope="col" className="w-[4.25rem]">
                 {t('system.sheet_time')}
               </th>
               <th scope="col">{t('system.sheet_name')}</th>

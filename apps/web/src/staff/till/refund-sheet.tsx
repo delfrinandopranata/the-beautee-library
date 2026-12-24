@@ -35,7 +35,7 @@ export function RefundSheet({ sale, onClose }: { sale: IssuedSale; onClose(): vo
 }
 
 function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onClose(): void }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const at = useOutletPath();
   const [amounts, setAmounts] = useState<Record<string, number | null>>({});
   const [restock, setRestock] = useState<Record<string, string>>({});
@@ -59,7 +59,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
     <FormSheet
       title={t('pos.refund')}
       description={t('pos.refund_hint')}
-      action={t('pos.refund_request', { amount: idr(total) })}
+      action={t('pos.refund_request', { amount: money(total) })}
       busy={send.busy}
       disabled={total === 0 || total > most || covered !== total || over || !reason.trim()}
       onClose={onClose}
@@ -80,7 +80,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
         <div key={l.id} className="grid gap-3 border-b border-border pb-4">
           <Field
             label={pick(l.title)}
-            hint={t(l.kind === 'package' ? 'pos.refund_whole' : 'pos.refund_left', { amount: idr(l.left) })}
+            hint={t(l.kind === 'package' ? 'pos.refund_whole' : 'pos.refund_left', { amount: money(l.left) })}
             error={(amounts[l.id] ?? 0) > l.left ? t('error.refund_exceeds_line') : undefined}
           >
             <MoneyInput value={amounts[l.id] ?? null} onValue={(v) => set(l.id, v)} />
@@ -101,7 +101,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
         </div>
       ))}
       {data.tip > 0 && (
-        <Field label={t('pos.tip')} hint={t('pos.refund_left', { amount: idr(data.tip) })}>
+        <Field label={t('pos.tip')} hint={t('pos.refund_left', { amount: money(data.tip) })}>
           <MoneyInput
             value={tip}
             onValue={(v) => {
@@ -118,7 +118,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
             <Field
               key={p.id}
               label={p.reference ? `${t(CHANNEL_LABEL[p.channel])}, ${p.reference}` : t(CHANNEL_LABEL[p.channel])}
-              hint={t('pos.refund_left', { amount: idr(p.refundable) })}
+              hint={t('pos.refund_left', { amount: money(p.refundable) })}
             >
               <MoneyInput value={split[p.id] || null} onValue={(v) => setParts({ ...split, [p.id]: v })} />
             </Field>

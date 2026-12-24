@@ -1,4 +1,5 @@
 import type { Locale } from '@tbl/i18n';
+import { homeZone } from '@/lib/currency';
 import { type Bilingual, isKey, translate, useI18n } from '@/lib/i18n';
 
 export interface Notice {
@@ -24,7 +25,7 @@ export interface Notice {
 export function useNoticeText() {
   const i18n = useI18n();
   return (n: Notice, scope: 'notice' | 'message' | 'handoff' = 'notice', locale: Locale = i18n.locale): string => {
-    const zone = n.timeZone ?? 'Asia/Jakarta';
+    const zone = n.timeZone ?? homeZone();
     const key = [`${scope}.${n.kind}`, `notice.${n.kind}`].find(isKey);
     // Messages use the client's language, which may differ from the screen.
     const day = (at: number) =>
@@ -38,7 +39,7 @@ export function useNoticeText() {
       branch: n.branch ?? '',
       code: n.code ?? '',
       client: n.client ?? translate(locale, 'notice.someone'),
-      ...(typeof own.amount === 'number' ? { amount: i18n.idr(own.amount) } : {}),
+      ...(typeof own.amount === 'number' ? { amount: i18n.money(own.amount) } : {}),
       ...(typeof own.expires === 'number' ? { expires: when(own.expires) } : {}),
     };
     return translate(locale, key ?? 'notice.other', params);

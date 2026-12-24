@@ -79,11 +79,12 @@ export function decideConsent(
   };
 }
 
-/** Delete the files of withdrawn photos. Access was already closed when permission was withdrawn. */
+/** Delete the files of withdrawn photos. Access was already closed when permission was withdrawn. A legal hold keeps the file until it is released. */
 export async function purgeWithdrawn(ctx: Ctx, clientId: string | null): Promise<Statement[]> {
   if (!ctx.env.PHOTOS) return [];
   const rows = await ctx.db.all<{ id: string; storage_key: string }>(
-    sql`SELECT id, storage_key FROM photos WHERE state = 'withdrawn' AND (${clientId} IS NULL OR client_id = ${clientId} OR visit_id IN (SELECT id FROM visits WHERE client_id = ${clientId})) LIMIT 200`,
+    sql`SELECT id, storage_key FROM photos WHERE state = 'withdrawn' AND (${clientId} IS NULL OR client_id = ${clientId} OR visit_id IN (SELECT id FROM visits WHERE client_id = ${clientId}))
+        AND NOT EXISTS (SELECT 1 FROM legal_holds h WHERE h.released_at IS NULL AND h.client_id IN (photos.client_id, (SELECT client_id FROM visits WHERE id = photos.visit_id))) LIMIT 200`,
   );
   if (!rows.length) return [];
   await ctx.env.PHOTOS.delete(rows.map((r) => r.storage_key));

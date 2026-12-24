@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Confirm, Empty, Loaded, Note, Table } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Button, Confirm, Empty, Note, Table } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { BackLink } from '../stock/parts.tsx';
@@ -20,7 +21,7 @@ interface Period {
 
 export default function Payout() {
   const { periodId = '' } = useParams();
-  const { t, idr, number, localDate } = useI18n();
+  const { t, money, number, localDate } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const refresh = useMoneyKeys();
@@ -29,7 +30,7 @@ export default function Payout() {
   const [open, setOpen] = useState<string | null>(null);
   const run = useAction({ refresh, onDone: () => setAsk(null) });
   return (
-    <Loaded query={query}>
+    <LoadedPage query={query} title={t('fin.payouts')} back={<BackLink to="/team/payouts">{t('fin.payouts')}</BackLink>}>
       {(p) => {
         const total = p.statements.reduce((a, s) => a + s.total, 0);
         const over = p.dateTo < today;
@@ -87,7 +88,7 @@ export default function Payout() {
                 ))}
                 <tr className="font-bold">
                   <th scope="row">{t('common.total')}</th>
-                  <td className="whitespace-nowrap text-right">{idr(total)}</td>
+                  <td className="whitespace-nowrap text-right">{money(total)}</td>
                   <td colSpan={4} />
                 </tr>
               </Table>
@@ -98,7 +99,7 @@ export default function Payout() {
               onOpenChange={(o) => !o && setAsk(null)}
               destructive={false}
               title={t(ask === 'paid' ? 'fin.paid_title' : 'fin.lock_title')}
-              body={t(ask === 'paid' ? 'fin.paid_body' : 'fin.lock_body', { amount: idr(total) })}
+              body={t(ask === 'paid' ? 'fin.paid_body' : 'fin.lock_body', { amount: money(total) })}
               action={t(ask === 'paid' ? 'fin.mark_paid' : 'fin.lock')}
               busy={run.busy}
               onConfirm={() => run.run({ path: at(`payouts/${p.id}/${ask === 'paid' ? 'paid' : 'lock'}`) })}
@@ -107,6 +108,6 @@ export default function Payout() {
           </>
         );
       }}
-    </Loaded>
+    </LoadedPage>
   );
 }

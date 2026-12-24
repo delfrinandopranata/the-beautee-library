@@ -159,7 +159,7 @@ function GiveCredit({ client, onClose }: { client: { id: string; name: string };
 }
 
 function Outlet() {
-  const { t, idr, date } = useI18n();
+  const { t, money, date } = useI18n();
   const { can } = useSession();
   const { timeZone } = useBranch();
   const at = useOutletPath();
@@ -183,7 +183,7 @@ function Outlet() {
                   <Row
                     key={l.key}
                     title={l.label}
-                    detail={l.owed !== l.ledger && t('fin.ledger_says', { amount: idr(l.ledger) })}
+                    detail={l.owed !== l.ledger && t('fin.ledger_says', { amount: money(l.ledger) })}
                     end={
                       <>
                         {l.key !== 'packages' &&
@@ -196,7 +196,7 @@ function Outlet() {
                               {t('fin.differs')}
                             </Badge>
                           ))}
-                        <span className="tabular font-bold">{idr(l.owed)}</span>
+                        <span className="tabular font-bold">{money(l.owed)}</span>
                       </>
                     }
                   />
@@ -216,7 +216,7 @@ function Outlet() {
                       end={
                         <>
                           {c.state === 'frozen' && <Badge tone="attention">{t('fin.blocked')}</Badge>}
-                          <span className="tabular font-bold">{idr(c.balance)}</span>
+                          <span className="tabular font-bold">{money(c.balance)}</span>
                           {can('credit.issue') && c.state !== 'closed' && (
                             <Menu
                               trigger={

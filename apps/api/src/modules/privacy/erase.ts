@@ -69,14 +69,20 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       theirs("UPDATE visit_events SET detail = json_remove(detail, '$.note')", 'visit_id'),
       theirs("UPDATE visit_stages SET handover = ''", 'visit_id'),
       theirs("UPDATE stage_handoffs SET note = ''", 'visit_id'),
+      theirs("UPDATE visit_changes SET selection = json_set(selection, '$.note', '')", 'visit_id'),
+      theirs("UPDATE interventions SET note = ''", 'visit_id'),
       theirs(`UPDATE queue_tickets SET name = '${GONE}', phone = ''`, 'visit_id'),
       theirs('DELETE FROM guest_links', 'visit_id'),
-      at("UPDATE intakes SET answers = '{}', review_note = ''", 'client_id'),
+      at('DELETE FROM guest_links', 'target_id'),
+      at("UPDATE intakes SET answers = '{}', flagged = '[]', review_note = ''", 'client_id'),
       at("UPDATE care_notes SET body = '[redacted]', reason = ''", 'client_id'),
-      at('UPDATE care_grants SET revoked_at = unixepoch()', 'client_id', ' AND revoked_at IS NULL'),
+      at("UPDATE care_grants SET purpose = '', revoked_at = COALESCE(revoked_at, unixepoch())", 'client_id'),
+      at("UPDATE legal_holds SET note = ''", 'client_id', ' AND released_at IS NOT NULL'),
       theirs("UPDATE photos SET state = 'withdrawn', removed_at = unixepoch(), alt_id = '', alt_en = ''", 'visit_id', " AND state NOT IN ('withdrawn','deleted')"),
       at("UPDATE photos SET state = 'withdrawn', removed_at = unixepoch(), alt_id = '', alt_en = ''", 'client_id', " AND state NOT IN ('withdrawn','deleted')"),
       at("UPDATE reviews SET body = '', display_name = '', private = 1, state = 'pending'", 'client_id'),
+      // The reason a review was hidden stays. The database asks for some words next to it.
+      compose(`UPDATE review_decisions SET note = '${GONE}' WHERE note <> '' AND review_id IN (SELECT id FROM reviews WHERE client_id IN (`, m, '))'),
       compose("UPDATE case_notes SET body = '' WHERE case_id IN (SELECT id FROM cases WHERE client_id IN (", m, '))'),
       at("UPDATE cases SET summary = '', outcome = ''", 'client_id'),
       at('DELETE FROM client_notes', 'client_id'),
@@ -91,7 +97,7 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       compose("DELETE FROM waitlist_offers WHERE state <> 'claimed' AND waitlist_id IN (SELECT id FROM waitlist WHERE client_id IN (", m, '))'),
       at("UPDATE waitlist SET state = 'closed'", 'client_id', " AND state IN ('waiting','offered')"),
       compose(`UPDATE parties SET name = '${GONE}' WHERE payer_client_id IN (`, m, ')'),
-      at("UPDATE privacy_requests SET detail = ''", 'client_id'),
+      at("UPDATE privacy_requests SET detail = '', outcome = CASE WHEN kind = 'deletion' THEN outcome ELSE '' END", 'client_id'),
       at("UPDATE client_merges SET reason = ''", 'into_client_id'),
       compose(
         `UPDATE clients SET name = '${GONE}', phone = '', email = '', contact = 'none', source = '', user_id = NULL, anonymized_at = COALESCE(anonymized_at, `,
@@ -104,6 +110,8 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
         ? [
             sql`DELETE FROM notifications WHERE user_id = ${userId}`,
             sql`DELETE FROM sessions WHERE user_id = ${userId}`,
+            // Reset codes carry the sign-in address.
+            sql`DELETE FROM invites WHERE user_id = ${userId}`,
             sql`DELETE FROM idempotency WHERE actor = ${`client:${userId}`}`,
             sql`UPDATE users SET name = ${GONE}, handle = ${newId('del')}, password_hash = ${`!${randomToken(16)}`}, totp_secret = NULL, status = 'ended' WHERE id = ${userId} AND kind = 'client'`,
           ]
