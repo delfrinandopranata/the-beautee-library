@@ -177,6 +177,23 @@ function checkAccess(ctx: Ctx, access: RouteBase<Shape, Shape, Shape>['access'],
   throw new ApiError(401, 'sign_in_required');
 }
 
+/** Wording of the database and the runtime that says what went wrong and can hold no value. */
+const KNOWN_PROBLEMS =
+  /no such (?:table|column|function)|syntax error|too many SQL variables|datatype mismatch|NOT NULL constraint failed|not valid JSON|is not a function|Cannot read properties of (?:undefined|null)|overloaded|too many requests|network connection lost|storage operation|time(?:d )?out|exceeded/i;
+
+/** Where in the code an error happened. The message itself is never logged, because it can repeat what someone typed in any form. */
+function places(error: unknown): string {
+  if (!(error instanceof Error) || !error.stack) return '';
+  // The stack begins with the message, which may have lines of its own.
+  const start = error.message ? error.stack.indexOf(error.message) : 0;
+  if (start < 0) return '';
+  const frames = error.stack.slice(start + error.message.length).matchAll(/^\s+at (?:async )?(?:([\w$.<>]+) )?\(?(?:[^\s()]*\/)?([\w.-]+:\d+:\d+)\)?$/gm);
+  return [...frames]
+    .slice(0, 6)
+    .map((f) => [f[1], f[2]].filter(Boolean).join(' '))
+    .join(' < ');
+}
+
 /** Failures answer with a stable code and a request id. Internal messages stay in the log. */
 export function failure(error: unknown, requestId: string, headers: [string, string][] = []): Response {
   if (error instanceof ApiError) {
@@ -189,8 +206,8 @@ export function failure(error: unknown, requestId: string, headers: [string, str
   log('error', busy ? 'temporarily_unavailable' : 'internal_error', {
     requestId,
     name: error instanceof Error ? error.name : 'unknown',
-    // SQL text has placeholders only, but anything that might echo values is cut.
-    message: text.replace(/'[^']*'/g, "'…'").slice(0, 300),
+    problem: KNOWN_PROBLEMS.exec(text)?.[0].toLowerCase() ?? 'other',
+    at: places(error),
   });
   return respond(busy ? 503 : 500, { code: busy ? 'temporarily_unavailable' : 'internal_error', requestId }, requestId, headers);
 }

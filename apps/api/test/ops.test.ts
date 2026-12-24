@@ -122,10 +122,10 @@ describe('TBL-095 tracing a problem', () => {
     expect(lines).toHaveLength(MAX_ATTEMPTS);
     for (const l of lines) expect(JSON.parse(l)).toMatchObject({ requestId: 'req_trace', eventId: 'evt_trace', topic: 'test.notice' });
     expect(JSON.parse(lines.at(-1) ?? '')).toMatchObject({ event: 'event_dead' });
-    expect(lines.join()).not.toMatch(/Sari|812/);
+    expect(lines.join()).not.toMatch(/Sari|812 ?0000/);
     const found = ok(await w.owner.get('/v1/ops/requests/req_trace'));
     expect(found.tasks).toMatchObject([{ id: 'evt_trace', state: 'dead', attempts: MAX_ATTEMPTS }]);
-    expect(JSON.stringify(found)).not.toMatch(/Sari|812/);
+    expect(JSON.stringify(found)).not.toMatch(/Sari|812 ?0000/);
     ok(await w.owner.post('/v1/ops/tasks/evt_trace/leave', { reason: 'not_needed' }));
   });
 
@@ -155,11 +155,36 @@ describe('TBL-095 tracing a problem', () => {
   it('an unexpected failure is logged with its request and without the values', async () => {
     const lines: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((x: unknown) => void lines.push(String(x)));
-    vi.spyOn(Db.prototype, 'many').mockRejectedValueOnce(new Error("near 'Sari +62 812 0000 0000': syntax error"));
-    const r = await w.owner.get('/v1/ops');
-    expect(r.status).toBe(500);
-    expect(lines.map((l) => JSON.parse(l).requestId)).toContain(r.body.requestId);
-    expect(lines.join() + JSON.stringify(r.body)).not.toMatch(/Sari|812/);
+    // In single quotes, in double quotes, with an apostrophe, without quotes and on a line that looks like a place in the code.
+    const said = [
+      "near 'Sari +62 812 0000 0000': syntax error",
+      'Unexpected token S, "Sari +62 812 0000 0000" is not valid JSON',
+      "no such column: 'Sari's friend' 812",
+      'cannot store Sari 812',
+      'failed\n    at Sari (sari@example.com:812:1)',
+    ];
+    for (const message of said) {
+      vi.spyOn(Db.prototype, 'many').mockRejectedValueOnce(new Error(message));
+      const r = await w.owner.get('/v1/ops');
+      expect(r.status).toBe(500);
+      const line = lines.map((l) => JSON.parse(l)).find((l) => l.requestId === r.body.requestId);
+      expect(line).toMatchObject({ event: 'internal_error', name: 'Error' });
+      expect(line.at).toMatch(/:\d+:\d+/);
+      expect(JSON.stringify(r.body)).not.toMatch(/sari|812 ?0000/i);
+    }
+    expect(lines.map((l) => JSON.parse(l)).flatMap((l) => (l.event === 'internal_error' ? [l.problem] : []))).toEqual([
+      'syntax error',
+      'not valid json',
+      'no such column',
+      'other',
+      'other',
+    ]);
+    expect(
+      lines
+        .map((l) => JSON.parse(l))
+        .map(({ requestId: _, ...rest }) => JSON.stringify(rest))
+        .join(),
+    ).not.toMatch(/sari|812 |example\.com/i);
   });
 });
 

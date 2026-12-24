@@ -191,7 +191,7 @@ describe('reminders and calendar (TBL-044)', () => {
     expect((await outsider.post(`/v1/branches/${w.other}/handoffs/${item.id}/compose`)).status).toBe(404);
     expect((await w.rani.get(base)).status).toBe(403);
     // Stored notices hold no names or numbers.
-    expect(JSON.stringify(await sql('SELECT params FROM notifications'))).not.toMatch(/Lina|812/);
+    expect(JSON.stringify(await sql('SELECT params FROM notifications'))).not.toMatch(/Lina|812 ?0000/);
   });
 
   it('tells the booked practitioner, who can mark notices as read', async () => {
