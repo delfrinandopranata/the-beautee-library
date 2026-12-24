@@ -68,6 +68,12 @@ function OpenVisit({ visitId }: { visitId: string }) {
   );
 }
 
+/** The person who pays for the group this visit belongs to. */
+function Payer({ name }: { name: string | null }) {
+  const { t } = useI18n();
+  return name && <span className="block text-foreground">{t('pos.group_payer', { payer: name })}</span>;
+}
+
 function Lists({ till }: { till: Till }) {
   const { t, money, time, date } = useI18n();
   const { timeZone } = useBranch();
@@ -112,9 +118,12 @@ function Lists({ till }: { till: Till }) {
                 key={v.id}
                 title={v.client ?? t('pos.no_client')}
                 detail={
-                  <span className="tabular">
-                    {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
-                  </span>
+                  <>
+                    <span className="tabular">
+                      {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
+                    </span>
+                    <Payer name={v.payer} />
+                  </>
                 }
                 end={
                   <>
@@ -139,7 +148,12 @@ function Lists({ till }: { till: Till }) {
                 key={s.id}
                 to={`/team/till/${s.id}`}
                 title={s.client ?? t('pos.counter_sale')}
-                detail={<span className="tabular">{[s.number, s.code, `${date(s.at, timeZone, 'short')} ${time(s.at, timeZone)}`].filter(Boolean).join(', ')}</span>}
+                detail={
+                  <>
+                    <span className="tabular">{[s.number, s.code, `${date(s.at, timeZone, 'short')} ${time(s.at, timeZone)}`].filter(Boolean).join(', ')}</span>
+                    <Payer name={s.payer} />
+                  </>
+                }
                 end={
                   <>
                     {s.waiting && (
@@ -175,9 +189,12 @@ function Lists({ till }: { till: Till }) {
                 to={`/team/till/${s.id}`}
                 title={s.client ?? t('pos.counter_sale')}
                 detail={
-                  <span className="tabular">
-                    {s.number}, {time(s.at, timeZone)}
-                  </span>
+                  <>
+                    <span className="tabular">
+                      {s.number}, {time(s.at, timeZone)}
+                    </span>
+                    <Payer name={s.payer} />
+                  </>
                 }
                 end={
                   <>

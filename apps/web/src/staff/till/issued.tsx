@@ -65,6 +65,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
               {t(STATE[s.state])}
             </Badge>
           </div>
+          {s.payer && <Note className="mb-6">{t('pos.group_payer', { payer: s.payer.name })}</Note>}
           {s.voidRequest && (
             <Note
               tone="attention"

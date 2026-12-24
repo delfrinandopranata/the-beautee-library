@@ -151,7 +151,7 @@ async function issueWrites(
     ...numberWrites(b.id, 'INV', date, 'invoices', inv.id),
     sql`UPDATE invoices SET state = ${state}, business_date = ${date}, subtotal = ${q.sale.subtotal}, discount = ${q.sale.discount}, tax = ${q.sale.tax}, earned = ${q.sale.earned},
       tip = ${q.tip}, total = ${total}, tax_bps = ${b.tax_bps}, tax_inclusive = ${b.tax_inclusive}, service_charge = ${q.sale.serviceCharge}, service_bps = ${s.serviceBps}, prepaid = ${q.sale.prepaid},
-      snapshot = ${JSON.stringify(snapshot)}, cart = NULL, issued_at = ${ctx.now}, settled_at = ${state === 'settled' ? ctx.now : null}, version = version + 1 WHERE id = ${inv.id}`,
+      snapshot = ${JSON.stringify(snapshot)}, party_id = COALESCE(party_id, (SELECT party_id FROM visits WHERE id = invoices.visit_id)), cart = NULL, issued_at = ${ctx.now}, settled_at = ${state === 'settled' ? ctx.now : null}, version = version + 1 WHERE id = ${inv.id}`,
     ...(q.promo ? [insert('promo_uses', { id: newId('pru'), promotion_id: q.promo.id, invoice_id: inv.id, client_id: inv.client_id, amount: q.promo.amount, at: ctx.now })] : []),
     ...(uses.length
       ? [
@@ -216,15 +216,18 @@ export function saleRoutes(app: App): void {
       needAny(ctx, ['pos.sell', 'ledger.read'], params.branchId);
       const { branch: b, settings: s, date } = await outlet(ctx, params.branchId);
       const [ready, open, recent, requests, drawers, features] = await ctx.db.many([
-        sql`SELECT v.id, v.code, v.starts, v.completed_at AS completedAt, v.quote_total AS total, c.name AS client FROM visits v INDEXED BY visit_unbilled LEFT JOIN clients c ON c.id = v.client_id
+        sql`SELECT v.id, v.code, v.starts, v.completed_at AS completedAt, v.quote_total AS total, c.name AS client,
+            (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer FROM visits v INDEXED BY visit_unbilled LEFT JOIN clients c ON c.id = v.client_id
           WHERE v.branch_id = ${b.id} AND v.state = 'completed' AND v.billed = 0 AND +v.starts > ${ctx.now - 14 * 86_400} AND +v.starts <= ${ctx.now + 86_400}
             AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state <> 'void') ORDER BY v.starts DESC LIMIT 50`,
-        sql`SELECT i.id, i.number, i.state, i.created_at AS at, i.total - i.prepaid AS total, c.name AS client, v.code, i.void_by IS NOT NULL AS voiding,
+        sql`SELECT i.id, i.number, i.state, i.created_at AS at, i.total - i.prepaid AS total, c.name AS client,
+            (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer, v.code, i.void_by IS NOT NULL AS voiding,
             (SELECT COALESCE(SUM(amount), 0) FROM tenders t WHERE t.invoice_id = i.id AND t.state IN ('verified','disputed')) + (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.invoice_id = i.id AND e.kind = 'applied') AS paid,
             i.state = 'draft' AND EXISTS (SELECT 1 FROM json_each(i.cart, '$.discounts') d WHERE json_extract(d.value, '$.approvedBy') IS NULL) AS waiting
           FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
           WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') ORDER BY i.created_at DESC LIMIT 50`,
-        sql`SELECT i.id, i.number, i.state, i.total, i.issued_at AS at, c.name AS client, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
+        sql`SELECT i.id, i.number, i.state, i.total, i.issued_at AS at, c.name AS client,
+            (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
           WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY +i.number DESC LIMIT 100`,
         sql`SELECT COUNT(*) AS n FROM refunds WHERE branch_id = ${b.id} AND state = 'pending'`,
         sql`SELECT id, state, opening, opened_at AS openedAt FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed'`,
@@ -304,12 +307,14 @@ export function saleRoutes(app: App): void {
       const { date } = await outlet(ctx, params.branchId);
       const audit = (target: string) => ({ action: 'sale.start', target, branchId: params.branchId });
       let clientId: string | null = null;
+      let partyId: string | null = null;
       if (body.visitId) {
         const v = await getVisit(ctx, body.visitId, params.branchId);
         const open = await ctx.db.one<{ id: string }>(sql`SELECT id FROM invoices WHERE visit_id = ${v.id} AND state <> 'void'`);
         if (open) return { body: { id: open.id }, write: [], audit: audit(open.id) };
         if (!['arrived', 'in_service', 'completed'].includes(v.state)) throw conflict('visit_not_completed');
         clientId = v.client_id;
+        partyId = v.party_id;
       }
       const saleId = newId('inv');
       return {
@@ -322,6 +327,7 @@ export function saleRoutes(app: App): void {
             branch_id: params.branchId,
             visit_id: body.visitId,
             client_id: clientId,
+            party_id: partyId,
             business_date: date,
             cart: JSON.stringify(EMPTY_CART),
             created_by: actor.id,

@@ -10,6 +10,8 @@ export interface InvoiceRow {
   number: string | null;
   visit_id: string | null;
   client_id: string | null;
+  /** The group of the visit. Its payer pays this bill. */
+  party_id: string | null;
   state: 'draft' | 'issued' | 'partially_paid' | 'settled' | 'void';
   business_date: string;
   subtotal: number;
