@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Empty, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
+import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { EntitlementLists, type Entitlements } from '@/staff/finance/entitled';
@@ -31,7 +32,7 @@ export default function MyPrepaid() {
             d.packages.length + d.memberships.length + d.credits.length === 0 ? (
               <Empty title={t('fin.my_none')}>{t('fin.my_none_hint')}</Empty>
             ) : (
-              <EntitlementLists data={d} zone="Asia/Jakarta" />
+              <EntitlementLists data={d} zone={homeZone()} />
             )
           }
         </Loaded>

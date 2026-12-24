@@ -1,10 +1,11 @@
-import { type BookingPolicy, dayBounds, isTimeZone } from '@tbl/domain';
+import { type BookingPolicy, type Currency, dayBounds, isTimeZone } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { invalid, notFound } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
+import { PAUSE_INTAKE_AT, pressure, storageUsed } from '../core/usage.ts';
 import { FEATURES, type Feature, SUGGESTED_POLICY, seedBranch } from './defaults.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
@@ -13,7 +14,7 @@ export interface BranchRow {
   slug: string;
   name: string;
   time_zone: string;
-  currency: string;
+  currency: Currency;
   address: string;
   city: string;
   map_url: string;
@@ -45,6 +46,12 @@ export async function getBranch(ctx: Ctx, branchId: string): Promise<BranchRow> 
 
 export async function featureOn(ctx: Ctx, branchId: string, feature: Feature): Promise<boolean> {
   return (await ctx.db.one(sql`SELECT 1 FROM branch_features WHERE branch_id = ${branchId} AND feature = ${feature} AND enabled = 1`)) !== null;
+}
+
+/** Whether guests may book here right now. Close to a daily limit new bookings wait, so that the visits already made can still be served. */
+export async function intakeOpen(ctx: Ctx, b: BranchRow): Promise<boolean> {
+  if (b.status !== 'open' || !(await featureOn(ctx, b.id, 'online_booking'))) return false;
+  return Math.max(await pressure(ctx), storageUsed(ctx)) < PAUSE_INTAKE_AT;
 }
 
 export interface PolicyRow {
@@ -179,6 +186,8 @@ export function branchRoutes(app: App): void {
         write: [
           guard('slug_taken', sql`NOT EXISTS (SELECT 1 FROM branches WHERE slug = ${body.slug})`),
           insert('branches', { id: branchId, slug: body.slug, name: body.name, time_zone: body.timeZone }),
+          // The price list is shared, so a new outlet charges in the currency of the salon.
+          sql`UPDATE branches SET currency = COALESCE((SELECT currency FROM branches WHERE id <> ${branchId} ORDER BY created_at, id LIMIT 1), currency) WHERE id = ${branchId}`,
           ...seedBranch(branchId),
         ],
         audit: { action: 'branch.create', target: branchId, branchId },

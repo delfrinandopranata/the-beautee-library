@@ -19,13 +19,12 @@ interface Found {
   lastVisit: number | null;
 }
 
-/** 0812…, 62812… and +62 812… are the same number. */
+/** 0812…, 62812… and +62 812… are the same number, and so are 012… and +60 12…. */
 function phoneForms(q: string): string[] {
   const digits = q.replace(/\D/g, '');
   if (digits.length < 8) return [];
-  if (digits.startsWith('62')) return [digits, `0${digits.slice(2)}`];
-  if (digits.startsWith('0')) return [digits, `62${digits.slice(1)}`];
-  return [digits, `0${digits}`, `62${digits}`];
+  const own = digits.replace(/^(0|62|60)/, '');
+  return [...new Set([digits, own, `0${own}`, `62${own}`, `60${own}`])];
 }
 
 export function frontDeskRoutes(app: App): void {

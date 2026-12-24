@@ -1,4 +1,4 @@
-import { addDays, toLocal } from '@tbl/domain';
+import { addDays, type Currency, parseMoney, toLocal } from '@tbl/domain';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -71,14 +71,14 @@ export function DownloadButton({ path, name }: { path: string; name: string }) {
 }
 
 /** Read "reference, gross, fee" rows pasted from a statement. Separators can be a tab, semicolon or comma. */
-export function parseStatement(text: string): { rows: { reference: string; gross: number; fee: number }[]; bad: number[] } {
+export function parseStatement(text: string, currency: Currency): { rows: { reference: string; gross: number; fee: number }[]; bad: number[] } {
   const rows: { reference: string; gross: number; fee: number }[] = [];
   const bad: number[] = [];
   text.split(/\r?\n/).forEach((line, i) => {
     if (!line.trim()) return;
     const cells = line.split(line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',').map((c) => c.trim().replace(/^"|"$/g, ''));
     const [reference = '', gross = '', fee = '0'] = cells;
-    const amount = (v: string) => (/^(rp\s*)?\d{1,3}([.,]\d{3})*$|^(rp\s*)?\d+$/i.test(v) ? Number(v.replace(/\D/g, '')) : Number.NaN);
+    const amount = (v: string) => parseMoney(v, currency) ?? Number.NaN;
     const g = amount(gross);
     const f = amount(fee || '0');
     if (cells.length > 3 || !/^[\w\s./-]{4,80}$/.test(reference) || !(g > 0) || Number.isNaN(f)) {

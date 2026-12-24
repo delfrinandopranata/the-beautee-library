@@ -18,7 +18,7 @@ Match drawer records, counted cash, external references and pending payments. Re
 
 ## Loss of service
 
-Display connectivity state. Stop issuing online confirmations when the authoritative calendar is unavailable. Take a minimal paper request with a unique local reference if operationally necessary. Protect the register and tell customers the time remains provisional. For uncertain payments verify the merchant record before collecting again. Restore service, look up existing operation IDs and reconcile against committed slots before promising a time. Apply approved retention and disposal rules.
+Display connectivity state. Stop issuing online confirmations when the authoritative calendar is unavailable. Take a minimal paper request with a unique local reference if operationally necessary. Protect the register and tell customers the time remains provisional. For uncertain payments verify the merchant record before collecting again. Restore service, look up existing operation IDs and reconcile against committed slots before promising a time. Enter each paper request at the desk with its reference in the note. The calendar refuses a time that is taken, and sending the same entry twice keeps one visit. `apps/api/test/day-limits.test.ts` covers both. Apply approved retention and disposal rules.
 
 ## Data or access incident
 

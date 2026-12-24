@@ -78,7 +78,7 @@ export default function Purchases() {
 }
 
 function Orders() {
-  const { t, idr, date, localDate } = useI18n();
+  const { t, money, date, localDate } = useI18n();
   const branch = useBranch();
   const today = useToday();
   const query = useQuery({ queryKey: ['stock', branch.id, 'orders'], queryFn: () => get<{ orders: OrderRow[] }>(`/v1/branches/${branch.id}/stock/orders`) });
@@ -103,7 +103,7 @@ function Orders() {
             end={
               <>
                 <OrderBadge state={o.state} />
-                <span className="tabular font-bold">{idr(o.total)}</span>
+                <span className="tabular font-bold">{money(o.total)}</span>
               </>
             }
           />

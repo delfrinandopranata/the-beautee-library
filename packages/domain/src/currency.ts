@@ -1,0 +1,43 @@
+/**
+ * What differs between the countries the salon can work in. Amounts are whole numbers of the smallest unit:
+ * rupiah for IDR, sen for MYR. One salon uses one currency, because its price list is shared by all outlets.
+ */
+export const CURRENCIES = {
+  IDR: { country: 'ID', symbol: 'Rp', decimals: 0, group: '.', point: ',', dial: '62', zone: 'Asia/Jakarta' },
+  MYR: { country: 'MY', symbol: 'RM', decimals: 2, group: ',', point: '.', dial: '60', zone: 'Asia/Kuala_Lumpur' },
+} as const;
+export type Currency = keyof typeof CURRENCIES;
+
+/** The currency a new salon starts with. The owner can change it until money has been recorded. */
+export const currencyOf = (timeZone: string): Currency => (timeZone === 'Asia/Kuala_Lumpur' || timeZone === 'Asia/Kuching' ? 'MYR' : 'IDR');
+
+/** An amount without its symbol, such as "180.000" or "1,250.50". The formatter of the runtime is slow to start. */
+export function moneyDigits(amount: number, currency: Currency): string {
+  const { decimals, group, point } = CURRENCIES[currency];
+  const text = String(Math.round(Math.abs(amount))).padStart(decimals + 1, '0');
+  const whole = text.slice(0, text.length - decimals).replace(/\B(?=(\d{3})+$)/g, group);
+  return decimals ? `${whole}${point}${text.slice(-decimals)}` : whole;
+}
+
+/** Written the same way in every language of the app, as on the price lists of that country. */
+export function formatMoney(amount: number, currency: Currency): string {
+  return `${amount < 0 ? '−' : ''}${CURRENCIES[currency].symbol}${moneyDigits(amount, currency)}`;
+}
+
+/** The amount as a plain decimal number for spreadsheets and structured data: 12050 sen is 120.5. */
+export const toDecimal = (amount: number, currency: Currency): number => amount / 10 ** CURRENCIES[currency].decimals;
+
+/** Reads an amount as people type or paste it. Null when it is unclear, never a guess. */
+export function parseMoney(text: string, currency: Currency): number | null {
+  const { symbol, decimals, group } = CURRENCIES[currency];
+  const bare = text.trim().replace(new RegExp(`^${symbol}\\s*`, 'i'), '');
+  if (!decimals) return /^\d{1,3}([.,]\d{3})+$|^\d+$/.test(bare) ? Number(bare.replace(/\D/g, '')) : null;
+  const found = new RegExp(`^(\\d{1,3}(?:${group}\\d{3})+|\\d+)(?:[.,](\\d{1,${decimals}}))?$`).exec(bare);
+  return found ? Number((found[1] ?? '').replaceAll(group, '')) * 10 ** decimals + Number((found[2] ?? '').padEnd(decimals, '0')) : null;
+}
+
+/** 0812… and 012… become 62812… and 6012…, the form that WhatsApp and foreign phones expect. */
+export function internationalPhone(phone: string, currency: Currency): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.startsWith('0') ? `${CURRENCIES[currency].dial}${digits.slice(1)}` : digits;
+}

@@ -94,7 +94,7 @@ export default function Refunds() {
 }
 
 function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
-  const { t, idr, date } = useI18n();
+  const { t, money, date } = useI18n();
   const { timeZone } = useBranch();
   return (
     <Row
@@ -121,7 +121,7 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
       end={
         <>
           <span className="tabular font-bold">
-            {idr(r.amount)} <span className="font-normal text-muted-foreground">({t(CHANNEL_LABEL[r.channel])})</span>
+            {money(r.amount)} <span className="font-normal text-muted-foreground">({t(CHANNEL_LABEL[r.channel])})</span>
           </span>
           {end}
         </>
@@ -131,7 +131,7 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
 }
 
 function Decide({ refund: r }: { refund: Refund }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const [open, setOpen] = useState<'approve' | 'decline' | null>(null);
@@ -160,7 +160,7 @@ function Decide({ refund: r }: { refund: Refund }) {
         open={open !== null}
         onOpenChange={(o) => !o && setOpen(null)}
         destructive={open === 'decline'}
-        title={t(open === 'decline' ? 'pos.decline_title' : 'pos.approve_title', { amount: idr(r.amount) })}
+        title={t(open === 'decline' ? 'pos.decline_title' : 'pos.approve_title', { amount: money(r.amount) })}
         body={t(open === 'decline' ? 'pos.decline_body' : r.channel === 'cash' ? 'pos.approve_cash' : direct ? 'pos.approve_credit' : 'pos.approve_digital')}
         action={t(open === 'decline' ? 'pos.decline' : 'pos.approve')}
         busy={run.busy}
@@ -171,7 +171,7 @@ function Decide({ refund: r }: { refund: Refund }) {
 }
 
 function Send({ refund: r }: { refund: Refund }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const [open, setOpen] = useState<'sent' | 'failed' | null>(null);
@@ -196,7 +196,7 @@ function Send({ refund: r }: { refund: Refund }) {
       {open === 'sent' && (
         <FormSheet
           title={t('pos.record_sent')}
-          description={t('pos.record_sent_hint', { amount: idr(r.amount) })}
+          description={t('pos.record_sent_hint', { amount: money(r.amount) })}
           action={t('pos.record_sent')}
           busy={run.busy}
           disabled={reference.trim().length < 4}

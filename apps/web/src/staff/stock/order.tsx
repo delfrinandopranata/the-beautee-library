@@ -26,7 +26,7 @@ export default function OrderPage() {
 }
 
 function View({ o }: { o: Order }) {
-  const { t, idr, date, localDate } = useI18n();
+  const { t, money, date, localDate } = useI18n();
   const { packs } = useAmount();
   const { can } = useSession();
   const branch = useBranch();
@@ -82,7 +82,7 @@ function View({ o }: { o: Order }) {
                         )}
                       </>
                     }
-                    end={<span className="tabular font-bold">{idr(l.cost)}</span>}
+                    end={<span className="tabular font-bold">{money(l.cost)}</span>}
                   />
                 );
               })}
@@ -110,7 +110,7 @@ function View({ o }: { o: Order }) {
                         {r.discrepancy && <span className="mt-1 block font-bold text-foreground">{r.discrepancy}</span>}
                       </>
                     }
-                    end={<span className="tabular font-bold">{idr(r.total)}</span>}
+                    end={<span className="tabular font-bold">{money(r.total)}</span>}
                   />
                 ))}
               </List>
@@ -123,7 +123,7 @@ function View({ o }: { o: Order }) {
           </div>
           <Facts
             items={[
-              { key: 'total', label: t('common.total'), value: idr(o.total) },
+              { key: 'total', label: t('common.total'), value: money(o.total) },
               ...(o.expectedOn ? [{ key: 'exp', label: t('stock.expected_on'), value: localDate(o.expectedOn) }] : []),
               { key: 'by', label: t('stock.written_by'), value: o.createdBy },
               ...(o.approvedBy ? [{ key: 'ap', label: t('stock.approved_by'), value: o.approvedBy }] : []),

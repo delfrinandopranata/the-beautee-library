@@ -1,4 +1,4 @@
-import { isTimeZone } from '@tbl/domain';
+import { type Currency, currencyOf, isTimeZone } from '@tbl/domain';
 import { Secret, TOTP } from 'otpauth';
 import * as z from 'zod';
 import { CLIENT_SESSION, cookie, issueGuest, newSession, STAFF_SESSION, throttle } from '../core/auth.ts';
@@ -87,8 +87,8 @@ function requireTotp(secret: string, code: string, now: number): number {
 
 export async function sessionView(ctx: Ctx) {
   const actor = ctx.actor;
-  const org = await ctx.db.one<{ name: string }>(sql`SELECT name FROM org`);
-  const base = { setupNeeded: !org, salon: org?.name ?? '', environment: ctx.env.ENVIRONMENT, release: ctx.env.RELEASE, csrf: actor.csrf };
+  const org = await ctx.db.one<{ name: string; currency: Currency | null }>(sql`SELECT name, (SELECT currency FROM branches ORDER BY created_at, id LIMIT 1) AS currency FROM org`);
+  const base = { setupNeeded: !org, salon: org?.name ?? '', currency: org?.currency ?? 'IDR', environment: ctx.env.ENVIRONMENT, release: ctx.env.RELEASE, csrf: actor.csrf };
   if (actor.kind === 'staff') {
     const all = await ctx.db.all<{ id: string; name: string; time_zone: string; status: string; features: string }>(sql`
       SELECT b.id, b.name, b.time_zone, b.status,
@@ -182,7 +182,7 @@ export function authRoutes(app: App): void {
             locale: body.locale,
           }),
           insert('grants', { id: newId('grt'), user_id: userId, role: 'owner', branch_id: null, created_by: 'setup' }),
-          insert('branches', { id: branchId, slug: body.branch.slug, name: body.branch.name, time_zone: body.branch.timeZone }),
+          insert('branches', { id: branchId, slug: body.branch.slug, name: body.branch.name, time_zone: body.branch.timeZone, currency: currencyOf(body.branch.timeZone) }),
           ...seedBranch(branchId),
           ...recovery.write,
           session.write,

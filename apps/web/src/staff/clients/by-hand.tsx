@@ -7,7 +7,6 @@ import { Badge, Button, Empty, Field, Loaded, Sheet, Textarea } from '@/componen
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { internationalPhone } from '../floor/handoffs.tsx';
 import { List, Row } from '../stock/parts.tsx';
 import { type Contact, useDay, useOutlet } from './data.ts';
 
@@ -64,7 +63,7 @@ export default function ByHandPage() {
 }
 
 function PassOn({ item, onClose }: { item: Item; onClose(): void }) {
-  const { t } = useI18n();
+  const { t, dial } = useI18n();
   const { branch, at } = useOutlet();
   const [text, setText] = useState(item.text);
   const done = useAction({ refresh: [['by-hand', branch.id]], success: 'crm.by_hand_saved', onDone: onClose });
@@ -96,7 +95,7 @@ function PassOn({ item, onClose }: { item: Item; onClose(): void }) {
                 <Phone aria-hidden /> {t('crm.by_hand_call')}
               </a>
             ) : (
-              <a href={`https://wa.me/${internationalPhone(item.phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+              <a href={`https://wa.me/${dial(item.phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
                 <MessageCircle aria-hidden /> {t('crm.by_hand_whatsapp')}
               </a>
             )}

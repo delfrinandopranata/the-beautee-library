@@ -113,6 +113,32 @@ test('TBL-022 a new salon without categories adds its first service on a phone a
       .click();
     await expect(visitor.getByRole('heading', { level: 1, name: 'Manikur sederhana' })).toBeVisible();
     await expect(visitor.getByText('Rp95.000').first()).toBeVisible();
+
+    // TBL-005: before the first booking the owner can still choose ringgit. The price keeps its number.
+    await page.goto('/team/outlet?tab=details');
+    await page.getByLabel('Currency').selectOption('MYR');
+    await expect(page.getByText('50 becomes RM50.00')).toBeVisible();
+    await checkPage(page);
+    await page.getByRole('button', { name: 'Save currency' }).click();
+    await expect(page.getByRole('button', { name: 'Save currency' })).toBeDisabled();
+    await page.goto('/team/services');
+    await expect(page.getByText('RM95,000.00')).toBeVisible();
+    await page.getByRole('link', { name: /Manikur sederhana/ }).click();
+    const price = page.getByLabel('Price', { exact: true });
+    await price.fill('');
+    await price.pressSequentially('1180.505');
+    await expect(price).toHaveValue('1180.50');
+    await price.blur();
+    await expect(price).toHaveValue('1,180.50');
+    await price.fill('118.5');
+    await page.getByRole('button', { name: 'Check and publish' }).click();
+    await expect(page.getByRole('dialog').getByText('RM118.50').first()).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const guest = await (await browser.newContext({ ...phone, baseURL: base, locale: 'en-GB', serviceWorkers: 'block' })).newPage();
+    await guest.goto('/services/manikur-sederhana');
+    await expect(guest.getByText('RM118.50').first()).toBeVisible();
+    await checkPage(guest);
   } finally {
     stop();
   }

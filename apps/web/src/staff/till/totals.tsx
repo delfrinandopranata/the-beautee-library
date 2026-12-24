@@ -17,7 +17,7 @@ export function Totals({
   promo?: { code: string; amount: number } | null;
   membership?: { title: Bilingual; bps: number } | null;
 }) {
-  const { t, idr, number, pick } = useI18n();
+  const { t, money, number, pick } = useI18n();
   const rows: { key: string; label: ReactNode; value: number; strong?: boolean }[] = [{ key: 'subtotal', label: t('pos.subtotal'), value: s.subtotal }];
   if (s.discount > 0) rows.push({ key: 'discount', label: t('pos.discount'), value: -s.discount });
   if (s.serviceCharge > 0 && !s.taxInclusive) rows.push({ key: 'service', label: t('pos.service_charge', { rate: percent(s.serviceBps, number) }), value: s.serviceCharge });
@@ -37,15 +37,15 @@ export function Totals({
             className={cn('flex flex-wrap items-baseline justify-between gap-x-4', r.strong && 'border-t border-border pt-1.5 font-bold', r.key === 'due' && 'text-xl')}
           >
             <dt>{r.label}</dt>
-            <dd>{r.value < 0 ? `−${idr(-r.value)}` : idr(r.value)}</dd>
+            <dd>{r.value < 0 ? `−${money(-r.value)}` : money(r.value)}</dd>
           </div>
         ))}
       </dl>
       {s.serviceCharge > 0 && s.taxInclusive && (
-        <p className="mt-3 text-sm text-muted-foreground">{t('pos.service_inside', { rate: percent(s.serviceBps, number), amount: idr(s.serviceCharge) })}</p>
+        <p className="mt-3 text-sm text-muted-foreground">{t('pos.service_inside', { rate: percent(s.serviceBps, number), amount: money(s.serviceCharge) })}</p>
       )}
-      {s.tax > 0 && s.taxInclusive && <p className="mt-3 text-sm text-muted-foreground">{t('pos.tax_inside', { rate: percent(s.taxBps, number), amount: idr(s.tax) })}</p>}
-      {promo && <p className="mt-2 text-sm text-muted-foreground">{t('pos.promo_used', { code: promo.code, amount: idr(promo.amount) })}</p>}
+      {s.tax > 0 && s.taxInclusive && <p className="mt-3 text-sm text-muted-foreground">{t('pos.tax_inside', { rate: percent(s.taxBps, number), amount: money(s.tax) })}</p>}
+      {promo && <p className="mt-2 text-sm text-muted-foreground">{t('pos.promo_used', { code: promo.code, amount: money(promo.amount) })}</p>}
       {membership && <p className="mt-2 text-sm text-muted-foreground">{t('pos.member_price', { plan: pick(membership.title), rate: percent(membership.bps, number) })}</p>}
     </>
   );

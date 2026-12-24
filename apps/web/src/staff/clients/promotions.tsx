@@ -39,7 +39,7 @@ const LOOK = {
 } as const;
 
 export function Promotions() {
-  const { t, pick, idr, number } = useI18n();
+  const { t, pick, money, number } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
   const [form, setForm] = useState<Promo | 'new' | null>(null);
@@ -68,13 +68,13 @@ export function Promotions() {
                     <>
                       <p>
                         {p.type === 'fixed'
-                          ? t('crm.off_fixed', { amount: idr(p.value) })
-                          : t(p.cap ? 'crm.off_percent_cap' : 'crm.off_percent', { n: number(p.value / 100), cap: idr(p.cap ?? 0) })}{' '}
+                          ? t('crm.off_fixed', { amount: money(p.value) })
+                          : t(p.cap ? 'crm.off_percent_cap' : 'crm.off_percent', { n: number(p.value / 100), cap: money(p.cap ?? 0) })}{' '}
                         {t('crm.valid_between', { from: day(p.startsAt), to: day(p.endsAt - 1) })}
                       </p>
                       <p>
                         {p.maxUses ? t('crm.used_of', { n: p.uses, max: number(p.maxUses) }) : t('crm.used', { n: p.uses })}
-                        {p.given > 0 && ` ${t('crm.given', { amount: idr(p.given) })}`}
+                        {p.given > 0 && ` ${t('crm.given', { amount: money(p.given) })}`}
                       </p>
                     </>
                   }

@@ -69,7 +69,7 @@ function OpenVisit({ visitId }: { visitId: string }) {
 }
 
 function Lists({ till }: { till: Till }) {
-  const { t, idr, time, date } = useI18n();
+  const { t, money, time, date } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
   const at = useOutletPath();
@@ -118,7 +118,7 @@ function Lists({ till }: { till: Till }) {
                 }
                 end={
                   <>
-                    <span className="tabular font-bold">{idr(v.total)}</span>
+                    <span className="tabular font-bold">{money(v.total)}</span>
                     {sells && (
                       <Button busy={start.busy} onClick={() => start.run({ path: at('sales'), body: { visitId: v.id } })}>
                         {t('pos.check_out')}
@@ -156,7 +156,7 @@ function Lists({ till }: { till: Till }) {
                       <Badge icon={FilePen}>{t('pos.state.draft')}</Badge>
                     ) : (
                       <Badge tone="attention" icon={Clock}>
-                        {t('pos.left_to_pay', { amount: idr(s.total - s.paid) })}
+                        {t('pos.left_to_pay', { amount: money(s.total - s.paid) })}
                       </Badge>
                     )}
                   </>
@@ -190,7 +190,7 @@ function Lists({ till }: { till: Till }) {
                         {t('pos.state.settled')}
                       </Badge>
                     )}
-                    <span className="tabular font-bold">{idr(s.total)}</span>
+                    <span className="tabular font-bold">{money(s.total)}</span>
                   </>
                 }
               />

@@ -33,7 +33,7 @@ export function Rewards() {
 }
 
 function PointsRules() {
-  const { t, idr, number } = useI18n();
+  const { t, money, number } = useI18n();
   const { session } = useSession();
   const day = useDay();
   const [open, setOpen] = useState(false);
@@ -59,8 +59,8 @@ function PointsRules() {
               <Facts
                 className="grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[auto_1fr]"
                 items={[
-                  { key: 'e', label: t('crm.points_earn'), value: t('crm.points_earn_value', { amount: idr(now.earnPer) }) },
-                  { key: 'v', label: t('crm.points_value'), value: idr(now.pointValue) },
+                  { key: 'e', label: t('crm.points_earn'), value: t('crm.points_earn_value', { amount: money(now.earnPer) }) },
+                  { key: 'v', label: t('crm.points_value'), value: money(now.pointValue) },
                   { key: 'd', label: t('crm.points_valid'), value: t('crm.n_days', { n: number(now.validDays) }) },
                   { key: 's', label: t('crm.points_share'), value: `${number(now.maxShareBps / 100)}%` },
                   { key: 'f', label: t('crm.points_since'), value: day(now.effectiveAt) },
@@ -79,7 +79,7 @@ function PointsRules() {
 }
 
 function PointsForm({ now, onClose }: { now: PointsPolicy | undefined; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const [earn, setEarn] = useState<number | null>(now?.earnPer ?? null);
   const [value, setValue] = useState<number | null>(now?.pointValue ?? null);
   const [days, setDays] = useState<number | null>(now?.validDays ?? 365);
@@ -99,7 +99,7 @@ function PointsForm({ now, onClose }: { now: PointsPolicy | undefined; onClose()
         <Field label={t('crm.points_value')} error={generous ? t('error.points_too_generous') : undefined}>
           <MoneyInput required value={value} onValue={setValue} />
         </Field>
-        {earn && value && !generous ? <p className="text-muted-foreground">{t('crm.points_example', { spend: idr(earn * 10), back: idr(value * 10) })}</p> : null}
+        {earn && value && !generous ? <p className="text-muted-foreground">{t('crm.points_example', { spend: money(earn * 10), back: money(value * 10) })}</p> : null}
         <Field label={t('crm.points_valid')}>
           <NumberInput required value={days} onValue={setDays} unit={t('crm.days')} />
         </Field>
@@ -159,7 +159,7 @@ interface ReferralRow {
 }
 
 function Referrals() {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
   const q = useQuery({ queryKey: ['referrals', branch.id], queryFn: () => get<{ items: ReferralRow[] }>(at('referrals')) });
@@ -185,7 +185,7 @@ function Referrals() {
                   detail={`${day(r.at)}${r.state === 'rejected' && r.reason ? `. ${t(`crm.referral_reason.${r.reason}`)}` : ''}`}
                   end={
                     <Badge tone={r.state === 'rewarded' ? 'success' : 'neutral'}>
-                      {r.state === 'rewarded' ? t('crm.referral_rewarded', { amount: idr(r.reward ?? 0) }) : t(`crm.referral_state.${r.state}`)}
+                      {r.state === 'rewarded' ? t('crm.referral_rewarded', { amount: money(r.reward ?? 0) }) : t(`crm.referral_state.${r.state}`)}
                     </Badge>
                   }
                 />

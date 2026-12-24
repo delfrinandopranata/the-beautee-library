@@ -35,9 +35,13 @@ export function Offers({ base, care }: { base: string; care: ClientCare }) {
 }
 
 export function OfferLine({ offer: c }: { offer: Offer }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const price =
-    c.priceDelta === 0 ? t('care.offer.same_price') : c.priceDelta > 0 ? t('care.offer.more', { price: idr(c.priceDelta) }) : t('care.offer.less', { price: idr(-c.priceDelta) });
+    c.priceDelta === 0
+      ? t('care.offer.same_price')
+      : c.priceDelta > 0
+        ? t('care.offer.more', { price: money(c.priceDelta) })
+        : t('care.offer.less', { price: money(-c.priceDelta) });
   return (
     <div className="min-w-0">
       <p className="font-bold">{pick(c.title)}</p>

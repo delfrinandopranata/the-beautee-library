@@ -291,6 +291,7 @@ export function caseRoutes(app: App): void {
           sql`UPDATE cases SET redo_visit_id = ${hold.id}, state = 'in_progress', version = version + 1 WHERE id = ${c.id}`,
         ],
         events: [visitEvent('visit.confirmed', { id: hold.id, branch_id: b.id }, 2)],
+        replan: true,
         audit: { action: 'case.redo', target: c.id, branchId: c.branch_id, detail: { visitId: hold.id, original: original.id } },
       };
     },
@@ -302,7 +303,7 @@ export function caseRoutes(app: App): void {
     summary: 'Give salon credit for the inconvenience. It is posted to the books as a cost, once per case',
     access: 'staff',
     params: one,
-    body: () => obj({ amount: z.number().int().min(1000).max(50_000_000), version }),
+    body: () => obj({ amount: z.number().int().min(1).max(50_000_000), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       need(ctx, 'credit.issue', params.branchId);

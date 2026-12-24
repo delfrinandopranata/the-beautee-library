@@ -205,9 +205,9 @@ function Recover({ delay, later, onClose }: { delay: Delay; later: Clash; onClos
 
 /** Opens the salon's own phone or WhatsApp. Nothing is sent by the app. */
 function Contact({ client, starts }: { client: NonNullable<Options['client']>; starts: number }) {
-  const { t, time } = useI18n();
+  const { t, time, dial } = useI18n();
   const b = useBranch();
-  const digits = client.phone.replace(/\D/g, '').replace(/^0/, '62');
+  const digits = dial(client.phone);
   const text = t('care.delay.message', { name: client.name, time: time(starts, b.timeZone), salon: b.name });
   return (
     <div className="grid gap-3">

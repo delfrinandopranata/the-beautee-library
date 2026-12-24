@@ -232,10 +232,10 @@ function Body({ r, onClose }: { r: Detail; onClose(): void }) {
 }
 
 function Remaining({ r }: { r: { credit: number; packages: number; memberships: number } }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   return (
     <ul className="list-disc pl-5">
-      {r.credit > 0 && <li>{t('privacy.left_credit', { amount: idr(r.credit) })}</li>}
+      {r.credit > 0 && <li>{t('privacy.left_credit', { amount: money(r.credit) })}</li>}
       {r.packages > 0 && <li>{t('privacy.left_packages', { n: r.packages })}</li>}
       {r.memberships > 0 && <li>{t('privacy.left_memberships', { n: r.memberships })}</li>}
     </ul>

@@ -44,7 +44,8 @@ export function SiteShell() {
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="flex-1 outline-none">
+      {/* On a phone the footer starts below the screen, so it never jumps while a page fills in. */}
+      <main id="main" tabIndex={-1} className="flex-1 outline-none max-md:min-h-dvh">
         <Outlet />
       </main>
       <footer className="no-print border-t border-border pb-24 md:pb-6">

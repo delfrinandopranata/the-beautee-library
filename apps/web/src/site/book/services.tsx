@@ -78,7 +78,7 @@ function Menu({ catalog: c, title, onChoose }: { catalog: Catalog; title: string
 }
 
 function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Catalog; plan: Plan; service: Service; pick: Pick; onPick(p: Pick | null): void }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const price = usePrice();
   const people = c.specialists.filter((x) => x.serviceIds.includes(s.id));
   const groups = [...new Set(s.options.flatMap((o) => (o.groupKey ? [o.groupKey] : [])))];
@@ -86,7 +86,7 @@ function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Ca
   const missing = missingGroups(s, p.optionIds);
   const change = (id: string, on: boolean) => onPick({ ...p, optionIds: toggleOption(s, p.optionIds, id, on) });
   const effect = (o: { priceDelta: number; minutesDelta: number }) =>
-    [o.priceDelta !== 0 && `${o.priceDelta > 0 ? '+' : '−'}${idr(Math.abs(o.priceDelta))}`, o.minutesDelta > 0 && `+${duration(t, o.minutesDelta)}`].filter(Boolean).join(', ') ||
+    [o.priceDelta !== 0 && `${o.priceDelta > 0 ? '+' : '−'}${money(Math.abs(o.priceDelta))}`, o.minutesDelta > 0 && `+${duration(t, o.minutesDelta)}`].filter(Boolean).join(', ') ||
     t('site.no_extra');
   const person = people.find((x) => x.id === p.staffId);
   return (

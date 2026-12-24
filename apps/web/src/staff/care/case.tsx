@@ -47,7 +47,7 @@ export default function CasePage() {
 }
 
 function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNode }) {
-  const { t, pick, date, time, idr } = useI18n();
+  const { t, pick, date, time, money } = useI18n();
   const [sheet, setSheet] = useState<'redo' | 'credit' | 'resolve' | null>(null);
   const [note, setNote] = useState('');
   const add = useCareAction({ onDone: () => setNote('') });
@@ -136,8 +136,8 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
             )}
             {c.credit ? (
               <p className="border-t border-border pt-3">
-                <span className="block font-bold">{t('care.credit.given', { amount: idr(c.credit.given) })}</span>
-                {t('care.credit.left', { amount: idr(c.credit.balance), date: date(c.credit.expiresAt, c.timeZone, 'full') })}
+                <span className="block font-bold">{t('care.credit.given', { amount: money(c.credit.given) })}</span>
+                {t('care.credit.left', { amount: money(c.credit.balance), date: date(c.credit.expiresAt, c.timeZone, 'full') })}
               </p>
             ) : (
               open &&

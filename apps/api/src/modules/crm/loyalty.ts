@@ -86,7 +86,7 @@ export function loyaltyRoutes(app: App): void {
     access: 'staff',
     body: () =>
       obj({
-        earnPer: z.number().int().min(100).max(10_000_000),
+        earnPer: z.number().int().min(1).max(10_000_000),
         pointValue: z.number().int().min(1).max(1_000_000),
         validDays: z.number().int().min(30).max(1825),
         maxShareBps: z.number().int().min(1).max(10_000),

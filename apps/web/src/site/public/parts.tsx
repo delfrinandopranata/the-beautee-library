@@ -47,9 +47,9 @@ export function OutletSwitch({ catalog: c }: { catalog: Catalog }) {
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 export function OutletFacts({ outlet: b }: { outlet: Outlet }) {
-  const { t, pick, localDate } = useI18n();
+  const { t, pick, localDate, dial } = useI18n();
   const contact = [
-    b.whatsapp && { href: `https://wa.me/${b.whatsapp.replace(/\D/g, '')}`, label: t('site.whatsapp'), icon: MessageCircle },
+    b.whatsapp && { href: `https://wa.me/${dial(b.whatsapp)}`, label: t('site.whatsapp'), icon: MessageCircle },
     b.phone && { href: `tel:${b.phone.replace(/[^\d+]/g, '')}`, label: b.phone, icon: Phone },
     b.mapUrl && { href: b.mapUrl, label: t('site.open_map'), icon: MapPin },
   ].filter((x) => x !== '');

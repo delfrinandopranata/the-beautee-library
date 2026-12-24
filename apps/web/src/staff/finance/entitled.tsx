@@ -45,7 +45,7 @@ export type Entitled =
 
 /** What a client has left. The desk adds its actions, the client sees the same facts without them. */
 export function EntitlementLists({ data: d, zone, actions }: { data: Entitlements; zone: string; actions?(e: Entitled): ReactNode }) {
-  const { t, pick, idr, date, number } = useI18n();
+  const { t, pick, money, date, number } = useI18n();
   const now = Date.now() / 1000;
   const day = (at: number) => `${date(at, zone, 'short')} ${new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric' }).format(at * 1000)}`;
   const paused = (
@@ -127,7 +127,7 @@ export function EntitlementLists({ data: d, zone, actions }: { data: Entitlement
                 end={
                   <>
                     {c.state === 'frozen' && <Badge tone="attention">{t('fin.blocked')}</Badge>}
-                    <span className="tabular font-bold">{idr(c.balance)}</span>
+                    <span className="tabular font-bold">{money(c.balance)}</span>
                     {actions?.({ type: 'credit', item: c })}
                   </>
                 }

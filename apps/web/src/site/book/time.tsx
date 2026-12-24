@@ -32,7 +32,7 @@ export function ChooseTime({
   onDate(d: string): void;
   onHold(start: number): void;
 }) {
-  const { t, localDate, time, zone, idr } = useI18n();
+  const { t, localDate, time, zone, money } = useI18n();
   const last = addDays(today, b.horizonDays);
   const [picked, setPicked] = useState<number | null>(null);
   // The strip shows the week around the chosen date.
@@ -121,7 +121,7 @@ export function ChooseTime({
                       title={`${time(chosen.start, b.timeZone)}–${time(chosen.end, b.timeZone)}`}
                     >
                       {[...new Set(chosen.staff.flatMap((s) => (s.name ? [s.name] : [])))].join(', ')}
-                      {a.quote.deposit > 0 && <span className="block">{t('booking.deposit_note', { amount: idr(a.quote.deposit) })}</span>}
+                      {a.quote.deposit > 0 && <span className="block">{t('booking.deposit_note', { amount: money(a.quote.deposit) })}</span>}
                     </Note>
                   </div>
                 )}

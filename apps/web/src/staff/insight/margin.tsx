@@ -51,7 +51,7 @@ export default function MarginPage() {
 }
 
 function Report({ d }: { d: Margin }) {
-  const { t, idr, number, pick } = useI18n();
+  const { t, number, pick } = useI18n();
   const { percent, money, moment } = useFigures();
   const { amount } = useAmount();
   const waiting = d.items.filter((i) => i.feesWaiting > 0).length;
@@ -79,7 +79,7 @@ function Report({ d }: { d: Margin }) {
           hint={t('insight.left_per_item_hint')}
           valueHead={t('insight.term.contribution')}
           legend={{ value: t('insight.term.contribution'), against: t('insight.kind.net') }}
-          format={idr}
+          format={money}
           rows={[...known]
             .sort((a, b) => (b.contribution ?? 0) - (a.contribution ?? 0))
             .slice(0, 10)
@@ -105,10 +105,10 @@ function Report({ d }: { d: Margin }) {
               <tr key={`${i.kind}${i.id}`}>
                 <th scope="row">{pick(i.name)}</th>
                 <td className={td}>{number(i.qty)}</td>
-                <td className={td}>{idr(i.net)}</td>
+                <td className={td}>{money(i.net)}</td>
                 <td className={td}>{money(i.cost)}</td>
-                <td className={td}>{idr(i.commission)}</td>
-                <td className={td}>{idr(i.fees)}</td>
+                <td className={td}>{money(i.commission)}</td>
+                <td className={td}>{money(i.fees)}</td>
                 <td className={`${td} font-bold`}>{money(i.contribution)}</td>
                 <td className={td}>{i.contribution === null ? t('insight.unknown') : percent(i.share)}</td>
               </tr>
@@ -116,10 +116,10 @@ function Report({ d }: { d: Margin }) {
             <tr>
               <th scope="row">{t('common.total')}</th>
               <td />
-              <td className={`${td} font-bold`}>{idr(d.total.net)}</td>
+              <td className={`${td} font-bold`}>{money(d.total.net)}</td>
               <td className={`${td} font-bold`}>{money(d.total.cost)}</td>
-              <td className={`${td} font-bold`}>{idr(d.total.commission)}</td>
-              <td className={`${td} font-bold`}>{idr(d.total.fees)}</td>
+              <td className={`${td} font-bold`}>{money(d.total.commission)}</td>
+              <td className={`${td} font-bold`}>{money(d.total.fees)}</td>
               <td className={`${td} font-bold`}>{money(d.total.contribution)}</td>
               <td />
             </tr>
@@ -178,8 +178,8 @@ function Report({ d }: { d: Margin }) {
               <tr key={s.id}>
                 <th scope="row">{s.name}</th>
                 <td className={td}>{number(s.lines)}</td>
-                <td className={td}>{idr(s.net)}</td>
-                <td className={td}>{idr(s.commission)}</td>
+                <td className={td}>{money(s.net)}</td>
+                <td className={td}>{money(s.commission)}</td>
               </tr>
             ))}
           </Table>

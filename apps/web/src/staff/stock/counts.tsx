@@ -165,7 +165,7 @@ function CountSheet({ onLeave }: { onLeave(differences: number | null): void }) 
 }
 
 function Decide({ count, onClose }: { count: Count; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { amount } = useAmount();
   const branch = useBranch();
   const [reason, setReason] = useState('');
@@ -205,7 +205,7 @@ function Decide({ count, onClose }: { count: Count; onClose(): void }) {
               end={
                 <span className="tabular text-right font-bold">
                   {t(d > 0 ? 'stock.too_many' : 'stock.missing', { amount: amount(Math.abs(d), l.baseUnit) })}
-                  {l.cost !== null && <span className="block text-sm font-normal text-muted-foreground">{idr(l.cost)}</span>}
+                  {l.cost !== null && <span className="block text-sm font-normal text-muted-foreground">{money(l.cost)}</span>}
                 </span>
               }
             />

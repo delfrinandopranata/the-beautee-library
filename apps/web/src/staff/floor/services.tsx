@@ -71,12 +71,12 @@ function Chosen({
   onChange(change: Partial<Selection>): void;
   onRemove(): void;
 }) {
-  const { t, pick, idr, priceRange } = useI18n();
+  const { t, pick, money, priceRange } = useI18n();
   const name = pick(service.name);
   const able = people.filter((p) => p.services.includes(service.id));
   const groups = [...new Set(service.options.filter((o) => o.groupKey).map((o) => o.groupKey))];
   const extra = (o: DeskOption) =>
-    [o.priceDelta ? `${o.priceDelta > 0 ? '+' : '−'}${idr(Math.abs(o.priceDelta))}` : '', o.minutesDelta ? t('desk.extra_minutes', { n: o.minutesDelta }) : '']
+    [o.priceDelta ? `${o.priceDelta > 0 ? '+' : '−'}${money(Math.abs(o.priceDelta))}` : '', o.minutesDelta ? t('desk.extra_minutes', { n: o.minutesDelta }) : '']
       .filter(Boolean)
       .join(', ');
   const swap = (group: string | null, id: string) => {

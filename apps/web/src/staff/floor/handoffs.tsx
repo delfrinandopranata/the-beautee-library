@@ -19,12 +19,6 @@ interface Composed {
   link: string | null;
 }
 
-/** 0812… becomes 62812…, the form WhatsApp expects. */
-export function internationalPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
-}
-
 /** The salon sends these itself. Nothing leaves the app until someone presses send in their own WhatsApp or mail. */
 export default function HandoffsPage() {
   const { t, date, time } = useI18n();
@@ -66,7 +60,7 @@ export default function HandoffsPage() {
 }
 
 function Compose({ item, onClose }: { item: Item; onClose(): void }) {
-  const { t } = useI18n();
+  const { t, dial } = useI18n();
   const b = useBranch();
   const text = useNoticeText();
   const [c, setC] = useState<Composed | null>(null);
@@ -91,7 +85,7 @@ function Compose({ item, onClose }: { item: Item; onClose(): void }) {
     ? ''
     : email
       ? `mailto:${c.email}?subject=${encodeURIComponent('The Beautee Library')}&body=${encodeURIComponent(body)}`
-      : `https://wa.me/${internationalPhone(c.phone)}?text=${encodeURIComponent(body)}`;
+      : `https://wa.me/${dial(c.phone)}?text=${encodeURIComponent(body)}`;
   return (
     <Sheet
       open

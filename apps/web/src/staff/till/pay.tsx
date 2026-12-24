@@ -35,7 +35,7 @@ export function PaySheet({
   onGifts(g: GiftCode[] | undefined): void;
   onStarted(tenderId: string): void;
 }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const waiting = s.allPayments.filter((p) => p.state === 'pending').reduce((a, p) => a + p.amount, 0);
   const [amount, setAmount] = useState<number | null>(Math.max(0, s.totals.due - waiting) || s.totals.due);
@@ -64,7 +64,7 @@ export function PaySheet({
   return (
     <FormSheet
       title={t(CHANNEL_LABEL[way])}
-      description={t('pos.still_due', { amount: idr(s.totals.due) })}
+      description={t('pos.still_due', { amount: money(s.totals.due) })}
       action={t(way === 'cash' ? 'pos.take_cash' : way === 'credit' ? 'pos.use_credit' : 'pos.wait_payment')}
       busy={pay.busy}
       disabled={!ready}
@@ -85,11 +85,11 @@ export function PaySheet({
             className="tabular"
             value={given === null ? null : String(given)}
             onValue={(v) => setGiven(Number(v))}
-            options={likelyCash(amount).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : idr(v) }))}
+            options={likelyCash(amount).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : money(v) }))}
           />
           {given !== null && !short && (
             <p role="status" className="tabular text-2xl font-bold">
-              {t('pos.change', { amount: idr(given - amount) })}
+              {t('pos.change', { amount: money(given - amount) })}
             </p>
           )}
         </>
@@ -115,7 +115,7 @@ function CreditChoice({
   onValue(v: { code: string; accountId: string | null }): void;
   onAmount(left: number): void;
 }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const branch = useBranch();
   const query = useOutletQuery<Entitled>(`prepaid:${s.client?.id}`, `prepaid/${s.client?.id}`, { enabled: s.client !== null });
   const own = (query.data?.credits ?? []).filter(
@@ -133,7 +133,7 @@ function CreditChoice({
             if (account) onAmount(account.balance);
           }}
           options={[
-            ...own.map((c) => ({ value: c.id, label: t(`pos.credit_kind.${c.kind}` as 'pos.credit_kind.goodwill'), hint: t('pos.balance', { amount: idr(c.balance) }) })),
+            ...own.map((c) => ({ value: c.id, label: t(`pos.credit_kind.${c.kind}` as 'pos.credit_kind.goodwill'), hint: t('pos.balance', { amount: money(c.balance) }) })),
             { value: 'code', label: t('pos.gift_code') },
           ]}
         />
@@ -202,7 +202,7 @@ export function MerchantCheck({
 }
 
 export function VerifySheet({ sale: s, tenderId, onClose, onGifts }: { sale: IssuedSale; tenderId: string; onClose(): void; onGifts(g: GiftCode[] | undefined): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const at = useOutletPath();
   const till = useTill();
   const p = s.allPayments.find((x) => x.id === tenderId);
@@ -222,7 +222,7 @@ export function VerifySheet({ sale: s, tenderId, onClose, onGifts }: { sale: Iss
   return (
     <FormSheet
       title={t('pos.check_payment')}
-      description={`${t(CHANNEL_LABEL[channel])}, ${idr(p.amount)}`}
+      description={`${t(CHANNEL_LABEL[channel])}, ${money(p.amount)}`}
       action={t('pos.confirm_received')}
       busy={verify.busy}
       disabled={!seen || !amount || reference.trim().length < 4}

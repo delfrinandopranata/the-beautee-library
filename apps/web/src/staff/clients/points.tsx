@@ -16,7 +16,7 @@ interface DeskWallet extends Wallet {
 
 /** Points of one client. Nothing is shown at outlets that do not run a points programme. */
 export function Points({ clientId }: { clientId: string }) {
-  const { t, number, idr } = useI18n();
+  const { t, number, money } = useI18n();
   const { can } = useSession();
   const { branch, at } = useOutlet();
   const day = useDay();
@@ -39,7 +39,7 @@ export function Points({ clientId }: { clientId: string }) {
       <Facts
         items={[
           { key: 'n', label: t('crm.points_left'), value: number(w.points) },
-          ...(w.policy ? [{ key: 'v', label: t('crm.points_worth'), value: idr(w.points * w.policy.pointValue) }] : []),
+          ...(w.policy ? [{ key: 'v', label: t('crm.points_worth'), value: money(w.points * w.policy.pointValue) }] : []),
           ...(w.nextExpiry && w.points > 0 ? [{ key: 'e', label: t('crm.points_next_expiry'), value: day(w.nextExpiry) }] : []),
         ]}
       />
@@ -51,7 +51,7 @@ export function Points({ clientId }: { clientId: string }) {
 }
 
 function Redeem({ wallet: w, clientId, onClose }: { wallet: DeskWallet; clientId: string; onClose(): void }) {
-  const { t, idr, number, time } = useI18n();
+  const { t, money, number, time } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
   const [visitId, setVisit] = useState(w.visits[0]?.id ?? '');
@@ -71,7 +71,7 @@ function Redeem({ wallet: w, clientId, onClose }: { wallet: DeskWallet; clientId
       footer={
         done === null ? (
           <Button disabled={!points || over} busy={save.busy} onClick={() => save.run({ path: at(`clients/${clientId}/points/redeem`), body: { visitId, points } })}>
-            {points && !over ? t('crm.points_turn', { amount: idr(value) }) : t('crm.points_use')}
+            {points && !over ? t('crm.points_turn', { amount: money(value) }) : t('crm.points_use')}
           </Button>
         ) : (
           <Button asChild>
@@ -89,18 +89,18 @@ function Redeem({ wallet: w, clientId, onClose }: { wallet: DeskWallet; clientId
               setVisit(v);
               setPoints(Math.min(w.points, w.visits.find((x) => x.id === v)?.maxPoints ?? 0) || null);
             }}
-            options={w.visits.map((v) => ({ value: v.id, label: `${day(v.starts)}, ${time(v.starts, branch.timeZone)}`, hint: idr(v.total) }))}
+            options={w.visits.map((v) => ({ value: v.id, label: `${day(v.starts)}, ${time(v.starts, branch.timeZone)}`, hint: money(v.total) }))}
           />
           <Field
             label={t('crm.points_how_many')}
-            hint={t('crm.points_most', { n: number(most), amount: idr(most * (w.policy?.pointValue ?? 0)) })}
+            hint={t('crm.points_most', { n: number(most), amount: money(most * (w.policy?.pointValue ?? 0)) })}
             error={over ? t('crm.points_too_many') : undefined}
           >
             <NumberInput value={points} onValue={setPoints} />
           </Field>
         </div>
       ) : (
-        <Note tone="success" live title={t('crm.points_turned', { amount: idr(done) })}>
+        <Note tone="success" live title={t('crm.points_turned', { amount: money(done) })}>
           {t('crm.points_turned_hint')}
         </Note>
       )}

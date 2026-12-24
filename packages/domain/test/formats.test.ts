@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIdr, toInstant, toLocal, zoneOffset } from '../src/index.ts';
+import { toInstant, toLocal, zoneOffset } from '../src/index.ts';
 
 /** The calendar of the runtime, asked directly for every instant. */
 function reference(instant: number, zone: string): number {
@@ -39,17 +39,5 @@ describe('zone offsets', () => {
   it('turns wall clock times back and forth', () => {
     for (const zone of ['Asia/Jakarta', 'Asia/Makassar', 'America/New_York'])
       expect(toLocal(toInstant('2026-07-04', 615, zone), zone)).toEqual({ date: '2026-07-04', minute: 615 });
-  });
-});
-
-describe('rupiah', () => {
-  it('reads exactly like the number formatter of the runtime in both languages', () => {
-    for (const locale of ['id', 'en'] as const) {
-      const digits = new Intl.NumberFormat(locale === 'id' ? 'id-ID' : 'en-ID', { maximumFractionDigits: 0 });
-      for (const n of [0, 7, 99, 100, 999, 1000, 12_345, 180_000, 1_234_567, 987_654_321, 1_000_000_000]) {
-        expect(formatIdr(n, locale)).toBe(`Rp${digits.format(n)}`);
-        if (n) expect(formatIdr(-n, locale)).toBe(`−Rp${digits.format(n)}`);
-      }
-    }
   });
 });

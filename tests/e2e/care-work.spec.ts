@@ -22,6 +22,7 @@ test.beforeAll(async () => {
   me = await colleague('Laras Ayuningtyas');
 });
 test.beforeEach(({ page }) => enter(page, me.api));
+// Other files start brow visits too, and must not be asked for the form of TBL-052.
 
 test('TBL-053 a practitioner works through a visit, a reload keeps the time, and the chair waits to be cleaned', async ({ page }) => {
   const v = await bookVisit('cut', me.staffId, 'Sekar Arum');

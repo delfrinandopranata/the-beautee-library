@@ -57,7 +57,7 @@ export default function OfferPage() {
 }
 
 function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
-  const { t, pick, date, time, zone, priceRange, idr } = useI18n();
+  const { t, pick, date, time, zone, priceRange, money } = useI18n();
   const navigate = useNavigate();
   const [agreed, setAgreed] = useState(false);
   const [gone, setGone] = useState(false);
@@ -113,7 +113,7 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
           </p>
           {o.deposit > 0 && (
             <Note tone="attention" className="mt-3">
-              {t('account.offer_deposit', { amount: idr(o.deposit) })}
+              {t('account.offer_deposit', { amount: money(o.deposit) })}
             </Note>
           )}
         </section>

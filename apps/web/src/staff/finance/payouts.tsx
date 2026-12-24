@@ -27,7 +27,7 @@ export function PeriodBadge({ state }: { state: PeriodState }) {
 }
 
 export default function Payouts() {
-  const { t, idr, localDate } = useI18n();
+  const { t, money, localDate } = useI18n();
   const query = useOutletQuery<Data>('payouts');
   const [sheet, setSheet] = useState<'period' | 'adjust' | null>(null);
   return (
@@ -57,7 +57,7 @@ export default function Payouts() {
                       key={p.staffId}
                       title={p.staff}
                       detail={<Parts commission={p.commission} adjustments={p.adjustments} tips={p.tips} />}
-                      end={<span className="tabular font-bold">{idr(p.total)}</span>}
+                      end={<span className="tabular font-bold">{money(p.total)}</span>}
                     />
                   ))}
                 </List>
@@ -76,7 +76,7 @@ export default function Payouts() {
                       end={
                         <>
                           <PeriodBadge state={p.state} />
-                          {p.state !== 'open' && <span className="tabular font-bold">{idr(p.total)}</span>}
+                          {p.state !== 'open' && <span className="tabular font-bold">{money(p.total)}</span>}
                         </>
                       }
                     />
@@ -96,8 +96,7 @@ export default function Payouts() {
 }
 
 export function Parts({ commission, adjustments, tips }: { commission: number; adjustments: number; tips: number }) {
-  const { t, idr } = useI18n();
-  const money = (n: number) => (n < 0 ? `−${idr(-n)}` : idr(n));
+  const { t, money } = useI18n();
   return (
     <span className="tabular">
       {[

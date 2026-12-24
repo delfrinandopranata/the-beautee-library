@@ -12,7 +12,7 @@ export interface GiftCode {
 
 /** Codes work like cash and are shown once, so closing needs a deliberate step. */
 export function GiftCodes({ codes, onClose }: { codes: GiftCode[]; onClose(): void }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const [kept, setKept] = useState(false);
   const close = () => {
     setKept(false);
@@ -42,7 +42,7 @@ export function GiftCodes({ codes, onClose }: { codes: GiftCode[]; onClose(): vo
         {codes.map((g) => (
           <li key={g.lineId} className="rounded-lg border border-border px-4 py-3">
             <p className="tabular break-all font-mono text-2xl font-bold">{g.code}</p>
-            <p>{t('pos.gift_worth', { amount: idr(g.amount) })}</p>
+            <p>{t('pos.gift_worth', { amount: money(g.amount) })}</p>
           </li>
         ))}
       </ul>

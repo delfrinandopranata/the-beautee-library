@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { siteKeys } from './site-texts.ts';
 
 const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-/** One file of texts per language, so nobody downloads the other one. */
+/** Texts per language, split into those guests need and those only the team needs. Nobody downloads the other language. */
 function languages(): Plugin {
   const prefix = 'virtual:messages/';
   return {
@@ -16,7 +17,23 @@ function languages(): Plugin {
     async load(id) {
       if (!id.startsWith(`\0${prefix}`)) return null;
       const { messages } = await import('@tbl/i18n');
-      return `export default JSON.parse(${JSON.stringify(JSON.stringify(messages[id.endsWith('en') ? 'en' : 'id']))})`;
+      const [locale, part] = id.slice(prefix.length + 1).split('/');
+      const all = Object.entries(messages[locale === 'en' ? 'en' : 'id']);
+      const site = siteKeys(
+        path('./src'),
+        all.map(([k]) => k),
+      );
+      const own = Object.fromEntries(all.filter(([k]) => site.has(k) === (part === 'site')));
+      return `export default JSON.parse(${JSON.stringify(JSON.stringify(own))})`;
+    },
+    // The language is only known in the browser. theme.js runs first and fetches the right texts next to the app instead of after it.
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const file = (locale: string) => Object.values(bundle ?? {}).find((c) => c.type === 'chunk' && c.facadeModuleId === `\0${prefix}${locale}/site`)?.fileName;
+        const [id, en] = [file('id'), file('en')];
+        return id && en ? html.replace('src="/theme.js"', `src="/theme.js" data-id="/${id}" data-en="/${en}"`) : html;
+      },
     },
   };
 }
@@ -36,7 +53,7 @@ function serviceWorker(): Plugin {
       };
       for (const [name, item] of Object.entries(bundle)) {
         if (name.endsWith('.css')) add(name);
-        if (item.type === 'chunk' && (item.isEntry || /\/src\/site\/public\/|virtual:messages/.test(item.facadeModuleId ?? ''))) add(name);
+        if (item.type === 'chunk' && (item.isEntry || /\/src\/site\/public\/|virtual:messages\/\w+\/site/.test(item.facadeModuleId ?? ''))) add(name);
       }
       const list = [
         '/',

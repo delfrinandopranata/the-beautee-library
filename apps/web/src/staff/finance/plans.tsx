@@ -43,7 +43,7 @@ interface Data {
 }
 
 export default function Plans() {
-  const { t, pick, idr, number } = useI18n();
+  const { t, pick, money, number } = useI18n();
   const branch = useBranch();
   const query = useQuery({ queryKey: ['money', branch.id, 'plans'], queryFn: () => get<Data>('/v1/plans') });
   const [adding, setAdding] = useState<'package' | 'membership' | null>(null);
@@ -99,7 +99,7 @@ export default function Plans() {
                       key={m.id}
                       kind="membership"
                       plan={m}
-                      detail={t('fin.member_benefit', { price: idr(m.price), days: m.periodDays, rate: percent(m.serviceDiscountBps, number) })}
+                      detail={t('fin.member_benefit', { price: money(m.price), days: m.periodDays, rate: percent(m.serviceDiscountBps, number) })}
                     />
                   ))}
                 </List>
@@ -125,7 +125,7 @@ function Plan({
   plan: { id: string; nameId: string; nameEn: string; price: number; state: State; sold: number };
   detail: React.ReactNode;
 }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const [ask, setAsk] = useState<'active' | 'retired' | null>(null);
   const run = useAction({ refresh: useMoneyKeys(), onDone: () => setAsk(null) });
   const name = pick({ id: p.nameId, en: p.nameEn });
@@ -140,7 +140,7 @@ function Plan({
       }
       end={
         <>
-          <span className="tabular font-bold">{idr(p.price)}</span>
+          <span className="tabular font-bold">{money(p.price)}</span>
           <Badge tone={p.state === 'active' ? 'success' : 'neutral'}>{t(`fin.plan.${p.state}`)}</Badge>
           {p.state === 'draft' && <Button onClick={() => setAsk('active')}>{t('fin.start_selling')}</Button>}
           {p.state !== 'retired' && (
@@ -183,7 +183,7 @@ function Names({ id, en, onChange }: { id: string; en: string; onChange(v: { nam
 }
 
 function PackageForm({ data: d, onClose }: { data: Data; onClose(): void }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const branch = useBranch();
   const [x, setX] = useState({ nameId: '', nameEn: '', price: null as number | null, visits: '', validDays: '', serviceIds: [] as string[], branchIds: [branch.id] });
   const set = (change: Partial<typeof x>) => setX({ ...x, ...change });
@@ -217,7 +217,7 @@ function PackageForm({ data: d, onClose }: { data: Data; onClose(): void }) {
       <Field label={t('fin.visits_count')}>
         <Input inputMode="numeric" className="max-w-32" value={x.visits} onChange={(e) => set({ visits: digits(e.target.value) })} />
       </Field>
-      <Field label={t('fin.plan_price')} hint={x.price && visits ? t('fin.per_visit', { amount: idr(Math.floor(x.price / visits)) }) : undefined}>
+      <Field label={t('fin.plan_price')} hint={x.price && visits ? t('fin.per_visit', { amount: money(Math.floor(x.price / visits)) }) : undefined}>
         <MoneyInput value={x.price} onValue={(price) => set({ price })} />
       </Field>
       <Field label={t('fin.valid_days')}>

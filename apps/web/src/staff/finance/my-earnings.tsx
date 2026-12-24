@@ -16,7 +16,7 @@ interface Mine {
 
 /** Only ever the signed-in person's own amounts. */
 export default function MyEarnings() {
-  const { t, idr, localDate } = useI18n();
+  const { t, money, localDate } = useI18n();
   const query = useOutletQuery<Mine>('my-earnings');
   const [open, setOpen] = useState<Mine['statements'][number] | null>(null);
   return (
@@ -29,7 +29,7 @@ export default function MyEarnings() {
           ) : (
             <>
               <Section title={t('fin.since_last')}>
-                <p className="tabular font-serif text-4xl font-bold">{(d.open?.total ?? 0) < 0 ? `−${idr(-(d.open?.total ?? 0))}` : idr(d.open?.total ?? 0)}</p>
+                <p className="tabular font-serif text-4xl font-bold">{(d.open?.total ?? 0) < 0 ? `−${money(-(d.open?.total ?? 0))}` : money(d.open?.total ?? 0)}</p>
                 {d.open && (
                   <p className="mb-4 mt-1 text-muted-foreground">
                     <Parts {...d.open} />
@@ -52,7 +52,7 @@ export default function MyEarnings() {
                           </span>
                           <span className="flex items-center gap-3">
                             <PeriodBadge state={s.state} />
-                            <span className="tabular font-bold">{idr(s.total)}</span>
+                            <span className="tabular font-bold">{money(s.total)}</span>
                           </span>
                         </button>
                       </li>

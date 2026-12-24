@@ -20,7 +20,7 @@ export default function MyDayPage() {
   const q = useQuery({
     queryKey: [...workKey(b.id), 'my-day', date],
     queryFn: () => get<MyDay>(`/v1/branches/${b.id}/my-day?date=${date}`),
-    refetchInterval: date === today ? 30_000 : false,
+    refetchInterval: date === today ? 60_000 : false,
   });
   const go = (n: number) => {
     const next = addDays(date, n);

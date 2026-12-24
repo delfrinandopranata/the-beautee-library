@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, Button, Choices, Confirm, Field, Loaded, Note, Select, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
+import { homeZone } from '@/lib/currency';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { MyData } from './my-data.tsx';
@@ -36,7 +37,6 @@ interface Mine {
 }
 const KEY = ['my-privacy'];
 // An account is not tied to one outlet, so dates here use the salon's home zone.
-const ZONE = 'Asia/Jakarta';
 
 export function Center() {
   const { t } = useI18n();
@@ -117,7 +117,7 @@ function ChoiceRow({ c }: { c: Choice }) {
             <summary className="inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4">{t('privacy.history')}</summary>
             <ul>
               {c.history.map((h, i) => (
-                <li key={`${h.at}${String(i)}`}>{t(h.granted ? 'privacy.history_yes' : 'privacy.history_no', { date: date(h.at, ZONE, 'full') })}</li>
+                <li key={`${h.at}${String(i)}`}>{t(h.granted ? 'privacy.history_yes' : 'privacy.history_no', { date: date(h.at, homeZone(), 'full') })}</li>
               ))}
             </ul>
           </details>
@@ -205,7 +205,7 @@ function Requests({ d }: { d: Mine }) {
     },
   });
   const back = useAction({ refresh: [KEY], success: 'privacy.request_back_done', onDone: () => setCancel(null) });
-  const day = (at: number) => date(at, ZONE, 'full');
+  const day = (at: number) => date(at, homeZone(), 'full');
   const open = (k: Kind) => d.requests.some((r) => r.kind === k && (r.state === 'open' || r.state === 'verified'));
   const submit = (e: FormEvent) => {
     e.preventDefault();

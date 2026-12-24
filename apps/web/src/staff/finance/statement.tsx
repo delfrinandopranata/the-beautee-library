@@ -32,7 +32,7 @@ interface Statement {
 
 /** Every amount with the work, basis and rate behind it. */
 export function Entries({ entries }: { entries: EarningEntry[] }) {
-  const { t, idr, number, pick, localDate } = useI18n();
+  const { t, money, number, pick, localDate } = useI18n();
   return (
     <List label={t('fin.entries')}>
       {entries.map((e, i) => {
@@ -40,7 +40,7 @@ export function Entries({ entries }: { entries: EarningEntry[] }) {
         const title = e.titleId ? pick({ id: e.titleId, en: e.titleEn ?? '' }) : t(`fin.kind.${e.kind}`);
         const how =
           e.kind === 'commission' && e.rate !== null && e.basis !== null
-            ? t('fin.rate_of', { rate: percent(e.rate, number), basis: idr(e.basis) })
+            ? t('fin.rate_of', { rate: percent(e.rate, number), basis: money(e.basis) })
             : reversal
               ? t('fin.after_refund')
               : e.kind === 'adjustment'
@@ -51,7 +51,7 @@ export function Entries({ entries }: { entries: EarningEntry[] }) {
             key={e.id ?? `${e.date}-${String(i)}`}
             title={title}
             detail={[localDate(e.date), e.invoice, how].filter(Boolean).join(', ')}
-            end={<span className="tabular font-bold">{e.amount < 0 ? `−${idr(-e.amount)}` : idr(e.amount)}</span>}
+            end={<span className="tabular font-bold">{e.amount < 0 ? `−${money(-e.amount)}` : money(e.amount)}</span>}
           />
         );
       })}
@@ -60,7 +60,7 @@ export function Entries({ entries }: { entries: EarningEntry[] }) {
 }
 
 export function StatementSheet({ periodId, statementId, onClose }: { periodId: string; statementId: string; onClose(): void }) {
-  const { t, idr, number, localDate } = useI18n();
+  const { t, money, number, localDate } = useI18n();
   const query = useOutletQuery<Statement>(`statement:${statementId}`, `payouts/${periodId}/statements/${statementId}`);
   const s = query.data;
   return (
@@ -75,7 +75,7 @@ export function StatementSheet({ periodId, statementId, onClose }: { periodId: s
         {(d) => (
           <div className="grid gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="tabular text-2xl font-bold">{idr(d.total)}</p>
+              <p className="tabular text-2xl font-bold">{money(d.total)}</p>
               <PeriodBadge state={d.state} />
             </div>
             <p>

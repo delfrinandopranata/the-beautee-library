@@ -16,24 +16,27 @@ export function compose(...parts: readonly (string | Statement)[]): Statement {
   return { sql: out, args };
 }
 
-/** Same expression as the index client_phone_key. A match is a hint for a person, never proof of identity. */
+/** The number without 0 or a country code. Same expression as the index client_phone_key. A match is a hint for a person, never proof of identity. */
 export const phoneKey = (alias: string) => {
   const digits = `replace(replace(replace(${alias}.phone,' ',''),'-',''),'+','')`;
-  return `CASE WHEN substr(${digits},1,1) = '0' THEN '62' || substr(${digits},2) ELSE ${digits} END`;
+  return `CASE WHEN substr(${digits},1,1) = '0' THEN substr(${digits},2) WHEN substr(${digits},1,2) IN ('62','60') THEN substr(${digits},3) ELSE ${digits} END`;
 };
 export function phoneDigits(value: string): string {
   const digits = value.replace(/[\s+-]/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  return digits.replace(/^(0|62|60)/, '');
 }
 
 /** Newest marketing choice of a client. Expects the client id column as text, for example "c.id". */
 export const marketingOk = (column: string) =>
   `COALESCE((SELECT granted FROM consents WHERE client_id = ${column} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1),0) = 1`;
 
-/** A client belongs to an outlet through a visit, a waiting list entry or a request made there. */
+/**
+ * A client belongs to an outlet through a visit, a waiting list entry or a request made there.
+ * The plus sign keeps the lookup on the client's own few visits instead of all visits of the outlet.
+ */
 export const seenAt = (column: string, branchId: string): Statement =>
   compose(
-    `(EXISTS (SELECT 1 FROM visits sv WHERE sv.client_id = ${column} AND sv.branch_id = `,
+    `(EXISTS (SELECT 1 FROM visits sv WHERE sv.client_id = ${column} AND +sv.branch_id = `,
     sql`${branchId} AND sv.state NOT IN ('held','expired'))`,
     ` OR EXISTS (SELECT 1 FROM waitlist sw WHERE sw.client_id = ${column} AND sw.branch_id = `,
     sql`${branchId}))`,

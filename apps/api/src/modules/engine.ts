@@ -113,8 +113,7 @@ export async function loadSnapshot(ctx: Ctx, b: BranchRow, from: string, to: str
   const zone = b.time_zone;
   const lo = dayBounds(from, zone).start;
   const hi = dayBounds(to, zone).end;
-  // Look a little beyond the range because travel time reaches across midnight.
-  const pad = 86_400;
+  // Travel time reaches across midnight. A claim lasts less than a day.
   const ignore = JSON.stringify(opts.ignoreVisits ?? []);
   const [orgRows, hours, closures, units, rules, exceptions, skills, claims, blocks] = (await ctx.db.many([
     sql`SELECT scheduling_rev AS rev, travel_minutes AS travel FROM org`,
@@ -126,9 +125,10 @@ export async function loadSnapshot(ctx: Ctx, b: BranchRow, from: string, to: str
     sql`SELECT staff_id, weekday, kind, starts, ends, valid_from, valid_to FROM roster_rules WHERE branch_id = ${b.id} AND valid_from <= ${to} AND (valid_to IS NULL OR valid_to >= ${from})`,
     sql`SELECT staff_id, date, kind, starts, ends FROM roster_exceptions WHERE branch_id = ${b.id} AND date BETWEEN ${from} AND ${to}`,
     sql`SELECT k.staff_id, k.service_id, k.valid_from, k.valid_to FROM staff_skills k JOIN staff s ON s.id = k.staff_id WHERE k.branch_id = ${b.id} AND s.status = 'active' ORDER BY k.staff_id`,
-    sql`SELECT c.resource_id, c.branch_id, c.starts, c.ends FROM assignments a JOIN claims c ON c.resource_id = a.resource_id AND c.ends > ${lo - pad} AND c.ends < ${hi + 2 * pad}
+    sql`SELECT c.resource_id, c.branch_id, c.starts, c.ends FROM assignments a JOIN claims c ON c.resource_id = a.resource_id AND c.ends > ${lo} - (SELECT travel_minutes * 60 FROM org)
+          AND c.ends < ${hi + 86_400} + (SELECT travel_minutes * 60 FROM org)
         JOIN visits v ON v.id = c.visit_id
-        WHERE a.branch_id = ${b.id} AND c.starts < ${hi + pad} AND (v.state IN ('confirmed','arrived','in_service') OR (v.state = 'held' AND v.hold_expires > ${ctx.now}))
+        WHERE a.branch_id = ${b.id} AND c.starts < ${hi} + (SELECT travel_minutes * 60 FROM org) AND (v.state IN ('confirmed','arrived','in_service') OR (v.state = 'held' AND v.hold_expires > ${ctx.now}))
           AND v.id NOT IN (SELECT value FROM json_each(${ignore}))`,
     sql`SELECT k.resource_id, k.starts, k.ends FROM assignments a JOIN blocks k ON k.resource_id = a.resource_id WHERE a.branch_id = ${b.id} AND k.released_at IS NULL AND k.ends > ${lo} AND k.starts < ${hi}`,
   ])) as [

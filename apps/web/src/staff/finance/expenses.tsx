@@ -34,7 +34,7 @@ interface Data {
 }
 
 export default function Expenses() {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { can } = useSession();
   const [range, setRange] = useMonthRange();
   const [adding, setAdding] = useState(false);
@@ -70,7 +70,7 @@ export default function Expenses() {
                 </Section>
               )}
               {decided.length > 0 && (
-                <Section title={t('fin.approved_total', { amount: idr(spent) })}>
+                <Section title={t('fin.approved_total', { amount: money(spent) })}>
                   <List>
                     {decided.map((e) => (
                       <Item key={e.id} expense={e} />
@@ -89,7 +89,7 @@ export default function Expenses() {
 }
 
 function Item({ expense: e }: { expense: Expense }) {
-  const { t, idr, pick, localDate } = useI18n();
+  const { t, money, pick, localDate } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const [ask, setAsk] = useState<'approve' | 'reject' | null>(null);
@@ -110,7 +110,7 @@ function Item({ expense: e }: { expense: Expense }) {
       }
       end={
         <>
-          <span className="tabular font-bold">{idr(e.amount)}</span>
+          <span className="tabular font-bold">{money(e.amount)}</span>
           {e.state === 'approved' && (
             <Badge tone="success" icon={CircleCheck}>
               {t('fin.state.approved')}
@@ -137,7 +137,7 @@ function Item({ expense: e }: { expense: Expense }) {
         open={ask !== null}
         onOpenChange={(o) => !o && setAsk(null)}
         destructive={ask === 'reject'}
-        title={t(ask === 'reject' ? 'fin.reject_title' : 'fin.approve_title', { amount: idr(e.amount) })}
+        title={t(ask === 'reject' ? 'fin.reject_title' : 'fin.approve_title', { amount: money(e.amount) })}
         body={t(ask === 'reject' ? 'fin.reject_body' : 'fin.approve_body')}
         action={t(ask === 'reject' ? 'fin.reject' : 'fin.approve')}
         busy={run.busy}

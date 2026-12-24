@@ -335,6 +335,7 @@ export function queueRoutes(app: App): void {
           ...link.write,
         ],
         events: [visitEvent('visit.confirmed', { id: hold.id, branch_id: b.id }, 2), visitEvent('visit.arrived', { id: hold.id, branch_id: b.id }, 3)],
+        replan: true,
         audit: { action: 'queue.start', target: t.id, branchId: b.id, detail: { number: t.number, visitId: hold.id } },
       };
     },

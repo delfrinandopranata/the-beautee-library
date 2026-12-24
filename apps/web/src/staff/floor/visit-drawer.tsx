@@ -40,7 +40,7 @@ export function VisitDrawer({ visitId, wish, onClose }: { visitId: string | null
 }
 
 function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
-  const { t, pick, date, time, priceRange, idr } = useI18n();
+  const { t, pick, date, time, priceRange, money } = useI18n();
   const b = useBranch();
   const { can } = useSession();
   const today = useToday();
@@ -73,7 +73,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
           </span>
         </p>
         {v.state === 'held' && v.holdExpires && (
-          <Note tone="attention">{t(v.deposit.required ? 'desk.held_deposit' : 'desk.held', { time: time(v.holdExpires, zone), amount: idr(v.deposit.required) })}</Note>
+          <Note tone="attention">{t(v.deposit.required ? 'desk.held_deposit' : 'desk.held', { time: time(v.holdExpires, zone), amount: money(v.deposit.required) })}</Note>
         )}
         {v.attention.map((a) => (
           <Flag key={a.id} id={a.id} reason={a.reason} />
@@ -154,7 +154,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
           <span>{t(v.priceState === 'estimate' ? 'desk.estimate_total' : 'common.total')}</span>
           <span className="tabular">{priceRange(v.total, v.totalMax)}</span>
         </p>
-        {v.deposit.required > 0 && <p className="text-muted-foreground">{t('desk.deposit_line', { required: idr(v.deposit.required), received: idr(v.deposit.verified) })}</p>}
+        {v.deposit.required > 0 && <p className="text-muted-foreground">{t('desk.deposit_line', { required: money(v.deposit.required), received: money(v.deposit.verified) })}</p>}
         {v.units.length > 0 && (
           <p className="text-muted-foreground">
             {t('desk.places', {
