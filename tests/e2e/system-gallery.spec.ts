@@ -8,6 +8,8 @@ const LOOKS = ['light', 'dark', 'contrast', 'contrast_dark'] as const;
 /** The gallery always shows a loading list, which the shared check would wait for. */
 const check = async (page: Page) => {
   await page.evaluate(() => {
+    // Scrolled at random, a button can be half under the top bar and look too small to tap.
+    scrollTo(0, 0);
     for (const el of document.querySelectorAll('[data-gallery] .animate-pulse')) el.classList.remove('animate-pulse');
   });
   await checkPage(page);
