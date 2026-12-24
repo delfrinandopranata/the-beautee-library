@@ -32,7 +32,9 @@
       // The daily allowances belong to the account. The two shares add up to all of it.
       "vars": { "ENVIRONMENT": "preview", "RELEASE": "preview", "ALLOWANCE_SHARE": "0.2" },
       "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
-      "triggers": { "crons": ["*/30 * * * *"] },
+      // The Free plan allows five schedules per account, and production needs one. Background jobs therefore do not run on
+      // the test site. The empty list removes the schedule. Leaving it out would keep the old one.
+      "triggers": { "crons": [] },
       "d1_databases": [
         {
           "binding": "DB",
