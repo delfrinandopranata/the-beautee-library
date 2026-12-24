@@ -310,6 +310,7 @@ export function lifecycleRoutes(app: App): void {
         write: move.write,
         // The time is unchanged, so this is not announced as a move.
         events: [visitEvent('visit.staff_changed', v, v.version + 1)],
+        replan: true,
         audit: { action: 'visit.reassign', target: v.id, branchId: v.branch_id, detail: { from: params.staffId, to: body.toStaffId } },
       };
     },

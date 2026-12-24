@@ -31,6 +31,11 @@ export interface Command<T = unknown> {
   events?: EventSpec[];
   /** Encrypt the stored response because it carries a one-time secret. */
   secret?: boolean;
+  /**
+   * Plan again when another request took the chosen person or unit in the same moment. "Anyone" then
+   * falls to the next free colleague. The handler decides when nothing is left.
+   */
+  replan?: boolean;
   /** Runs after commit, for example to set a cookie. Not run on replay. */
   after?: () => void;
 }
@@ -91,6 +96,10 @@ async function replay(ctx: Ctx, key: string, print: string): Promise<Outcome | n
   };
 }
 
+/** The rolled back batch changed nothing, so these are safe to plan again from fresh data. */
+const PLACE_TAKEN = new Set(['resource_conflict', 'resource_blocked', 'slot_unavailable']);
+const MAX_REPLANS = 3;
+
 /**
  * Run a mutation once per actor and key. State, audit, events and the stored response
  * commit together, so a retry after a lost response returns the original result.
@@ -98,33 +107,41 @@ async function replay(ctx: Ctx, key: string, print: string): Promise<Outcome | n
 export async function runCommand(ctx: Ctx, key: string, print: string, build: () => Promise<Command>): Promise<Outcome> {
   const earlier = await replay(ctx, key, print);
   if (earlier) return earlier;
-  const command = await build();
-  const status = command.status ?? 200;
-  const text = JSON.stringify(command.body);
-  const parts: (Statement | Guard)[] = [
-    insert('idempotency', {
-      actor: ctx.actor.id,
-      key,
-      fingerprint: print,
-      status,
-      response: command.secret ? `enc:${await encrypt(ctx.env.SESSION_PEPPER, 'idempotency', text)}` : text,
-    }),
-    ...command.write,
-    ...eventStatements(ctx, command.events ?? []),
-    ...auditStatements(ctx, Array.isArray(command.audit) ? command.audit : [command.audit]),
-  ];
-  try {
-    await ctx.db.write(parts);
-  } catch (error) {
-    // A parallel request with the same key won the race.
-    if (uniqueViolation(error, 'idempotency')) {
-      const done = await replay(ctx, key, print);
-      if (done) return done;
+  for (;;) {
+    const command = await build();
+    const status = command.status ?? 200;
+    const text = JSON.stringify(command.body);
+    const parts: (Statement | Guard)[] = [
+      insert('idempotency', {
+        actor: ctx.actor.id,
+        key,
+        fingerprint: print,
+        status,
+        response: command.secret ? `enc:${await encrypt(ctx.env.SESSION_PEPPER, 'idempotency', text)}` : text,
+      }),
+      ...command.write,
+      ...eventStatements(ctx, command.events ?? []),
+      ...auditStatements(ctx, Array.isArray(command.audit) ? command.audit : [command.audit]),
+    ];
+    try {
+      await ctx.db.write(parts);
+    } catch (error) {
+      // A parallel request with the same key won the race.
+      if (uniqueViolation(error, 'idempotency')) {
+        const done = await replay(ctx, key, print);
+        if (done) return done;
+      }
+      const reason = await translate(ctx, error, command.write);
+      const replans = ctx.replans ?? 0;
+      if (command.replan && replans < MAX_REPLANS && reason instanceof ApiError && PLACE_TAKEN.has(reason.code)) {
+        ctx.replans = replans + 1;
+        continue;
+      }
+      throw reason;
     }
-    throw await translate(ctx, error, command.write);
+    command.after?.();
+    return { status, body: command.body, replayed: false };
   }
-  command.after?.();
-  return { status, body: command.body, replayed: false };
 }
 
 export async function translate(ctx: Ctx, error: unknown, parts: readonly (Statement | Guard)[]): Promise<unknown> {

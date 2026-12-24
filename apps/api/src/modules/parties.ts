@@ -208,6 +208,7 @@ export function partyRoutes(app: App): void {
           insert('guest_links', { id: newId('lnk'), token_hash: await sha256(token), purpose: 'party', party_id: partyId, expires_at: last + 30 * 86_400 }),
         ],
         events: many.visits.map((v) => visitEvent('visit.confirmed', { id: v.id, branch_id: b.id }, 2)),
+        replan: true,
         audit: { action: 'party.create', target: partyId, branchId: b.id, detail: { visits: many.visits.length, left: left.length } },
       };
     },

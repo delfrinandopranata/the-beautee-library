@@ -417,6 +417,7 @@ export function waitlistRoutes(app: App): void {
             : confirmWrites(ctx, hold.id, 1)),
         ],
         events: [visitEvent(d.deposit > 0 ? 'visit.awaiting_deposit' : 'visit.confirmed', { id: hold.id, branch_id: d.b.id }, d.deposit > 0 ? 1 : 2)],
+        replan: true,
         audit: { action: 'waitlist.claim', target: hold.id, branchId: d.b.id, detail: { offerId: o.id } },
       };
     },

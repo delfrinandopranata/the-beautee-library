@@ -141,8 +141,10 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { body }) => {
       if (ctx.actor.kind === 'staff') throw invalid('use_desk_booking');
       if (!ctx.actor.id) throw new ApiError(401, 'session_required');
-      await throttle(ctx, 'hold-ip', ctx.ip, 30, 3600);
-      await throttle(ctx, 'hold', ctx.actor.id, 12, 3600);
+      if (!ctx.replans) {
+        await throttle(ctx, 'hold-ip', ctx.ip, 30, 3600);
+        await throttle(ctx, 'hold', ctx.actor.id, 12, 3600);
+      }
       const quote = await unseal<Quote>(ctx.env.SESSION_PEPPER, 'quote', body.quoteId);
       if (!quote || quote.b !== body.branchId) throw invalid('quote_invalid');
       if (quote.x < ctx.now) throw conflict('quote_expired');
@@ -177,6 +179,7 @@ export function bookingRoutes(app: App): void {
           guard('too_many_holds', sql`(SELECT COUNT(*) FROM visits WHERE holder = ${ctx.actor.id} AND state = 'held' AND hold_expires > unixepoch()) < ${MAX_HOLDS}`),
           ...hold.write,
         ],
+        replan: true,
         audit: { action: 'hold.create', target: hold.id, branchId: b.id },
       };
     },
@@ -311,6 +314,7 @@ export function bookingRoutes(app: App): void {
         body: { starts: move.starts, ends: move.ends, version: v.version + 1, token: link.token },
         write: [...move.write, ...link.write],
         events: move.events,
+        replan: true,
         audit: { action: 'visit.move', target: v.id, branchId: v.branch_id, detail: { from: v.starts, to: move.starts } },
       };
     },
@@ -485,6 +489,7 @@ export function bookingRoutes(app: App): void {
           ...link.write,
         ],
         events: [visitEvent('visit.confirmed', { id: hold.id, branch_id: b.id }, 2)],
+        replan: true,
         audit: { action: 'visit.create', target: hold.id, branchId: b.id, detail: { source: body.source, starts: placement.start } },
       };
     },
@@ -525,6 +530,7 @@ export function bookingRoutes(app: App): void {
         body: { starts: move.starts, ends: move.ends, version: v.version + 1 },
         write: move.write,
         events: move.events,
+        replan: true,
         audit: { action: 'visit.move', target: v.id, branchId: v.branch_id, detail: { from: v.starts, to: move.starts } },
       };
     },

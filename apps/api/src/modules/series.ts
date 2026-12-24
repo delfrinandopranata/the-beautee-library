@@ -198,6 +198,7 @@ export function seriesRoutes(app: App): void {
           ...link.write,
         ],
         events: many.visits.map((v) => visitEvent('visit.confirmed', { id: v.id, branch_id: b.id }, 2)),
+        replan: true,
         audit: { action: 'series.create', target: seriesId, branchId: b.id, detail: { visits: many.visits.length, everyDays: body.everyDays } },
       };
     },
@@ -333,6 +334,7 @@ export function seriesRoutes(app: App): void {
           sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = 'moved' WHERE visit_id IN (SELECT value FROM json_each(${inIds})) AND state = 'open'`,
         ],
         events: moves.map((m) => visitEvent('visit.moved', m.visit, m.visit.version + 1, { from: m.visit.starts, to: m.placement.start, by: 'staff' })),
+        replan: true,
         audit: { action: 'series.move', target: params.id, branchId: b.id, detail: { from: body.from, visits: moves.length } },
       };
     },
