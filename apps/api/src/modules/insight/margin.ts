@@ -49,7 +49,7 @@ export function marginRoutes(app: App): void {
               COALESCE(m.waste,0) AS waste, m.waste_cost AS wasteCost, COALESCE(m.waste_unknown,0) AS wasteUnknown, (SELECT COALESCE(SUM(qty),0) FROM stock_levels WHERE branch_id = ${b.id} AND product_id = p.id) AS onHand
             FROM products p
             LEFT JOIN (SELECT product_id, SUM(expected) AS expected, SUM(actual) AS actual, SUM(cost) AS cost, SUM(cost IS NULL) AS unknown FROM consumptions WHERE branch_id = ${b.id} AND at >= ${r.start} AND at < ${r.end} GROUP BY product_id) c ON c.product_id = p.id
-            LEFT JOIN (SELECT product_id, -SUM(qty) AS waste, SUM(cost) AS waste_cost, SUM(cost IS NULL) AS waste_unknown FROM stock_moves WHERE branch_id = ${b.id} AND at >= ${r.start} AND at < ${r.end} AND kind = 'waste' GROUP BY product_id) m ON m.product_id = p.id
+            LEFT JOIN (SELECT product_id, -SUM(qty) AS waste, SUM(-sign(qty) * cost) AS waste_cost, SUM(cost IS NULL) AS waste_unknown FROM stock_moves WHERE branch_id = ${b.id} AND at >= ${r.start} AND at < ${r.end} AND kind = 'waste' GROUP BY product_id) m ON m.product_id = p.id
             WHERE c.product_id IS NOT NULL OR m.product_id IS NOT NULL ORDER BY COALESCE(c.cost,0) + COALESCE(m.waste_cost,0) DESC, p.name LIMIT 200`,
         // Net sales split by the shares written on the bill.
         w(sql`, q AS (SELECT json_extract(x.value,'$.staffId') AS staff_id, 1.0 * s.earned * json_extract(x.value,'$.weight') / NULLIF((SELECT SUM(json_extract(y.value,'$.weight')) FROM json_each(s.staff) y),0) AS net FROM s JOIN json_each(s.staff) x)

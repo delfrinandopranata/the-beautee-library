@@ -181,7 +181,13 @@ export function teamRoutes(app: App): void {
             ? [guard('not_found', sql`EXISTS (SELECT 1 FROM assignments WHERE resource_id = ${params.id} AND branch_id IN (SELECT value FROM json_each(${JSON.stringify(mine)})))`)]
             : []),
           sql`INSERT INTO assignments (branch_id, resource_id, active) VALUES (${params.branchId}, ${params.id}, ${body.active ? 1 : 0}) ON CONFLICT DO UPDATE SET active = excluded.active`,
-          ...flag(params.branchId, visits, 'roster', `assignment:${params.id}`),
+          // Each pause starts a new list. A fixed source would keep visits off it that were settled in an earlier one.
+          settle(
+            ctx,
+            body.active ? 'returned' : 'date_changed',
+            sql`branch_id = ${params.branchId} AND resource_id = ${params.id} AND reason = 'roster' AND source >= 'assignment:' AND source < 'assignment;'`,
+          ),
+          ...flag(params.branchId, visits, 'roster', `assignment:${newId('asg')}`),
           bumpSchedule(),
         ],
         audit: { action: 'staff.assign', target: params.id, branchId: params.branchId, detail: body },
@@ -204,12 +210,21 @@ export function teamRoutes(app: App): void {
         sql`SELECT service_id, valid_to FROM staff_skills WHERE staff_id = ${params.id} AND branch_id = ${b.id}`,
       );
       const flags = [];
-      for (const old of before) {
-        const now = body.skills.find((s) => s.serviceId === old.service_id);
+      const today = toLocal(ctx.now, b.time_zone).date;
+      // Skills that stay as they were keep the answers already given to their visits.
+      const services = [...new Set([...before.map((s) => s.service_id), ...body.skills.map((s) => s.serviceId)])].filter((k) => {
+        const [old, now] = [before.find((s) => s.service_id === k), body.skills.find((s) => s.serviceId === k)];
+        return !old || !now || old.valid_to !== now.validTo;
+      });
+      const judged = services.filter((k) => !body.skills.some((s) => s.serviceId === k && s.validFrom > today));
+      const source = `${params.id}:`;
+      const change = newId('skc');
+      for (const serviceId of services) {
+        const now = body.skills.find((s) => s.serviceId === serviceId);
         const from = now ? (now.validTo ? dayBounds(now.validTo, b.time_zone).end : null) : ctx.now;
         if (from === null) continue;
-        const visits = await affectedVisits(ctx, { branchId: b.id, resourceId: params.id, serviceId: old.service_id, from, to: FAR });
-        flags.push(...flag(b.id, visits, 'skill', `${params.id}:${old.service_id}`));
+        const visits = await affectedVisits(ctx, { branchId: b.id, resourceId: params.id, serviceId, from, to: FAR });
+        flags.push(...flag(b.id, visits, 'skill', `${source}${serviceId}:${change}`));
       }
       return {
         body: { ok: true },
@@ -220,6 +235,12 @@ export function teamRoutes(app: App): void {
             'staff_skills',
             ['id', 'staff_id', 'service_id', 'branch_id', 'valid_from', 'valid_to', 'evidence', 'verified_by'],
             body.skills.map((s) => [newId('skl'), params.id, s.serviceId, b.id, s.validFrom, s.validTo, s.evidence, actor.userId]),
+          ),
+          // Services given back, or lost again, are judged afresh. Those lost earlier stay on the list.
+          settle(
+            ctx,
+            'skill_changed',
+            sql`branch_id = ${b.id} AND resource_id = ${params.id} AND reason = 'skill' AND EXISTS (SELECT 1 FROM json_each(${JSON.stringify(judged)}) j WHERE substr(source || ':', 1, length(${source}) + length(j.value) + 1) = ${source} || j.value || ':')`,
           ),
           ...flags,
           bumpSchedule(),

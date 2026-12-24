@@ -43,6 +43,7 @@ export interface Campaign {
 export interface Audience {
   matching: number;
   notAgreed: number;
+  complaint: number;
   recent: number;
   unreachable: number;
   inApp: number;
@@ -211,6 +212,7 @@ export function AudienceView({ a }: { a: Audience }) {
         items={[
           { key: 'm', label: t('crm.audience_match'), value: a.matching },
           ...(a.notAgreed ? [{ key: 'n', label: t('crm.audience_not_agreed'), value: `−${a.notAgreed}` }] : []),
+          ...(a.complaint ? [{ key: 'c', label: t('crm.audience_complaint'), value: `−${a.complaint}` }] : []),
           ...(a.recent ? [{ key: 'r', label: t('crm.audience_recent'), value: `−${a.recent}` }] : []),
           ...(a.unreachable ? [{ key: 'u', label: t('crm.audience_unreachable'), value: `−${a.unreachable}` }] : []),
           { key: 'w', label: t('crm.audience_receive'), value: a.willReceive },

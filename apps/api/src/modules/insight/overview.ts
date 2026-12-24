@@ -3,6 +3,8 @@ import { can, need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
+import { byHand } from '../crm/outreach.ts';
+import { compose } from '../crm/shared.ts';
 import { addUp, type Sums } from './ledger-groups.ts';
 import { before, type Range, rangeOf, rangeQuery, ratio } from './range.ts';
 
@@ -39,7 +41,7 @@ export function overviewRoutes(app: App): void {
       const money = (x: Range) => sql`
         SELECT channel, SUM(amount) AS amount FROM tenders WHERE branch_id = ${b.id} AND verified_at >= ${x.start} AND verified_at < ${x.end} AND method <> 'credit' AND state IN ('verified','unmatched','disputed') GROUP BY channel`;
       const returned = (x: Range) =>
-        sql`SELECT COALESCE(SUM(amount),0) AS n FROM refunds WHERE branch_id = ${b.id} AND business_date BETWEEN ${x.from} AND ${x.to} AND state = 'succeeded'`;
+        sql`SELECT COALESCE(SUM(f.amount),0) AS n FROM refunds f JOIN tenders t ON t.id = f.tender_id WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${x.from} AND ${x.to} AND f.state = 'succeeded' AND t.method <> 'credit'`;
       const [now, was, states, statesWas, count, countWas, tenders, tendersWas, refunds, refundsWas, future, due, deposits, open] = (await ctx.db.many([
         ledger(r),
         ledger(p),
@@ -159,7 +161,7 @@ export function overviewRoutes(app: App): void {
           sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM privacy_requests q WHERE q.state IN ('open','verified')
             AND (q.branch_id = ${b} OR EXISTS (SELECT 1 FROM visits v WHERE v.client_id = q.client_id AND v.branch_id = ${b}))`,
         ],
-        ['messages', 'clients.write', sql`SELECT COUNT(*) AS n, MIN(ready_at) AS since FROM outreach WHERE branch_id = ${b} AND state = 'ready'`],
+        ['messages', 'clients.write', compose('SELECT COUNT(*) AS n, MIN(o.ready_at) AS since ', byHand(b, ctx.now))],
       ] as const;
       const mine = lists.filter(([, permission]) => can(ctx, permission, b));
       const rows = (await ctx.db.many(mine.map(([, , q]) => q))) as { n: number; since: number | null }[][];

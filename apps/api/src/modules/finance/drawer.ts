@@ -3,9 +3,9 @@ import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
-import { conflict, notFound } from '../../core/errors.ts';
+import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, money, obj, read, required, text, version, write } from '../../core/router.ts';
-import { branchParams, itemParams, outlet } from './common.ts';
+import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 
 /** Where cash can come from or go to without an expense form. */
@@ -78,6 +78,7 @@ export function drawerRoutes(app: App): void {
           sql`SELECT code, name_id AS nameId, name_en AS nameEn FROM accounts WHERE code IN (SELECT value FROM json_each(${JSON.stringify([...new Set([...MOVES.in, ...MOVES.out])])})) ORDER BY code`,
         ),
         moveAccounts: MOVES,
+        staff: await outletStaff(ctx, params.branchId),
       };
     },
   });
@@ -124,17 +125,39 @@ export function drawerRoutes(app: App): void {
     summary: 'Put cash in or take cash out, with a reason',
     access: 'staff',
     params: itemParams,
-    body: () => obj({ kind: z.enum(['in', 'out']), amount: money.min(1), reason: required(200), account: z.string().max(8) }),
+    body: () => obj({ kind: z.enum(['in', 'out']), amount: money.min(1), reason: required(200), account: z.string().max(8), staffId: id.nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'drawer.operate', params.branchId);
       if (!(MOVES[body.kind] as readonly string[]).includes(body.account)) throw conflict('account_not_allowed');
       const [d, { date }] = await Promise.all([getDrawer(ctx, params.id, params.branchId), outlet(ctx, params.branchId)]);
       const moveId = newId('csh');
+      // A tip handed over in cash comes off what that person is still paid, or the next payout would pay it again.
+      const tip = body.kind === 'out' && body.account === ACCOUNT.tips;
+      if (tip && !body.staffId) throw invalid('tip_person_required');
       const signed = body.kind === 'in' ? body.amount : -body.amount;
       return {
         status: 201,
         body: { id: moveId },
         write: [
+          ...(tip
+            ? [
+                guard(
+                  'tip_exceeds_open',
+                  sql`(SELECT COALESCE(SUM(amount), 0) FROM earnings WHERE branch_id = ${params.branchId} AND staff_id = ${body.staffId} AND kind IN ('tip','tip_reversal') AND period_id IS NULL) >= ${body.amount}`,
+                ),
+                insert('earnings', {
+                  id: newId('ern'),
+                  branch_id: params.branchId,
+                  staff_id: body.staffId,
+                  kind: 'tip_reversal',
+                  amount: -body.amount,
+                  date,
+                  source: moveId,
+                  note: body.reason,
+                  created_at: ctx.now,
+                }),
+              ]
+            : []),
           insert('cash_moves', { id: moveId, drawer_id: d.id, kind: body.kind, amount: body.amount, reason: body.reason, account: body.account, actor: actor.id, at: ctx.now }),
           ...journalWrites(ctx, {
             branchId: params.branchId,

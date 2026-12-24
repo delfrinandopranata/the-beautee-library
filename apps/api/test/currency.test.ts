@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { at, bookDesk, contact, guest, pick, sql, type World, world } from './helpers.ts';
+import { at, bookDesk, CUT, contact, guest, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -42,6 +42,25 @@ describe('TBL-005 the currency of the salon', () => {
     expect(refs[0].n).toBe(0);
     const terms = ok(await w.owner.get(`/v1/branches/${w.branch}/settings`)).policies;
     expect(terms[0].rules.depositThreshold).toBe(10_000_000);
+  });
+
+  it('never leaves a price in the old unit when drafts are published at the same moment', async () => {
+    const [{ id: categoryId }] = await sql('SELECT id FROM categories');
+    const from = ok(await w.owner.get('/v1/session')).currency;
+    const drafts: any[] = [];
+    for (let i = 0; i < 6; i++) drafts.push(ok(await w.manager.post('/v1/services', { slug: `bersamaan-${i}`, categoryId, branchIds: [w.branch], content: CUT })));
+    const state = "SELECT s.slug, v.price_min FROM service_versions v JOIN services s ON s.id = v.service_id WHERE s.slug LIKE 'bersamaan-%'";
+    const before = (await sql(state))[0].price_min;
+    const to = from === 'MYR' ? 'IDR' : 'MYR';
+    const [change] = await Promise.all([
+      w.owner.put('/v1/currency', { currency: to }),
+      ...drafts.map((d) => w.manager.post(`/v1/services/${d.id}/publish`, { versionId: d.versionId })),
+    ]);
+    // Either nothing changed and the owner is asked to try again, or every price on sale has the new unit.
+    const wanted = change.status === 200 ? (to === 'MYR' ? before * 100 : before / 100) : before;
+    if (change.status !== 200) expect(change.body.code).toBe('stale_version');
+    for (const d of drafts) expect((await live(d.id)).price_min).toBe(wanted);
+    if (change.status === 200) ok(await w.owner.put('/v1/currency', { currency: from }));
   });
 
   it('is told to guests with the menu, search engines and every outlet', async () => {

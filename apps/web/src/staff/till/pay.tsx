@@ -1,3 +1,4 @@
+import { likelyCash } from '@tbl/domain';
 import qrcode from 'qrcode-generator';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
@@ -16,12 +17,6 @@ interface Paid {
   gifts: GiftCode[];
 }
 
-/** Notes a client is likely to hand over for this amount. */
-export function likelyCash(due: number): number[] {
-  const steps = [10_000, 20_000, 50_000, 100_000];
-  return [...new Set([due, ...steps.map((s) => Math.ceil(due / s) * s)])].sort((a, b) => a - b).slice(0, 4);
-}
-
 export function PaySheet({
   sale: s,
   way,
@@ -35,7 +30,7 @@ export function PaySheet({
   onGifts(g: GiftCode[] | undefined): void;
   onStarted(tenderId: string): void;
 }) {
-  const { t, money } = useI18n();
+  const { t, money, currency } = useI18n();
   const at = useOutletPath();
   const waiting = s.allPayments.filter((p) => p.state === 'pending').reduce((a, p) => a + p.amount, 0);
   const [amount, setAmount] = useState<number | null>(Math.max(0, s.totals.due - waiting) || s.totals.due);
@@ -85,7 +80,7 @@ export function PaySheet({
             className="tabular"
             value={given === null ? null : String(given)}
             onValue={(v) => setGiven(Number(v))}
-            options={likelyCash(amount).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : money(v) }))}
+            options={likelyCash(amount, currency).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : money(v) }))}
           />
           {given !== null && !short && (
             <p role="status" className="tabular text-2xl font-bold">

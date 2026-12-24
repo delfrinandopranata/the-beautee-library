@@ -234,13 +234,17 @@ export function tenderRoutes(app: App): void {
       // Only the part of a deposit that is still held changes. An applied part belongs to its invoice.
       const free = t.visit_id && t.purpose === 'deposit' ? await freeDeposit(ctx, t.id, t.amount) : 0;
       const events: Statement[] =
-        t.visit_id && free > 0
+        t.visit_id && t.purpose === 'deposit' && free > 0
           ? depositEvents(ctx, t.visit_id, [body.open ? { tenderId: t.id, kind: 'disputed', amount: free } : { tenderId: null, kind: 'verified', amount: free }])
           : [];
       return {
         body: { state: body.open ? 'disputed' : 'verified' },
         write: [
           guard('stale_version', sql`(SELECT version FROM tenders WHERE id = ${t.id}) = ${t.version}`),
+          // A refund that waits holds the same money. If it were declined later, nobody would be told that the money is still here.
+          ...(t.purpose === 'deposit'
+            ? [guard('refund_pending', sql`NOT EXISTS (SELECT 1 FROM refunds WHERE tender_id = ${t.id} AND invoice_id IS NULL AND state = 'pending')`)]
+            : []),
           sql`UPDATE tenders SET state = ${body.open ? 'disputed' : 'verified'}, note = ${body.note}, version = version + 1 WHERE id = ${t.id}`,
           ...events,
         ],

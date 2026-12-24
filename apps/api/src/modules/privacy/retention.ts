@@ -54,7 +54,7 @@ export const RULES: Record<string, Rule> = {
     due: 'created_at < ?',
     apply: (ids) => [sql`DELETE FROM idempotency WHERE (actor, key) IN (SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(${ids}))`],
   },
-  notifications: { table: 'notifications', key: 'id', due: 'created_at < ?', apply: remove('notifications') },
+  notifications: { table: 'notifications', key: 'id', due: `created_at < ? AND ${notHeld('notifications.client_id')}`, apply: remove('notifications') },
   guest_links: { table: 'guest_links', key: 'id', due: 'MIN(expires_at, COALESCE(revoked_at, expires_at)) < ?', apply: remove('guest_links') },
   // An invitation or reset link that ended keeps the email address it was made for.
   invites: { table: 'invites', key: 'id', due: 'MIN(expires_at, COALESCE(used_at, revoked_at, expires_at)) < ?', apply: remove('invites') },
@@ -68,7 +68,7 @@ export const RULES: Record<string, Rule> = {
   expired_holds: {
     table: 'visits',
     key: 'id',
-    due: `created_at < ? AND confirmed_at IS NULL AND state IN ('expired','cancelled') AND ${TIED.map((t) => `NOT EXISTS (SELECT 1 FROM ${t} z WHERE z.visit_id = visits.id)`).join(' AND ')}`,
+    due: `created_at < ? AND confirmed_at IS NULL AND state IN ('expired','cancelled') AND ${notHeld('visits.client_id')} AND ${TIED.map((t) => `NOT EXISTS (SELECT 1 FROM ${t} z WHERE z.visit_id = visits.id)`).join(' AND ')}`,
     apply: (ids) => [...['claims', 'visit_items', 'visit_events', 'guest_links'].map((t) => inIds(`DELETE FROM ${t}`, 'visit_id', ids)), inIds('DELETE FROM visits', 'id', ids)],
   },
   intakes: {

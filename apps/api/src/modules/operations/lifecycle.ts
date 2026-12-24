@@ -4,8 +4,9 @@ import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need, needAnywhere, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
-import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
+import { conflict, databaseCode, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { every, onEvent } from '../../core/jobs.ts';
+import { log } from '../../core/log.ts';
 import { type Grant, permits } from '../../core/permissions.ts';
 import { type App, id, lazy, localDate, obj, read, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
@@ -75,12 +76,17 @@ every('staff-leaving', true, async (ctx) => {
     SELECT s.id, s.user_id, s.last_day, (SELECT b.time_zone FROM assignments a JOIN branches b ON b.id = a.branch_id WHERE a.resource_id = s.id LIMIT 1) AS zone
     FROM staff s WHERE s.last_day IS NOT NULL AND s.status = 'active' AND s.last_day <= ${new Date((ctx.now + 14 * 3600) * 1000).toISOString().slice(0, 10)} ORDER BY s.last_day LIMIT 5`);
   for (const r of rows) {
-    if (toLocal(ctx.now, r.zone).date <= r.last_day) continue;
-    await ctx.db.write([
-      guard('stale_version', sql`(SELECT last_day FROM staff WHERE id = ${r.id} AND status = 'active') = ${r.last_day}`),
-      ...endPerson(ctx, r.id, r.user_id),
-      ...auditStatements(ctx, [{ action: 'staff.ended', target: r.id }]),
-    ]);
+    // One record that cannot be closed must not keep the others from losing access.
+    try {
+      if (toLocal(ctx.now, r.zone).date <= r.last_day) continue;
+      await ctx.db.write([
+        guard('stale_version', sql`(SELECT last_day FROM staff WHERE id = ${r.id} AND status = 'active') = ${r.last_day}`),
+        ...endPerson(ctx, r.id, r.user_id),
+        ...auditStatements(ctx, [{ action: 'staff.ended', target: r.id }]),
+      ]);
+    } catch (error) {
+      log('error', 'staff_not_ended', { staffId: r.id, requestId: ctx.requestId, reason: databaseCode(error) ?? (error instanceof Error ? error.name : 'unknown') });
+    }
   }
 });
 

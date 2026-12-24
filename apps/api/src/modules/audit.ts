@@ -53,6 +53,9 @@ interface Row {
   client: string | null;
 }
 
+/** Amounts that only those who keep the books may see. A manager reads the history, but not what a colleague is paid. */
+const BOOKS_ONLY = /^(payout|commission|ledger|settlement)\./;
+
 /** Details stay on the server. Only whole amounts leave it, because everything else belongs to its own screen. */
 function amountOf(detail: string): number | null {
   const { amount } = json<{ amount?: unknown }>(detail, {});
@@ -108,7 +111,7 @@ export function auditRoutes(app: App): void {
           kind: r.actor.split(':')[0] || 'system',
           action: r.action,
           target: /^[\w-]{3,80}$/.test(r.target) ? r.target : null,
-          amount: amountOf(r.detail),
+          amount: BOOKS_ONLY.test(r.action) && !can(ctx, 'payouts.manage', branch) ? null : amountOf(r.detail),
           visit: r.visit && can(ctx, 'visits.read', q.branchId) ? { id: r.visit, code: r.code } : null,
           clientId: r.client && can(ctx, 'clients.read', q.branchId) ? r.client : null,
           requestId: r.request_id,

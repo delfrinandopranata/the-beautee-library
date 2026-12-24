@@ -6,6 +6,7 @@ import { invalid, notFound } from '../../core/errors.ts';
 import { every } from '../../core/jobs.ts';
 import { type App, id, instant, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
+import { outreachSettings } from './outreach.ts';
 import { livePromotion } from './promotions.ts';
 import { compose, DAY, marketingOk } from './shared.ts';
 
@@ -54,21 +55,33 @@ function fits(branchId: string, s: Segment, kind: string, now: number): Statemen
 }
 
 async function audience(ctx: Ctx, branchId: string, c: Pick<Content, 'segment' | 'kind' | 'minGapDays'>) {
-  const row = await ctx.db.one<{ matching: number; agreed: number; recent: number; account: number; unreachable: number }>(
+  // The same spacing and the same reasons as at the moment of sending.
+  const gap = Math.max(c.minGapDays, (await outreachSettings(ctx, branchId)).gap_days);
+  const row = await ctx.db.one<{ matching: number; agreed: number; complaint: number; recent: number; account: number; unreachable: number }>(
     compose(
-      `SELECT COUNT(*) AS matching, COALESCE(SUM(ok),0) AS agreed, COALESCE(SUM(ok AND recent),0) AS recent, COALESCE(SUM(ok AND NOT recent AND account),0) AS account,
-        COALESCE(SUM(ok AND NOT recent AND NOT account AND NOT reach),0) AS unreachable FROM (SELECT `,
+      `SELECT COUNT(*) AS matching, COALESCE(SUM(ok),0) AS agreed, COALESCE(SUM(ok AND complaint),0) AS complaint, COALESCE(SUM(ok AND NOT complaint AND recent),0) AS recent,
+        COALESCE(SUM(ok AND NOT complaint AND NOT recent AND account),0) AS account, COALESCE(SUM(ok AND NOT complaint AND NOT recent AND NOT account AND NOT reach),0) AS unreachable FROM (SELECT `,
       marketingOk('c.id'),
       sql` AS ok, c.user_id IS NOT NULL AS account, (c.contact NOT IN ('none','inbox') AND (c.phone <> '' OR c.email <> '')) AS reach,
-        EXISTS (SELECT 1 FROM outreach o WHERE o.client_id = c.id AND o.state IN ('sent','ready') AND COALESCE(o.sent_at, o.ready_at) > ${ctx.now - c.minGapDays * DAY}) AS recent
+        EXISTS (SELECT 1 FROM cases k WHERE k.client_id = c.id AND k.state <> 'resolved') AS complaint,
+        EXISTS (SELECT 1 FROM outreach o WHERE o.client_id = c.id AND o.state IN ('sent','ready') AND COALESCE(o.sent_at, o.ready_at) > ${ctx.now - gap * DAY}) AS recent
         FROM clients c WHERE `,
       fits(branchId, c.segment, c.kind, ctx.now),
       ' LIMIT 5000)',
     ),
   );
-  const r = row ?? { matching: 0, agreed: 0, recent: 0, account: 0, unreachable: 0 };
-  const willReceive = r.agreed - r.recent - r.unreachable;
-  return { matching: r.matching, notAgreed: r.matching - r.agreed, recent: r.recent, unreachable: r.unreachable, inApp: r.account, byHand: willReceive - r.account, willReceive };
+  const r = row ?? { matching: 0, agreed: 0, complaint: 0, recent: 0, account: 0, unreachable: 0 };
+  const willReceive = r.agreed - r.complaint - r.recent - r.unreachable;
+  return {
+    matching: r.matching,
+    notAgreed: r.matching - r.agreed,
+    complaint: r.complaint,
+    recent: r.recent,
+    unreachable: r.unreachable,
+    inApp: r.account,
+    byHand: willReceive - r.account,
+    willReceive,
+  };
 }
 
 const columns = (branchId: string, c: Content) => ({

@@ -147,7 +147,7 @@ describe('TBL-098 a full day at the salon', () => {
     expect(open((await board()).closing.checks).sort()).toEqual(['clocked_in', 'drawer', 'resets']);
     expect((await w.manager.post(b(`day/${today}/sign`), { kind: 'closing' })).body.code).toBe('day_not_ready');
     await reset();
-    ok(await w.desk.post(b(`drawers/${drawer}/moves`), { kind: 'out', amount: 20_000, reason: 'Tip Mira', account: '2200' }));
+    ok(await w.desk.post(b(`drawers/${drawer}/moves`), { kind: 'out', amount: 20_000, reason: 'Tip Mira', account: '2200', staffId: w.staff.mira }));
     const d = ok(await w.desk.get(b('drawers'))).current;
     // Opening 300,000 + cash sale 350,000 with the tip - tip paid out 20,000.
     expect(ok(await w.desk.post(b(`drawers/${drawer}/count`), { counted: 630_000, version: d.version }))).toMatchObject({ state: 'closed', variance: 0 });

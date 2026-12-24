@@ -106,8 +106,8 @@ function source(ctx: Ctx, branchId: string, kind: Kind, r: Range, accounts: stri
           AND NOT EXISTS (SELECT 1 FROM journals j WHERE j.source_type = 'invoice' AND j.source_id = i.id AND j.posted = 1)`,
       );
     case 'returned':
-      return sql`SELECT f.business_date AS date, NULL AS at, f.number AS ref, 'refund' AS what, f.state, f.amount, NULL AS visit_id, f.invoice_id FROM refunds f
-        WHERE f.branch_id = ${branchId} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded'`;
+      return sql`SELECT f.business_date AS date, NULL AS at, f.number AS ref, 'refund' AS what, f.state, f.amount, NULL AS visit_id, f.invoice_id FROM refunds f JOIN tenders t ON t.id = f.tender_id
+        WHERE f.branch_id = ${branchId} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND t.method <> 'credit'`;
     case 'uncosted':
       return sql`SELECT NULL AS date, m.at, p.name AS ref, 'stock_' || m.kind AS what, '' AS state, NULL AS amount, NULL AS visit_id, NULL AS invoice_id FROM stock_moves m JOIN products p ON p.id = m.product_id
         WHERE m.branch_id = ${branchId} AND m.at >= ${r.start} AND m.at < ${r.end} AND m.kind IN ('sale','consume','waste','sample') AND m.cost IS NULL`;

@@ -154,7 +154,8 @@ export function leaveRoutes(app: App): void {
       return {
         body: { ok: true },
         write: [
-          guard('already_decided', sql`(SELECT state FROM leave_requests WHERE id = ${l.id}) IN ('requested','approved')`),
+          // The state read above decides what has to be undone, so an answer given in the meantime stops this.
+          guard('already_decided', sql`${l.state} IN ('requested','approved') AND (SELECT state FROM leave_requests WHERE id = ${l.id}) = ${l.state}`),
           sql`UPDATE leave_requests SET state = 'cancelled' WHERE id = ${l.id}`,
           ...(l.block_id
             ? [

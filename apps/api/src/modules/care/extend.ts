@@ -62,7 +62,12 @@ export async function clashesFor(ctx: Ctx, changed: readonly ClaimRow[]): Promis
  */
 export async function stretch(ctx: Ctx, v: VisitRow, items: readonly ItemRow[], item: ItemRow, seconds: number): Promise<Stretch> {
   const claims = await claimsOf(ctx, v.id);
-  const changed = stretched(claims, item.ends, seconds);
+  // Someone who handed over after the planned end keeps the time they worked. The added time belongs to whoever took over.
+  const gone = (c: ClaimRow) => c.kind === 'person' && c.item_id === item.id && c.ends === item.ends && item.staff_id !== null && c.resource_id !== item.staff_id;
+  const changed = stretched(claims, item.ends, seconds).filter((c) => !claims.some((o) => o.id === c.id && gone(o)));
+  const left = claims.find(gone);
+  if (left && !changed.some((c) => c.resource_id === item.staff_id && c.item_id === item.id))
+    changed.push({ ...left, id: '', resource_id: item.staff_id ?? '', starts: item.ends, ends: item.ends + seconds });
   const clashes = await clashesFor(ctx, changed);
   const later = items.filter((i) => i.starts >= item.ends && i.id !== item.id).map((i) => i.id);
   return {

@@ -104,6 +104,8 @@ export function refundRoutes(app: App): void {
               title: { id: l.title_id, en: l.title_en },
               qty: l.qty,
               left: await lineLeft(ctx, l, before.byLine.get(l.id)?.gross ?? 0),
+              // A package in use is closed by its refund. Before it was paid in full, only part payments go back.
+              whole: l.kind === 'package' && inv.state === 'settled',
             })),
         ),
         tip: inv.tip - before.tip,
@@ -149,7 +151,7 @@ export function refundRoutes(app: App): void {
         const left = await lineLeft(ctx, l, done?.gross ?? 0);
         if (r.amount > left) throw conflict('refund_exceeds_line');
         // Refunding a package closes it, so nothing may be left behind in the ledger.
-        if (l.kind === 'package' && r.amount !== left) throw conflict('package_refund_whole');
+        if (l.kind === 'package' && inv.state === 'settled' && r.amount !== left) throw conflict('package_refund_whole');
         // Shares come from what is left, so several partial refunds end exactly at the original parts.
         const [amount = 0, tax = 0, service = 0] = allocate(r.amount, [l.earned - (done?.amount ?? 0), l.tax - (done?.tax ?? 0), l.service_charge - (done?.service ?? 0)]);
         split.push({ lineId: l.id, amount, tax, service, gross: r.amount });
@@ -164,6 +166,8 @@ export function refundRoutes(app: App): void {
         status: 201,
         body: { ids: rows.map((r) => r.id), amount: wanted },
         write: [
+          // The last payment hands out packages and memberships, which then follow other rules.
+          guard('stale_version', sql`(SELECT state FROM invoices WHERE id = ${inv.id}) = ${inv.state}`),
           // Another request in the meantime changes this count. The per-payment limit is a trigger.
           guard('stale_version', sql`(SELECT COUNT(*) FROM refunds WHERE invoice_id = ${inv.id} AND state <> 'failed') = ${before.count}`),
           ...rows.map((r) =>
@@ -440,8 +444,12 @@ async function saleEffects(ctx: Ctx, inv: InvoiceRow, r: RefundRow, date: string
       commission += amount;
       give(e.staff_id, 'commission_reversal', amount, l.id, `refund:${r.id}:${l.id}`);
     }
-    if (l.kind === 'package') write.push(...(await closePackage(ctx, l, p.amount)));
-    if (l.kind === 'membership') {
+    // Not paid in full, so nothing was handed out yet.
+    const open = inv.state !== 'settled' && (l.kind === 'package' || l.kind === 'membership');
+    if (open) write.push(guard('stale_version', sql`(SELECT state FROM invoices WHERE id = ${inv.id}) = ${inv.state}`));
+    // All payments of this refund together, or each half alone could look small enough.
+    else if (l.kind === 'package') write.push(...(await closePackage(ctx, l, (await earlier(ctx, inv.id)).byLine.get(l.id)?.gross ?? p.amount)));
+    else if (l.kind === 'membership') {
       write.push(
         guard('refund_exceeds_line', sql`(SELECT price - recognised FROM memberships WHERE invoice_line_id = ${l.id}) >= ${p.amount}`),
         sql`UPDATE memberships SET state = 'cancelled', price = price - ${p.amount}, version = version + 1 WHERE invoice_line_id = ${l.id}`,

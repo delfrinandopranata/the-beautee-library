@@ -9,12 +9,12 @@ import { useI18n } from '@/lib/i18n';
 import { applyUpdate, useOnline, useUpdate } from '@/lib/offline';
 import { type Theme, useTheme } from '@/lib/theme';
 
-/** The wordmark is drawn for light and dark paper, so the theme picks one. */
+/** The wordmark is drawn for light and dark paper, so the theme picks one. A lazy picture that is hidden is not fetched. */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <>
-      <img src="/brand/wordmark.svg" alt="The Beautee Library" className={cn('h-10 w-auto dark:hidden', className)} />
-      <img src="/brand/wordmark-light.svg" alt="The Beautee Library" className={cn('hidden h-10 w-auto dark:block', className)} />
+      <img loading="lazy" src="/brand/wordmark.svg" alt="The Beautee Library" className={cn('h-10 w-auto dark:hidden', className)} />
+      <img loading="lazy" src="/brand/wordmark-light.svg" alt="The Beautee Library" className={cn('hidden h-10 w-auto dark:block', className)} />
     </>
   );
 }

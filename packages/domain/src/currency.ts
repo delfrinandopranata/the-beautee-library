@@ -3,8 +3,8 @@
  * rupiah for IDR, sen for MYR. One salon uses one currency, because its price list is shared by all outlets.
  */
 export const CURRENCIES = {
-  IDR: { country: 'ID', symbol: 'Rp', decimals: 0, group: '.', point: ',', dial: '62', zone: 'Asia/Jakarta' },
-  MYR: { country: 'MY', symbol: 'RM', decimals: 2, group: ',', point: '.', dial: '60', zone: 'Asia/Kuala_Lumpur' },
+  IDR: { country: 'ID', symbol: 'Rp', decimals: 0, group: '.', point: ',', dial: '62', zone: 'Asia/Jakarta', notes: [10_000, 20_000, 50_000, 100_000] },
+  MYR: { country: 'MY', symbol: 'RM', decimals: 2, group: ',', point: '.', dial: '60', zone: 'Asia/Kuala_Lumpur', notes: [500, 1000, 5000, 10_000] },
 } as const;
 export type Currency = keyof typeof CURRENCIES;
 
@@ -40,4 +40,9 @@ export function parseMoney(text: string, currency: Currency): number | null {
 export function internationalPhone(phone: string, currency: Currency): string {
   const digits = phone.replace(/\D/g, '');
   return digits.startsWith('0') ? `${CURRENCIES[currency].dial}${digits.slice(1)}` : digits;
+}
+
+/** Amounts a client is likely to hand over: exactly, or with the notes of the country. */
+export function likelyCash(due: number, currency: Currency): number[] {
+  return [...new Set([due, ...CURRENCIES[currency].notes.map((n) => Math.ceil(due / n) * n)])].sort((a, b) => a - b).slice(0, 4);
 }

@@ -1,4 +1,4 @@
-import { addDays, type Currency, parseMoney, toLocal } from '@tbl/domain';
+import { addDays, type Currency, moneyDigits, parseMoney, toLocal } from '@tbl/domain';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -18,6 +18,11 @@ export function useToday(): string {
 export function useMonthRange(): [Range, (r: Range) => void] {
   const today = useToday();
   return useState<Range>({ from: `${today.slice(0, 7)}-01`, to: today });
+}
+/** Amounts for table columns: written like every other amount, without repeating the symbol. */
+export function useDigits(): (amount: number) => string {
+  const { currency } = useI18n();
+  return (amount) => `${amount < 0 ? '−' : ''}${moneyDigits(amount, currency)}`;
 }
 export const yearBack = (today: string) => addDays(today, -365);
 

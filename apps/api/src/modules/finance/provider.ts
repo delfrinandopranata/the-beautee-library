@@ -8,7 +8,7 @@ import { getTender } from './tenders.ts';
 export interface PaymentRequest {
   tenderId: string;
   branchId: string;
-  /** Whole rupiah. */
+  /** In the smallest unit of the currency. */
   amount: number;
 }
 export interface Started {

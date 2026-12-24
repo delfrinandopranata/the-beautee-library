@@ -168,6 +168,17 @@ export function productRoutes(app: App): void {
             'product_in_use',
             sql`EXISTS (SELECT 1 FROM products WHERE id = ${params.id} AND base_unit = ${b.baseUnit} AND pack_size = ${b.packSize}) OR NOT EXISTS (SELECT 1 FROM lots WHERE product_id = ${params.id})`,
           ),
+          // Open orders and recipes hold amounts in the base unit, and an order is placed in packs.
+          guard(
+            'product_in_use',
+            sql`EXISTS (SELECT 1 FROM products WHERE id = ${params.id} AND base_unit = ${b.baseUnit} AND pack_size = ${b.packSize})
+              OR NOT EXISTS (SELECT 1 FROM purchase_orders o, json_each(o.lines) j WHERE o.state IN ('draft','approved','partial') AND json_extract(j.value, '$.productId') = ${params.id})`,
+          ),
+          guard(
+            'product_in_use',
+            sql`(SELECT base_unit FROM products WHERE id = ${params.id}) = ${b.baseUnit} OR NOT EXISTS (SELECT 1 FROM recipes r, json_each(r.lines) j
+              WHERE r.number = (SELECT MAX(number) FROM recipes WHERE service_id = r.service_id) AND json_extract(j.value, '$.productId') = ${params.id})`,
+          ),
           sql`UPDATE products SET sku = ${b.sku}, barcode = ${b.barcode}, name = ${b.name}, kind = ${b.kind}, base_unit = ${b.baseUnit}, pack_size = ${b.packSize}, price = ${b.price},
             lot_tracked = ${b.lotTracked ? 1 : 0}, status = ${body.status}, version = version + 1 WHERE id = ${params.id}`,
         ],

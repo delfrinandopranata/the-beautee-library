@@ -85,6 +85,7 @@ export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
     measures: {
       moved: { sql: 'SUM(qty)', unit: 'quantity' },
       moves: { sql: 'COUNT(*)', unit: 'count' },
+      // Costs are stored without a sign. A movement against its usual direction is a correction and lowers the sum.
       // One movement without a known cost makes the sum unknown.
       cost: { sql: 'CASE WHEN SUM(cost IS NULL) > 0 THEN NULL ELSE SUM(cost) END', unit: 'money', permission: 'reports.margin' },
     },
@@ -92,7 +93,8 @@ export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
       compose(
         'SELECT ',
         shift('m.at', r, b.time_zone),
-        sql` AS at, m.kind AS movement, p.name AS item, m.qty, m.cost FROM stock_moves m JOIN products p ON p.id = m.product_id
+        sql` AS at, m.kind AS movement, p.name AS item, m.qty,
+          CASE WHEN m.kind IN ('consume','sale','waste','sample','transfer_out','supplier_return') THEN -sign(m.qty) ELSE sign(m.qty) END * m.cost AS cost FROM stock_moves m JOIN products p ON p.id = m.product_id
           WHERE m.branch_id = ${b.id} AND m.at >= ${r.start} AND m.at < ${r.end}`,
       ),
   },

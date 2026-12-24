@@ -158,10 +158,13 @@ export function payoutRoutes(app: App): void {
       if (p.state === 'open') {
         return {
           ...head,
-          statements: await ctx.db.all({
-            sql: `SELECT e.staff_id AS staffId, s.name AS staff, ${totals}, ${worked('e.staff_id')} AS minutes FROM earnings e JOIN staff s ON s.id = e.staff_id WHERE e.branch_id = ? AND e.period_id IS NULL AND e.date <= ? GROUP BY e.staff_id ORDER BY s.name`,
-            args: [p.date_from, p.date_to, params.branchId, params.branchId, p.date_to],
-          }),
+          // Someone who owes more than they earned gets no statement yet. It stays open for the next period.
+          statements: (
+            await ctx.db.all<{ total: number }>({
+              sql: `SELECT e.staff_id AS staffId, s.name AS staff, ${totals}, ${worked('e.staff_id')} AS minutes FROM earnings e JOIN staff s ON s.id = e.staff_id WHERE e.branch_id = ? AND e.period_id IS NULL AND e.date <= ? GROUP BY e.staff_id ORDER BY s.name`,
+              args: [p.date_from, p.date_to, params.branchId, params.branchId, p.date_to],
+            })
+          ).map((s) => ({ ...s, carried: s.total < 0 })),
         };
       }
       return {
@@ -191,7 +194,9 @@ export function payoutRoutes(app: App): void {
         write: [
           guard('period_locked', sql`(SELECT state FROM payout_periods WHERE id = ${p.id}) = 'open'`),
           guard('earlier_period_open', sql`NOT EXISTS (SELECT 1 FROM payout_periods WHERE branch_id = ${params.branchId} AND state = 'open' AND date_from < ${p.date_from})`),
-          sql`UPDATE earnings SET period_id = ${p.id} WHERE branch_id = ${params.branchId} AND period_id IS NULL AND date <= ${p.date_to}`,
+          // What a person owes after refunds is carried to their next period. The others are paid in full.
+          sql`UPDATE earnings SET period_id = ${p.id} WHERE branch_id = ${params.branchId} AND period_id IS NULL AND date <= ${p.date_to}
+            AND staff_id NOT IN (SELECT staff_id FROM earnings WHERE branch_id = ${params.branchId} AND period_id IS NULL AND date <= ${p.date_to} GROUP BY staff_id HAVING SUM(amount) < 0)`,
           {
             sql: `INSERT INTO payout_statements (id, period_id, staff_id, commission, adjustments, tips, total, minutes_worked, detail, created_at)
               SELECT ? || lower(hex(randomblob(8))), ?, t.staff_id, t.commission, t.adjustments, t.tips, t.total, ${worked('t.staff_id')},

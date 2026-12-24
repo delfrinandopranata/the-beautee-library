@@ -6,7 +6,7 @@ import { CHANNEL_LABEL, type Channel, type IssuedSale, type LineKind, useMoneyKe
 import { FormSheet } from './draft-sheets.tsx';
 
 interface Refundable {
-  lines: { id: string; kind: LineKind; title: Bilingual; qty: number; left: number }[];
+  lines: { id: string; kind: LineKind; title: Bilingual; qty: number; left: number; whole: boolean }[];
   tip: number;
   payments: { id: string; channel: Channel; reference: string | null; refundable: number }[];
 }
@@ -80,7 +80,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
         <div key={l.id} className="grid gap-3 border-b border-border pb-4">
           <Field
             label={pick(l.title)}
-            hint={t(l.kind === 'package' ? 'pos.refund_whole' : 'pos.refund_left', { amount: money(l.left) })}
+            hint={t(l.whole ? 'pos.refund_whole' : 'pos.refund_left', { amount: money(l.left) })}
             error={(amounts[l.id] ?? 0) > l.left ? t('error.refund_exceeds_line') : undefined}
           >
             <MoneyInput value={amounts[l.id] ?? null} onValue={(v) => set(l.id, v)} />

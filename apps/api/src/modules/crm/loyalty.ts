@@ -240,10 +240,10 @@ onEvent('invoice.paid', async (ctx, event) => {
   const base = Math.max(0, inv.qualifying - inv.credit);
   // Refunds of a part payment, or ones delivered before this event, never earn. The base stays whole for later refunds.
   const [refunds, lines] = (await ctx.db.many([
-    sql`SELECT lines, earned FROM refunds WHERE invoice_id = ${inv.id} AND state = 'succeeded'`,
+    sql`SELECT r.lines, r.earned, r.amount, t.method FROM refunds r JOIN tenders t ON t.id = r.tender_id WHERE r.invoice_id = ${inv.id} AND r.state = 'succeeded'`,
     sql`SELECT id, kind FROM invoice_lines WHERE invoice_id = ${inv.id}`,
-  ])) as [{ lines: string; earned: number }[], { id: string; kind: string }[]];
-  const back = refunds.reduce((a, r) => a + returnedValue(r, lines), 0);
+  ])) as [Returned[], { id: string; kind: string }[]];
+  const back = returnedBasis(refunds, lines);
   const amount = Math.floor(Math.max(0, base - back) / policy.earn_per);
   if (amount < 1) return { suppress: 'below_one_point' };
   return {
@@ -264,19 +264,35 @@ export function returnedValue(refund: { lines: string; earned: number }, lines: 
   return credited.filter((c) => ['service', 'product'].includes(lines.find((l) => l.id === c.lineId)?.kind ?? '')).reduce((a, c) => a + c.amount, 0);
 }
 
+interface Returned {
+  lines: string;
+  earned: number;
+  amount: number;
+  method: string;
+}
+/**
+ * How much less a sale is worth in points after its refunds. The part paid with credit never earned any,
+ * so giving that credit back takes nothing away.
+ */
+const returnedBasis = (refunds: readonly Returned[], lines: readonly { id: string; kind: string }[]): number =>
+  Math.max(
+    0,
+    refunds.reduce((a, r) => a + returnedValue(r, lines) - (r.method === 'credit' ? r.amount : 0), 0),
+  );
+
 onEvent('refund.settled', async (ctx, event) => {
   const invoiceId = String(event.payload.invoiceId ?? '');
   const [earns, refunds, lines] = (await ctx.db.many([
     sql`SELECT client_id, amount, policy, expires_at FROM points WHERE kind = 'earn' AND source = ${`invoice:${invoiceId}`}`,
-    sql`SELECT lines, earned FROM refunds WHERE invoice_id = ${invoiceId} AND state = 'succeeded'`,
+    sql`SELECT r.lines, r.earned, r.amount, t.method FROM refunds r JOIN tenders t ON t.id = r.tender_id WHERE r.invoice_id = ${invoiceId} AND r.state = 'succeeded'`,
     sql`SELECT id, kind FROM invoice_lines WHERE invoice_id = ${invoiceId}`,
-  ])) as [{ client_id: string; amount: number; policy: string; expires_at: number }[], { lines: string; earned: number }[], { id: string; kind: string }[]];
+  ])) as [{ client_id: string; amount: number; policy: string; expires_at: number }[], Returned[], { id: string; kind: string }[]];
   const earned = earns[0];
   if (!earned) return { suppress: 'no_points' };
   // Points past their date are already gone, so taking them back again would leave a debt.
   if (earned.expires_at <= ctx.now) return { suppress: 'points_expired' };
   const p = json<{ earnPer: number; base: number }>(earned.policy, { earnPer: 1, base: 0 });
-  const back = refunds.reduce((a, r) => a + returnedValue(r, lines), 0);
+  const back = returnedBasis(refunds, lines);
   // Points the sale is still worth after every refund so far. Rounding never favours a split refund.
   const keep = Math.floor(Math.max(0, p.base - back) / p.earnPer);
   const source = `invoice:${invoiceId}:refund:${String(event.payload.refundId ?? '')}`;

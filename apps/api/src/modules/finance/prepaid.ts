@@ -10,6 +10,7 @@ import { checkClient } from './cart.ts';
 import { newGiftCode } from './collect.ts';
 import { itemParams, needAny, outlet } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
+import { refundWaits } from './prepaid-rules.ts';
 
 interface Terms {
   serviceIds: string[];
@@ -39,16 +40,21 @@ export async function entitlements(ctx: Ctx, clientId: string) {
 
 /** Active packages of the client that cover a service in this outlet on the day of the visit, the first to expire on top. */
 export function usablePackages(ctx: Ctx, v: Pick<VisitRow, 'client_id' | 'branch_id' | 'starts'>, serviceId: string) {
-  return ctx.db.all<{ id: string; nameId: string; nameEn: string; left: number }>(sql`
-    SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
-    FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ${v.client_id} AND p.state = 'active' AND p.expires_at > ${Math.max(v.starts, ctx.now)}
-      AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.serviceIds') WHERE value = ${serviceId}) AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.branchIds') WHERE value = ${v.branch_id})
-      AND (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') < p.visits ORDER BY p.expires_at, p.id LIMIT 5`);
+  return ctx.db.all<{ id: string; nameId: string; nameEn: string; left: number }>({
+    sql: `SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
+    FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ? AND p.state = 'active' AND p.expires_at > ? AND NOT ${refundWaits('p.invoice_line_id')}
+      AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.serviceIds') WHERE value = ?) AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.branchIds') WHERE value = ?)
+      AND (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') < p.visits ORDER BY p.expires_at, p.id LIMIT 5`,
+    args: [v.client_id, Math.max(v.starts, ctx.now), serviceId, v.branch_id],
+  });
 }
 
-/** Set one package visit aside for a service. The database refuses it when none is left. */
+/** Set one package visit aside for a service. The database refuses it when none is left, and nothing is used while the package is being refunded. */
 export function reserveWrites(ctx: Ctx, visitId: string, itemId: string, packageId: string): (Statement | Guard)[] {
-  return [insert('package_uses', { id: newId('use'), package_id: packageId, visit_id: visitId, item_id: itemId, state: 'reserved', created_at: ctx.now })];
+  return [
+    guard('package_unavailable', { sql: `NOT EXISTS (SELECT 1 FROM packages p WHERE p.id = ? AND ${refundWaits('p.invoice_line_id')})`, args: [packageId] }),
+    insert('package_uses', { id: newId('use'), package_id: packageId, visit_id: visitId, item_id: itemId, state: 'reserved', created_at: ctx.now }),
+  ];
 }
 
 export function prepaidRoutes(app: App): void {
@@ -201,7 +207,7 @@ export function prepaidRoutes(app: App): void {
       if (!from.includes(m.state)) throw conflict('invalid_transition');
       const step = {
         freeze: sql`UPDATE memberships SET state = 'frozen', frozen_at = ${ctx.now}, version = version + 1 WHERE id = ${params.id}`,
-        unfreeze: sql`UPDATE memberships SET state = 'active', ends_at = ends_at + MAX(0, ${ctx.now} - frozen_at), frozen_at = NULL, version = version + 1 WHERE id = ${params.id}`,
+        unfreeze: sql`UPDATE memberships SET state = 'active', ends_at = ends_at + MAX(0, ${ctx.now} - frozen_at), terms = json_set(terms, '$.pausedSeconds', COALESCE(json_extract(terms, '$.pausedSeconds'), 0) + MAX(0, ${ctx.now} - frozen_at)), frozen_at = NULL, version = version + 1 WHERE id = ${params.id}`,
         cancel: sql`UPDATE memberships SET state = 'cancelled', version = version + 1 WHERE id = ${params.id}`,
       }[body.action];
       return {

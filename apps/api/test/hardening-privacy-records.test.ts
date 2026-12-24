@@ -213,6 +213,8 @@ describe('retention', () => {
 describe('messages and referrals', () => {
   it('a client who chose no contact after a message was queued is not on the list to call', async () => {
     const v = await past(w, 70, { name: 'Sunyi' });
+    await feature(w, 'marketing');
+    await sql("INSERT INTO followup_rules (branch_id, kind, enabled, days, message_id, message_en) VALUES (?, 'checkin', 1, 0, 'x', 'x')", w.branch);
     await sql(
       "INSERT INTO consents (id, client_id, purpose, granted, document, actor, origin_client_id, at) VALUES ('con_ok', ?, 'marketing', 1, 'x', 'x', ?, ?)",
       v.clientId,

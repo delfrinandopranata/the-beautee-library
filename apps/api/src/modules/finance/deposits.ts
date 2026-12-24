@@ -37,7 +37,7 @@ export function depositRoutes(app: App): void {
             FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'disputed' ORDER BY t.verified_at LIMIT 100`,
         {
           sql: `WITH d AS (SELECT DISTINCT visit_id FROM tenders WHERE branch_id = ? AND state IN ('verified','disputed') AND purpose = 'deposit' AND visit_id IS NOT NULL AND created_at > ?)
-            SELECT v.id, v.code, v.state, v.starts, c.name AS client, ${HELD} AS held,
+            SELECT v.id, v.code, v.state, v.starts, v.billed, c.name AS client, ${HELD} AS held,
               COALESCE(SUM(CASE WHEN e.kind = 'withheld' THEN e.amount END), 0) AS withheld, COALESCE(SUM(CASE WHEN e.kind = 'released' THEN e.amount END), 0) AS released,
               (SELECT decision FROM deposit_reviews w WHERE w.visit_id = v.id) AS decision,
               (SELECT COALESCE(SUM(r.amount), 0) FROM refunds r JOIN tenders t ON t.id = r.tender_id WHERE t.visit_id = v.id AND t.state <> 'unmatched' AND r.invoice_id IS NULL AND r.state <> 'failed') AS refunded
@@ -45,7 +45,12 @@ export function depositRoutes(app: App): void {
             WHERE v.state NOT IN ('confirmed','arrived','in_service') AND NOT (v.state = 'held' AND v.hold_expires > ?) GROUP BY v.id ORDER BY v.starts DESC LIMIT 200`,
           args: [b, since, ctx.now],
         },
-      ])) as [unknown[], unknown[], unknown[], { id: string; state: string; held: number; withheld: number; released: number; decision: string | null; refunded: number }[]];
+      ])) as [
+        unknown[],
+        unknown[],
+        unknown[],
+        { id: string; state: string; billed: number; held: number; withheld: number; released: number; decision: string | null; refunded: number }[],
+      ];
       return {
         asOf: ctx.now,
         awaiting,
@@ -53,8 +58,9 @@ export function depositRoutes(app: App): void {
         disputed,
         toReturn: closed.map((v) => ({ ...v, amount: v.released + (v.decision === 'return' ? v.withheld : 0) - v.refunded })).filter((v) => v.amount > 0),
         toReview: closed.filter((v) => v.withheld > 0 && !v.decision).map((v) => ({ ...v, amount: v.withheld })),
-        // Money of a visit that ended without a decision, for example a part payment before the hold ran out.
-        stranded: closed.filter((v) => v.held > 0 && v.state !== 'completed').map((v) => ({ ...v, amount: v.held })),
+        // Money of a visit that ended without a decision, for example a part payment before the hold ran out,
+        // or a deposit whose dispute ended after the bill was paid another way.
+        stranded: closed.filter((v) => v.held > 0 && (v.state !== 'completed' || v.billed === 1)).map((v) => ({ ...v, amount: v.held })),
       };
     },
   });
@@ -189,12 +195,20 @@ export function depositRoutes(app: App): void {
       need(ctx, 'tenders.verify', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
       const live = v.state === 'held' && v.hold_expires > ctx.now;
-      if (live || !['held', 'expired', 'cancelled', 'no_show'].includes(v.state)) throw conflict('invalid_transition');
+      // A finished visit still needs its deposit until its bill is issued.
+      const billed = sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND billed = 1)`;
+      const ended =
+        v.state === 'completed' ? await ctx.db.one({ sql: `SELECT 1 WHERE ${billed.sql}`, args: billed.args }) : ['held', 'expired', 'cancelled', 'no_show'].includes(v.state);
+      if (live || !ended) throw conflict('invalid_transition');
       const held = await depositHeld(ctx, v.id);
       if (held <= 0) throw conflict('nothing_held');
       return {
         body: { amount: held },
-        write: [heldGuard(v.id, held), ...depositEvents(ctx, v.id, [{ tenderId: null, kind: 'released', amount: held }])],
+        write: [
+          heldGuard(v.id, held),
+          ...(v.state === 'completed' ? [guard('invalid_transition', billed)] : []),
+          ...depositEvents(ctx, v.id, [{ tenderId: null, kind: 'released', amount: held }]),
+        ],
         audit: { action: 'deposit.release', target: v.id, branchId: params.branchId, detail: { amount: held } },
       };
     },

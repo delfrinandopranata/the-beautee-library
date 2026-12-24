@@ -39,8 +39,12 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     requests,
     views,
     prefs,
+    earlier,
+    deposits,
+    refunds,
+    invited,
   ] = (await ctx.db.many([
-    sql`SELECT c.name, c.phone, c.email, c.locale, c.contact, c.source, c.created_at, u.handle AS account FROM clients c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ${clientId}`,
+    sql`SELECT c.name, c.phone, c.email, c.locale, c.contact, c.source, c.created_at, u.handle AS account, (SELECT code FROM referral_codes WHERE client_id = c.id) AS referral_code FROM clients c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ${clientId}`,
     sql`SELECT v.id, v.code, b.name AS outlet, b.time_zone, v.state, v.starts, v.ends, v.quote_total AS price, v.request_note AS request, v.created_at, v.completed_at,
             (SELECT COUNT(*) FROM visits o WHERE o.party_id = v.party_id AND o.id <> v.id) AS other_guests
           FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ${clientId} ORDER BY v.starts DESC LIMIT ${LIMIT}`,
@@ -63,22 +67,33 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     sql`SELECT a.kind, e.amount, e.at, a.expires_at FROM credit_accounts a JOIN credit_entries e ON e.account_id = a.id WHERE a.client_id = ${clientId} ORDER BY e.at DESC LIMIT ${LIMIT}`,
     sql`SELECT kind, amount, at, expires_at FROM points WHERE client_id = ${clientId} ORDER BY at DESC LIMIT ${LIMIT}`,
     sql`SELECT b.name AS outlet, w.date_from, w.date_to, w.state, w.created_at FROM waitlist w JOIN branches b ON b.id = w.branch_id WHERE w.client_id = ${clientId} ORDER BY w.created_at DESC LIMIT 200`,
-    sql`SELECT kind, created_at, read_at FROM notifications WHERE client_id = ${clientId} AND audience = 'client' ORDER BY created_at DESC LIMIT ${LIMIT}`,
+    // Messages the desk passed on by hand never were a notice in the app.
+    sql`SELECT kind, created_at, read_at FROM notifications WHERE client_id = ${clientId} AND audience = 'client'
+          UNION ALL SELECT kind, sent_at, NULL FROM outreach WHERE client_id = ${clientId} AND state = 'sent' AND sent_by <> 'system' ORDER BY 2 DESC LIMIT ${LIMIT}`,
     sql`SELECT tag FROM client_tags WHERE client_id = ${clientId}`,
     sql`SELECT body AS text, at FROM client_notes WHERE client_id = ${clientId} ORDER BY at DESC LIMIT 200`,
     sql`SELECT kind, detail, state, outcome, created_at, done_at FROM privacy_requests WHERE client_id = ${clientId} ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT action, at FROM audit WHERE target = ${clientId} AND action IN ('client.view','care.read_history','care.list_photos','privacy.export') ORDER BY id DESC LIMIT 200`,
+    sql`SELECT action, at FROM audit WHERE target IN (SELECT ${clientId} UNION SELECT id FROM clients WHERE merged_into = ${clientId}) AND action IN ('client.view','care.read_history','care.list_photos','privacy.export') ORDER BY id DESC LIMIT 200`,
     sql`SELECT key, value, updated_at FROM client_preferences WHERE client_id = ${clientId}`,
+    sql`SELECT name, phone, email, created_at FROM clients WHERE merged_into = ${clientId} ORDER BY created_at LIMIT 50`,
+    // Money paid towards a visit stands apart from the bill it was used on, and so does money given back.
+    sql`SELECT t.visit_id, t.method, t.amount, t.verified_at AS at FROM tenders t JOIN visits v ON v.id = t.visit_id WHERE v.client_id = ${clientId} AND t.purpose = 'deposit' AND t.verified_at IS NOT NULL ORDER BY t.verified_at LIMIT ${LIMIT}`,
+    sql`SELECT f.invoice_id, CASE WHEN f.invoice_id IS NULL THEN t.visit_id END AS visit_id, f.number, f.amount, f.business_date AS date FROM refunds f JOIN tenders t ON t.id = f.tender_id
+          LEFT JOIN invoices i ON i.id = f.invoice_id LEFT JOIN visits v ON v.id = t.visit_id
+          WHERE f.state = 'succeeded' AND CASE WHEN f.invoice_id IS NULL THEN v.client_id ELSE i.client_id END = ${clientId} ORDER BY f.business_date LIMIT ${LIMIT}`,
+    sql`SELECT CASE WHEN referrer_id = ${clientId} THEN 'inviter' ELSE 'invited' END AS role, state, created_at FROM referrals WHERE referrer_id = ${clientId} OR referred_id = ${clientId} ORDER BY created_at DESC LIMIT 200`,
   ])) as Row[][];
   const person = people?.[0];
   if (!person) throw notFound();
   const of = (list: Row[] | undefined, key: string, value: SqlValue | undefined) => (list ?? []).filter((x) => x[key] === value).map(({ [key]: _, ...rest }) => rest);
+  const back = (key: 'visit_id' | 'invoice_id', value: SqlValue | undefined) =>
+    (refunds ?? []).filter((x) => x[key] === value).map(({ invoice_id: _i, visit_id: _v, ...rest }) => rest);
   return {
     madeAt: ctx.now,
-    client: person,
+    client: { ...person, earlier_records: earlier ?? [] },
     preferences: prefs ?? [],
-    visits: (visits ?? []).map(({ id, ...v }) => ({ ...v, treatments: of(items, 'visit_id', id) })),
-    bills: (bills ?? []).map(({ id, ...b }) => ({ ...b, lines: of(lines, 'invoice_id', id), payments: of(payments, 'invoice_id', id) })),
+    visits: (visits ?? []).map(({ id, ...v }) => ({ ...v, treatments: of(items, 'visit_id', id), deposits: of(deposits, 'visit_id', id), refunds: back('visit_id', id) })),
+    bills: (bills ?? []).map(({ id, ...b }) => ({ ...b, lines: of(lines, 'invoice_id', id), payments: of(payments, 'invoice_id', id), refunds: back('invoice_id', id) })),
     choices: consents ?? [],
     birthday: birthdays ?? [],
     forms: (forms ?? []).map((f) => ({ ...f, answers: json<unknown>(String(f.answers ?? '{}'), {}) })),
@@ -92,6 +107,7 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     points: points ?? [],
     waitlist: waitlist ?? [],
     messages: messages ?? [],
+    referrals: invited ?? [],
     tags: (tags ?? []).map((t) => t.tag),
     notes: plain ?? [],
     requests: requests ?? [],
