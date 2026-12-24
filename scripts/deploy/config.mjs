@@ -80,13 +80,13 @@ export function inspect(config, target) {
     }
   }
 
-  // Wrangler lets environments inherit some of these from the top level.
+  // Wrangler environments inherit logpush and limits from the top level, but not bindings.
   for (const key of METERED) {
-    if (isUsed(env[key]) || isUsed(config[key])) {
+    if (isUsed(env[key] ?? (key === 'logpush' ? config[key] : undefined))) {
       problems.push(`"${key}" is configured. The Free operating plan keeps it off.`);
     }
   }
-  if (env.limits?.cpu_ms ?? config.limits?.cpu_ms) {
+  if ((env.limits ?? config.limits)?.cpu_ms) {
     problems.push('"limits.cpu_ms" is configured. It needs the Workers Paid plan.');
   }
   return { problems, pending };
@@ -100,4 +100,28 @@ export function readDeployOutput(ndjson) {
     version: entry?.version_id,
     url: target && (target.startsWith('https://') ? target : `https://${target}`),
   };
+}
+
+/**
+ * Decides which secrets go up with this deploy. SESSION_PEPPER is created once and
+ * then left alone, because changing it would sign everyone out.
+ * `existing` is null when the Worker has never been deployed.
+ */
+export function planSecrets(existing, setupToken, newPepper) {
+  const upload = {};
+  if (!existing?.includes('SESSION_PEPPER')) upload.SESSION_PEPPER = newPepper();
+  if (setupToken) {
+    if (setupToken.length < 20) return { problem: 'SETUP_TOKEN must have at least 20 characters.' };
+    upload.SETUP_TOKEN = setupToken;
+  } else if (!existing?.includes('SETUP_TOKEN')) {
+    return { problem: 'SETUP_TOKEN is not set. Add it as a secret in the GitHub environment.' };
+  }
+  return { upload };
+}
+
+/** Reads secret names from `wrangler secret list`. Null means the Worker does not exist yet. */
+export function readSecretList({ status, stdout, stderr }) {
+  if (status === 0) return [...stdout.matchAll(/"name":\s*"([^"]+)"/g)].map((m) => m[1]);
+  if (/\bcode: 10007\b/.test(stdout + stderr)) return null;
+  throw new Error('Could not read which secrets are set, so nothing was changed.');
 }

@@ -1,8 +1,10 @@
 name: Deploy
 
-# Started by hand only. Credentials live in the GitHub environment that is
-# picked here, so pull requests and forks can never read them.
+# Every change on main goes to preview. Production is started by hand.
+# Credentials live in the GitHub environment, so pull requests never read them.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       environment:
@@ -15,14 +17,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ inputs.environment }}
+  group: deploy-${{ inputs.environment || 'preview' }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.environment || 'preview' }}
     steps:
       - name: Production deploys only from main
         if: inputs.environment == 'production' && github.ref != 'refs/heads/main'
@@ -32,18 +34,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: ready
+        name: Check that there is something to deploy and an account to use
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          missing=""
+          [ -f pnpm-lock.yaml ] || missing="the application is not on this branch yet"
+          [ -n "$TOKEN" ] || missing="CLOUDFLARE_API_TOKEN is not set for this environment"
+          if [ -z "$missing" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = push ]; then
+            echo "::warning::Nothing was deployed: $missing."
+          else
+            echo "::error::Cannot deploy: $missing."
+            exit 1
+          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.ready.outputs.go == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.ready.outputs.go == 'true'
         with:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+        if: steps.ready.outputs.go == 'true'
       - run: pnpm check
+        if: steps.ready.outputs.go == 'true'
       - run: pnpm test
+        if: steps.ready.outputs.go == 'true'
       - name: Deploy
+        if: steps.ready.outputs.go == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
           SMOKE_URL: ${{ vars.SMOKE_URL }}
-          TARGET: ${{ inputs.environment }}
+          TARGET: ${{ inputs.environment || 'preview' }}
         run: node scripts/deploy/deploy.mjs "$TARGET"

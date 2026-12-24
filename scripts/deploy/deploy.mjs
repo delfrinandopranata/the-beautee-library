@@ -1,10 +1,11 @@
 // Usage: node scripts/deploy/deploy.mjs <preview|production> [--rehearse]
 // --rehearse does everything that needs no Cloudflare account.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { inspect, parseJsonc, readDeployOutput } from './config.mjs';
+import { inspect, parseJsonc, planSecrets, readDeployOutput, readSecretList } from './config.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const args = process.argv.slice(2);
@@ -35,10 +36,13 @@ function run(command, commandArgs, { capture = false, env = {} } = {}) {
 const wrangler = (wranglerArgs, options) =>
   run('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', ...wranglerArgs], options);
 
-async function smoke(url) {
+async function smoke(url, release) {
   const checks = [
     ['/', (res, body) => res.ok && body.includes('<html')],
-    ['/v1/health', (res) => res.ok && (res.headers.get('content-type') ?? '').includes('json')],
+    ['/v1/health', (res, body) => {
+      const health = JSON.parse(body);
+      return res.ok && health.ok === true && health.environment === target && health.release === release;
+    }],
   ];
   for (const [path, passes] of checks) {
     let last = 'no answer';
@@ -84,20 +88,33 @@ if (rehearse) {
   process.exit(0);
 }
 
-const secrets = wrangler(['secret', 'list', '--env', target, '--format', 'json'], { capture: true });
-if (!/"name":\s*"SESSION_PEPPER"/.test(secrets)) {
-  stop(`SESSION_PEPPER is not set for ${target}. See scripts/deploy/README.md.`);
+const listed = spawnSync(
+  'pnpm',
+  ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', '--env', target, '--format', 'json'],
+  { cwd: root, encoding: 'utf8', env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } },
+);
+let existing;
+try {
+  existing = readSecretList(listed);
+} catch (error) {
+  console.error(listed.stderr);
+  stop(error.message);
 }
+const { upload, problem } = planSecrets(existing, process.env.SETUP_TOKEN, () => randomBytes(32).toString('base64url'));
+if (problem) stop(problem);
+const secretsFile = join(scratch, 'secrets.json');
+writeFileSync(secretsFile, JSON.stringify(upload), { mode: 0o600 });
 
 console.log('\nRecovery point before the migrations:');
 wrangler(['d1', 'time-travel', 'info', 'DB', '--env', target]);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--env', target], { env: { CI: 'true' } });
-wrangler(['deploy', '--env', target, '--message', sha], { env: { WRANGLER_OUTPUT_FILE_PATH: outputFile } });
+const secretArgs = Object.keys(upload).length ? ['--secrets-file', secretsFile] : [];
+wrangler(['deploy', '--env', target, '--message', sha, '--var', `RELEASE:${sha}`, ...secretArgs], { env: { WRANGLER_OUTPUT_FILE_PATH: outputFile } });
 
 const deployed = readDeployOutput(readFileSync(outputFile, 'utf8'));
 const url = process.env.SMOKE_URL || deployed.url;
 if (!url) stop('deployed, but no address was found to check. Set SMOKE_URL and check it by hand.');
-const failure = await smoke(url);
+const failure = await smoke(url, sha);
 if (failure) {
   stop(`${failure}\nThe new version is live. To return to the previous code, run:\n` +
     `  pnpm --filter ./apps/api exec wrangler rollback --env ${target}\n` +

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inspect, parseJsonc, readDeployOutput } from './config.mjs';
+import { inspect, parseJsonc, planSecrets, readDeployOutput, readSecretList } from './config.mjs';
 
 const A = '11111111-2222-4333-8444-555555555555';
 const B = '66666666-7777-4888-9999-aaaaaaaaaaaa';
@@ -49,6 +49,7 @@ test('rejects metered services at either level and ignores empty ones', () => {
   const { problems } = inspect(own, 'preview');
   assert.equal(problems.length, 1);
   assert.match(problems[0], /r2_buckets/);
+  assert.deepEqual(inspect({ ...good(), r2_buckets: [{ binding: 'PHOTOS' }] }, 'preview').problems, []);
   assert.match(inspect({ ...good(), limits: { cpu_ms: 50 } }, 'preview').problems[0], /cpu_ms/);
 });
 
@@ -64,4 +65,20 @@ test('finds the deployed address', () => {
   const out = [line({ type: 'wrangler-session' }), line({ type: 'deploy', version_id: 'v1', targets: ['schedule: */5 * * * *', 'https://x.y.workers.dev'] })].join('\n');
   assert.deepEqual(readDeployOutput(out), { version: 'v1', url: 'https://x.y.workers.dev' });
   assert.equal(readDeployOutput('').url, undefined);
+});
+
+test('creates the pepper once and never replaces it', () => {
+  const token = 'x'.repeat(24);
+  const pepper = () => 'new';
+  assert.deepEqual(planSecrets(null, token, pepper).upload, { SESSION_PEPPER: 'new', SETUP_TOKEN: token });
+  assert.deepEqual(planSecrets(['SESSION_PEPPER', 'SETUP_TOKEN'], undefined, pepper).upload, {});
+  assert.deepEqual(planSecrets(['SESSION_PEPPER'], token, pepper).upload, { SETUP_TOKEN: token });
+  assert.match(planSecrets(null, undefined, pepper).problem, /not set/);
+  assert.match(planSecrets(null, 'short', pepper).problem, /20 characters/);
+});
+
+test('treats only a missing Worker as new, never an access error', () => {
+  assert.deepEqual(readSecretList({ status: 0, stdout: 'note\n[{"name": "A", "type": "secret_text"}]', stderr: '' }), ['A']);
+  assert.equal(readSecretList({ status: 1, stdout: '', stderr: 'Worker does not exist [code: 10007]' }), null);
+  assert.throws(() => readSecretList({ status: 1, stdout: '', stderr: 'Authentication error [code: 10000]' }));
 });

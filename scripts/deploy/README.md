@@ -6,19 +6,25 @@ migration to an empty local database and bundles the Worker. CI runs it on each 
 
 ## One-time account setup
 
-Do this for `preview`, then again for `production`. Run it from `apps/api`.
+The databases `beautee-preview` and `beautee-production` already exist. Their ids belong in
+`apps/api/wrangler.jsonc` and are not secret.
 
-1. Create the database with `pnpm exec wrangler d1 create <database_name>`, using the name in
-   `wrangler.jsonc`. Commit the printed id in that environment. The id is not a secret.
-2. Set the secrets with `pnpm exec wrangler secret put SESSION_PEPPER --env <environment>`,
-   then `SETUP_TOKEN`. Use a different long random value for each secret and environment.
-3. In the GitHub repository settings, create an environment with the same name. Add the
-   secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts edit, D1 edit) and `CLOUDFLARE_ACCOUNT_ID`.
-   Limit `production` to the `main` branch. Optionally set the variable `SMOKE_URL`.
+In the GitHub repository settings, under Environments, create `preview` and `production`.
+Limit `production` to the `main` branch. Add these secrets to each environment:
+
+| Secret | Value |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare token with Workers Scripts edit and D1 edit on this account only |
+| `CLOUDFLARE_ACCOUNT_ID` | The account id from the Cloudflare dashboard |
+| `SETUP_TOKEN` | A long random value you keep. It claims the owner account on first use. Use a different one per environment |
+
+The first deploy creates `SESSION_PEPPER` itself and later deploys never replace it.
+Optionally set the variable `SMOKE_URL` when a custom domain is in use.
 
 ## Deploying
 
-Run the **Deploy** workflow and choose the environment. Production runs only from `main`.
+Each change on `main` deploys to preview. For production, run the **Deploy** workflow from
+`main` and choose `production`.
 The script prints the database recovery point, applies migrations, deploys, then checks `/`
 and `/v1/health` on the live address. Migrations run before the new code, so each one has to
 work with the version that is already live.
