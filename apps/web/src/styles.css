@@ -215,6 +215,31 @@
   padding-top: env(safe-area-inset-top);
 }
 
+/*
+ * An open book: on a wide screen the heading keeps the left page and stays in view, and everything else
+ * runs down the right page. The proportions are those of the home page, so every guest page shares its edges.
+ */
+@utility spread {
+  @media (width >= 64rem) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: 3.5rem;
+    align-items: start;
+    & > * {
+      grid-column: 2;
+    }
+    & > :is(header, [data-left]) {
+      grid-column: 1;
+      grid-row-end: span 40;
+      position: sticky;
+      top: 2rem;
+    }
+    & h1 {
+      font-size: 3rem;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -226,6 +251,12 @@
   }
 }
 
+/* The home photograph settles into its frame once. */
+@keyframes settle {
+  from {
+    transform: scale(1.06);
+  }
+}
 @keyframes sheet-up {
   from {
     transform: translateY(24px);

@@ -52,8 +52,8 @@ function Door() {
   const next = safeNext(params.get('next'));
   return (
     <Page>
+      <PageHeader title={t('account.title')} description={t('account.door_hint')} />
       <div className="max-w-md">
-        <PageHeader title={t('account.title')} description={t('account.door_hint')} />
         <Tabs
           label={t('account.title')}
           value={tab}

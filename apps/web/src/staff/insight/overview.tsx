@@ -59,7 +59,7 @@ export default function OverviewPage() {
     refetchInterval: from === to ? 300_000 : 1_800_000,
   });
   return (
-    <div className="max-w-4xl">
+    <div className="@container max-w-6xl">
       <PageHeader title={t('insight.overview')} description={t('insight.overview_hint', { outlet: branch.name })} />
       <Attention />
       <PeriodPicker period={period} />
@@ -100,103 +100,105 @@ function Report({ d }: { d: Overview }) {
         )}
       </Note>
 
-      <Section title={t('insight.sales')} hint={<Before range={d.previousRange} />}>
-        <div className="mb-4">
-          <Figure kind="net" label={t('insight.kind.net')} period={period} className="font-serif text-4xl">
-            {money(now.net)}
-          </Figure>
-          <p>
-            {t('insight.net_line')} <Change now={now.net} was={was.net} amount />
-          </p>
-        </div>
-        <Lines
-          period={period}
-          amount
-          rows={[
-            row('service', now.service, was.service),
-            row('retail', now.retail, was.retail),
-            row('returned', now.returned, was.returned),
-            row('other_income', now.otherIncome, was.otherIncome),
-          ]}
-        >
-          <Line label={t('insight.average')} value={now.averageTicket === null ? t('common.unavailable') : money(now.averageTicket)}>
-            {t('insight.average_from', { n: number(now.tickets) })}
-          </Line>
-        </Lines>
-      </Section>
-
-      <Section title={t('insight.bookings')} hint={t('insight.bookings_hint')}>
-        <Lines
-          period={period}
-          rows={[row('bookings', now.bookings, was.bookings), ...STATES.filter((s) => now.states[s] || was.states[s]).map((s) => row(s, now.states[s] ?? 0, was.states[s] ?? 0))]}
-        />
-      </Section>
-
-      <Section title={t('insight.money_in')} hint={t('insight.money_in_hint')}>
-        <Lines period={period} amount rows={[row('received', now.received, was.received)]}>
-          <Line
-            label={t('insight.kind.outstanding')}
-            value={
-              <Figure kind="outstanding" label={t('insight.kind.outstanding')} period={period}>
-                {money(d.outstanding.amount)}
-              </Figure>
-            }
-          >
-            {t('insight.bills', { n: d.outstanding.invoices })}
-          </Line>
-          <Line
-            label={t('insight.kind.deposits')}
-            value={
-              <Figure kind="deposits" label={t('insight.kind.deposits')} period={period}>
-                {money(d.depositsHeld)}
-              </Figure>
-            }
-          >
-            {t('insight.deposits_hint')}
-          </Line>
-          <Line
-            label={t('insight.kind.future')}
-            value={
-              <Figure kind="future" label={t('insight.kind.future')} period={period}>
-                {money(d.future.agreed)}
-              </Figure>
-            }
-          >
-            {t('insight.future_visits', { n: number(d.future.visits) })}
-            {d.future.estimateHigh > 0 && ` ${t('insight.future_estimates', { range: priceRange(d.future.estimateLow, d.future.estimateHigh) })}`}
-          </Line>
-        </Lines>
-      </Section>
-      {CHANNELS.some((c) => now.channels[c] || was.channels[c]) && (
-        <Bars
-          title={t('insight.by_channel')}
-          valueHead={t('insight.this_period')}
-          legend={{ value: t('insight.this_period'), against: t('insight.period_before') }}
-          format={money}
-          rows={CHANNELS.filter((c) => now.channels[c] || was.channels[c]).map((c) => ({
-            key: c,
-            label: t(`insight.channel.${c}`),
-            value: now.channels[c] ?? 0,
-            against: was.channels[c] ?? 0,
-          }))}
-        />
-      )}
-
-      {now.costs && was.costs && (
-        <Section title={t('insight.costs')} hint={t('insight.costs_hint')}>
+      <div className="grid items-start gap-x-10 @4xl:grid-cols-2">
+        <Section title={t('insight.sales')} hint={<Before range={d.previousRange} />}>
+          <div className="mb-4">
+            <Figure kind="net" label={t('insight.kind.net')} period={period} className="font-serif text-4xl">
+              {money(now.net)}
+            </Figure>
+            <p>
+              {t('insight.net_line')} <Change now={now.net} was={was.net} amount />
+            </p>
+          </div>
           <Lines
             period={period}
             amount
             rows={[
-              row('goods', now.costs.goods, was.costs.goods),
-              row('commission', now.costs.commission, was.costs.commission),
-              row('other_direct', now.costs.otherDirect, was.costs.otherDirect),
-              row('expenses', now.costs.expenses, was.costs.expenses),
-              row('result', now.costs.result, was.costs.result),
+              row('service', now.service, was.service),
+              row('retail', now.retail, was.retail),
+              row('returned', now.returned, was.returned),
+              row('other_income', now.otherIncome, was.otherIncome),
             ]}
+          >
+            <Line label={t('insight.average')} value={now.averageTicket === null ? t('common.unavailable') : money(now.averageTicket)}>
+              {t('insight.average_from', { n: number(now.tickets) })}
+            </Line>
+          </Lines>
+        </Section>
+
+        <Section title={t('insight.bookings')} hint={t('insight.bookings_hint')}>
+          <Lines
+            period={period}
+            rows={[row('bookings', now.bookings, was.bookings), ...STATES.filter((s) => now.states[s] || was.states[s]).map((s) => row(s, now.states[s] ?? 0, was.states[s] ?? 0))]}
           />
         </Section>
-      )}
+
+        <Section title={t('insight.money_in')} hint={t('insight.money_in_hint')}>
+          <Lines period={period} amount rows={[row('received', now.received, was.received)]}>
+            <Line
+              label={t('insight.kind.outstanding')}
+              value={
+                <Figure kind="outstanding" label={t('insight.kind.outstanding')} period={period}>
+                  {money(d.outstanding.amount)}
+                </Figure>
+              }
+            >
+              {t('insight.bills', { n: d.outstanding.invoices })}
+            </Line>
+            <Line
+              label={t('insight.kind.deposits')}
+              value={
+                <Figure kind="deposits" label={t('insight.kind.deposits')} period={period}>
+                  {money(d.depositsHeld)}
+                </Figure>
+              }
+            >
+              {t('insight.deposits_hint')}
+            </Line>
+            <Line
+              label={t('insight.kind.future')}
+              value={
+                <Figure kind="future" label={t('insight.kind.future')} period={period}>
+                  {money(d.future.agreed)}
+                </Figure>
+              }
+            >
+              {t('insight.future_visits', { n: number(d.future.visits) })}
+              {d.future.estimateHigh > 0 && ` ${t('insight.future_estimates', { range: priceRange(d.future.estimateLow, d.future.estimateHigh) })}`}
+            </Line>
+          </Lines>
+        </Section>
+        {CHANNELS.some((c) => now.channels[c] || was.channels[c]) && (
+          <Bars
+            title={t('insight.by_channel')}
+            valueHead={t('insight.this_period')}
+            legend={{ value: t('insight.this_period'), against: t('insight.period_before') }}
+            format={money}
+            rows={CHANNELS.filter((c) => now.channels[c] || was.channels[c]).map((c) => ({
+              key: c,
+              label: t(`insight.channel.${c}`),
+              value: now.channels[c] ?? 0,
+              against: was.channels[c] ?? 0,
+            }))}
+          />
+        )}
+
+        {now.costs && was.costs && (
+          <Section title={t('insight.costs')} hint={t('insight.costs_hint')}>
+            <Lines
+              period={period}
+              amount
+              rows={[
+                row('goods', now.costs.goods, was.costs.goods),
+                row('commission', now.costs.commission, was.costs.commission),
+                row('other_direct', now.costs.otherDirect, was.costs.otherDirect),
+                row('expenses', now.costs.expenses, was.costs.expenses),
+                row('result', now.costs.result, was.costs.result),
+              ]}
+            />
+          </Section>
+        )}
+      </div>
       <Definitions items={DEFINED.filter((k) => k !== 'result' || now.costs).map((k) => ({ term: t(`insight.term.${k}`), text: t(`insight.def.${k}`) }))} />
       <p className="text-sm text-muted-foreground">{t('insight.as_of', { time: moment(d.asOf) })}</p>
     </>

@@ -17,3 +17,7 @@ Map [theme.css](../../assets/brand/theme.css) to the project's CSS variables and
 | Report table | Scoped filters, definitions, as-of time, pagination and accessible data alternative |
 
 Customer home has direct entry to services and upcoming appointments. Use a persistent bottom action on small screens without covering content. A desk user needs date, search, new booking and exception queue immediately available. The business console groups business, team, inventory, finance and settings. Avoid duplicate navigation and decorative metrics.
+
+## Guest pages
+
+Guest pages are an open book. From 1024 px the title, price and main action keep the left page and stay in view, and the content runs down the right page, on the same edges as the home page (`Spread` in `apps/web/src/components/page.tsx`). Below that they are one column, and a service keeps its booking button at the bottom of a phone. The home photograph settles once. Nothing else moves by itself.

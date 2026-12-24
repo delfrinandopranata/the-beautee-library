@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { Spread } from '@/components/page';
 import { Button, Note } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -15,7 +16,7 @@ export default function PrivacyPage() {
   const token = useStopToken();
   const client = session?.user?.kind === 'client';
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-10">
+    <Spread>
       <PageHeader title={t('privacy.title')} description={t('privacy.lead')} />
       {token && <StopMessages key={token} token={token} />}
       {client && <Center />}
@@ -44,6 +45,6 @@ export default function PrivacyPage() {
           </Button>
         </section>
       )}
-    </div>
+    </Spread>
   );
 }

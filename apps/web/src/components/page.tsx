@@ -1,6 +1,15 @@
 import { type ReactNode, useEffect } from 'react';
 import { Failed, Loading } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import { PageHeader } from './chrome.tsx';
+
+/**
+ * A guest page. Its direct children are the lines of the page: a header, or anything marked data-left,
+ * takes the left page of a wide screen and the rest follows on the right.
+ */
+export function Spread({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('spread mx-auto w-full max-w-6xl px-5 py-8 pb-16 lg:pt-12', className)}>{children}</div>;
+}
 
 /**
  * A page whose heading comes from its data. The tab is named while it loads, and a failure still has
@@ -37,9 +46,9 @@ export function LoadedPage<D>({
 /** The page exists but what it was about does not. */
 export function Missing({ title, children, back, action }: { title: string; children?: ReactNode; back?: ReactNode; action?: ReactNode }) {
   return (
-    <>
+    <div data-left>
       <PageHeader title={title} description={children} back={back} />
       {action}
-    </>
+    </div>
   );
 }

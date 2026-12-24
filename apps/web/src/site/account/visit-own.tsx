@@ -27,16 +27,19 @@ export default function OwnVisitPage() {
       </Page>
     );
   if (!client) return <SignInNeeded title={t('account.your_visit')} next={`/visits/${visitId}`} />;
+  const back = (
+    <Link to="/visits" className="mb-2 inline-flex min-h-11 items-center underline underline-offset-4">
+      {t('account.all_visits')}
+    </Link>
+  );
   return (
     <Page>
-      <Link to="/visits" className="mb-2 inline-flex min-h-11 items-center underline underline-offset-4">
-        {t('account.all_visits')}
-      </Link>
-      <LoadedPage query={q} title={t('account.your_visit')}>
+      <LoadedPage query={q} title={t('account.your_visit')} back={back}>
         {(v) => (
           <VisitView
             visit={v}
             byLink={false}
+            back={back}
             onChanged={() => void q.refetch()}
             fresh={fresh}
             onToken={(token) => {

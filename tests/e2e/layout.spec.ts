@@ -71,6 +71,33 @@ test.describe('client pages', () => {
     }
   });
 
+  test('TBL-015 guest pages share the edges of the home page on a wide screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    const photo = await page.locator('main picture').boundingBox();
+    const menu = await page.getByRole('heading', { level: 1 }).boundingBox();
+    for (const path of ['/services/balayage', '/people/rani', '/account', '/waitlist', '/privacy']) {
+      await page.goto(path);
+      const title = page.getByRole('heading', { level: 1 });
+      await expect(title).toBeVisible();
+      expect((await title.boundingBox())?.x, `${path} title`).toBeCloseTo(photo?.x ?? 0, 0);
+      const content = page.locator('.spread > :not(header, [data-left])').first();
+      expect((await content.boundingBox())?.x, `${path} content`).toBeCloseTo(menu?.x ?? 0, 0);
+    }
+  });
+
+  test('TBL-015 the menu links stay in reach and mark the chapter being read', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const link = page.getByRole('navigation', { name: 'Kinds of service' }).getByRole('link', { name: 'Hair' });
+    await link.click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Hair' })).toBeInViewport({ ratio: 1 });
+    await expect(link).toHaveAttribute('aria-current', 'location');
+    await expectUncovered(link);
+    await expectUncovered(page.getByRole('link', { name: /^Balayage/ }));
+    await checkPage(page);
+  });
+
   test('TBL-016 with reduced motion nothing moves', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/visits');
