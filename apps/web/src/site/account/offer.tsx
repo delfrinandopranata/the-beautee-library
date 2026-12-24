@@ -58,7 +58,7 @@ export default function OfferPage() {
 
 function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
   const { client } = useClient();
-  const { t, pick, date, time, zone, priceRange, idr } = useI18n();
+  const { t, pick, date, time, zone, priceRange, money } = useI18n();
   const navigate = useNavigate();
   const [agreed, setAgreed] = useState(false);
   const [gone, setGone] = useState(false);
