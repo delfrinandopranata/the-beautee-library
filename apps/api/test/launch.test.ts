@@ -29,18 +29,6 @@ describe('TBL-005 opening an outlet', () => {
     expect(second.missingPlaces.sort()).toEqual(['basin', 'chair']);
   });
 
-  it('names the services that nobody could start, and the visit says why', async () => {
-    const visit = await bookDesk(w, at(3, '10:00'), [pick(w.service.cut, w.staff.rani)]);
-    const id = visit.body.id ?? visit.body.visitId;
-    const read = async () => (await w.manager.get(url(w.branch, `care/visits/${id}`))).body.items[0].signsIn;
-    expect(await read()).toBe(true);
-    await sql("DELETE FROM grants WHERE role = 'practitioner'");
-    const now = (await w.manager.get(url(w.branch, 'launch'))).body;
-    expect(now.steps).toMatchObject({ people: true, accounts: false });
-    expect(now.unmanned.length).toBeGreaterThan(0);
-    expect(await read()).toBe(false);
-  });
-
   it('is only for those who manage the outlet', async () => {
     expect((await w.desk.get(url(w.branch, 'launch'))).status).toBe(403);
     expect((await w.manager.get(url(w.other, 'launch'))).status).toBe(403);
@@ -70,5 +58,17 @@ describe('TBL-005 opening an outlet', () => {
     const refused = await w.manager.put(url(w.branch, 'time-zone'), { timeZone: 'Asia/Makassar' });
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('time_zone_in_use');
+  });
+
+  it('names the services that nobody could start, and the visit says why', async () => {
+    const visit = await bookDesk(w, at(3, '10:00'), [pick(w.service.cut, w.staff.rani)]);
+    const id = visit.body.id ?? visit.body.visitId;
+    const read = async () => (await w.manager.get(url(w.branch, `care/visits/${id}`))).body.items[0].signsIn;
+    expect(await read()).toBe(true);
+    await sql("DELETE FROM grants WHERE role = 'practitioner'");
+    const now = (await w.manager.get(url(w.branch, 'launch'))).body;
+    expect(now.steps).toMatchObject({ people: true, accounts: false });
+    expect(now.unmanned.length).toBeGreaterThan(0);
+    expect(await read()).toBe(false);
   });
 });

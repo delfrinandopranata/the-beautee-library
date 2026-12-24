@@ -18,10 +18,10 @@ const ERASED = `birthday_consents.document care_grants.purpose care_notes.body c
 const KEPT = `consents.document invoices.snapshot memberships.terms packages.terms privacy_requests.outcome receipts.reference refunds.reference settlement_lines.reference settlements.bank_reference
   tenders.reference tenders.merchant`;
 /** Typed by the team about their own work, with nothing that says which client is meant. */
-const UNLINKED = `blocks.reason book_requests.note cash_moves.reason clock_events.reason clock_requests.reason drawers.note earnings.note equipment_logs.note expenses.description
+const UNLINKED = `access_reviews.note launch_confirmations.who blocks.reason book_requests.note cash_moves.reason clock_events.reason clock_requests.reason drawers.note earnings.note equipment_logs.note expenses.description
   lots.note purchase_orders.note receipts.discrepancy roster_exceptions.note saved_reports.name saved_reports.definition stock_counts.reason transfers.note expenses.supplier`;
 /** Written by the program from fixed words, ids, dates and codes. Nobody can type here. */
-const FIXED = `audit.action audit.branch_id audit.detail audit.request_id audit.target blocks.source book_requests.date book_requests.entries campaign_sends.reason care_notes.author care_notes.thread_id
+const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail audit.request_id audit.target blocks.source book_requests.date book_requests.entries campaign_sends.reason care_notes.author care_notes.thread_id
   case_notes.author cases.credit_account_id cases.due_on cash_moves.account client_merges.moved client_notes.author consents.locale counters.name credit_accounts.code_hash credit_accounts.code_hint
   credit_entries.source day_logs.checks day_logs.date drawers.business_date earnings.date earnings.source equipment_logs.next_due equipment_logs.reading expenses.date expenses.invoice_reference
   guest_links.token_hash idempotency.fingerprint idempotency.key interventions.source invites.roles invites.staff_id invites.token_hash invoice_lines.package_use_id invoice_lines.ref_id

@@ -42,7 +42,7 @@ decision for every text column and fails when a new one has none.
 | Stored answers | `idempotency.response` | Emptied. Answers with a one-time code are encrypted and are removed after 14 days |
 | Kept for the books | `tenders.reference`, `refunds.reference`, `receipts.reference`, `settlements.bank_reference`, `settlement_lines.reference`, `invoices.snapshot`, `packages.terms`, `memberships.terms` | Kept. Payments are matched with the bank by reference, and a bill has to stay as issued. The snapshot names the team, never the client |
 | Kept as proof | `consents.document`, `privacy_requests.outcome` of the deletion | Kept. It shows what was agreed and what the client was told |
-| Not possible | `blocks.reason`, `book_requests.note`, `cash_moves.reason`, `drawers.note`, `expenses.description`, `purchase_orders.note`, `receipts.discrepancy`, `transfers.note`, `stock_counts.reason`, `equipment_logs.note`, `lots.note`, `roster_exceptions.note`, `clock_events.reason`, `clock_requests.reason`, `earnings.note`, `saved_reports` | Nothing says which client is meant. Ask the team not to write client names there |
+| Not possible | `access_reviews.note`, `launch_confirmations.who`, `blocks.reason`, `book_requests.note`, `cash_moves.reason`, `drawers.note`, `expenses.description`, `purchase_orders.note`, `receipts.discrepancy`, `transfers.note`, `stock_counts.reason`, `equipment_logs.note`, `lots.note`, `roster_exceptions.note`, `clock_events.reason`, `clock_requests.reason`, `earnings.note`, `saved_reports` | Nothing says which client is meant. Ask the team not to write client names there |
 
 ## What an untrusted change can reach
 
