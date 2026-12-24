@@ -1,0 +1,150 @@
+import type { Page } from '@playwright/test';
+import { bookVisit } from './care-scene.ts';
+import { as, salon } from './env.ts';
+import { bill, ensureDrawer, pay, product, retail } from './finance-scene.ts';
+import { checkPage, expect, expectUncovered, test } from './fixtures.ts';
+
+/** The five widths of the design guide. 1024 is a tablet held sideways, so it is also short. */
+const SIZES = [
+  [320, 568],
+  [390, 844],
+  [768, 1024],
+  [1024, 768],
+  [1440, 900],
+] as const;
+/** An on-screen keyboard leaves about this much of a phone. */
+const WITH_KEYBOARD = { width: 390, height: 420 };
+
+const inIndonesian = (page: Page) => page.addInitScript(() => localStorage.setItem('tbl.locale', 'id'));
+
+/** Indonesian words are longer, so they are the harder case for every width. */
+async function everySize(page: Page, path: string, action: () => ReturnType<Page['getByRole']>) {
+  await inIndonesian(page);
+  await page.goto(path);
+  for (const [width, height] of SIZES) {
+    await test.step(`${width} px`, async () => {
+      await page.setViewportSize({ width, height });
+      await expect(action()).toBeVisible();
+      await checkPage(page);
+      await expectUncovered(action());
+    });
+  }
+}
+
+/** Fields a person can use. Radix keeps a hidden native input beside each of its own checkboxes and radios. */
+const FIELDS = 'input:visible:not([aria-hidden="true"]), textarea:visible';
+
+test.describe('client pages', () => {
+  test('TBL-015 home, service and booking fit five sizes with their main action in reach', async ({ page }) => {
+    const s = salon();
+    await everySize(page, '/', () => page.getByRole('link', { name: 'Pesan kunjungan' }));
+    await everySize(page, '/services/balayage', () => page.getByRole('link', { name: 'Pesan layanan ini' }));
+    await everySize(page, `/book?pick=${s.service.colour}..`, () => page.getByRole('button', { name: 'Cari jam' }).filter({ visible: true }));
+  });
+
+  test('TBL-015 the last field and the confirm button stay in reach above the keyboard', async ({ page }) => {
+    const s = salon();
+    await page.goto(`/book?pick=${s.service.brows}..&step=time`);
+    await page.setViewportSize(WITH_KEYBOARD);
+    await page.getByRole('button', { name: 'Next week' }).click();
+    // Other tests take the first free time.
+    const late = page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').last();
+    await expectUncovered(late);
+    await late.click();
+    const take = page.getByRole('button', { name: /^Take / });
+    await expectUncovered(take);
+    await take.click();
+    await expect(page.getByRole('heading', { name: 'Review and confirm' })).toBeVisible();
+    for (const field of await page.locator('main form').locator(FIELDS).all()) {
+      await field.focus();
+      await expectUncovered(field);
+    }
+    await expectUncovered(page.getByRole('button', { name: 'Confirm visit' }));
+  });
+
+  test('TBL-015 text at twice the size keeps every page inside the screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of ['/', '/services/balayage', '/book', '/account']) {
+      await page.goto(path);
+      await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+      await checkPage(page);
+    }
+  });
+
+  test('TBL-016 with reduced motion nothing moves', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/visits');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const slow = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('*')].filter((e) => {
+          const c = getComputedStyle(e);
+          return Number.parseFloat(c.transitionDuration) > 0.001 || Number.parseFloat(c.animationDuration) > 0.001;
+        }).length,
+    );
+    expect(slow).toBe(0);
+  });
+});
+
+test.describe('team pages', () => {
+  test.use(as('desk'));
+
+  test('TBL-015 calendar, arrivals and a new visit fit five sizes, with long names', async ({ page }) => {
+    await bookVisit('cut', salon().staff.rani ?? '', 'Anindya Prameswari Kusumawardhani Suryaningrat', 240);
+    await everySize(page, '/team/calendar', () => page.getByRole('link', { name: 'Kunjungan baru' }));
+    await everySize(page, '/team/calendar?view=week', () => page.getByRole('link', { name: 'Kunjungan baru' }));
+    await everySize(page, '/team/arrivals', () => page.getByRole('button', { name: 'Tambah tamu langsung' }));
+    await everySize(page, '/team/calendar/new', () => page.getByRole('button', { name: 'Simpan kunjungan' }));
+  });
+
+  test('TBL-020 the checkout button is never covered, and the check fails when it is', async ({ page }) => {
+    const b = await bill([product(await retail('Sampo rambut berwarna', 185_000))]);
+    const cash = () => page.getByRole('button', { name: 'Tunai', exact: true });
+    await everySize(page, `/team/till/${b.id}`, cash);
+    // Prove that the check notices a cover, so that a pass means something.
+    await page.evaluate(() => {
+      const bar = document.createElement('div');
+      bar.className = 'planted-cover';
+      bar.style.cssText = 'position:fixed;inset:0;z-index:999;background:#fff';
+      document.body.append(bar);
+    });
+    await expect(expectUncovered(cash())).rejects.toThrow(/planted-cover/);
+    await page.evaluate(() => document.querySelector('.planted-cover')?.remove());
+    await expectUncovered(cash());
+  });
+
+  test('TBL-015 a payment panel keeps its button above the keyboard', async ({ page }) => {
+    const b = await bill([product(await retail('Minyak kutikula', 95_000))]);
+    await page.goto(`/team/till/${b.id}`);
+    await page.getByRole('button', { name: 'Cash', exact: true }).click();
+    await page.setViewportSize(WITH_KEYBOARD);
+    const panel = page.getByRole('dialog');
+    for (const field of await panel.locator(FIELDS).all()) {
+      await field.focus();
+      await expectUncovered(field);
+    }
+    await expectUncovered(panel.locator('footer button').last());
+  });
+
+  test('TBL-016 a panel that first loads still returns focus to its button', async ({ page }) => {
+    const b = await bill([product(await retail('Serum rambut', 120_000))]);
+    await ensureDrawer();
+    await pay(b.id, 'cash');
+    await page.goto(`/team/till/${b.id}`);
+    const refund = page.getByRole('button', { name: 'Refund', exact: true });
+    await refund.press('Enter');
+    await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(refund).toBeFocused();
+  });
+
+  test('TBL-016 closing a panel returns focus to the button that opened it', async ({ page }) => {
+    await page.goto('/team/arrivals');
+    const add = page.getByRole('button', { name: 'Add a walk-in' });
+    await add.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(add).toBeFocused();
+  });
+});

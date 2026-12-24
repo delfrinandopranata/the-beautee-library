@@ -100,7 +100,7 @@ export default function CalendarPage() {
       />
       <Attention onVisit={openVisit} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
           <Button variant="outline" size="icon" aria-label={t(step === 7 ? 'desk.previous_week' : 'desk.previous_day')} onClick={() => set({ date: addDays(date, -step) })}>
             <ChevronLeft aria-hidden />
           </Button>

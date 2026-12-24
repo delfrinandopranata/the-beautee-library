@@ -132,6 +132,10 @@
   * {
     border-color: var(--border);
   }
+  /* One-column grids shrink with the screen instead of growing with their longest word. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 5rem;
@@ -143,6 +147,8 @@
     font-family: var(--font-sans);
     font-size: 1rem;
     line-height: 1.5;
+    /* Long email addresses and codes break instead of widening the page. */
+    overflow-wrap: break-word;
     overflow-x: clip;
   }
   h1,
@@ -153,6 +159,13 @@
     line-height: 1.08;
     letter-spacing: -0.015em;
     text-wrap: balance;
+  }
+  /* Old-style figures make 1 look like I and 0 like o, so amounts, dates and codes use lining figures. */
+  h1,
+  h2,
+  h3,
+  .font-serif {
+    font-variant-numeric: lining-nums;
   }
   h1 {
     font-size: 2.25rem;
@@ -178,7 +191,7 @@
   }
   table,
   .tabular {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
   input[type="date"],
   input[type="time"] {

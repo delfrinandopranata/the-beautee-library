@@ -60,7 +60,7 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
           <ul className="flex flex-wrap gap-x-6">
             {c.categories.map((k) => (
               <li key={k.id}>
-                <a href={`#${k.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-accent decoration-2 underline-offset-8 hover:decoration-primary">
+                <a href={`#${k.slug}`} className="inline-flex min-h-11 min-w-11 items-center font-bold underline decoration-accent decoration-2 underline-offset-8 hover:decoration-primary">
                   {pick(k.name)}
                 </a>
               </li>

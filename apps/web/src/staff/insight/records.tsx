@@ -61,7 +61,7 @@ export function Figure({ kind, label, period, children, className }: { kind: Rec
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          'tabular inline-flex min-h-11 items-center rounded-sm text-left font-bold underline decoration-input decoration-1 underline-offset-4 hover:decoration-2',
+          'tabular inline-flex min-h-11 min-w-11 items-center rounded-sm text-left font-bold underline decoration-input decoration-1 underline-offset-4 hover:decoration-2',
           className,
         )}
       >

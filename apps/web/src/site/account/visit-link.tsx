@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Button, Loaded, Note } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Button, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -33,7 +34,7 @@ export default function VisitLinkPage() {
   }
   return (
     <Page>
-      <Loaded query={q}>
+      <LoadedPage query={q} title={t('account.your_visit')}>
         {(v) => (
           <>
             <VisitView
@@ -50,7 +51,7 @@ export default function VisitLinkPage() {
             {client && <KeepInAccount token={link.token} />}
           </>
         )}
-      </Loaded>
+      </LoadedPage>
     </Page>
   );
 }

@@ -117,7 +117,7 @@ export function Section({ title, hint, action, children, className }: { title: R
 
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="mb-1 inline-flex min-h-11 items-center underline underline-offset-4">
+    <Link to={to} className="mb-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-4">
       {children}
     </Link>
   );

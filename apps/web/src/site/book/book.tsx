@@ -100,6 +100,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
   const asked = params.get('step');
   const step = asked === 'details' && held ? 'details' : (asked === 'time' || asked === 'details') && ready ? 'time' : 'services';
   const [notice, setNotice] = useState<string | null>(null);
+  const [taken, setTaken] = useState<string | null>(null);
   const [holding, setHolding] = useState<number | null>(null);
   const latest = useRef<string | null>(held?.holdId ?? null);
 
@@ -133,6 +134,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
     if (!a || !slot) return;
     setHolding(start);
     setNotice(null);
+    setTaken(null);
     try {
       const h = await send<{ holdId: string; expiresAt: string; start: number; end: number }>('POST', '/v1/holds', {
         branchId: b.id,
@@ -144,8 +146,12 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
       to({ ...plan, date }, 'details', { held: { ...h, quote: a.quote, staff: slot.staff.map((s) => s.name) } });
     } catch (e) {
       // The page keeps every choice. Only the times are read again.
-      setNotice(problem(e));
+      setTaken(problem(e));
       if (e instanceof ApiFailure && e.status === 409) await times.refetch();
+      // The button that was pressed is gone, so the keyboard continues at the times that are left.
+      const hours = document.getElementById('hour');
+      hours?.focus({ preventScroll: true });
+      hours?.scrollIntoView({ block: 'start' });
     } finally {
       setHolding(null);
     }
@@ -178,8 +184,10 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
             today={today}
             query={times}
             holding={holding}
+            taken={taken}
             onDate={(d) => {
               setNotice(null);
+              setTaken(null);
               to({ ...plan, date: d }, 'time', { replace: true });
             }}
             onHold={hold}

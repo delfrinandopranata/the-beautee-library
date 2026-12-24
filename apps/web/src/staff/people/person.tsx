@@ -3,7 +3,8 @@ import { addDays } from '@tbl/domain';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Confirm, Empty, Facts, Field, Input, Loaded, Note, Sheet, Switch } from '@/components/ui';
+import { LoadedPage, Missing } from '@/components/page';
+import { Badge, Button, Choices, Confirm, Facts, Field, Input, Note, Sheet, Switch } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -21,12 +22,18 @@ export default function PersonPage() {
   const branch = useBranch();
   const query = useQuery(teamQuery(branch.id));
   return (
-    <Loaded query={query}>
+    <LoadedPage query={query} title={t('people.title')} back={<BackLink to="/team/people">{t('people.title')}</BackLink>}>
       {(team) => {
         const p = team.people.find((x) => x.id === staffId);
-        return p ? <View p={p} team={team} /> : <Empty title={t('people.not_here')}>{t('people.not_here_hint')}</Empty>;
+        return p ? (
+          <View p={p} team={team} />
+        ) : (
+          <Missing title={t('people.not_here')} back={<BackLink to="/team/people">{t('people.title')}</BackLink>}>
+            {t('people.not_here_hint')}
+          </Missing>
+        );
       }}
-    </Loaded>
+    </LoadedPage>
   );
 }
 

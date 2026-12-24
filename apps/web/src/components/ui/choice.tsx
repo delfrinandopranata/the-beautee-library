@@ -6,11 +6,11 @@ import { cn } from '@/lib/cn';
 export function Checkbox({ label, hint, className, ...props }: ComponentProps<typeof C.Root> & { label: ReactNode; hint?: ReactNode }) {
   const id = useId();
   return (
-    <div className={cn('flex min-h-11 items-start gap-3 py-2', className)}>
+    <div className={cn('flex min-h-11 items-start gap-3 py-2 has-disabled:text-muted-foreground', className)}>
       <C.Root
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm border-2 border-input bg-card data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm border-2 border-input bg-card data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground disabled:opacity-50"
         {...props}
       >
         <C.Indicator>
@@ -34,7 +34,7 @@ export function Checkbox({ label, hint, className, ...props }: ComponentProps<ty
 export function Switch({ label, hint, className, ...props }: ComponentProps<typeof S.Root> & { label: ReactNode; hint?: ReactNode }) {
   const id = useId();
   return (
-    <div className={cn('flex min-h-11 items-center justify-between gap-4 py-2', className)}>
+    <div className={cn('flex min-h-11 items-center justify-between gap-4 py-2 has-disabled:text-muted-foreground', className)}>
       <div>
         <label htmlFor={id} className="cursor-pointer font-bold">
           {label}

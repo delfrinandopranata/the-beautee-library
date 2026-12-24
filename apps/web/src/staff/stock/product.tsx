@@ -3,7 +3,8 @@ import { Ban, CalendarClock } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Facts, Field, Input, Loaded, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Badge, Button, Choices, Empty, Facts, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -46,7 +47,11 @@ export default function ProductPage() {
   const { t } = useI18n();
   const branch = useBranch();
   const query = useQuery({ queryKey: ['stock', branch.id, 'product', productId], queryFn: () => get<Detail>(`/v1/branches/${branch.id}/stock/products/${productId}?limit=20`) });
-  return <Loaded query={query}>{(d) => <View key={d.product.id} d={d} title={t('stock.title')} />}</Loaded>;
+  return (
+    <LoadedPage query={query} title={t('stock.title')} back={<BackLink to="/team/stock">{t('stock.title')}</BackLink>}>
+      {(d) => <View key={d.product.id} d={d} title={t('stock.title')} />}
+    </LoadedPage>
+  );
 }
 
 function View({ d, title }: { d: Detail; title: string }) {
@@ -143,7 +148,7 @@ function View({ d, title }: { d: Detail; title: string }) {
           </Section>
           <History d={d} />
         </div>
-        <aside className="order-first lg:order-none">
+        <aside aria-label={t('stock.about')} className="order-first lg:order-none">
           <Section title={t('stock.about')}>
             <Facts
               items={[

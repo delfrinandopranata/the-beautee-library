@@ -3,6 +3,7 @@ import { addDays, toLocal } from '@tbl/domain';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { LoadedPage } from '@/components/page';
 import { Badge, Button, Checkbox, Empty, Facts, Field, Input, Loaded, MoneyInput, Note, Select, Sheet, Textarea } from '@/components/ui';
 import { StateBadge, TimeChoices, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
@@ -38,7 +39,11 @@ export default function CasePage() {
   const { t } = useI18n();
   const b = useBranch();
   const q = useQuery({ queryKey: [...workKey(b.id), 'case', caseId], queryFn: () => get<Case>(`/v1/branches/${b.id}/cases/${caseId}`), gcTime: 0 });
-  return <Loaded query={q}>{(c) => <Detail c={c} path={`/v1/branches/${b.id}/cases/${c.id}`} back={<Back to="/team/cases">{t('care.case.title')}</Back>} />}</Loaded>;
+  return (
+    <LoadedPage query={q} title={t('care.case.title')} back={<Back to="/team/cases">{t('care.case.title')}</Back>}>
+      {(c) => <Detail c={c} path={`/v1/branches/${b.id}/cases/${c.id}`} back={<Back to="/team/cases">{t('care.case.title')}</Back>} />}
+    </LoadedPage>
+  );
 }
 
 function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNode }) {

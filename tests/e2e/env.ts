@@ -21,3 +21,6 @@ export interface Salon {
 export const salon = (): Salon => JSON.parse(readFileSync(resolve(AUTH, 'salon.json'), 'utf8'));
 export const logins = (): Record<RoleName, { handle: string; password: string; secret: string; recovery: string[] }> =>
   JSON.parse(readFileSync(resolve(AUTH, 'logins.json'), 'utf8'));
+/** The component gallery is served by the development server, never by the app itself. */
+export const GALLERY_PORT = Number(PORT) + 1000;
+export const GALLERY = `http://localhost:${GALLERY_PORT}/gallery/index.html`;

@@ -46,24 +46,25 @@ export function ChooseServices({ catalog: c, plan, onPlan }: { catalog: Catalog;
 function Menu({ catalog: c, title, onChoose }: { catalog: Catalog; title: string; onChoose(id: string): void }) {
   const { t, pick } = useI18n();
   const price = usePrice();
+  const Heading = title ? 'h3' : 'h2';
   return (
     <div className="grid gap-8">
       {title && <h2>{title}</h2>}
       {c.categories.map((k) => (
         <section key={k.id} aria-labelledby={`b-${k.slug}`}>
-          <h3 id={`b-${k.slug}`} className="border-b-2 border-foreground pb-1">
+          <Heading id={`b-${k.slug}`} className="border-b-2 border-foreground pb-1 text-[1.375rem]">
             {pick(k.name)}
-          </h3>
+          </Heading>
           <ul>
             {c.services
               .filter((s) => s.categoryId === k.id)
               .map((s) => (
                 <li key={s.id} className="border-b border-border last:border-0">
                   <button type="button" onClick={() => onChoose(s.id)} className="group block w-full py-3 text-left">
-                    <span className="flex items-baseline gap-2">
-                      <span className="font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="min-w-0 font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
                       <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
-                      <span className="tabular shrink-0">{price(s)}</span>
+                      <span className="tabular ml-auto">{price(s)}</span>
                     </span>
                     <span className="text-muted-foreground">{duration(t, s.minutes)}</span>
                   </button>
