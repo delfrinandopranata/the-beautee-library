@@ -23,7 +23,8 @@ export default function NoticesPage() {
   return client ? <Inbox /> : <SignInNeeded title={t('account.notices')} next="/account/notices" />;
 }
 
-const target = (n: Notice) => (n.kind === 'waitlist_offer' && n.params.offerId ? `/offer/${n.params.offerId}` : n.visitId ? `/visits/${n.visitId}` : null);
+const target = (n: Notice) =>
+  n.kind === 'waitlist_offer' && n.params.offerId ? `/offer/${n.params.offerId}` : n.visitId ? `/visits/${n.visitId}${n.kind === 'visit_feedback' ? '?review' : ''}` : null;
 
 function Inbox() {
   const { t, date, time } = useI18n();
@@ -69,7 +70,7 @@ function Inbox() {
                       {to && (
                         <p>
                           <Link to={to} className="inline-flex min-h-11 items-center underline underline-offset-4">
-                            {t(n.kind === 'waitlist_offer' ? 'account.offer_see' : 'account.visit_see')}
+                            {t(n.kind === 'waitlist_offer' ? 'account.offer_see' : n.kind === 'visit_feedback' ? 'crm.review_write' : 'account.visit_see')}
                           </Link>
                         </p>
                       )}

@@ -20,7 +20,7 @@ export function useClient() {
  * the memory of this page only, so a shared screen or a copied address does not give it away.
  */
 export function useLinkToken(): { token: string; ready: boolean; replace(t: string): void } {
-  const { hash, pathname } = useLocation();
+  const { hash, pathname, search } = useLocation();
   const navigate = useNavigate();
   const given = /^#([\w-]{43})$/.exec(hash)?.[1] ?? '';
   const [token, setToken] = useState(given);
@@ -28,8 +28,8 @@ export function useLinkToken(): { token: string; ready: boolean; replace(t: stri
   useLayoutEffect(() => {
     if (!given) return;
     setToken(given);
-    navigate(pathname, { replace: true });
-  }, [given, navigate, pathname]);
+    navigate(pathname + search, { replace: true });
+  }, [given, navigate, pathname, search]);
   useLayoutEffect(() => {
     setVisitToken(current);
     return () => setVisitToken('');

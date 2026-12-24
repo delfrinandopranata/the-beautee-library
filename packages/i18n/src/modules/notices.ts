@@ -19,6 +19,7 @@ export const notices = define({
     'notice.reminder_day': 'Pengingat: {service} pada {when} di {branch}.',
     'notice.reminder_soon': 'Sebentar lagi: {service} pada {when} di {branch}.',
     'notice.waitlist_offer': 'Ada jam kosong pada {when} di {branch}. Jawab sebelum {expires}.',
+    'notice.visit_feedback': 'Bagaimana {service} Anda pada {when} di {branch}? Tulis ulasan, untuk salon saja atau untuk semua orang.',
     'notice.account_reset_code': 'Resepsionis membuat kode untuk mengganti kata sandi Anda. Jika bukan Anda yang meminta, segera hubungi salon.',
     'notice.team_visit_new': '{client} memesan {service} dengan Anda pada {when}.',
     'notice.team_visit_moved': 'Kunjungan {client} untuk {service} dipindahkan ke {when}.',
@@ -34,10 +35,13 @@ export const notices = define({
       'Halo {client}, kami menunggu Anda di The Beautee Library {branch}: {service}, {when}. Kode pemesanan {code}. Jika perlu mengganti jadwal, pakai tautan pribadi ini:',
     'message.waitlist_offer':
       'Halo {client}, ada jam kosong di The Beautee Library {branch}: {when}. Jam ini belum dipesan sampai Anda mengambilnya. Jawab sebelum {expires} lewat tautan pribadi ini:',
+    'message.visit_feedback':
+      'Halo {client}, terima kasih sudah datang ke The Beautee Library {branch} untuk {service} pada {when}. Bagaimana kunjungan Anda? Ceritakan lewat tautan pribadi ini. Anda memilih sendiri apakah hanya salon yang membacanya:',
     'handoff.visit_confirmed': 'Konfirmasi {service}, {when}',
     'handoff.visit_moved': 'Jadwal baru untuk {service}, {when}',
     'handoff.visit_cancelled': 'Pembatalan {service}, {when}',
     'handoff.reminder_day': 'Pengingat {service}, {when}',
+    'handoff.visit_feedback': 'Minta ulasan {service}, {when}',
     'handoff.waitlist_offer': 'Tawaran jam kosong {when}, dijawab sebelum {expires}',
   },
   en: {
@@ -58,6 +62,7 @@ export const notices = define({
     'notice.reminder_day': 'Reminder: {service} on {when} at {branch}.',
     'notice.reminder_soon': 'Coming up soon: {service} on {when} at {branch}.',
     'notice.waitlist_offer': 'A time is free on {when} at {branch}. Answer before {expires}.',
+    'notice.visit_feedback': 'How was your {service} on {when} at {branch}? Write a review, for the salon only or for everyone.',
     'notice.account_reset_code': 'Reception made a code to change your password. If you did not ask for it, contact the salon right away.',
     'notice.team_visit_new': '{client} is booked with you for {service} on {when}.',
     'notice.team_visit_moved': '{client}’s {service} was moved to {when}.',
@@ -73,10 +78,13 @@ export const notices = define({
       'Hello {client}, we look forward to seeing you at The Beautee Library {branch}: {service}, {when}. Booking code {code}. If you need to change the time, use this private link:',
     'message.waitlist_offer':
       'Hello {client}, a time is free at The Beautee Library {branch}: {when}. It is not booked until you take it. Answer before {expires} with this private link:',
+    'message.visit_feedback':
+      'Hello {client}, thank you for coming to The Beautee Library {branch} for {service} on {when}. How was your visit? Tell us with this private link. You choose whether only the salon reads it:',
     'handoff.visit_confirmed': 'Confirmation of {service}, {when}',
     'handoff.visit_moved': 'New time for {service}, {when}',
     'handoff.visit_cancelled': 'Cancellation of {service}, {when}',
     'handoff.reminder_day': 'Reminder of {service}, {when}',
+    'handoff.visit_feedback': 'Ask how {service} was, {when}',
     'handoff.waitlist_offer': 'Offer of a free time, {when}, to answer before {expires}',
   },
 });

@@ -15,6 +15,18 @@
 | Unbilled visits | `visits.billed`, kept by triggers on invoices, instead of a search through recent invoices (2026-12-24, TBL-094). Rollback: drop the triggers, index and column and restore the search | A visit may have several bills |
 | Private media | Disabled by default | Access controls, lawful basis, retention and approved storage are demonstrated |
 
+### 2026-12-24 · Asking for feedback is a service message (TBL-085)
+
+Decided by Claude. Two hours after a completed visit the client is asked once how it was.
+
+- **Choice:** a service message, not marketing. It concerns only the visit that took place, carries no offer, code or referral, and is sent once. `docs/product/CLIENT-CARE.md` keeps marketing permission and publication apart from the visit, so this message needs no marketing consent and uses the client's choice for visit messages. A client who chose no messages is never asked. Publishing a review still needs its own agreement in the form.
+- **One place:** a client with an account finds it there. Anyone else is put on the desk's list of messages to pass on, if they chose WhatsApp, phone or email.
+- **Left out:** when a review exists, or a complaint about the visit is open. Both are checked when the message is due and again before reception passes it on.
+- **Alternative considered:** treat it as marketing. Most clients would then never be asked, and unhappy ones would be missed.
+- **Existing records:** visits completed before this change are not asked. No schema change.
+- **Rollback:** remove the two event handlers in `apps/api/src/modules/crm/reviews.ts`. Waiting events then end as `no_handler`.
+- **Reconsider when:** the salon's own privacy review classifies it differently.
+
 For each change record the date, owner or agent, alternative considered, rationale, effect on existing records, rollback method and affected task IDs. Actual fee schedules, refund terms, hours, staffing and private-data policy remain salon inputs.
 
 ## Security review, 24 December 2026
