@@ -3,7 +3,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-001",
@@ -18,7 +18,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "git clone, pnpm install --frozen-lockfile, pnpm check, reference, rules, wording and script tests, with an empty environment",
         "result": "Install, reference, rules, wording and the other script tests passed at 9b89059, where the secret scan refused two example values. They were removed, and `pnpm check` and the scan test passed at d0bd6d8",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-002",
@@ -33,7 +33,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "node --test scripts/*.test.mjs scripts/deploy/*.test.mjs",
         "result": "Passed. A preview that names the production database is refused by id and by name",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-003",
@@ -42,7 +42,7 @@
         "date": "2026-12-24"
       },
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-003",
@@ -57,7 +57,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "node --test scripts/migrations.test.mjs and the API tests, which start from an empty database",
         "result": "Passed",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-004",
@@ -66,7 +66,7 @@
         "date": "2026-12-24"
       },
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-004",
@@ -81,9 +81,9 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
-        "result": "15 related tests passed. Acceptance shown",
+        "result": "16 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-005",
         "environment": "Local container, Node 24, Chromium",
         "reviewer": "Claude",
@@ -96,7 +96,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "11 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-006",
@@ -111,7 +111,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-007",
@@ -126,7 +126,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-008",
@@ -141,7 +141,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "16 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-009",
@@ -156,7 +156,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-010",
@@ -171,7 +171,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "1 related test passed. 2 checks left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-011",
@@ -186,9 +186,9 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
-        "result": "5 related tests passed. 1 check left outside these tests",
+        "result": "6 related tests passed. Waits for TBL-011",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-012",
         "environment": "Local container, Node 24, Chromium",
         "reviewer": "Claude",
@@ -201,7 +201,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-012",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-013",
@@ -216,7 +216,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Waits for TBL-012",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-014",
@@ -231,9 +231,9 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
-        "result": "6 related tests passed. 1 check left outside these tests",
+        "result": "8 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-015",
         "environment": "Local container, Node 24, Chromium",
         "reviewer": "Claude",
@@ -246,7 +246,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-016",
@@ -261,7 +261,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "1 related test passed. Waits for TBL-012",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-017",
@@ -276,7 +276,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-018",
@@ -291,7 +291,16 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "GitHub run 51681530564 at 870665f, E2E_BROWSERS=all",
+        "result": "21 of 21 guest flow tests passed in Firefox, WebKit and WebKit as iPhone 15. The run as a whole failed on one Chromium test, see the table above",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-019",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "10 related tests passed. 2 checks left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-019",
@@ -306,7 +315,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "9 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-020",
@@ -321,7 +330,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-011, TBL-017",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-021",
@@ -336,7 +345,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "13 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-022",
@@ -351,7 +360,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "6 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-023",
@@ -366,7 +375,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "15 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-024",
@@ -381,7 +390,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-025",
@@ -396,7 +405,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-026",
@@ -411,7 +420,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "6 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-027",
@@ -426,7 +435,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-028",
@@ -441,7 +450,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-029",
@@ -456,7 +465,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-030",
@@ -471,7 +480,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-031",
@@ -486,7 +495,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "1 related test passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-032",
@@ -501,7 +510,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-033",
@@ -516,7 +525,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "9 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-034",
@@ -531,7 +540,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-035",
@@ -546,7 +555,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-036",
@@ -561,7 +570,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-037",
@@ -576,7 +585,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "8 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-038",
@@ -591,7 +600,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "6 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-039",
@@ -606,7 +615,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "12 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-040",
@@ -621,7 +630,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-013, TBL-017",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-041",
@@ -636,7 +645,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "10 related tests passed. Waits for TBL-041",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-042",
@@ -651,7 +660,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-041",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-043",
@@ -666,7 +675,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Waits for TBL-043",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-044",
@@ -681,7 +690,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Waits for TBL-014",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-045",
@@ -696,7 +705,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Waits for TBL-014",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-046",
@@ -711,7 +720,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "6 related tests passed. Waits for TBL-045",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-047",
@@ -726,7 +735,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Waits for TBL-042",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-048",
@@ -741,7 +750,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Waits for TBL-047",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-049",
@@ -756,7 +765,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Waits for TBL-049",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-050",
@@ -771,7 +780,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-046, TBL-047",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-051",
@@ -786,7 +795,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-049, TBL-050, TBL-051",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-052",
@@ -801,7 +810,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-051, TBL-052",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-053",
@@ -816,7 +825,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-046, TBL-053",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-054",
@@ -831,7 +840,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-053",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-055",
@@ -846,7 +855,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "8 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-056",
@@ -861,7 +870,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-053",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-057",
@@ -876,7 +885,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-053",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-058",
@@ -891,7 +900,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "1 related test passed. Waits for TBL-053, TBL-057, TBL-058",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-059",
@@ -906,7 +915,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-059",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-060",
@@ -921,7 +930,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "11 related tests passed. Waits for TBL-059",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-061",
@@ -936,7 +945,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "13 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-062",
@@ -951,7 +960,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "9 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-063",
@@ -966,7 +975,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-064",
@@ -981,7 +990,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. Waits for TBL-061",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-065",
@@ -996,7 +1005,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "10 related tests passed. Waits for TBL-063, TBL-065",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-066",
@@ -1011,7 +1020,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Waits for TBL-061, TBL-066",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-067",
@@ -1026,7 +1035,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Waits for TBL-063, TBL-066",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-068",
@@ -1041,7 +1050,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "9 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-069",
@@ -1056,7 +1065,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "11 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-070",
@@ -1071,7 +1080,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-071",
@@ -1086,7 +1095,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Waits for TBL-053",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-072",
@@ -1101,7 +1110,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-073",
@@ -1116,7 +1125,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-074",
@@ -1131,7 +1140,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Waits for TBL-046",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-075",
@@ -1146,7 +1155,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-076",
@@ -1161,7 +1170,7 @@
     "status": "verified",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Acceptance shown",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-077",
@@ -1176,7 +1185,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Waits for TBL-067",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-078",
@@ -1191,7 +1200,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-069",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-079",
@@ -1206,7 +1215,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "3 related tests passed. Waits for TBL-057, TBL-068, TBL-075",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-080",
@@ -1221,7 +1230,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "11 related tests passed. Waits for TBL-042, TBL-048, TBL-050",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-081",
@@ -1236,7 +1245,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "10 related tests passed. Waits for TBL-066, TBL-081",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-082",
@@ -1251,7 +1260,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "8 related tests passed. Waits for TBL-065, TBL-081",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-083",
@@ -1266,7 +1275,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "12 related tests passed. Waits for TBL-044, TBL-050, TBL-081",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-084",
@@ -1281,7 +1290,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "15 related tests passed. Waits for TBL-059, TBL-060, TBL-082",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-085",
@@ -1296,7 +1305,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "8 related tests passed. Waits for TBL-069, TBL-072, TBL-079",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-086",
@@ -1311,7 +1320,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Waits for TBL-053",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-087",
@@ -1326,7 +1335,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "7 related tests passed. Waits for TBL-059, TBL-081",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-088",
@@ -1341,7 +1350,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "4 related tests passed. Waits for TBL-067, TBL-072, TBL-086",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-089",
@@ -1356,7 +1365,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "5 related tests passed. Waits for TBL-086, TBL-087, TBL-088, TBL-089",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-090",
@@ -1371,7 +1380,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "14 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-091",
@@ -1386,7 +1395,16 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "ops.test.ts: an unexpected failure is logged with its request and without the values",
+        "result": "Passed",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-092",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "39 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-092",
@@ -1401,7 +1419,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "12 related tests passed. Waits for TBL-018, TBL-063",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-093",
@@ -1416,7 +1434,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "17 related tests passed. 2 checks left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-094",
@@ -1431,7 +1449,16 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "ops.test.ts: an unexpected failure is logged with its request and without the values",
+        "result": "Passed",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-095",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "13 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-095",
@@ -1446,7 +1473,7 @@
     "status": "active",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "1 related test passed. 2 checks left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-096",
@@ -1461,7 +1488,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. 2 checks left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-097",
@@ -1476,9 +1503,9 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
-        "result": "20 related tests passed. 1 check left outside these tests",
+        "result": "22 related tests passed. 1 check left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-098",
         "environment": "Local container, Node 24, Chromium",
         "reviewer": "Claude",
@@ -1491,7 +1518,7 @@
     "status": "implemented",
     "evidence": [
       {
-        "revision": "12a6edf627d4d477e5166afd7e26bf06d033a303",
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "pnpm test and pnpm e2e",
         "result": "2 related tests passed. 2 checks left outside these tests",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-099",
