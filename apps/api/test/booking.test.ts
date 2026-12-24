@@ -245,7 +245,7 @@ describe('isolation', () => {
     const v = (await sql("SELECT id FROM visits WHERE branch_id = ? AND state = 'confirmed' LIMIT 1", w.branch))[0].id;
     expect((await outsider.get(`/v1/branches/${w.branch}/visits/${v}`)).status).toBe(403);
     expect((await outsider.get(`/v1/branches/${w.other}/visits/${v}`)).status).toBe(404);
-    expect((await outsider.post(`/v1/branches/${w.other}/visits/${v}/arrive`, { verified: true })).status).toBe(404);
+    expect((await outsider.post(`/v1/branches/${w.other}/visits/${v}/arrive`, { verified: 'code' })).status).toBe(404);
     expect((await w.rani.get(`/v1/branches/${w.branch}/visits/${v}`)).status).toBe(403);
   });
 });

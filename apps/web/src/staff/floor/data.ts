@@ -108,6 +108,9 @@ export interface Availability {
   next: string[];
 }
 
+/** Whether the forms of a visit let work start. The desk never learns what they say. */
+export type DeskReadiness = 'none' | 'missing' | 'review' | 'deferred' | 'ready';
+
 export interface VisitDetail {
   id: string;
   code: string;
@@ -143,7 +146,7 @@ export interface VisitDetail {
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;
   outcomes: Record<'client' | 'salon' | 'no_show', Outcome>;
   noShowFrom: number;
-  readiness: 'none' | 'missing' | 'review' | 'ready';
+  readiness: DeskReadiness;
   history: { at: number; kind: string; actor: string | null; detail: Record<string, unknown> }[];
   attention: { id: string; reason: string; note: string; at: number }[];
   units: { id: string; name: string; kind: string; starts: number; ends: number }[];

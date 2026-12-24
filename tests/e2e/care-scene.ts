@@ -101,7 +101,7 @@ export async function bookVisit(service: Service | (string & {}), staffId: strin
   });
   return { id: r.visitId, code: r.code, token: r.token };
 }
-export const arriveVisit = async (v: Visit) => (await person('desk')).post(`${outlet()}/visits/${v.id}/arrive`, { verified: true });
+export const arriveVisit = async (v: Visit) => (await person('desk')).post(`${outlet()}/visits/${v.id}/arrive`, { verified: 'code' });
 
 export const work = (who: Visitor, v: Visit) => who.get(`${outlet()}/care/visits/${v.id}`);
 

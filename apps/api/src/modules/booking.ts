@@ -7,7 +7,7 @@ import { guard, insert, insertMany, json, type Statement, sql } from '../core/db
 import { ApiError, conflict, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
 import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
-import { readiness } from './care/readiness.ts';
+import { deskReadiness, readiness } from './care/readiness.ts';
 import { confirmWrites, holdWrites, nextDates, type PricedItem, placeAt, priceSelections, type Selection, searchDay, selections } from './engine.ts';
 import { agreedItems, clientView, clientVisit, closeVisit, depositClaim, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
@@ -445,7 +445,7 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.read', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
-      const [items, forms, rest, view] = await Promise.all([
+      const [items, rest, view, ready] = await Promise.all([
         getItems(ctx, v.id),
         readiness(ctx, v),
         ctx.db.many([
@@ -455,6 +455,7 @@ export function bookingRoutes(app: App): void {
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
         ]),
         clientView(ctx, v),
+        readiness(ctx, v),
       ]);
       const [client, events, attention, units] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[]];
       const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
@@ -487,15 +488,8 @@ export function bookingRoutes(app: App): void {
         client: client[0] ? { ...client[0], account: client[0].account === 1 } : null,
         outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
         noShowFrom: v.starts + view.policy.rules.graceMinutes * 60,
-        // Whether required forms are in order. The answers themselves stay with the practitioner.
-        readiness:
-          forms.checks.length === 0
-            ? 'none'
-            : forms.ready
-              ? 'ready'
-              : forms.checks.every((c) => c.status === 'ok' || c.overridden || c.status === 'pending')
-                ? 'review'
-                : 'missing',
+        // Whether required forms are in order, by the rule that lets work start. The answers stay with the practitioner.
+        readiness: deskReadiness(ready),
         history: events.map((e) => ({ ...e, detail: json(e.detail, {}) })),
         attention,
         units,
@@ -642,8 +636,9 @@ export function bookingRoutes(app: App): void {
     summary: 'Check a client in. Checking in twice changes nothing',
     access: 'staff',
     params: deskParams,
-    body: () => obj({ verified: z.literal(true) }),
-    handler: async (ctx, { params }) => {
+    /** How the desk made sure this is the client: booking code, phone number, identity card, or known in person. */
+    body: () => obj({ verified: z.enum(['code', 'phone', 'id_card', 'known']) }),
+    handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
       const b = await getBranch(ctx, v.branch_id);
@@ -658,10 +653,10 @@ export function bookingRoutes(app: App): void {
           : [
               guard('invalid_transition', sql`(SELECT state FROM visits WHERE id = ${v.id}) = 'confirmed'`),
               sql`UPDATE visits SET state = 'arrived', arrived_at = ${ctx.now}, version = version + 1 WHERE id = ${v.id}`,
-              { ...insert('visit_events', { visit_id: v.id, at: ctx.now, actor: ctx.actor.id, kind: 'arrived', detail: '{}' }) },
+              { ...insert('visit_events', { visit_id: v.id, at: ctx.now, actor: ctx.actor.id, kind: 'arrived', detail: JSON.stringify({ verified: body.verified }) }) },
             ],
         events: done ? [] : [visitEvent('visit.arrived', v, v.version + 1)],
-        audit: { action: 'visit.arrive', target: v.id, branchId: v.branch_id, detail: { repeated: done } },
+        audit: { action: 'visit.arrive', target: v.id, branchId: v.branch_id, detail: { repeated: done, ...(done ? {} : { verified: body.verified }) } },
       };
     },
   });

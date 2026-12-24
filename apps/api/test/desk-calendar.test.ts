@@ -124,7 +124,7 @@ describe('arrival (TBL-047)', () => {
     await shift(first, Math.max(day0, now() - 1800));
     await shift(second, Math.min(day0 + 86_399, now() + 7200));
     const before = await sql('SELECT * FROM claims ORDER BY id');
-    const arrive = (id: string) => w.desk.post(path(`/visits/${id}/arrive`), { verified: true });
+    const arrive = (id: string) => w.desk.post(path(`/visits/${id}/arrive`), { verified: 'code' });
     const both = await Promise.all([arrive(second), arrive(second)]);
     expect(both.some((r) => r.status === 200)).toBe(true);
     const again = await arrive(second);

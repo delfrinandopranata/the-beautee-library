@@ -63,7 +63,7 @@ export async function booked(w: World, start: number, selections: object[], extr
   client.visitToken = b.token;
   return { id: b.visitId, code: b.code, client, care: `/v1/branches/${w.branch}/care/visits/${b.visitId}`, own: `/v1/visits/${b.visitId}/care` };
 }
-export const arrive = async (w: World, v: { id: string }) => ok(await w.desk.post(`/v1/branches/${w.branch}/visits/${v.id}/arrive`, { verified: true }));
+export const arrive = async (w: World, v: { id: string }) => ok(await w.desk.post(`/v1/branches/${w.branch}/visits/${v.id}/arrive`, { verified: 'code' }));
 export const work = async (c: Client, v: Booked) => ok(await c.get(v.care));
 export async function begin(w: World, c: Client, v: Booked) {
   await arrive(w, v);

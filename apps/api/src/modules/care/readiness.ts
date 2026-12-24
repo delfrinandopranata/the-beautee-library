@@ -53,7 +53,7 @@ export async function readinessFor(ctx: Ctx, visits: readonly Subject[]): Promis
         FROM form_templates t WHERE t.state = 'published' AND t.number = (SELECT MAX(number) FROM form_templates x WHERE x.key = t.key AND x.state = 'published')
           AND t.key IN (SELECT r.form_key FROM service_requirements r)`,
     sql`SELECT n.id, n.client_id, n.visit_id, t.key, t.number, n.review, n.flagged, n.submitted_at, n.reviewed_at FROM intakes n JOIN form_templates t ON t.id = n.template_id
-        WHERE n.client_id IN (SELECT value FROM json_each(${clients})) AND n.review <> 'superseded' ORDER BY n.submitted_at DESC, n.rowid DESC LIMIT 500`,
+        WHERE n.client_id IN (SELECT value FROM json_each(${clients})) AND n.review <> 'superseded' ORDER BY n.submitted_at DESC, n.rowid DESC LIMIT 2000`,
     sql`SELECT visit_id, covers FROM start_overrides WHERE visit_id IN (SELECT value FROM json_each(${ids})) ORDER BY rowid DESC`,
     sql`SELECT client_id, COUNT(*) || ':' || SUM(review = 'reviewed') || ':' || SUM(review = 'deferred') AS mark FROM intakes WHERE client_id IN (SELECT value FROM json_each(${clients})) GROUP BY client_id`,
     sql`SELECT COUNT(*) AS n FROM form_templates WHERE state = 'published'`,
@@ -109,6 +109,16 @@ export async function readinessFor(ctx: Ctx, visits: readonly Subject[]): Promis
     });
   }
   return out;
+}
+
+export type DeskReadiness = 'none' | 'missing' | 'review' | 'deferred' | 'ready';
+/** The same outcome in one word for the desk, without saying which form or why. */
+export function deskReadiness(r: Readiness | undefined): DeskReadiness {
+  if (!r || r.checks.length === 0) return 'none';
+  if (r.ready) return 'ready';
+  const open = r.checks.filter((c) => c.status !== 'ok' && !c.overridden);
+  if (open.some((c) => c.status === 'deferred')) return 'deferred';
+  return open.every((c) => c.status === 'pending') ? 'review' : 'missing';
 }
 
 export async function readiness(ctx: Ctx, visit: Subject): Promise<Readiness> {
