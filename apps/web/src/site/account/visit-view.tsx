@@ -1,5 +1,5 @@
 import { CalendarPlus, Copy, MapPin, Phone, Share2 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Note } from '@/components/ui';
@@ -63,6 +63,7 @@ export function VisitView({
   onChanged,
   onToken,
   byLink,
+  back,
   fresh,
   moved = true,
 }: {
@@ -71,6 +72,7 @@ export function VisitView({
   onChanged(): void;
   onToken(token: string): void;
   byLink: boolean;
+  back?: ReactNode;
   /** A link the client still has to keep, after booking or after a move. The page holds it, because a new link reloads the visit. */
   fresh: string;
   moved?: boolean;
@@ -112,6 +114,7 @@ export function VisitView({
         title={v.state === 'held' ? t(v.deposit.required ? 'account.visit.deposit' : 'account.visit.held') : t(TITLE[v.state])}
         description={<span className="tabular">{t('account.code', { code: v.code })}</span>}
         actions={<StateBadge state={v.state} deposit={v.deposit.required > 0} />}
+        back={back}
       />
       <div className="grid gap-8">
         {waiting && v.deposit.required > 0 && (

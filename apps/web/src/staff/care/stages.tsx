@@ -1,13 +1,36 @@
 import { Check, Circle, Clock, Pause, Play } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Button, Choices, Confirm, Note, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { carePath, type Stage, useCareAction, type Work } from './data.ts';
 import { clock, inText, Section, useServerTime } from './parts.tsx';
 
 const elapsed = (s: Stage, now: number) => (s.startedAt === null ? 0 : Math.max(0, (s.completedAt ?? s.pausedAt ?? now) - s.startedAt - s.pausedSeconds));
+
+/** Who starts this visit, and what to do when that person has no way to. */
+function Theirs({ w }: { w: Work }) {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const stuck = w.items.find((i) => i.staffId && !i.signsIn);
+  if (!stuck) return <p>{t('care.start.theirs')}</p>;
+  return (
+    <Note
+      tone="attention"
+      action={
+        can('staff.read') && (
+          <Button asChild variant="outline">
+            <Link to={`/team/people/${stuck.staffId}`}>{t('care.start.open_person')}</Link>
+          </Button>
+        )
+      }
+    >
+      {t('care.start.no_account', { name: stuck.staff ?? '' })}
+    </Note>
+  );
+}
 
 /** Steps with their time. The large button always does the next sensible thing. */
 export function StageBoard({ w, receivedAt }: { w: Work; receivedAt: number }) {
@@ -32,7 +55,7 @@ export function StageBoard({ w, receivedAt }: { w: Work; receivedAt: number }) {
             <Play aria-hidden /> {t('care.start.action')}
           </Button>
         ) : (
-          <p>{t('care.start.theirs')}</p>
+          <Theirs w={w} />
         )}
       </Dock>
     );

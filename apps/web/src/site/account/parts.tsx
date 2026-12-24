@@ -1,14 +1,13 @@
-import { type ReactNode, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { Spread as Page } from '@/components/page';
 import { Button, Empty } from '@/components/ui';
 import { setVisitToken } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
-export function Page({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-3xl px-5 py-8 pb-16">{children}</div>;
-}
+export { Spread as Page } from '@/components/page';
 
 export function useClient() {
   const { session, loading } = useSession();

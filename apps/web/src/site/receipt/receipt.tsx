@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { Spread } from '@/components/page';
 import { Loaded, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -23,8 +24,8 @@ export default function ClientReceipt() {
   });
   const notYet = query.error instanceof ApiFailure && query.error.code === 'receipt_not_ready';
   return (
-    <div className="mx-auto max-w-2xl px-5 py-8">
-      <div className="no-print">
+    <Spread className="print:block">
+      <div data-left className="no-print">
         <Link to={link.token ? `/visit#${link.token}` : `/visits/${visitId}`} className="mb-2 inline-flex min-h-11 items-center underline underline-offset-4">
           {t('account.your_visit')}
         </Link>
@@ -49,6 +50,6 @@ export default function ClientReceipt() {
           )}
         </Loaded>
       )}
-    </div>
+    </Spread>
   );
 }

@@ -40,6 +40,7 @@ export interface WorkItem {
   staffId: string | null;
   staff: string | null;
   mine: boolean;
+  signsIn: boolean;
   starts: number;
   ends: number;
   price: number;

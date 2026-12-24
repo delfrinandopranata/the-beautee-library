@@ -1,12 +1,11 @@
 import { MapPin, MessageCircle, Phone } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { openingStatus, toLocal, weekday } from '@tbl/domain';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button, Empty, Select } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, clockText, duration, type Outlet, type Service, usePrice } from './catalog.ts';
-
-export const Page = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('mx-auto w-full max-w-6xl px-5 py-8 pb-16', className)}>{children}</div>;
 
 /** One entry of the menu, set like a line in a table of contents: name, leader dots, price. */
 export function MenuLine({ service: s, to }: { service: Service; to: string }) {
@@ -17,7 +16,7 @@ export function MenuLine({ service: s, to }: { service: Service; to: string }) {
       <Link to={to} className="group block py-4">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span className="min-w-0 text-lg font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
-          <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
+          <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input transition-colors group-hover:border-primary" />
           <span className="tabular ml-auto font-bold">{price(s)}</span>
         </span>
         <span className="mt-1 block max-w-prose text-muted-foreground">
@@ -46,8 +45,58 @@ export function OutletSwitch({ catalog: c }: { catalog: Catalog }) {
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
+/** The date and minute at the outlet, kept current while the page stays open. */
+function useLocalNow(zone: string) {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return toLocal(now, zone);
+}
+
+/** Whether the outlet is open at this moment, in its own time. The words say it, the dot only repeats it. */
+export function OpenNow({ outlet: b }: { outlet: Outlet }) {
+  const { t, localDate } = useI18n();
+  const { date, minute } = useLocalNow(b.timeZone);
+  const s = openingStatus(b, date, minute);
+  if (!s.open && !s.next) return null;
+  const text = s.open
+    ? s.until === null
+      ? t('site.open_now')
+      : t('site.open_until', { time: clockText(s.until) })
+    : s.next && t(s.next.days === 0 ? 'site.opens_today' : s.next.days === 1 ? 'site.opens_tomorrow' : 'site.opens_on', { day: localDate(s.next.date, s.next.days < 7 ? 'weekday' : 'medium'), time: clockText(s.next.opens) });
+  return (
+    <p className="tabular flex items-center gap-2">
+      <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', s.open ? 'bg-success' : 'border-2 border-muted-foreground')} />
+      {text}
+    </p>
+  );
+}
+
+/** Days in a row with the same hours share one line, as on a door sign. */
+function useHours(b: Outlet) {
+  const { t, localDate } = useI18n();
+  const today = (toLocal(Math.floor(Date.now() / 1000), b.timeZone).date);
+  const name = (d: number) => localDate(`2024-01-0${d === 0 ? 7 : d}`, 'weekday');
+  const lines: { days: number[]; text: string; open: boolean }[] = [];
+  for (const d of WEEK) {
+    const open = b.hours.filter((h) => h.weekday === d);
+    const text = open.length ? open.map((h) => (h.opens === 0 && h.closes === 1440 ? t('site.all_day') : `${clockText(h.opens)}–${clockText(h.closes)}`)).join(', ') : t('site.closed');
+    const last = lines.at(-1);
+    if (last?.text === text) last.days.push(d);
+    else lines.push({ days: [d], text, open: open.length > 0 });
+  }
+  return lines.map((l) => {
+    const first = name(l.days[0] ?? 1);
+    const end = name(l.days.at(-1) ?? 1);
+    return { ...l, label: l.days.length === 7 ? t('site.every_day_label') : l.days.length > 1 ? `${first}–${end}` : first, today: l.days.includes(weekday(today)) };
+  });
+}
+
 export function OutletFacts({ outlet: b }: { outlet: Outlet }) {
   const { t, pick, localDate, dial } = useI18n();
+  const hours = useHours(b);
   const contact = [
     b.whatsapp && { href: `https://wa.me/${dial(b.whatsapp)}`, label: t('site.whatsapp'), icon: MessageCircle },
     b.phone && { href: `tel:${b.phone.replace(/[^\d+]/g, '')}`, label: b.phone, icon: Phone },
@@ -82,18 +131,14 @@ export function OutletFacts({ outlet: b }: { outlet: Outlet }) {
       </div>
       <div className="grid content-start gap-4">
         <h2>{t('site.hours')}</h2>
+        <OpenNow outlet={b} />
         <dl className="tabular grid max-w-sm grid-cols-[1fr_auto] gap-x-8 gap-y-2">
-          {WEEK.map((d) => {
-            const open = b.hours.filter((h) => h.weekday === d);
-            return (
-              <div key={d} className="contents">
-                <dt>{localDate(`2024-01-0${d === 0 ? 7 : d}`, 'weekday')}</dt>
-                <dd className={cn('text-right', !open.length && 'text-muted-foreground')}>
-                  {open.length ? open.map((h) => (h.opens === 0 && h.closes === 1440 ? t('site.all_day') : `${clockText(h.opens)}–${clockText(h.closes)}`)).join(', ') : t('site.closed')}
-                </dd>
-              </div>
-            );
-          })}
+          {hours.map((h) => (
+            <div key={h.label} className={cn('contents', h.today && 'font-bold')}>
+              <dt>{h.label}</dt>
+              <dd className={cn('text-right', !h.open && 'text-muted-foreground')}>{h.text}</dd>
+            </div>
+          ))}
         </dl>
         {b.closures.length > 0 && (
           <div>

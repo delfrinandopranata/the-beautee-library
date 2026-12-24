@@ -1,9 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, useCatalog } from './catalog.ts';
-import { MenuLine, NotOpen, OutletFacts, OutletSwitch } from './parts.tsx';
+import { MenuLine, NotOpen, OpenNow, OutletFacts, OutletSwitch } from './parts.tsx';
 import { PublicReviews } from './reviews.tsx';
 
 /** An open book: the photograph on the left page, the contents on the right. */
@@ -15,15 +15,15 @@ export default function Home() {
   }, [q.data]);
   return (
     <div className="mx-auto w-full max-w-6xl lg:grid lg:grid-cols-[5fr_7fr] lg:gap-14 lg:px-5 lg:pt-8">
-      <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:max-h-[52rem]">
+      <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:max-h-[52rem] lg:overflow-hidden lg:rounded-xl">
         <picture>
           <source media="(min-width: 1024px)" srcSet="/media/salon-portrait.webp" />
-          <img src="/media/salon-640.webp" srcSet="/media/salon-640.webp 640w, /media/salon-1024.webp 1024w" sizes="100vw" alt="" width={1024} height={683} fetchPriority="high" className="aspect-[16/10] w-full object-cover lg:h-full lg:rounded-xl" />
+          <img src="/media/salon-640.webp" srcSet="/media/salon-640.webp 640w, /media/salon-1024.webp 1024w" sizes="100vw" alt="" width={1024} height={683} fetchPriority="high" className="aspect-[16/10] w-full object-cover lg:h-full lg:animate-[settle_1.4s_cubic-bezier(0.22,1,0.36,1)]" />
         </picture>
       </div>
       <div className="px-5 pb-16 pt-7 lg:px-0 lg:pt-2">
-        <h1 className="max-w-xl text-[2.6rem] sm:text-5xl">{t('site.home_title')}</h1>
-        <p className="mt-3 max-w-prose text-lg text-muted-foreground">{t('site.home_text')}</p>
+        <h1 className="max-w-xl text-[2.6rem] sm:text-5xl lg:text-6xl">{t('site.home_title')}</h1>
+        <p className="mt-4 max-w-prose text-lg text-muted-foreground">{t('site.home_text')}</p>
         <div className="mt-8">
           <Loaded query={q} rows={6}>
             {(c) => (c.branch ? <Contents catalog={c} /> : <NotOpen />)}
@@ -53,21 +53,13 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
             <Link to={`/queue/${b.slug}`}>{t('site.queue')}</Link>
           </Button>
         )}
+        <div className="w-full">
+          <OpenNow outlet={b} />
+        </div>
       </div>
       {!b.onlineBooking && <p className="max-w-prose">{t('site.booking_by_phone')}</p>}
-      {c.categories.length > 1 && (
-        <nav aria-label={t('site.chapters')} className="-mb-6">
-          <ul className="flex flex-wrap gap-x-6">
-            {c.categories.map((k) => (
-              <li key={k.id}>
-                <a href={`#${k.slug}`} className="inline-flex min-h-11 min-w-11 items-center font-bold underline decoration-accent decoration-2 underline-offset-8 hover:decoration-primary">
-                  {pick(k.name)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <div className="grid gap-12">
+      {c.categories.length > 1 && <Chapters categories={c.categories} />}
       {c.categories.map((k) => (
         <section key={k.id} id={k.slug} aria-labelledby={`h-${k.slug}`}>
           <h2 id={`h-${k.slug}`} className="border-b-2 border-foreground pb-2">
@@ -82,17 +74,19 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
           </ul>
         </section>
       ))}
+      </div>
       {!c.services.length && <p className="max-w-prose text-muted-foreground">{t('site.menu_empty')}</p>}
       {c.services.length > 0 && b.taxBps > 0 && <p className="-mt-8 text-sm text-muted-foreground">{t(b.taxInclusive ? 'site.tax_in' : 'site.tax_out', { rate: b.taxBps / 100 })}</p>}
       {c.specialists.length > 0 && (
         <section aria-labelledby="people">
           <h2 id="people">{t('site.people')}</h2>
-          <ul className="mt-3 divide-y divide-border">
+          <ul className="mt-3 grid gap-x-10 sm:grid-cols-2">
             {c.specialists.map((p) => (
-              <li key={p.id}>
-                <Link to={`/people/${p.slug}${at}`} className="group flex min-h-14 flex-wrap items-baseline gap-x-3 py-3">
-                  <span className="text-lg font-bold group-hover:underline group-hover:underline-offset-4">{p.name}</span>
-                  <span className="text-muted-foreground">{pick(p.title)}</span>
+              <li key={p.id} className="border-t border-border">
+                <Link to={`/people/${p.slug}${at}`} className="group block h-full py-4">
+                  <span className="block font-serif text-2xl font-bold leading-tight group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{p.name}</span>
+                  <span className="mt-1 block text-muted-foreground">{pick(p.title)}</span>
+                  {p.specialties.length > 0 && <span className="block text-muted-foreground">{p.specialties.join(', ')}</span>}
                 </Link>
               </li>
             ))}
@@ -105,3 +99,40 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
   );
 }
 
+
+/** The contents of the menu. They stay in reach while a long menu scrolls past, and mark the chapter being read. */
+function Chapters({ categories }: { categories: Catalog['categories'] }) {
+  const { t, pick } = useI18n();
+  const [reading, setReading] = useState('');
+  useEffect(() => {
+    // A chapter counts from the moment its heading passes just under these links until the next one does.
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) setReading((was) => (e.isIntersecting ? e.target.id : was === e.target.id ? '' : was));
+      },
+      { rootMargin: '-90px 0px -100% 0px' },
+    );
+    for (const k of categories) {
+      const chapter = document.getElementById(k.slug);
+      if (chapter) seen.observe(chapter);
+    }
+    return () => seen.disconnect();
+  }, [categories]);
+  return (
+    <nav aria-label={t('site.chapters')} className="sticky top-0 z-10 -mx-5 -mb-6 overflow-x-auto bg-background px-5 lg:mx-0 lg:px-0">
+      <ul className="flex w-max gap-x-6 py-1">
+        {categories.map((k) => (
+          <li key={k.id}>
+            <a
+              href={`#${k.slug}`}
+              aria-current={reading === k.slug ? 'location' : undefined}
+              className="inline-flex min-h-11 min-w-11 items-center whitespace-nowrap font-bold underline decoration-accent decoration-2 underline-offset-8 hover:decoration-primary aria-[current]:decoration-primary"
+            >
+              {pick(k.name)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

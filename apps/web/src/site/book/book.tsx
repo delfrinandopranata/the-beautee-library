@@ -8,7 +8,7 @@ import { ApiFailure, ask, send, unanswered } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { type Catalog, type Outlet, useCatalog } from '../public/catalog.ts';
-import { NotOpen, Page } from '../public/parts.tsx';
+import { NotOpen } from '../public/parts.tsx';
 import { Details } from './details.tsx';
 import { missingGroups, type Plan, readPlan, writePlan } from './plan.ts';
 import { ChooseServices } from './services.tsx';
@@ -50,7 +50,7 @@ export default function BookPage() {
   const { t } = useI18n();
   const { session } = useSession();
   return (
-    <Page>
+    <div className="mx-auto w-full max-w-6xl px-5 py-8 pb-16 lg:pt-12">
       <Loaded query={q}>
         {(c) => {
           if (!c.branch) return <NotOpen />;
@@ -71,7 +71,7 @@ export default function BookPage() {
           return <Flow key={c.branch.id} catalog={c} branch={c.branch} />;
         }}
       </Loaded>
-    </Page>
+    </div>
   );
 }
 

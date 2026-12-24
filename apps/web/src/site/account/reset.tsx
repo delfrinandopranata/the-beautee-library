@@ -46,8 +46,8 @@ export default function ResetPage() {
   };
   return (
     <Page>
+      <PageHeader title={t('account.reset')} description={t('account.reset_hint')} />
       <div className="max-w-md">
-        <PageHeader title={t('account.reset')} description={t('account.reset_hint')} />
         <form onSubmit={submit} className="grid gap-5">
           {error !== null && <Failed error={error} />}
           <Field label={t('common.email')}>

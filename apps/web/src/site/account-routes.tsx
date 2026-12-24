@@ -1,5 +1,6 @@
 import { type ComponentType, lazy, Suspense } from 'react';
 import type { RouteObject } from 'react-router';
+import { Spread } from '@/components/page';
 import { Loading } from '@/components/ui';
 import { Private } from './private.tsx';
 
@@ -8,9 +9,9 @@ const page = (load: () => Promise<{ default: ComponentType }>) => {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto w-full max-w-3xl px-5 py-10">
+        <Spread>
           <Loading />
-        </div>
+        </Spread>
       }
     >
       <Page />

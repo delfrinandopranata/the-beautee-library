@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { at, bookDesk, pick, type World, world } from './helpers.ts';
+import { at, bookDesk, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -10,12 +10,35 @@ const url = (b: string, rest: string) => `/v1/branches/${b}/${rest}`;
 describe('TBL-005 opening an outlet', () => {
   it('says exactly what is still missing', async () => {
     const ready = (await w.manager.get(url(w.branch, 'launch'))).body;
-    expect(ready.steps).toEqual({ contact: false, hours: true, terms: true, services: true, places: true, people: true, online: true, wording: false, recovery: false });
+    expect(ready.steps).toEqual({
+      contact: false,
+      hours: true,
+      terms: true,
+      services: true,
+      places: true,
+      people: true,
+      accounts: true,
+      online: true,
+      wording: false,
+      recovery: false,
+    });
     expect(ready.missingPlaces).toEqual([]);
     // The second outlet offers the same services but has no team, chairs or basins.
     const second = (await w.owner.get(url(w.other, 'launch'))).body;
     expect(second.steps).toMatchObject({ services: true, places: false, people: false });
     expect(second.missingPlaces.sort()).toEqual(['basin', 'chair']);
+  });
+
+  it('names the services that nobody could start, and the visit says why', async () => {
+    const visit = await bookDesk(w, at(3, '10:00'), [pick(w.service.cut, w.staff.rani)]);
+    const id = visit.body.id ?? visit.body.visitId;
+    const read = async () => (await w.manager.get(url(w.branch, `care/visits/${id}`))).body.items[0].signsIn;
+    expect(await read()).toBe(true);
+    await sql("DELETE FROM grants WHERE role = 'practitioner'");
+    const now = (await w.manager.get(url(w.branch, 'launch'))).body;
+    expect(now.steps).toMatchObject({ people: true, accounts: false });
+    expect(now.unmanned.length).toBeGreaterThan(0);
+    expect(await read()).toBe(false);
   });
 
   it('is only for those who manage the outlet', async () => {

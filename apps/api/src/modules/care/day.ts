@@ -131,9 +131,11 @@ export function dayRoutes(app: App): void {
           sql`SELECT o.reason, o.at, u.name AS person FROM start_overrides o LEFT JOIN users u ON o.actor = 'staff:' || u.id WHERE o.visit_id = ${v.id} ORDER BY o.at DESC LIMIT 5`,
           sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId, k.valid_from AS validFrom, k.valid_to AS validTo FROM visit_items i CROSS JOIN staff_skills k ON k.service_id = i.service_id JOIN staff s ON s.id = k.staff_id AND s.status = 'active'
               WHERE i.visit_id = ${v.id} AND k.branch_id = ${v.branch_id} ORDER BY s.name LIMIT 100`,
+          sql`SELECT s.id FROM staff s JOIN users u ON u.id = s.user_id AND u.status = 'active' JOIN grants g ON g.user_id = u.id AND g.role = 'practitioner' AND g.branch_id = ${v.branch_id}
+              WHERE s.id IN (SELECT staff_id FROM visit_items WHERE visit_id = ${v.id})`,
         ]),
       ]);
-      const [client, preferences, units, handoffs, next, overrides, colleagues] = rest as [
+      const [client, preferences, units, handoffs, next, overrides, colleagues, able] = rest as [
         { name: string; locale: string }[],
         { key: string; value: string }[],
         { waiting: number; condition: string }[],
@@ -141,6 +143,7 @@ export function dayRoutes(app: App): void {
         { at: number | null }[],
         unknown[],
         { id: string; name: string; serviceId: string; validFrom: string; validTo: string | null }[],
+        { id: string }[],
       ];
       const [versions, team] = await Promise.all([
         versionsById(ctx, [...new Set(items.map((i) => i.service_version_id))]),
@@ -188,6 +191,8 @@ export function dayRoutes(app: App): void {
           staffId: i.staff_id,
           staff: i.staff_name,
           mine: own(i.staff_id),
+          /** Without an account as a practitioner here, this person cannot start or record the visit. */
+          signsIn: able.some((x) => x.id === i.staff_id),
           starts: i.starts,
           ends: i.ends,
           price: i.price,

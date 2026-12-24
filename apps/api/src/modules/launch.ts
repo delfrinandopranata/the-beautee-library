@@ -31,7 +31,7 @@ export function launchRoutes(app: App): void {
       need(ctx, 'branch.manage', p.branchId);
       const b = await getBranch(ctx, p.branchId);
       const today = toLocal(ctx.now, b.time_zone).date;
-      const [facts, missing, said] = (await ctx.db.many([
+      const [facts, missing, said, unmanned] = (await ctx.db.many([
         onOffered(
           b.id,
           ctx.now,
@@ -56,12 +56,28 @@ export function launchRoutes(app: App): void {
             WHERE r.kind = json_extract(n.value, '$.kind') AND r.condition <> 'retired')`,
         ),
         sql`SELECT step, who, at FROM launch_confirmations WHERE branch_id = ${b.id}`,
-      ])) as [{ hours: number; terms: number; services: number; people: number; online: number }[], { kind: string }[], { step: ConfirmedStep; who: string; at: number }[]];
+        // Only the practitioner of a visit can start it, so each service needs someone with the skill who can sign in as one.
+        onOffered(
+          b.id,
+          ctx.now,
+          sql`SELECT v.name_id AS id, v.name_en AS en FROM offered o JOIN service_versions v ON v.id = o.version WHERE NOT EXISTS (
+            SELECT 1 FROM staff_skills k JOIN staff t ON t.id = k.staff_id AND t.status = 'active' JOIN users u ON u.id = t.user_id AND u.status = 'active'
+              JOIN grants g ON g.user_id = u.id AND g.role = 'practitioner' AND g.branch_id = k.branch_id
+            WHERE k.service_id = o.id AND k.branch_id = ${b.id} AND (k.valid_to IS NULL OR k.valid_to >= ${today})) ORDER BY v.name_en`,
+        ),
+      ])) as [
+        { hours: number; terms: number; services: number; people: number; online: number }[],
+        { kind: string }[],
+        { step: ConfirmedStep; who: string; at: number }[],
+        { id: string; en: string }[],
+      ];
       const f = facts[0] ?? { hours: 0, terms: 0, services: 0, people: 0, online: 0 };
       return {
         status: b.status,
         slug: b.slug,
         missingPlaces: missing.map((m) => m.kind),
+        /** Services that nobody could start, because no practitioner for them can sign in. */
+        unmanned,
         steps: {
           contact: b.address !== '' && (b.phone !== '' || b.whatsapp !== ''),
           hours: f.hours === 1,
@@ -69,6 +85,7 @@ export function launchRoutes(app: App): void {
           services: f.services > 0,
           places: f.services > 0 && missing.length === 0,
           people: f.people > 0,
+          accounts: f.services > 0 && unmanned.length === 0,
           online: f.online === 1,
           wording: said.some((x) => x.step === 'wording'),
           recovery: said.some((x) => x.step === 'recovery'),

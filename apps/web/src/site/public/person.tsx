@@ -1,25 +1,25 @@
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { LoadedPage, Missing } from '@/components/page';
+import { LoadedPage, Missing, Spread } from '@/components/page';
 import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { readPlan, writePlan } from '../book/plan.ts';
 import { type Catalog, type Specialist, useCatalog } from './catalog.ts';
-import { MenuLine, Page } from './parts.tsx';
+import { MenuLine } from './parts.tsx';
 
 export default function PersonPage() {
   const { t } = useI18n();
   const { slug } = useParams();
   const q = useCatalog();
   return (
-    <Page className="max-w-4xl">
+    <Spread>
       <LoadedPage query={q} title={t('site.people')}>
         {(c) => {
           const p = c.specialists.find((x) => x.slug === slug);
           return p ? <Profile catalog={c} person={p} /> : <Missing title={t('site.person_gone')}>{t('site.person_gone_hint')}</Missing>;
         }}
       </LoadedPage>
-    </Page>
+    </Spread>
   );
 }
 
@@ -38,6 +38,7 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
   };
   return (
     <>
+      <div data-left className="mb-8">
       <PageHeader
         title={p.name}
         description={pick(p.title)}
@@ -48,10 +49,14 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
             </Button>
           )
         }
+        back={
+          <Link to={`/?branch=${c.branch?.slug ?? ''}`} className="mb-1 inline-flex min-h-11 items-center underline underline-offset-4">
+            {t('site.all_services')}
+          </Link>
+        }
       />
-      <div className="grid gap-10">
         {pick(p.bio) && <p className="max-w-prose whitespace-pre-line text-lg">{pick(p.bio)}</p>}
-        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-[auto_1fr]">
+        <dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 border-t-2 border-foreground pt-4">
           {p.specialties.length > 0 && (
             <>
               <dt className="text-muted-foreground">{t('site.specialties')}</dt>
@@ -71,6 +76,8 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
             </>
           )}
         </dl>
+      </div>
+      <div className="grid gap-10">
         {p.photos.length > 0 && (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {p.photos.map((x) => (
@@ -81,7 +88,7 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
           </ul>
         )}
         <section>
-          <h2>{t('site.services_by', { name: p.name })}</h2>
+          <h2 className="border-b-2 border-foreground pb-2">{t('site.services_by', { name: p.name })}</h2>
           <ul>
             {c.services
               .filter((s) => p.serviceIds.includes(s.id))

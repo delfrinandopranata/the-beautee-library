@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { Spread } from '@/components/page';
 import { Button, Empty, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
@@ -15,7 +16,7 @@ export default function MyPrepaid() {
   const signedIn = session?.user?.kind === 'client';
   const query = useQuery({ queryKey: ['me', 'prepaid'], queryFn: () => get<Entitlements>('/v1/me/prepaid'), enabled: signedIn });
   return (
-    <div className="mx-auto max-w-2xl px-5 py-8">
+    <Spread>
       <PageHeader title={t('fin.my_prepaid')} description={t('fin.my_prepaid_lead')} />
       {session && !signedIn ? (
         <Empty
@@ -37,6 +38,6 @@ export default function MyPrepaid() {
           }
         </Loaded>
       )}
-    </div>
+    </Spread>
   );
 }

@@ -18,6 +18,7 @@ const WHERE: Record<Exclude<Step, Confirmed>, string> = {
   services: '/team/services',
   places: '/team/equipment',
   people: '/team/people',
+  accounts: '/team/people',
   online: '/team/outlet?tab=features',
 };
 /** The server refuses to open an outlet without these. The rest is advice. */
@@ -29,7 +30,7 @@ export function LaunchList() {
 }
 
 function List({ launch: d }: { launch: Launch }) {
-  const { t, date } = useI18n();
+  const { t, date, pick } = useI18n();
   const { timeZone } = useBranch();
   const [saying, setSaying] = useState<Confirmed | null>(null);
   const [asking, setAsking] = useState<'open' | 'closed' | null>(null);
@@ -69,9 +70,11 @@ function List({ launch: d }: { launch: Launch }) {
                 <p className="text-muted-foreground">
                   {s === 'places' && !done && d.missingPlaces.length > 0
                     ? t('settings.places_missing', { list: d.missingPlaces.map((k) => t(`settings.place.${k}` as MessageKey)).join(', ') })
-                    : said
-                      ? t('settings.confirmed_by', { who: said.who, date: date(said.at, timeZone) })
-                      : t(detail)}
+                    : s === 'accounts' && !done && d.unmanned.length > 0
+                      ? t('settings.accounts_missing', { list: d.unmanned.map((x) => pick(x)).join(', ') })
+                      : said
+                        ? t('settings.confirmed_by', { who: said.who, date: date(said.at, timeZone) })
+                        : t(detail)}
                 </p>
               </div>
               {isConfirmed(s) ? (
