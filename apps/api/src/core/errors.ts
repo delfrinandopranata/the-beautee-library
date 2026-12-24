@@ -32,6 +32,7 @@ const DATABASE_CODES = [
   'credit_unavailable',
   'credit_insufficient',
   'points_insufficient',
+  'points_immutable',
   'journal_unbalanced',
   'journal_immutable',
   'invoice_immutable',
