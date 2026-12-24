@@ -7,6 +7,7 @@ import { StateBadge, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { addToCalendar, canShare, copyText, shareLink } from '@/lib/device';
 import { type Bilingual, useI18n } from '@/lib/i18n';
+import { useOnline } from '@/lib/offline';
 import { useAction } from '@/lib/use-action';
 import { bookAgain } from './parts.tsx';
 import { CancelDialog, MoveVisit } from './visit-change.tsx';
@@ -75,6 +76,8 @@ export function VisitView({
   moved?: boolean;
 }) {
   const { t, pick, date, time, zone, priceRange, money, problem } = useI18n();
+  // These windows name the current time, so they close with the page when the connection goes.
+  const online = useOnline();
   const [dialog, setDialog] = useState<'move' | 'cancel' | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const said = useAction({ success: 'account.deposit_sent_done', onDone: onChanged });
@@ -238,7 +241,7 @@ export function VisitView({
       </div>
       <MoveVisit
         visit={v}
-        open={dialog === 'move'}
+        open={dialog === 'move' && online}
         onClose={() => setDialog(null)}
         onChanged={onChanged}
         onMoved={(token) => {
@@ -246,7 +249,7 @@ export function VisitView({
           onToken(token);
         }}
       />
-      <CancelDialog visit={v} open={dialog === 'cancel'} onClose={() => setDialog(null)} onChanged={onChanged} onMove={() => setDialog('move')} />
+      <CancelDialog visit={v} open={dialog === 'cancel' && online} onClose={() => setDialog(null)} onChanged={onChanged} onMove={() => setDialog('move')} />
     </>
   );
 }

@@ -63,6 +63,8 @@ export const site = define({
     'site.team': 'Untuk tim salon',
     'site.update': 'Versi baru siap.',
     'site.update_now': 'Muat sekarang',
+    'site.private_offline': 'Halaman ini perlu koneksi',
+    'site.private_offline_hint': 'Kunjungan dan akun hanya ditampilkan saat terhubung, supaya selalu benar dan tetap pribadi. Halaman ini terbuka lagi begitu koneksi kembali.',
     'site.page_failed': 'Halaman tidak bisa dibuka',
     'site.page_failed_hint': 'Muat ulang halaman ini. Data yang sudah tersimpan tetap aman.',
     'site.reload': 'Muat ulang',
@@ -132,6 +134,9 @@ export const site = define({
     'site.team': 'For the salon team',
     'site.update': 'A new version is ready.',
     'site.update_now': 'Load it now',
+    'site.private_offline': 'This page needs a connection',
+    'site.private_offline_hint':
+      'Visits and accounts are only shown while you are connected, so they are always right and stay private. This page opens again when the connection is back.',
     'site.page_failed': 'This page could not open',
     'site.page_failed_hint': 'Reload the page. Anything already saved is safe.',
     'site.reload': 'Reload',
