@@ -52,7 +52,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
     if (wish) setDialog('move');
   }, [wish]);
   const queries = useDeskVisit(v.id);
-  const reload = () => void queries.refetch();
+  const reload = () => queries.refetch();
   const close = () => setDialog(null);
   const write = can('visits.write');
   const now = Date.now() / 1000;

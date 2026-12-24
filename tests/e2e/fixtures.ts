@@ -18,14 +18,16 @@ export { expect };
 export async function checkPage(page: Page) {
   await page.waitForFunction(() => !document.querySelector('.animate-pulse'));
   // Colours are judged at rest, not halfway through a fade. Endless animations are not waited for.
-  await page.evaluate(() =>
-    Promise.all(
+  // A change of theme or size starts its fades with the next frame, so two frames pass before looking for them.
+  await page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await Promise.all(
       document
         .getAnimations()
         .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))
         .map((a) => a.finished.catch(() => null)),
-    ),
-  );
+    );
+  });
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(
     violations.map(

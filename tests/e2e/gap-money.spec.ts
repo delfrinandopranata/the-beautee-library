@@ -18,7 +18,9 @@ test.describe('reception', () => {
     await storedValue(true);
     await ensureDrawer();
     const manager = await person('manager');
-    const { id: planId } = await manager.post('/v1/plans', {
+    // A membership counts in every outlet, so its plan is the owner's to make.
+    const owner = await person('owner');
+    const { id: planId } = await owner.post('/v1/plans', {
       kind: 'membership',
       nameId: 'Anggota jeda',
       nameEn: 'Paused member',
@@ -28,7 +30,7 @@ test.describe('reception', () => {
       termsId: 'Berlaku 30 hari.',
       termsEn: 'Valid for 30 days.',
     });
-    await manager.post(`/v1/plans/${planId}/state`, { kind: 'membership', state: 'active' });
+    await owner.post(`/v1/plans/${planId}/state`, { kind: 'membership', state: 'active' });
     const v = await doneVisit(await colleague('Jeda Kasir'), 'Nita Paused');
     const clientId = await findClient('Nita Paused');
     await pay((await bill([], { visitId: v.id })).id, 'cash');

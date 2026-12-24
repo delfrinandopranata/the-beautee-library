@@ -83,10 +83,11 @@ export function OutcomeText({ outcome, exempt }: { outcome: Outcome; exempt?: bo
   );
 }
 
-export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { visit: VisitDetail; reason: Reason | null; onClose(): void; onStale(): void }) {
+export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { visit: VisitDetail; reason: Reason | null; onClose(): void; onStale(): Promise<unknown> }) {
   const { t, time, money } = useI18n();
   const b = useBranch();
   const { can } = useSession();
+  const [reloading, setReloading] = useState(false);
   const [reason, setReason] = useState<Reason>('client');
   const [exempt, setExempt] = useState(false);
   const [note, setNote] = useState('');
@@ -118,8 +119,10 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
     } catch (e) {
       // The new amount is loaded and has to be confirmed again.
       if (e instanceof ApiFailure && ['fee_changed', 'stale_version'].includes(e.code)) {
+        setReloading(true);
+        await onStale();
+        setReloading(false);
         setChanged(true);
-        onStale();
       }
     }
   };
@@ -135,7 +138,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
           <Button variant="outline" onClick={onClose}>
             {t('desk.keep_visit')}
           </Button>
-          <Button variant="destructive" type="submit" form="close-form" busy={save.busy} disabled={tooEarly || (exempt && !note.trim())}>
+          <Button variant="destructive" type="submit" form="close-form" busy={save.busy || reloading} disabled={tooEarly || (exempt && !note.trim())}>
             {t(reason === 'no_show' ? 'desk.no_show_save' : 'desk.cancel_save')}
           </Button>
         </>

@@ -30,7 +30,8 @@ export function MoveDialog({
   open: boolean;
   wish: Wish | null;
   onClose(): void;
-  onStale(): void;
+  /** Resolves once the current visit is on screen. */
+  onStale(): Promise<unknown>;
 }) {
   const { t, pick, date: day, time, localDate } = useI18n();
   const b = useBranch();
@@ -41,6 +42,7 @@ export function MoveDialog({
   const [unit, setUnit] = useState('');
   const [start, setStart] = useState<number | null>(null);
   const [reason, setReason] = useState('');
+  const [reloading, setReloading] = useState(false);
   const [trouble, setTrouble] = useState<'taken' | 'stale' | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: choices are set when the dialog opens and stay put when the visit reloads
   useEffect(() => {
@@ -98,8 +100,11 @@ export function MoveDialog({
         setTrouble('taken');
         await times.refetch();
       } else if (e.code === 'stale_version') {
+        // Saving waits until the new version is here, or a quick second press would fail the same way.
+        setReloading(true);
+        await onStale();
+        setReloading(false);
         setTrouble('stale');
-        onStale();
       }
     }
   };
@@ -114,7 +119,7 @@ export function MoveDialog({
       title={t('desk.move')}
       description={t('desk.move_now', { name: v.client?.name ?? v.code, date: day(v.starts, b.timeZone), time: time(v.starts, b.timeZone) })}
       footer={
-        <Button type="submit" form="move-form" busy={save.busy} disabled={!free || same}>
+        <Button type="submit" form="move-form" busy={save.busy || reloading} disabled={!free || same}>
           {start !== null && free && !same ? t('desk.move_save', { date: day(start, b.timeZone, 'short'), time: time(start, b.timeZone) }) : t('desk.move')}
         </Button>
       }

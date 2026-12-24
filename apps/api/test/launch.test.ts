@@ -61,9 +61,10 @@ describe('TBL-005 opening an outlet', () => {
   });
 
   it('names the services that nobody could start, and the visit says why', async () => {
-    const visit = await bookDesk(w, at(3, '10:00'), [pick(w.service.cut, w.staff.rani)]);
-    const id = visit.body.id ?? visit.body.visitId;
-    const read = async () => (await w.manager.get(url(w.branch, `care/visits/${id}`))).body.items[0].signsIn;
+    const booked = await bookDesk(w, at(5, '14:00'), [pick(w.service.cut, w.staff.rani)]);
+    const visit = (await sql('SELECT id FROM visits ORDER BY created_at DESC, id DESC LIMIT 1'))[0].id;
+    expect(booked.status).toBe(201);
+    const read = async () => (await w.manager.get(url(w.branch, `care/visits/${visit}`))).body.items[0].signsIn;
     expect(await read()).toBe(true);
     await sql("DELETE FROM grants WHERE role = 'practitioner'");
     const now = (await w.manager.get(url(w.branch, 'launch'))).body;

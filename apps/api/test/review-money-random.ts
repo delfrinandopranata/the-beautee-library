@@ -243,7 +243,8 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
         const v = ok(await w.desk.post(url(w, `sales/${id}/void-request`), { version: s.version, reason: 'Batal', as: way }));
         ok(await w.manager.post(url(w, `sales/${id}/${way === 'void' ? 'void' : 'write-off'}`), { version: v.version }));
       }
-    } else if (d.chance(0.15)) {
+    } else if (s.state === 'settled' && d.chance(0.15)) {
+      // A sale whose only payment was a refused gift card is still open, so this money would simply pay it.
       const channel = d.one(['qris', 'transfer', 'card']);
       const late = ok(await w.desk.post(url(w, `sales/${id}/late-payment`), { channel, amount: d.whole(1, 9999), reference: reference(), seenInMerchantRecord: true }));
       if (d.chance(0.7)) {
