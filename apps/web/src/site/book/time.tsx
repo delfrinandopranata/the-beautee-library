@@ -17,6 +17,7 @@ export function ChooseTime({
   today,
   query,
   holding,
+  taken,
   onDate,
   onHold,
 }: {
@@ -26,6 +27,8 @@ export function ChooseTime({
   today: string;
   query: UseQueryResult<Availability>;
   holding: number | null;
+  /** Why the last chosen time could not be held. */
+  taken: string | null;
   onDate(d: string): void;
   onHold(start: number): void;
 }) {
@@ -89,12 +92,19 @@ export function ChooseTime({
       </section>
       <section aria-labelledby="hour" className="grid gap-4">
         <div>
-          <h2 id="hour">{t('booking.time')}</h2>
+          <h2 id="hour" tabIndex={-1} className="outline-none">
+            {t('booking.time')}
+          </h2>
           <p className="text-muted-foreground">{t('booking.zone', { branch: b.name, zone: zone(b.timeZone) })}</p>
         </div>
         <p role="status" className="sr-only">
           {query.data && !query.isFetching ? t('booking.times_found', { n: query.data.slots.length, date: localDate(date, 'full') }) : ''}
         </p>
+        {taken && (
+          <Note tone="attention" live>
+            {taken}
+          </Note>
+        )}
         <Loaded query={query} rows={2}>
           {(a) =>
             a.slots.length ? (

@@ -2,7 +2,8 @@ import { CalendarPlus, Lock, Mail, MessageCircle, Phone, X } from 'lucide-react'
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Facts, Loaded, Note } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Badge, Button, Empty, Facts, Note } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
@@ -23,7 +24,9 @@ export default function ClientPage() {
   return (
     <>
       <BackLink to="/team/clients">{t('crm.back')}</BackLink>
-      <Loaded query={q}>{(c) => <Client c={c} />}</Loaded>
+      <LoadedPage query={q} title={t('crm.title')}>
+        {(c) => <Client c={c} />}
+      </LoadedPage>
     </>
   );
 }

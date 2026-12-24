@@ -1,6 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Empty, Loaded } from '@/components/ui';
+import { LoadedPage, Missing } from '@/components/page';
+import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { readPlan, writePlan } from '../book/plan.ts';
 import { type Catalog, duration, type Service, useCatalog, usePrice } from './catalog.ts';
@@ -12,13 +13,13 @@ export default function ServicePage() {
   const q = useCatalog();
   return (
     <Page className="max-w-4xl">
-      <Loaded query={q}>
+      <LoadedPage query={q} title={t('site.nav.services')}>
         {(c) => {
           const s = c.services.find((x) => x.slug === slug);
           return s ? (
             <Detail catalog={c} service={s} />
           ) : (
-            <Empty
+            <Missing
               title={t('site.service_gone')}
               action={
                 <Button asChild>
@@ -27,10 +28,10 @@ export default function ServicePage() {
               }
             >
               {t('site.service_gone_hint')}
-            </Empty>
+            </Missing>
           );
         }}
-      </Loaded>
+      </LoadedPage>
     </Page>
   );
 }
@@ -85,7 +86,7 @@ function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service
             <ul className="mt-2 divide-y divide-border">
               {people.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                  <Link to={`/people/${p.slug}?branch=${branch}`} className="inline-flex min-h-11 items-center gap-2 font-bold underline underline-offset-4">
+                  <Link to={`/people/${p.slug}?branch=${branch}`} className="inline-flex min-h-11 min-w-11 items-center gap-2 font-bold underline underline-offset-4">
                     {p.name}
                   </Link>
                   {c.branch?.onlineBooking && (

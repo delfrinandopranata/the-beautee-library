@@ -43,7 +43,7 @@ export function Agenda({ calendar: c, visits, onVisit }: { calendar: Calendar; v
                 <span className="block text-sm text-muted-foreground">{place ? t('desk.with_at', { staff: staff || t('desk.anyone'), place: place.name }) : staff}</span>
               </span>
             </button>
-            <span className="flex w-full items-center justify-between gap-3 pl-[4.5rem] sm:w-auto sm:pl-0">
+            <span className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 min-[27rem]:pl-[4.5rem] sm:w-auto sm:pl-0">
               <StateBadge state={v.state} deposit={v.depositRequired > 0} />
               {due && can('visits.write') && (
                 <Button variant="outline" busy={checkIn.busy && checkIn.visitId === v.id} onClick={() => checkIn.run(v.id)}>

@@ -22,6 +22,10 @@ export default function ClientMode() {
   const go = useNavigate();
   const base = `/v1/branches/${b.id}/visits/${visitId}/client-care`;
   const q = useClientCare(base);
+  const title = t('care.client.title');
+  useEffect(() => {
+    document.title = `${title} | The Beautee Library`;
+  }, [title]);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -46,7 +50,9 @@ export default function ClientMode() {
               <Wordmark />
               <Preferences />
             </div>
-            <D.Title className="text-4xl">{t('care.client.title')}</D.Title>
+            <D.Title asChild>
+              <h1>{t('care.client.title')}</h1>
+            </D.Title>
             <Loaded query={q}>{(d) => <Parts base={base} care={d} />}</Loaded>
           </div>
           <div className="fixed inset-x-0 bottom-0 border-t border-border bg-card px-5 pb-safe pt-3">

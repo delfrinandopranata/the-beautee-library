@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { BASE, PORT, STATE } from './env.ts';
+import { BASE, GALLERY, GALLERY_PORT, PORT, STATE } from './env.ts';
 
 export default defineConfig({
   testDir: '.',
@@ -9,18 +9,32 @@ export default defineConfig({
   workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // Pictures are renewed on purpose with `pnpm baselines`, never as a side effect of a test run.
+  updateSnapshots: 'none',
+  snapshotPathTemplate: '{testDir}/baselines/{arg}{ext}',
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide' } },
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]],
   use: { baseURL: BASE, locale: 'en-GB', timezoneId: 'America/New_York', trace: 'retain-on-failure', serviceWorkers: 'block' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } } },
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(site|account|phone).*\.spec\.ts/ },
   ],
-  webServer: {
-    command: `node scripts/dev.mjs --port ${PORT} --state "${STATE}/db" --fresh`,
-    cwd: '../..',
-    url: `${BASE}/v1/health`,
-    timeout: 120_000,
-    reuseExistingServer: false,
-    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
-  },
+  webServer: [
+    {
+      // Vite takes the server of a run that ended a moment ago for a live one. This one has its own port, so it skips that check.
+      command: `pnpm --filter @tbl/web exec vite --port ${GALLERY_PORT} --strictPort --bypass-lock`,
+      cwd: '../..',
+      url: GALLERY,
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+    {
+      command: `node scripts/dev.mjs --port ${PORT} --state "${STATE}/db" --fresh`,
+      cwd: '../..',
+      url: `${BASE}/v1/health`,
+      timeout: 120_000,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
+    },
+  ],
 });

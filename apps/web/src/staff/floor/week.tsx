@@ -59,7 +59,7 @@ export function Week({
                         type="button"
                         data-visit={v.code}
                         onClick={() => onVisit(v.id)}
-                        className="flex min-h-9 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary lg:flex-wrap"
+                        className="flex min-h-11 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary lg:flex-wrap"
                       >
                         <span className="tabular font-bold">{time(v.starts, timeZone)}</span>
                         <span className="min-w-0 flex-1 truncate lg:order-last lg:basis-full">{v.client ?? v.code}</span>

@@ -32,7 +32,10 @@ export function Totals({
     <>
       <dl className="tabular grid gap-1.5">
         {rows.map((r) => (
-          <div key={r.key} className={cn('flex items-baseline justify-between gap-4', r.strong && 'border-t border-border pt-1.5 font-bold', r.key === 'due' && 'text-xl')}>
+          <div
+            key={r.key}
+            className={cn('flex flex-wrap items-baseline justify-between gap-x-4', r.strong && 'border-t border-border pt-1.5 font-bold', r.key === 'due' && 'text-xl')}
+          >
             <dt>{r.label}</dt>
             <dd>{r.value < 0 ? `−${idr(-r.value)}` : idr(r.value)}</dd>
           </div>

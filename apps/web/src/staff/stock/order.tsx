@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Confirm, Facts, Field, Loaded, Note, Textarea } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Button, Confirm, Facts, Field, Note, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -15,8 +16,13 @@ import { ReceiveForm } from './receive.tsx';
 export default function OrderPage() {
   const { orderId = '' } = useParams();
   const branch = useBranch();
+  const { t } = useI18n();
   const query = useQuery({ queryKey: ['stock', branch.id, 'order', orderId], queryFn: () => get<Order>(`/v1/branches/${branch.id}/stock/orders/${orderId}`) });
-  return <Loaded query={query}>{(o) => <View o={o} />}</Loaded>;
+  return (
+    <LoadedPage query={query} title={t('stock.purchases')} back={<BackLink to="/team/purchases">{t('stock.purchases')}</BackLink>}>
+      {(o) => <View o={o} />}
+    </LoadedPage>
+  );
 }
 
 function View({ o }: { o: Order }) {
@@ -111,7 +117,7 @@ function View({ o }: { o: Order }) {
             </Section>
           )}
         </div>
-        <aside className="order-first mb-6 lg:order-none">
+        <aside aria-label={t('desk.summary')} className="order-first mb-6 lg:order-none">
           <div className="mb-4">
             <OrderBadge state={o.state} />
           </div>

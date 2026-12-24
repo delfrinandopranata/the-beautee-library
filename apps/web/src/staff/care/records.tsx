@@ -3,6 +3,7 @@ import { LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { LoadedPage } from '@/components/page';
 import { Badge, Button, Choices, Empty, Facts, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { get } from '@/lib/api';
@@ -18,13 +19,20 @@ const KINDS: readonly NoteKind[] = ['formula', 'outcome', 'note'];
 
 /** Private records of one client, opened from a visit or with temporary access. */
 export function Records({ clientId, visitId, page }: { clientId: string; visitId: string | null; page?: boolean }) {
+  const { t } = useI18n();
   const b = useBranch();
   const q = useQuery({
     queryKey: [...workKey(b.id), 'private', 'history', clientId],
     queryFn: () => get<History>(`/v1/branches/${b.id}/care/clients/${clientId}/history`),
     ...PRIVATE,
   });
-  return <Loaded query={q}>{(h) => <Pages h={h} visitId={visitId} page={page ?? false} />}</Loaded>;
+  const show = (h: History) => <Pages h={h} visitId={visitId} page={page ?? false} />;
+  if (!page) return <Loaded query={q}>{show}</Loaded>;
+  return (
+    <LoadedPage query={q} title={t('care.records.title')}>
+      {show}
+    </LoadedPage>
+  );
 }
 
 export default function ClientRecordsPage() {

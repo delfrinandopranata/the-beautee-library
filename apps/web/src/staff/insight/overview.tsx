@@ -248,7 +248,7 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
         <span className="block font-bold">{label}</span>
         {children && <span className="block text-sm text-muted-foreground">{children}</span>}
       </span>
-      <span className="tabular min-h-11 content-center font-bold">{value}</span>
+      <span className="tabular min-h-11 content-center font-bold [&_button]:justify-end">{value}</span>
     </li>
   );
 }

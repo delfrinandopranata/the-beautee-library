@@ -19,7 +19,7 @@ export function SiteShell() {
       <StatusStrip />
       <header className="no-print border-b border-border pt-safe">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
-          <Link to="/" aria-label="The Beautee Library">
+          <Link to="/" aria-label="The Beautee Library" className="flex min-h-11 items-center">
             <Wordmark />
           </Link>
           <div className="flex items-center gap-1">
