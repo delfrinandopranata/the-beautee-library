@@ -1,0 +1,358 @@
+import { useQuery } from '@tanstack/react-query';
+import { addDays } from '@tbl/domain';
+import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Choices, Empty, Field, Loaded, Note, Select, Sheet } from '@/components/ui';
+import { get } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { useToday } from '../stock/parts.tsx';
+import { draft, EntriesEditor, type EntryDraft, entryProblem, usualShift } from './entries.tsx';
+import { type Affected, AffectedVisits, clockText, type Entry, monday, useHours } from './parts.tsx';
+
+interface Cell {
+  date: string;
+  changed: boolean;
+  leave: 'requested' | 'approved' | null;
+  elsewhere: boolean;
+  entries: Entry[];
+}
+interface RosterPerson {
+  id: string;
+  name: string;
+  lastDay: string | null;
+  days: Cell[];
+}
+interface RosterDay {
+  date: string;
+  open: { starts: number; ends: number }[];
+  cover: { starts: number; ends: number; people: number }[];
+}
+interface Roster {
+  dates: RosterDay[];
+  people: RosterPerson[];
+}
+
+export default function RosterPage() {
+  const { t, localDate } = useI18n();
+  const { can } = useSession();
+  const branch = useBranch();
+  const today = useToday();
+  const [from, setFrom] = useState(() => monday(today));
+  const [picked, setPicked] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ person: RosterPerson; cell: Cell } | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [affected, setAffected] = useState<Affected[]>([]);
+  const query = useQuery({ queryKey: ['roster', branch.id, from], queryFn: () => get<Roster>(`/v1/branches/${branch.id}/roster?from=${from}`) });
+  const manage = can('roster.manage');
+  const done = (v: Affected[]) => {
+    setEdit(null);
+    setCopying(false);
+    setAffected(v);
+  };
+  return (
+    <>
+      <PageHeader
+        title={t('people.roster')}
+        description={t('people.roster_hint')}
+        actions={
+          manage && (
+            <Button variant="outline" onClick={() => setCopying(true)}>
+              {t('people.copy_week')}
+            </Button>
+          )
+        }
+      />
+      <AffectedVisits visits={affected} onClose={() => setAffected([])} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="icon" aria-label={t('people.week_before')} onClick={() => setFrom(addDays(from, -7))}>
+          <ChevronLeft aria-hidden />
+        </Button>
+        <h2 className="min-w-44 text-center" aria-live="polite">
+          {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'short') })}
+        </h2>
+        <Button variant="outline" size="icon" aria-label={t('people.week_after')} onClick={() => setFrom(addDays(from, 7))}>
+          <ChevronRight aria-hidden />
+        </Button>
+        {from !== monday(today) && (
+          <Button variant="ghost" onClick={() => setFrom(monday(today))}>
+            {t('people.this_week')}
+          </Button>
+        )}
+      </div>
+      <Loaded query={query}>
+        {(d) => {
+          if (d.people.length === 0)
+            return (
+              <Empty
+                title={t('people.empty')}
+                action={
+                  <Button asChild>
+                    <Link to="/team/people">{t('people.title')}</Link>
+                  </Button>
+                }
+              >
+                {t('people.empty_hint')}
+              </Empty>
+            );
+          const day = picked && d.dates.some((x) => x.date === picked) ? picked : d.dates.some((x) => x.date === today) ? today : from;
+          const open = (person: RosterPerson, cell: Cell) => manage && setEdit({ person, cell });
+          return (
+            <>
+              <OnPhone d={d} day={day} onDay={setPicked} onEdit={manage ? open : null} />
+              <OnDesk d={d} today={today} onEdit={manage ? open : null} />
+            </>
+          );
+        }}
+      </Loaded>
+      {edit && <DayForm {...edit} onClose={() => setEdit(null)} onDone={done} />}
+      {copying && <CopyWeek from={from} onClose={() => setCopying(false)} onDone={done} />}
+    </>
+  );
+}
+
+type EditCell = ((p: RosterPerson, c: Cell) => void) | null;
+
+function OnPhone({ d, day, onDay, onEdit }: { d: Roster; day: string; onDay(v: string): void; onEdit: EditCell }) {
+  const { t, locale, localDate } = useI18n();
+  // Seven full dates would fill half a phone, and the week above already names the month.
+  const short = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+  const info = d.dates.find((x) => x.date === day);
+  return (
+    <div className="lg:hidden">
+      <Choices
+        layout="chips"
+        label={t('common.date')}
+        value={day}
+        onValue={onDay}
+        className="mb-4"
+        options={d.dates.map((x) => ({ value: x.date, label: short.format(new Date(`${x.date}T00:00:00Z`)) }))}
+      />
+      {info && <Cover day={info} className="mb-4" />}
+      <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+        {d.people.map((p) => {
+          const cell = p.days.find((x) => x.date === day);
+          return cell ? (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+              <div>
+                <p className="font-bold">{p.name}</p>
+                <CellText p={p} cell={cell} />
+              </div>
+              {onEdit && (
+                <Button variant="outline" aria-label={t('people.change_day_of', { name: p.name, date: localDate(cell.date) })} onClick={() => onEdit(p, cell)}>
+                  {t('common.edit')}
+                </Button>
+              )}
+            </li>
+          ) : null;
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCell }) {
+  const { t, localDate } = useI18n();
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
+    <section aria-label={t('people.roster')} tabIndex={0} className="hidden overflow-x-auto rounded-xl border border-border bg-card lg:block">
+      <table className="w-full table-fixed border-collapse text-left">
+        <caption className="sr-only">{t('people.roster')}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="w-36 px-3 py-3 align-bottom">
+              {t('common.name')}
+            </th>
+            {d.dates.map((x) => (
+              <th key={x.date} scope="col" className={cn('min-w-28 border-l border-border px-2 py-3 align-bottom', x.date === today && 'bg-secondary')}>
+                {localDate(x.date)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {d.people.map((p) => (
+            <tr key={p.id} className="border-t border-border align-top">
+              <th scope="row" className="px-3 py-3">
+                <Link to={`/team/people/${p.id}`} className="underline-offset-4 hover:underline">
+                  {p.name}
+                </Link>
+              </th>
+              {p.days.map((c) => (
+                <td key={c.date} className={cn('border-l border-border p-0', c.date === today && 'bg-secondary')}>
+                  {onEdit ? (
+                    <button type="button" onClick={() => onEdit(p, c)} className="block min-h-16 w-full px-2 py-3 text-left hover:bg-accent">
+                      <span className="sr-only">{t('people.change_day_of', { name: p.name, date: localDate(c.date) })}</span>
+                      <CellText p={p} cell={c} />
+                    </button>
+                  ) : (
+                    <div className="px-2 py-3">
+                      <CellText p={p} cell={c} />
+                    </div>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+          <tr className="border-t-2 border-border align-top">
+            <th scope="row" className="px-3 py-3">
+              {t('people.cover')}
+            </th>
+            {d.dates.map((x) => (
+              <td key={x.date} className="border-l border-border px-2 py-3">
+                <Cover day={x} />
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function CellText({ p, cell }: { p: RosterPerson; cell: Cell }) {
+  const { t } = useI18n();
+  const { span } = useHours();
+  if (p.lastDay && p.lastDay < cell.date) return <span className="text-sm text-muted-foreground">{t('people.has_left')}</span>;
+  const work = cell.entries.filter((e) => e.kind === 'work');
+  return (
+    <span className="tabular block text-sm">
+      {cell.leave === 'approved' ? (
+        <strong>{t('people.on_leave')}</strong>
+      ) : work.length ? (
+        work.map((e) => (
+          <strong key={e.starts} className="block">
+            {span(e)}
+          </strong>
+        ))
+      ) : (
+        <span className="text-muted-foreground">{t('people.day_off')}</span>
+      )}
+      {cell.leave !== 'approved' &&
+        cell.entries
+          .filter((e) => e.kind === 'break' || e.kind === 'training')
+          .map((e) => (
+            <span key={`${e.kind}${e.starts}`} className="block text-muted-foreground">
+              {t(`people.span.${e.kind === 'break' ? 'break' : 'training'}`, { span: span(e) })}
+            </span>
+          ))}
+      {cell.leave === 'requested' && <span className="block text-attention">{t('people.leave_asked')}</span>}
+      {cell.elsewhere && <span className="block">{t('people.elsewhere')}</span>}
+      {cell.changed && <span className="block italic text-muted-foreground">{t('people.this_day_only')}</span>}
+    </span>
+  );
+}
+
+/** Only the thin spots: an outlet that is open while nobody, or one person, is on. */
+function Cover({ day, className }: { day: RosterDay; className?: string }) {
+  const { t } = useI18n();
+  if (day.open.length === 0) return <p className={cn('text-sm text-muted-foreground', className)}>{t('people.closed')}</p>;
+  const none = day.cover.filter((c) => c.people === 0);
+  const most = Math.max(...day.cover.map((c) => c.people));
+  const least = Math.min(...day.cover.map((c) => c.people));
+  if (none.length === 0) return <p className={cn('text-sm', className)}>{least === most ? t('people.cover_same', { n: most }) : t('people.cover_range', { least, most })}</p>;
+  return (
+    <div className={cn('text-sm', className)}>
+      <Badge tone="attention" icon={TriangleAlert}>
+        {t('people.nobody')}
+      </Badge>
+      {none.map((c) => (
+        <span key={c.starts} className="tabular mt-1 block">
+          {clockText(c.starts)}–{clockText(c.ends)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function DayForm({ person, cell, onClose, onDone }: { person: RosterPerson; cell: Cell; onClose(): void; onDone(v: Affected[]): void }) {
+  const { t, localDate } = useI18n();
+  const branch = useBranch();
+  const start = cell.entries.filter((e) => e.kind !== 'off');
+  const [mode, setMode] = useState<'work' | 'off'>(start.length ? 'work' : 'off');
+  const [entries, setEntries] = useState<EntryDraft[]>(() => (start.length ? start.map(draft) : [usualShift()]));
+  const save = useAction<{ affected: Affected[] }>({ refresh: [['roster'], ['team', branch.id], ['reassign']], onDone: (r) => onDone(r.affected) });
+  const send = (list: Entry[]) =>
+    save.run({
+      path: `/v1/branches/${branch.id}/team/${person.id}/exceptions`,
+      body: { date: cell.date, entries: list.map(({ kind, starts, ends }) => ({ kind, starts, ends })) },
+    });
+  return (
+    <Sheet
+      open
+      onOpenChange={onClose}
+      title={person.name}
+      description={localDate(cell.date, 'full')}
+      footer={
+        <>
+          {cell.changed && (
+            <Button variant="outline" busy={save.busy} onClick={() => send([])}>
+              {t('people.back_to_week')}
+            </Button>
+          )}
+          <Button
+            busy={save.busy}
+            disabled={mode === 'work' && (entries.length === 0 || entryProblem(entries) !== null)}
+            onClick={() => send(mode === 'off' ? [{ kind: 'off', starts: 0, ends: 1440 }] : entries)}
+          >
+            {t('people.save_day')}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-5">
+        {cell.leave && <Note tone="attention">{t(cell.leave === 'approved' ? 'people.leave_on_day' : 'people.leave_asked')}</Note>}
+        <p className="text-muted-foreground">{t('people.day_form_hint')}</p>
+        <Choices<'work' | 'off'>
+          layout="chips"
+          label={t('common.status')}
+          value={mode}
+          onValue={setMode}
+          options={[
+            { value: 'work', label: t('people.working') },
+            { value: 'off', label: t('people.day_off') },
+          ]}
+        />
+        {mode === 'work' && <EntriesEditor entries={entries} onChange={setEntries} />}
+      </div>
+    </Sheet>
+  );
+}
+
+function CopyWeek({ from, onClose, onDone }: { from: string; onClose(): void; onDone(v: Affected[]): void }) {
+  const { t, localDate } = useI18n();
+  const branch = useBranch();
+  const today = useToday();
+  const weeks = Array.from({ length: 12 }, (_, i) => addDays(monday(today), i * 7)).filter((w) => w !== from);
+  const next = addDays(from, 7);
+  const [to, setTo] = useState(weeks.includes(next) ? next : (weeks[0] ?? next));
+  const save = useAction<{ affected: Affected[] }>({ refresh: [['roster'], ['team', branch.id], ['reassign']], onDone: (r) => onDone(r.affected) });
+  const range = (w: string) => t('people.week_range', { from: localDate(w, 'short'), to: localDate(addDays(w, 6), 'short') });
+  return (
+    <Sheet
+      open
+      onOpenChange={onClose}
+      title={t('people.copy_week')}
+      description={t('people.copy_week_hint', { week: range(from) })}
+      footer={
+        <Button busy={save.busy} onClick={() => save.run({ path: `/v1/branches/${branch.id}/roster/copy`, body: { from, to } })}>
+          {t('people.copy_week')}
+        </Button>
+      }
+    >
+      <Field label={t('people.copy_to')} hint={t('people.copy_replaces')}>
+        <Select value={to} onChange={(e) => setTo(e.target.value)}>
+          {weeks.map((w) => (
+            <option key={w} value={w}>
+              {range(w)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </Sheet>
+  );
+}

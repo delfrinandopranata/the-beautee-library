@@ -16,6 +16,7 @@ export interface VisitRow {
   client_id: string | null;
   party_id: string | null;
   series_id: string | null;
+  series_index: number | null;
   source: string;
   state: 'held' | 'confirmed' | 'arrived' | 'in_service' | 'completed' | 'cancelled' | 'expired' | 'no_show';
   starts: number;
@@ -131,6 +132,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
       serviceId: i.service_id,
       title: { id: i.title_id, en: i.title_en },
       staff: i.staff_name,
+      staffId: i.staff_id,
       starts: i.starts,
       ends: i.ends,
       price: i.price,
@@ -179,7 +181,7 @@ export async function moveVisit(
   return {
     starts: placement.start,
     ends: placement.end,
-    events: [visitEvent('visit.moved', v, v.version + 1, { from: v.starts, to: placement.start })],
+    events: [visitEvent('visit.moved', v, v.version + 1, { from: v.starts, to: placement.start, by: ctx.actor.kind })],
     write: [
       revisionGuard(rev),
       guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id} AND state = 'confirmed') = ${v.version}`),

@@ -1,0 +1,88 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { type Notice, useNoticeText } from '@/components/notices';
+import { Badge, Button, Empty, Loaded, Loading } from '@/components/ui';
+import { get } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { useAction } from '@/lib/use-action';
+import { Page, SignInNeeded, useClient } from './parts.tsx';
+
+export default function NoticesPage() {
+  const { t } = useI18n();
+  const { client, loading } = useClient();
+  if (loading)
+    return (
+      <Page>
+        <Loading />
+      </Page>
+    );
+  return client ? <Inbox /> : <SignInNeeded title={t('account.notices')} next="/account/notices" />;
+}
+
+const target = (n: Notice) => (n.kind === 'waitlist_offer' && n.params.offerId ? `/offer/${n.params.offerId}` : n.visitId ? `/visits/${n.visitId}` : null);
+
+function Inbox() {
+  const { t, date, time } = useI18n();
+  const text = useNoticeText();
+  const q = useInfiniteQuery({
+    queryKey: ['my-notices'],
+    queryFn: ({ pageParam }) => get<{ items: Notice[]; next: string | null }>(`/v1/me/notices?limit=30${pageParam ? `&cursor=${pageParam}` : ''}`),
+    initialPageParam: '',
+    getNextPageParam: (p) => p.next,
+  });
+  const { run } = useAction({ refresh: [['notices']], success: null, quiet: true });
+  const seen = useRef('');
+  const newest = q.data?.pages[0]?.items[0];
+  // Opening the page is reading it. The marks stay visible until the next visit.
+  useEffect(() => {
+    if (!newest?.unread || seen.current === newest.id) return;
+    seen.current = newest.id;
+    run({ path: '/v1/me/notices/read', body: { upTo: newest.id } });
+  }, [newest, run]);
+  return (
+    <Page>
+      <PageHeader title={t('account.notices')} />
+      <Loaded query={q}>
+        {({ pages }) => {
+          const items = pages.flatMap((p) => p.items);
+          if (!items.length) return <Empty title={t('account.notices_empty')}>{t('account.notices_empty_hint')}</Empty>;
+          return (
+            <>
+              <ul className="border-t border-border">
+                {items.map((n) => {
+                  const to = target(n);
+                  const zone = n.timeZone ?? 'Asia/Jakarta';
+                  return (
+                    <li key={n.id} className="grid gap-1 border-b border-border py-4">
+                      <p className="flex items-center gap-3 text-sm text-muted-foreground">
+                        <span className="tabular">
+                          {date(n.at, zone)}, {time(n.at, zone)}
+                        </span>
+                        {n.unread && <Badge tone="strong">{t('notice.new')}</Badge>}
+                      </p>
+                      <p>{text(n)}</p>
+                      {to && (
+                        <p>
+                          <Link to={to} className="inline-flex min-h-11 items-center underline underline-offset-4">
+                            {t(n.kind === 'waitlist_offer' ? 'account.offer_see' : 'account.visit_see')}
+                          </Link>
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {q.hasNextPage && (
+                <Button variant="outline" className="mt-4" busy={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+                  {t('account.notices_more')}
+                </Button>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </Page>
+  );
+}

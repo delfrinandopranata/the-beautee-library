@@ -1,0 +1,253 @@
+import { env } from 'cloudflare:workers';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Ctx } from '../src/core/context.ts';
+import { Db } from '../src/core/db.ts';
+import { returnWrites, sellWrites } from '../src/modules/operations/stock.ts';
+import { day, key, member, now, sql, type World, world } from './helpers.ts';
+
+let w: World;
+let supplier: string;
+let otherStock: Awaited<ReturnType<typeof member>>;
+beforeAll(async () => {
+  w = await world();
+  supplier = (await w.stock.post('/v1/stock/suppliers', { name: 'Salon Supply' })).body.id;
+  otherStock = await member('ubud', [{ role: 'stock', branchId: w.other }]);
+});
+
+const at = (path: string, branch = w.branch) => `/v1/branches/${branch}/stock/${path}`;
+let n = 0;
+const product = async (extra: object = {}) => {
+  const r = await w.stock.post('/v1/stock/products', {
+    sku: `SKU-${++n}`,
+    barcode: '',
+    name: `Product ${n}`,
+    kind: 'backbar',
+    baseUnit: 'ml',
+    packSize: 1000,
+    price: null,
+    ...extra,
+  });
+  expect(r.status).toBe(201);
+  return r.body.id as string;
+};
+const shelf = async (productId: string, branch = w.branch) =>
+  (await sql('SELECT COALESCE(SUM(qty), 0) AS q FROM stock_levels WHERE product_id = ? AND branch_id = ?', productId, branch))[0].q as number;
+const opening = async (productId: string, lotCode: string, qty: number, expiresOn: string | null = null, cost: number | null = 100_000) => {
+  const r = await w.manager.post(at(`products/${productId}/opening`), { lotCode, qty, expiresOn, cost });
+  expect(r.status).toBe(201);
+  return r.body.lotId as string;
+};
+const ordered = async (productId: string, qty: number, cost: number) => {
+  const id = (await w.stock.post(at('orders'), { supplierId: supplier, lines: [{ productId, qty, cost }] })).body.id as string;
+  expect((await w.manager.post(at(`orders/${id}/approve`), { version: 1 })).status).toBe(200);
+  return id;
+};
+const context = (): Ctx => ({
+  env,
+  db: new Db(env.DB),
+  actor: { kind: 'system', id: 'system', csrf: '' },
+  requestId: 'test',
+  locale: 'en',
+  now: now(),
+  ip: '',
+  req: new Request('https://salon.test'),
+  setHeader: () => {},
+  defer: () => {},
+});
+const refusal = async (p: Promise<unknown>) =>
+  p.then(
+    () => 'accepted',
+    (e: any) => e.code ?? e.message,
+  );
+
+describe('products', () => {
+  it('finds barcodes, refuses doubles and fixes the unit once stock exists', async () => {
+    const id = await product({ barcode: '899100200' });
+    expect((await w.stock.post('/v1/stock/products', { sku: 'X-9', barcode: '899100200', name: 'Copy', kind: 'supply', baseUnit: 'pc', packSize: 1, price: null })).body.code).toBe(
+      'barcode_taken',
+    );
+    expect((await w.stock.post('/v1/stock/products', { sku: 'X-9', barcode: '', name: 'No price', kind: 'retail', baseUnit: 'pc', packSize: 1, price: null })).status).toBe(422);
+    await opening(id, 'A', 10);
+    const p = { sku: `SKU-${n}`, barcode: '899100200', name: 'Renamed', kind: 'backbar', baseUnit: 'g', packSize: 1000, price: null };
+    expect((await w.stock.put(`/v1/stock/products/${id}`, { product: p, status: 'active', version: 1 })).body.code).toBe('product_in_use');
+    expect((await w.stock.put(`/v1/stock/products/${id}`, { product: { ...p, baseUnit: 'ml' }, status: 'active', version: 1 })).status).toBe(200);
+    expect((await w.stock.put(`/v1/stock/products/${id}`, { product: { ...p, baseUnit: 'ml' }, status: 'active', version: 1 })).body.code).toBe('stale_version');
+  });
+  it('lets the desk look but not change, and hides cost from it', async () => {
+    const id = await product();
+    await opening(id, 'A', 500);
+    const seen = await w.desk.get(at(`products/${id}`));
+    expect(seen.body.lots[0]).toMatchObject({ qty: 500, costPer1000: null });
+    expect(seen.body.moves[0].cost).toBeNull();
+    expect((await w.desk.post(at(`lots/${seen.body.lots[0].id}/remove`), { kind: 'waste', qty: 1, reason: 'x' })).status).toBe(403);
+    expect((await w.finance.get(at('products'))).status).toBe(403);
+    expect((await otherStock.get(at('products'))).status).toBe(403);
+    expect((await w.stock.post(at(`products/${id}/opening`), { lotCode: 'B', qty: 5 })).status).toBe(403);
+  });
+  it('shows what runs low and what expires soon', async () => {
+    const id = await product();
+    await opening(id, 'SOON', 200, day(10));
+    await w.stock.put(at(`products/${id}/reorder`), { qty: 250 });
+    const list = (await w.stock.get(at('products'))).body;
+    expect(list.products.find((p: any) => p.id === id)).toMatchObject({ usable: 200, low: true, nextExpiry: day(10) });
+    expect(list.attention.some((l: any) => l.productId === id && l.code === 'SOON')).toBe(true);
+  });
+});
+
+describe('purchases and receiving', () => {
+  it('records half an order once when the same delivery note arrives twice, then the rest', async () => {
+    const id = await product();
+    const order = await ordered(id, 2000, 400_000);
+    const half = { reference: 'SJ-001', version: 2, lines: [{ productId: id, qty: 1000, cost: 200_000, lotCode: 'L1', expiresOn: day(300) }] };
+    const k = key();
+    const first = await w.stock.post(at(`orders/${order}/receive`), half, k);
+    expect([first.status, first.body.state]).toEqual([201, 'partial']);
+    expect((await w.stock.post(at(`orders/${order}/receive`), half, k)).body).toEqual(first.body);
+    expect((await w.stock.post(at(`orders/${order}/receive`), { ...half, version: 3 })).body.code).toBe('receipt_exists');
+    expect(await shelf(id)).toBe(1000);
+    const over = { reference: 'SJ-002', version: 3, lines: [{ productId: id, qty: 1001, cost: 200_000, lotCode: 'L2' }] };
+    expect((await w.stock.post(at(`orders/${order}/receive`), over)).body.code).toBe('over_receipt');
+    const rest = await w.stock.post(at(`orders/${order}/receive`), { ...over, lines: [{ productId: id, qty: 1000, cost: 300_000, lotCode: 'L2' }] });
+    expect(rest.body.state).toBe('received');
+    const o = (await w.stock.get(at(`orders/${order}`))).body;
+    expect(o.lines[0]).toMatchObject({ received: 2000, due: 0 });
+    expect(o.receipts.map((r: any) => r.total)).toEqual([200_000, 300_000]);
+  });
+  it('two people receiving at once cannot exceed the order', async () => {
+    const id = await product();
+    const order = await ordered(id, 1000, 100_000);
+    const go = (reference: string) =>
+      w.stock.post(at(`orders/${order}/receive`), { reference, version: 2, lines: [{ productId: id, qty: 700, cost: 70_000, lotCode: reference }] });
+    const r = await Promise.all([go('A'), go('B')]);
+    expect(r.map((x) => x.status).sort()).toEqual([201, 409]);
+    expect(await shelf(id)).toBe(700);
+  });
+  it('needs approval by someone else and refuses unapproved deliveries', async () => {
+    const id = await product();
+    const draft = (await w.manager.post(at('orders'), { supplierId: supplier, lines: [{ productId: id, qty: 10, cost: 10 }] })).body.id;
+    expect((await w.stock.post(at(`orders/${draft}/receive`), { reference: 'Z', version: 1, lines: [{ productId: id, qty: 10, cost: 10, lotCode: 'Z' }] })).body.code).toBe(
+      'order_not_approved',
+    );
+    expect((await w.manager.post(at(`orders/${draft}/approve`), { version: 1 })).body.code).toBe('needs_other_person');
+    expect((await w.stock.post(at(`orders/${draft}/approve`), { version: 1 })).status).toBe(403);
+    expect((await w.owner.post(at(`orders/${draft}/approve`), { version: 1 })).status).toBe(200);
+    expect((await otherStock.get(at(`orders/${draft}`, w.other))).status).toBe(404);
+  });
+  it('averages the cost of a lot that is topped up without touching earlier movements', async () => {
+    const id = await product();
+    const order = await ordered(id, 2000, 300_000);
+    const line = (cost: number) => [{ productId: id, qty: 1000, cost, lotCode: 'SAME' }];
+    await w.stock.post(at(`orders/${order}/receive`), { reference: '1', version: 2, lines: line(100_000) });
+    await w.stock.post(at(`orders/${order}/receive`), { reference: '2', version: 3, lines: line(200_000) });
+    const d = (await w.stock.get(at(`products/${id}`))).body;
+    expect(d.lots[0]).toMatchObject({ qty: 2000, costPer1000: 150_000 });
+    expect(d.moves.map((m: any) => m.cost)).toEqual([200_000, 100_000]);
+  });
+});
+
+describe('transfers and counts', () => {
+  it('keeps goods in transit off both shelves and adds up when some are missing', async () => {
+    const id = await product();
+    const lot = await opening(id, 'T', 1000);
+    const t = (await w.stock.post(at('transfers'), { toBranchId: w.other, lines: [{ lotId: lot, qty: 400 }] })).body.id;
+    expect([await shelf(id), await shelf(id, w.other)]).toEqual([600, 0]);
+    expect((await otherStock.get(at('products', w.other))).body.products.find((p: any) => p.id === id)).toMatchObject({ usable: 0, arriving: 400 });
+    // The sender cannot confirm the arrival.
+    expect((await w.stock.post(at(`transfers/${t}/receive`), { lines: [{ lotId: lot, received: 400 }] })).status).toBe(404);
+    const receive = (received: number, reason = '') => otherStock.post(at(`transfers/${t}/receive`, w.other), { reason, lines: [{ lotId: lot, received }] });
+    expect((await receive(401)).body.code).toBe('more_than_sent');
+    expect((await receive(390)).body.code).toBe('reason_required');
+    expect((await receive(390, 'One tube leaked')).status).toBe(200);
+    expect((await receive(390, 'again')).body.code).toBe('transfer_received');
+    expect([await shelf(id), await shelf(id, w.other)]).toEqual([600, 390]);
+    const sums = await sql('SELECT kind, SUM(qty) AS q FROM stock_moves WHERE source = ? GROUP BY kind ORDER BY kind', `transfer:${t}`);
+    expect(sums).toEqual([
+      { kind: 'transfer_in', q: 400 },
+      { kind: 'transfer_out', q: -400 },
+      { kind: 'waste', q: -10 },
+    ]);
+  });
+  it('a recalled lot is excluded from sale, use and transfer everywhere', async () => {
+    const id = await product({ kind: 'retail', price: 50_000, baseUnit: 'pc', packSize: 1 });
+    const lot = await opening(id, 'BAD', 5);
+    expect((await w.stock.post(at(`lots/${lot}/state`), { state: 'recalled', note: 'Supplier notice' })).status).toBe(200);
+    expect((await w.stock.post(at(`lots/${lot}/state`), { state: 'ok', note: 'x' })).status).toBe(403);
+    expect((await w.stock.post(at(`lots/${lot}/state`), { state: 'quarantine', note: 'x' })).status).toBe(409);
+    expect((await w.stock.get(at('products'))).body.products.find((p: any) => p.id === id)).toMatchObject({ usable: 0, held: 5 });
+    expect(await refusal(sellWrites(context(), w.branch, [{ productId: id, quantity: 1 }], { kind: 'invoice', id: 'recall' }))).toBe('stock_insufficient');
+    expect((await w.stock.post(at('transfers'), { toBranchId: w.other, lines: [{ lotId: lot, qty: 1 }] })).body.code).toBe('lot_unavailable');
+    // Even a write prepared before the recall is refused by the database.
+    await expect(
+      sql("INSERT INTO stock_moves (id, branch_id, product_id, lot_id, qty, kind, source, actor) VALUES ('m1', ?, ?, ?, -1, 'consume', 'x', 'x')", w.branch, id, lot),
+    ).rejects.toThrow(/lot_unavailable/);
+  });
+  it('counts blind and lets only another person approve the difference', async () => {
+    const id = await product();
+    const lot = await opening(id, 'C', 100);
+    const sheet = (await w.stock.get(at('count-sheet'))).body.lots.find((l: any) => l.lotId === lot);
+    expect(sheet).toBeTruthy();
+    expect(Object.keys(sheet)).not.toContain('qty');
+    const c = (await w.manager.post(at('counts'), { lines: [{ lotId: lot, counted: 90 }], reason: 'Monthly' })).body;
+    expect(c.differences).toBe(1);
+    // Ten more leave the shelf after the count and must stay counted.
+    await w.stock.post(at(`lots/${lot}/remove`), { kind: 'waste', qty: 10, reason: 'Spilled' });
+    expect((await w.manager.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).body.code).toBe('needs_other_person');
+    expect(await shelf(id)).toBe(90);
+    expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).status).toBe(200);
+    expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).body.code).toBe('already_decided');
+    expect(await shelf(id)).toBe(80);
+  });
+});
+
+describe('selling from checkout', () => {
+  const sell = async (ctx: Ctx, productId: string, quantity: number, id: string) =>
+    ctx.db.write(await sellWrites(ctx, w.branch, [{ productId, quantity }], { kind: 'invoice', id }));
+  it('takes the lot that expires first, skips expired ones and never goes below zero', async () => {
+    const id = await product({ kind: 'retail', price: 90_000, packSize: 250 });
+    await opening(id, 'LATE', 500, day(200), 120_000);
+    await opening(id, 'EARLY', 250, day(20), 50_000);
+    await opening(id, 'PAST', 500, day(-3));
+    await sell(context(), id, 2, 's1');
+    const moves = await sql("SELECT l.code, m.qty, m.cost FROM stock_moves m JOIN lots l ON l.id = m.lot_id WHERE m.source = 'invoice:s1' ORDER BY l.code");
+    expect(moves).toEqual([
+      { code: 'EARLY', qty: -250, cost: 50_000 },
+      { code: 'LATE', qty: -250, cost: 60_000 },
+    ]);
+    expect(await refusal(sell(context(), id, 2, 's2'))).toBe('stock_insufficient');
+    // Two tills reach for the last one: both prepared, one commits.
+    const a = context();
+    const b = context();
+    const [x, y] = [
+      await sellWrites(a, w.branch, [{ productId: id, quantity: 1 }], { kind: 'invoice', id: 's3' }),
+      await sellWrites(b, w.branch, [{ productId: id, quantity: 1 }], { kind: 'invoice', id: 's4' }),
+    ];
+    const done = await Promise.allSettled([a.db.write(x), b.db.write(y)]);
+    expect(done.filter((d) => d.status === 'fulfilled')).toHaveLength(1);
+    expect(await shelf(id)).toBe(500);
+  });
+  it('refuses products that are not for sale', async () => {
+    const id = await product();
+    await opening(id, 'A', 1000);
+    expect(await refusal(sellWrites(context(), w.branch, [{ productId: id, quantity: 1 }], { kind: 'invoice', id: 'q' }))).toBe('product_not_for_sale');
+  });
+  it('returns to the original lots and never more than was sold', async () => {
+    const id = await product({ kind: 'retail', price: 90_000, baseUnit: 'pc', packSize: 1 });
+    await opening(id, 'R1', 1, day(20));
+    await opening(id, 'R2', 5, day(90));
+    await sell(context(), id, 3, 'r1');
+    const back = async (quantity: number, refund: string) => {
+      const ctx = context();
+      await ctx.db.write(await returnWrites(ctx, w.branch, [{ productId: id, quantity }], { kind: 'refund', id: refund, sale: { kind: 'invoice', id: 'r1' } }));
+    };
+    await back(2, 'f1');
+    expect(await shelf(id)).toBe(5);
+    expect(await refusal(back(2, 'f2'))).toBe('return_exceeds_sale');
+    const [a, b] = [context(), context()];
+    const writes = await Promise.all(
+      [a, b].map((c, i) => returnWrites(c, w.branch, [{ productId: id, quantity: 1 }], { kind: 'refund', id: `p${i}`, sale: { kind: 'invoice', id: 'r1' } })),
+    );
+    const done = await Promise.allSettled([a.db.write(writes[0]!), b.db.write(writes[1]!)]);
+    expect(done.filter((d) => d.status === 'fulfilled')).toHaveLength(1);
+    expect(await shelf(id)).toBe(6);
+  });
+});

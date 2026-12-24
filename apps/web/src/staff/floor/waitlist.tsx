@@ -1,0 +1,254 @@
+import { useQuery } from '@tanstack/react-query';
+import { addDays } from '@tbl/domain';
+import { Ellipsis, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Loading, Menu, MenuItem, Note, Sheet } from '@/components/ui';
+import { TimeChoices } from '@/components/visits';
+import { WishFields, WishText, type WishValue, wishProblem } from '@/components/wish';
+import { ApiFailure, get } from '@/lib/api';
+import { type Bilingual, useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { later, type Selection, type Slot, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
+import { onSubmit, type Person, PersonPicker, personBody, personReady } from './lookup.tsx';
+import { ServicePicker } from './services.tsx';
+
+interface Entry extends WishValue {
+  id: string;
+  client: string;
+  services: Bilingual[];
+  staff: string | null;
+  state: 'waiting' | 'offered';
+  at: number;
+  version: number;
+  offer: { id: string; starts: number; expiresAt: number } | null;
+}
+
+export default function WaitlistPage() {
+  const { t } = useI18n();
+  const b = useBranch();
+  const { can } = useSession();
+  const [adding, setAdding] = useState(false);
+  const list = useQuery({ queryKey: ['waitlist', b.id], queryFn: () => get<{ items: Entry[] }>(`/v1/branches/${b.id}/waitlist`), refetchInterval: 60_000 });
+  return (
+    <div className="max-w-4xl">
+      <PageHeader
+        title={t('desk.waitlist')}
+        description={t('desk.waitlist_hint')}
+        actions={
+          can('visits.write') && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> {t('desk.waitlist_add')}
+            </Button>
+          )
+        }
+      />
+      <Loaded query={list}>
+        {({ items }) =>
+          items.length ? (
+            <ol className="border-t border-border">
+              {items.map((e, n) => (
+                <EntryRow key={e.id} entry={e} place={n + 1} />
+              ))}
+            </ol>
+          ) : (
+            <Empty title={t('desk.waitlist_empty')}>{t('desk.waitlist_empty_hint')}</Empty>
+          )
+        }
+      </Loaded>
+      <AddEntry open={adding} onClose={() => setAdding(false)} />
+    </div>
+  );
+}
+
+function EntryRow({ entry: e, place }: { entry: Entry; place: number }) {
+  const { t, pick, date, time } = useI18n();
+  const b = useBranch();
+  const { can } = useSession();
+  const [offering, setOffering] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const act = useAction({ refresh: [['waitlist', b.id]], onDone: () => setRemoving(false) });
+  const o = e.offer;
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3">
+      <span className="tabular w-8 shrink-0 text-muted-foreground">{place}</span>
+      <span className="min-w-0 flex-1 basis-64">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-bold">{e.client}</span>
+          {o && <Badge tone="attention">{t('desk.offer_until', { time: time(o.expiresAt, b.timeZone) })}</Badge>}
+        </span>
+        <span className="block">
+          {e.services.map(pick).join(', ')}
+          {e.staff ? ` (${e.staff})` : ''}
+        </span>
+        <span className="block text-sm text-muted-foreground">
+          <WishText value={e} />
+        </span>
+        {o && <span className="tabular block text-sm font-bold">{t('desk.offered', { date: date(o.starts, b.timeZone), time: time(o.starts, b.timeZone) })}</span>}
+      </span>
+      {can('visits.write') && (
+        <span className="flex gap-2">
+          {o ? (
+            <Button variant="outline" busy={act.busy} onClick={() => act.run({ path: `/v1/branches/${b.id}/offers/${o.id}/decline` })}>
+              {t('desk.offer_declined')}
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setOffering(true)}>
+              {t('desk.offer')}
+            </Button>
+          )}
+          <Menu
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={t('desk.queue_more', { name: e.client })}>
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            <MenuItem onSelect={() => setRemoving(true)}>{t('desk.waitlist_remove')}</MenuItem>
+          </Menu>
+        </span>
+      )}
+      <Confirm
+        open={removing}
+        onOpenChange={setRemoving}
+        title={t('desk.waitlist_remove_title', { name: e.client })}
+        body={t('desk.waitlist_remove_body')}
+        action={t('desk.waitlist_remove')}
+        busy={act.busy}
+        onConfirm={() => act.run({ path: `/v1/branches/${b.id}/waitlist/${e.id}/close` })}
+      />
+      {offering && <OfferDialog entry={e} onClose={() => setOffering(false)} />}
+    </li>
+  );
+}
+
+const SKIP = ['unreachable', 'does_not_fit', 'agreed_by_phone'] as const;
+
+/** Offer one free time. It is not reserved until the client accepts. */
+function OfferDialog({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const today = useToday();
+  const [date, setDate] = useState(later(e.dateFrom, today));
+  const [start, setStart] = useState<number | null>(null);
+  const [skip, setSkip] = useState<(typeof SKIP)[number] | null>(null);
+  const [behind, setBehind] = useState(false);
+  const times = useQuery({
+    queryKey: ['waitlist', b.id, e.id, 'times', date],
+    queryFn: () => get<{ slots: Slot[] }>(`/v1/branches/${b.id}/waitlist/${e.id}/times?date=${date}`),
+    enabled: Boolean(date),
+  });
+  const save = useAction({
+    refresh: [
+      ['waitlist', b.id],
+      ['handoffs', b.id],
+    ],
+    success: 'desk.offer_made',
+    onDone: onClose,
+  });
+  const submit = () =>
+    save.runAsync({ path: `/v1/branches/${b.id}/waitlist/${e.id}/offer`, body: { start, version: e.version, skipReason: skip ?? '' } }).catch((x) => {
+      if (x instanceof ApiFailure && x.code === 'earlier_in_line') setBehind(true);
+      else void times.refetch();
+    });
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      side="center"
+      title={t('desk.offer_title', { name: e.client })}
+      description={t('desk.offer_hint')}
+      footer={
+        <Button busy={save.busy} disabled={start === null || (behind && !skip)} onClick={submit}>
+          {t('desk.offer_save')}
+        </Button>
+      }
+    >
+      <div className="grid gap-5">
+        <Field label={t('common.date')} className="max-w-56">
+          <Input
+            type="date"
+            min={later(e.dateFrom, today)}
+            max={e.dateTo}
+            value={date}
+            onChange={(x) => {
+              setDate(x.target.value);
+              setStart(null);
+            }}
+          />
+        </Field>
+        {times.isPending ? (
+          <Loading rows={1} />
+        ) : times.error ? (
+          <Failed error={times.error} onRetry={() => times.refetch()} />
+        ) : times.data?.slots.length ? (
+          <TimeChoices label={t('desk.free_times')} starts={times.data.slots.map((s) => s.start)} zone={b.timeZone} value={start} onValue={setStart} />
+        ) : (
+          <Note live>{t('desk.offer_no_times')}</Note>
+        )}
+        {behind && (
+          <div className="grid gap-2">
+            <Note tone="attention" live>
+              {t('desk.offer_behind')}
+            </Note>
+            <Choices<(typeof SKIP)[number]> label={t('common.reason')} value={skip} onValue={setSkip} options={SKIP.map((s) => ({ value: s, label: t(`desk.offer_skip.${s}`) }))} />
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function AddEntry({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { t, locale } = useI18n();
+  const b = useBranch();
+  const today = useToday();
+  const catalog = useDeskCatalog();
+  const [person, setPerson] = useState<Person | null>(null);
+  const [selections, setSelections] = useState<Selection[]>([]);
+  const [wish, setWish] = useState<WishValue>(() => freshWish(today));
+  const [agreed, setAgreed] = useState(false);
+  const save = useAction({ refresh: [['waitlist', b.id], ...visitLists(b.id)], success: 'desk.waitlist_added', onDone: onClose });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: start fresh each time the panel opens
+  useEffect(() => {
+    if (!open) return;
+    setPerson(null);
+    setSelections([]);
+    setWish(freshWish(today));
+    setAgreed(false);
+  }, [open]);
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      wide
+      title={t('desk.waitlist_add')}
+      footer={
+        <Button
+          type="submit"
+          form="waitlist-form"
+          busy={save.busy}
+          disabled={!personReady(person) || !agreed || wishProblem(wish) !== null || !selectionReady(selections, catalog.data?.services ?? [])}
+        >
+          {t('desk.waitlist_save')}
+        </Button>
+      }
+    >
+      <form
+        id="waitlist-form"
+        className="grid gap-6"
+        onSubmit={onSubmit(
+          () => personReady(person) && save.run({ path: `/v1/branches/${b.id}/waitlist`, body: { ...personBody(person), selections, ...wish, contactOk: true, locale } }),
+        )}
+      >
+        <PersonPicker value={person} onValue={setPerson} contactNeeded />
+        <ServicePicker value={selections} onValue={setSelections} />
+        <WishFields value={wish} onValue={setWish} min={today} />
+        <Checkbox label={t('desk.waitlist_agreed')} hint={t('desk.waitlist_agreed_hint')} checked={agreed} onCheckedChange={(x) => setAgreed(x === true)} />
+      </form>
+    </Sheet>
+  );
+}
+
+const freshWish = (today: string): WishValue => ({ dateFrom: today, dateTo: addDays(today, 6), minuteFrom: 0, minuteTo: 1440, weekdays: [0, 1, 2, 3, 4, 5, 6] });

@@ -1,0 +1,149 @@
+import { bookVisit, colleague, enter, startVisit } from './care-scene.ts';
+import { as, salon } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { api } from './ops-helpers.ts';
+
+const outlet = () => `/v1/branches/${salon().branch}`;
+const newProduct = async (name: string, sku: string, qty: number, more: object = {}) => {
+  const id = (await (await api('stock')).post('/v1/stock/products', { sku, barcode: '', name, kind: 'backbar', baseUnit: 'ml', packSize: 1000, price: null, ...more }))
+    .id as string;
+  if (qty) await (await api('manager')).post(`${outlet()}/stock/products/${id}/opening`, { lotCode: `${sku}-A`, qty, cost: 100_000 });
+  return id;
+};
+
+test('a product is added, ordered, approved by someone else and received in part', async ({ browser }) => {
+  await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Uji Jaya', contact: '', terms: '' });
+  const keeper = await browser.newContext(as('stock'));
+  const stock = await keeper.newPage();
+  await stock.goto('/team/stock');
+  await stock.getByRole('button', { name: 'Add product' }).click();
+  const form = stock.getByRole('dialog');
+  await form.getByLabel('Name').fill('Sampo uji 250 ml');
+  await form.getByLabel('Product code').fill('E2E-250');
+  await form.getByLabel('Barcode').fill('8990001112223');
+  await form.getByLabel('Pack size').fill('250');
+  await form.getByLabel('Selling price').fill('185000');
+  await checkPage(stock);
+  await form.getByRole('button', { name: 'Add product' }).click();
+  await expect(stock.getByRole('heading', { name: 'Sampo uji 250 ml' })).toBeVisible();
+
+  await stock.goto('/team/purchases');
+  await stock.getByRole('button', { name: 'New order' }).click();
+  const order = stock.getByRole('dialog');
+  await order.getByLabel('Supplier').selectOption({ label: 'Toko Uji Jaya' });
+  // A scanner types the barcode and ends with Enter.
+  await order.getByLabel('Add a product').fill('8990001112223');
+  await order.getByLabel('Add a product').press('Enter');
+  await order.getByLabel(/Quantity: full packs/).fill('10');
+  await order.getByLabel('Cost for this quantity').fill('900000');
+  await order.getByRole('button', { name: 'Save order' }).click();
+  await expect(stock.getByText('This order is waiting for another manager or the owner')).toBeVisible();
+  await expect(stock.getByRole('button', { name: 'Approve order' })).toHaveCount(0);
+  const url = stock.url();
+  await checkPage(stock);
+
+  const boss = await browser.newContext(as('manager'));
+  const manager = await boss.newPage();
+  await manager.goto(url);
+  await manager.getByRole('button', { name: 'Approve order' }).click();
+  await expect(manager.getByText('Approved', { exact: true })).toBeVisible();
+
+  await stock.reload();
+  await stock.getByRole('button', { name: 'Record a delivery' }).click();
+  const box = stock.getByRole('dialog');
+  await box.getByLabel('Delivery note number').fill('SJ-E2E-1');
+  const packs = box.getByLabel(/What arrived: full packs/);
+  await packs.fill('11');
+  await expect(box.getByText('That is more than was ordered.')).toBeVisible();
+  await expect(box.getByRole('button', { name: 'Save what arrived' })).toBeDisabled();
+  await packs.fill('5');
+  await box.getByLabel('Lot number').fill('LOT-5');
+  await checkPage(stock);
+  await box.getByRole('button', { name: 'Save what arrived' }).click();
+  await expect(stock.getByText('Partly delivered')).toBeVisible();
+  await expect(stock.getByText('Still due: 5 packs')).toBeVisible();
+
+  // The same delivery note a second time adds nothing.
+  await stock.getByRole('button', { name: 'Record a delivery' }).click();
+  await box.getByLabel('Delivery note number').fill('SJ-E2E-1');
+  await packs.fill('5');
+  await box.getByLabel('Lot number').fill('LOT-5');
+  await box.getByRole('button', { name: 'Save what arrived' }).click();
+  await expect(stock.getByText('This delivery note was already recorded. Nothing was added twice.').first()).toBeVisible();
+  await stock.goto('/team/stock');
+  await stock.getByLabel('Find a product').fill('E2E-250');
+  await expect(stock.getByRole('link', { name: /Sampo uji 250 ml/ })).toContainText(/1[.,]250 ml/);
+  await keeper.close();
+  await boss.close();
+});
+
+test('a counted difference changes the stock only after someone else accepts it', async ({ browser }) => {
+  const id = await newProduct('Toner hitung', 'E2E-CNT', 1000);
+  const keeper = await browser.newContext(as('stock'));
+  const stock = await keeper.newPage();
+  await stock.goto('/team/counts');
+  await stock.getByRole('button', { name: 'Start counting' }).click();
+  await stock.getByLabel('Find a product or lot').fill('E2E-CNT');
+  await expect(stock.getByText(/1[.,]000 ml on record/)).toHaveCount(0);
+  await stock.getByLabel(/in an open pack/).fill('965');
+  await checkPage(stock);
+  await stock.getByRole('button', { name: 'Hand in count' }).click();
+  await expect(stock.getByText('1 lot differs from the records.')).toBeVisible();
+  await expect(stock.getByRole('button', { name: 'Check differences' })).toHaveCount(0);
+
+  const boss = await browser.newContext(as('manager'));
+  const manager = await boss.newPage();
+  await manager.goto('/team/counts');
+  await manager.getByRole('button', { name: 'Check differences' }).first().click();
+  const sheet = manager.getByRole('dialog');
+  await expect(sheet.getByText('35 ml missing')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Accept and adjust stock' })).toBeDisabled();
+  await sheet.getByLabel('Explanation').fill('Tumpah saat dibuka');
+  await checkPage(manager);
+  await sheet.getByRole('button', { name: 'Accept and adjust stock' }).click();
+  await expect(manager.getByText('Accepted').first()).toBeVisible();
+  await manager.goto(`/team/stock/${id}`);
+  await expect(manager.getByText('965 ml ready to use in this outlet')).toBeVisible();
+  await expect(manager.getByText('Adjusted to a count')).toBeVisible();
+  await keeper.close();
+  await boss.close();
+});
+
+test.describe('as manager', () => {
+  test.use(as('manager'));
+  test('a recalled lot leaves the usable stock at once', async ({ page }) => {
+    const id = await newProduct('Serum tarik', 'E2E-RCL', 500);
+    await page.goto(`/team/stock/${id}`);
+    await expect(page.getByText('500 ml ready to use in this outlet')).toBeVisible();
+    await page.getByRole('button', { name: 'Hold or recall' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByText('Recalled', { exact: true }).click();
+    await sheet.getByLabel('Reason').fill('Surat penarikan dari pabrik');
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('0 ml ready to use in this outlet')).toBeVisible();
+    await page.goto('/team/stock');
+    await expect(page.getByText('Serum tarik').first()).toBeVisible();
+    await checkPage(page);
+  });
+});
+
+test('a practitioner corrects what a service really used', async ({ page }) => {
+  const id = await newProduct('Developer pakai', 'E2E-USE', 1000);
+  await (await api('stock')).post(`/v1/services/${salon().service.brows}/recipes`, { basedOn: 0, lines: [{ productId: id, qty: 35, stageKind: 'hands_on' }] });
+  const who = await colleague('Tari Bahan');
+  const visit = await bookVisit('brows', who.staffId, 'Sari Bahan');
+  await startVisit(who.api, visit);
+  await enter(page, who.api);
+  await page.goto(`/team/usage/${visit.id}`);
+  await expect(page.getByText('Usually 35 ml')).toBeVisible();
+  await page.getByLabel('Used', { exact: true }).fill('40');
+  await page.getByLabel('Thrown away', { exact: true }).fill('5');
+  await expect(page.getByRole('button', { name: 'Save what was used' })).toBeDisabled();
+  await page.getByLabel('Why was it thrown away?').fill('Tersisa di mangkuk');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Save what was used' }).click();
+  await expect(page.getByText('Recorded', { exact: true })).toBeVisible();
+  const { lots } = await (await api('stock')).get(`${outlet()}/stock/products/${id}`);
+  expect(lots[0].qty).toBe(955);
+});

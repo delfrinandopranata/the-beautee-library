@@ -1,0 +1,192 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { CircleAlert, TabletSmartphone, UserRoundCheck } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Empty, Facts, Loaded, Note, TabPanel, Tabs } from '@/components/ui';
+import { StateBadge } from '@/components/visits';
+import { ApiFailure } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useWork, type Work, workKey } from './data.ts';
+import { Handoff } from './handoff.tsx';
+import { OfferPanel } from './offers.tsx';
+import { Back, Section } from './parts.tsx';
+import { PhotoPanel } from './photos.tsx';
+import { ReadyPanel } from './ready.tsx';
+import { Records } from './records.tsx';
+import { StageBoard } from './stages.tsx';
+
+export default function WorkPage() {
+  const { visitId = '' } = useParams();
+  const { t } = useI18n();
+  const { can } = useSession();
+  const q = useWork(visitId);
+  // A visit that was handed on also disappears from a screen that is already open.
+  if (q.error instanceof ApiFailure && (q.error.status === 403 || q.error.status === 404))
+    return (
+      <Empty
+        title={t('care.gone')}
+        action={
+          can('visits.own') && (
+            <Button asChild variant="outline">
+              <Link to="/team/my-day">{t('care.day.title')}</Link>
+            </Button>
+          )
+        }
+      >
+        {t('care.gone_hint')}
+      </Empty>
+    );
+  return <Loaded query={q}>{(w) => <Screen key={w.id} w={w} receivedAt={q.dataUpdatedAt} />}</Loaded>;
+}
+
+function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {
+  const { t, time, date } = useI18n();
+  const { can } = useSession();
+  const b = useBranch();
+  const queries = useQueryClient();
+  const [tab, setTab] = useState('work');
+  const photos = w.privateOpen && w.photos.state === 'on';
+  const open = ['confirmed', 'arrived', 'in_service'].includes(w.state);
+  const panel = (
+    <div className="grid gap-10">
+      <About w={w} />
+      {(w.state === 'confirmed' || w.state === 'arrived' || w.checks.some((c) => c.status !== 'ok')) && w.checks.length > 0 && <ReadyPanel w={w} />}
+      <StageBoard w={w} receivedAt={receivedAt} />
+      {(w.state === 'arrived' || w.state === 'in_service' || w.changes.length > 0) && <OfferPanel w={w} />}
+      {w.state === 'completed' && <Afterwards w={w} />}
+    </div>
+  );
+  return (
+    <>
+      <PageHeader
+        back={can('visits.own') ? <Back to="/team/my-day">{t('care.day.title')}</Back> : undefined}
+        title={w.client ?? t('care.no_name')}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="tabular">
+              {date(w.starts, w.timeZone)}, {time(w.starts, w.timeZone)}–{time(w.ends, w.timeZone)}
+            </span>
+            <StateBadge state={w.state} />
+            {w.correctiveOf && <Badge>{t('care.corrective')}</Badge>}
+          </span>
+        }
+        actions={
+          open && (
+            <>
+              <Handoff w={w} />
+              <Button asChild variant="outline">
+                <Link to={`/team/care/${w.id}/client`} onClick={() => queries.removeQueries({ queryKey: [...workKey(b.id), 'private'] })}>
+                  <TabletSmartphone aria-hidden /> {t('care.client.give')}
+                </Link>
+              </Button>
+            </>
+          )
+        }
+      />
+      {!w.mine && w.supervisor && (
+        <Note className="mb-6">{t('care.supervising', { names: [...new Set(w.items.map((i) => i.staff).filter(Boolean))].join(', ') || t('common.none') })}</Note>
+      )}
+      {w.privateOpen && w.clientId ? (
+        <Tabs
+          label={t('care.tabs')}
+          value={tab}
+          onValue={setTab}
+          tabs={[
+            { value: 'work', label: t('care.tab.work') },
+            { value: 'records', label: t('care.tab.records') },
+            ...(photos ? [{ value: 'photos', label: t('care.tab.photos') }] : []),
+          ]}
+        >
+          <TabPanel value="work" className="outline-none">
+            {panel}
+          </TabPanel>
+          <TabPanel value="records" className="outline-none">
+            <Records clientId={w.clientId} visitId={w.state === 'confirmed' ? null : w.id} />
+          </TabPanel>
+          {photos && (
+            <TabPanel value="photos" className="outline-none">
+              <PhotoPanel clientId={w.clientId} visitId={w.id} allowed={w.photos.allowed} />
+            </TabPanel>
+          )}
+        </Tabs>
+      ) : (
+        panel
+      )}
+    </>
+  );
+}
+
+const PREFERENCES = ['products', 'communication', 'accessibility', 'quiet', 'other'] as const;
+/** What the client told the salon about how they like to be looked after. */
+export function usePreferences(list: readonly { key: string; value: string }[]) {
+  const { t } = useI18n();
+  return PREFERENCES.flatMap((key) => {
+    const value = list.find((p) => p.key === key)?.value;
+    return value ? [{ key, label: t(`care.preference.${key}`), value: key === 'quiet' ? t('common.yes') : value }] : [];
+  });
+}
+
+function About({ w }: { w: Work }) {
+  const { t, pick, time } = useI18n();
+  const preferences = usePreferences(w.preferences);
+  const last = w.handoffs.at(-1);
+  return (
+    <div className="grid gap-4">
+      <Facts
+        items={[
+          { key: 'services', label: t('care.services'), value: w.items.map((i) => pick(i.title) + (w.items.length > 1 && i.staff ? ` (${i.staff})` : '')).join(', ') },
+          ...(w.units.length ? [{ key: 'units', label: t('care.units'), value: w.units.map((u) => u.name).join(', ') }] : []),
+          ...(w.nextAt ? [{ key: 'next', label: t('care.next_guest'), value: <span className="tabular">{time(w.nextAt, w.timeZone)}</span> }] : []),
+          ...preferences.map((p) => ({ key: p.key, label: p.label, value: p.value })),
+          ...(w.requestNote ? [{ key: 'note', label: t('care.request_label'), value: w.requestNote }] : []),
+        ]}
+      />
+      {w.units
+        .filter((u) => u.waiting || u.condition === 'fault')
+        .map((u) => (
+          <Note
+            key={u.id}
+            tone="attention"
+            action={
+              <Button asChild variant="outline">
+                <Link to="/team/resets">{t('care.reset.open')}</Link>
+              </Button>
+            }
+          >
+            {t(u.condition === 'fault' ? 'care.unit_broken' : 'care.unit_waiting', { unit: u.name })}
+          </Note>
+        ))}
+      {last && <Note title={t('care.handover_line', { from: last.fromName ?? t('common.none'), to: last.toName })}>{last.note || t('care.handover_no_note')}</Note>}
+      {w.overrides[0] && (
+        <p className="flex items-start gap-2 text-attention">
+          <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+          {t('care.override.line', { name: w.overrides[0].person ?? '', reason: w.overrides[0].reason })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Afterwards({ w }: { w: Work }) {
+  const { t, pick, date } = useI18n();
+  const items = w.aftercare.filter((a) => pick(a.text) || a.rebook);
+  return (
+    <Section title={t('care.after.title')} hint={t('care.after.sent')}>
+      {items.length === 0 && <p className="text-muted-foreground">{t('care.after.none')}</p>}
+      {items.map((a) => (
+        <div key={a.itemId} className="grid gap-1 border-t border-border pt-3">
+          <h3>{pick(a.title)}</h3>
+          {pick(a.text) && <p className="max-w-prose whitespace-pre-line">{pick(a.text)}</p>}
+          {a.rebook && (
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <UserRoundCheck className="size-5 shrink-0" aria-hidden />
+              {t('care.after.return', { from: date(a.rebook.from, w.timeZone, 'short'), to: date(a.rebook.to, w.timeZone, 'short') })}
+            </p>
+          )}
+        </div>
+      ))}
+    </Section>
+  );
+}

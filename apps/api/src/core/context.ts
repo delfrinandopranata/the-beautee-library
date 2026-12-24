@@ -24,6 +24,8 @@ export type Actor =
       /** Present when this person also delivers services. */
       staffId: string | null;
       grants: Grant[];
+      /** The workspace on this device is hidden until the person proves who they are again. */
+      locked: boolean;
       csrf: string;
     }
   | { kind: 'system'; id: string; csrf: string };

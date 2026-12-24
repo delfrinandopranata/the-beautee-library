@@ -53,7 +53,7 @@ export interface SessionView {
   user:
     | null
     | { kind: 'client'; name: string; clientId: string }
-    | { kind: 'staff'; name: string; staffId: string | null; owner: boolean; roles: { role: string; branchId: string | null }[] };
+    | { kind: 'staff'; name: string; staffId: string | null; owner: boolean; roles: { role: string; branchId: string | null }[]; locked: boolean };
   branches: SessionBranch[];
 }
 
@@ -71,7 +71,7 @@ export async function get<T>(path: string): Promise<T> {
 }
 
 /** A read that takes a body. */
-export async function ask<T>(path: string, body: unknown): Promise<T> {
+export async function ask<T>(path: string, body: unknown, again = true): Promise<T> {
   if (!csrf) await loadSession();
   const res = await fetch(path, {
     method: 'POST',
@@ -81,7 +81,14 @@ export async function ask<T>(path: string, body: unknown): Promise<T> {
   }).catch(() => {
     throw offline();
   });
-  return (await parse(res)) as T;
+  try {
+    return (await parse(res)) as T;
+  } catch (error) {
+    // On a first visit two session requests can cross, and the cookie then belongs to the later one.
+    if (!(again && error instanceof ApiFailure && error.code === 'bad_csrf')) throw error;
+    await loadSession();
+    return ask<T>(path, body, false);
+  }
 }
 
 export type Verb = 'POST' | 'PUT' | 'PATCH' | 'DELETE';

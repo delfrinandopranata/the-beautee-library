@@ -1,0 +1,203 @@
+import { CircleCheck, Clock, FilePen, Hourglass, Undo2 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Empty, Loaded, Loading, Note } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
+import { type Till, useMoneyKeys, useOutletPath, useTill } from './data.ts';
+
+export default function TillHome() {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const [search] = useSearchParams();
+  const visit = search.get('visit');
+  const query = useTill();
+  const start = useStart();
+  if (visit && can('pos.sell')) return <OpenVisit visitId={visit} />;
+  return (
+    <>
+      <PageHeader
+        title={t('pos.title')}
+        description={t('pos.lead')}
+        actions={
+          can('pos.sell') && (
+            <Button busy={start.busy} onClick={() => start.run({ path: start.path, body: { visitId: null } })}>
+              {t('pos.new_retail')}
+            </Button>
+          )
+        }
+      />
+      <Loaded query={query}>{(d) => <Lists till={d} />}</Loaded>
+    </>
+  );
+}
+
+function useStart() {
+  const go = useNavigate();
+  const at = useOutletPath();
+  const a = useAction<{ id: string }>({ refresh: useMoneyKeys(), success: null, onDone: (r) => void go(`/team/till/${r.id}`, { replace: true }) });
+  return { ...a, path: at('sales') };
+}
+
+/** Arriving from a visit opens its sale, or the one already started for it. */
+function OpenVisit({ visitId }: { visitId: string }) {
+  const { t, problem } = useI18n();
+  const start = useStart();
+  const once = useRef(false);
+  useEffect(() => {
+    if (once.current) return;
+    once.current = true;
+    start.run({ path: start.path, body: { visitId } });
+  });
+  if (!start.error) return <Loading />;
+  return (
+    <Note
+      tone="attention"
+      live
+      action={
+        <Button asChild variant="outline">
+          <Link to="/team/till">{t('pos.title')}</Link>
+        </Button>
+      }
+    >
+      {problem(start.error)}
+    </Note>
+  );
+}
+
+function Lists({ till }: { till: Till }) {
+  const { t, idr, time, date } = useI18n();
+  const { timeZone } = useBranch();
+  const { can } = useSession();
+  const at = useOutletPath();
+  const start = useStart();
+  const sells = can('pos.sell');
+  const quiet = till.ready.length + till.open.length === 0;
+  return (
+    <>
+      {!till.drawer && can('drawer.operate') && (
+        <Note
+          tone="attention"
+          className="mb-6"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/team/drawer">{t('pos.open_drawer')}</Link>
+            </Button>
+          }
+        >
+          {t('pos.no_drawer')}
+        </Note>
+      )}
+      {till.refundRequests > 0 && (
+        <Note
+          className="mb-6"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/team/refunds">{t('pos.see_refunds')}</Link>
+            </Button>
+          }
+        >
+          {t('pos.refunds_waiting', { n: till.refundRequests })}
+        </Note>
+      )}
+      {quiet && <Empty title={t('pos.nothing_open')}>{t('pos.nothing_open_hint')}</Empty>}
+      {till.ready.length > 0 && (
+        <Section title={t('pos.ready')} hint={t('pos.ready_hint')}>
+          <List>
+            {till.ready.map((v) => (
+              <Row
+                key={v.id}
+                title={v.client ?? t('pos.no_client')}
+                detail={
+                  <span className="tabular">
+                    {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
+                  </span>
+                }
+                end={
+                  <>
+                    <span className="tabular font-bold">{idr(v.total)}</span>
+                    {sells && (
+                      <Button busy={start.busy} onClick={() => start.run({ path: at('sales'), body: { visitId: v.id } })}>
+                        {t('pos.check_out')}
+                      </Button>
+                    )}
+                  </>
+                }
+              />
+            ))}
+          </List>
+        </Section>
+      )}
+      {till.open.length > 0 && (
+        <Section title={t('pos.open_sales')}>
+          <List>
+            {till.open.map((s) => (
+              <LinkRow
+                key={s.id}
+                to={`/team/till/${s.id}`}
+                title={s.client ?? t('pos.counter_sale')}
+                detail={<span className="tabular">{[s.number, s.code, `${date(s.at, timeZone, 'short')} ${time(s.at, timeZone)}`].filter(Boolean).join(', ')}</span>}
+                end={
+                  <>
+                    {s.waiting && (
+                      <Badge tone="attention" icon={Hourglass}>
+                        {t('pos.discount_waits')}
+                      </Badge>
+                    )}
+                    {s.voiding && (
+                      <Badge tone="attention" icon={Undo2}>
+                        {t('pos.void_waits')}
+                      </Badge>
+                    )}
+                    {s.state === 'draft' ? (
+                      <Badge icon={FilePen}>{t('pos.state.draft')}</Badge>
+                    ) : (
+                      <Badge tone="attention" icon={Clock}>
+                        {t('pos.left_to_pay', { amount: idr(s.total - s.paid) })}
+                      </Badge>
+                    )}
+                  </>
+                }
+              />
+            ))}
+          </List>
+        </Section>
+      )}
+      {till.recent.length > 0 && (
+        <Section title={t('pos.done_today')}>
+          <List>
+            {till.recent.map((s) => (
+              <LinkRow
+                key={s.id}
+                to={`/team/till/${s.id}`}
+                title={s.client ?? t('pos.counter_sale')}
+                detail={
+                  <span className="tabular">
+                    {s.number}, {time(s.at, timeZone)}
+                  </span>
+                }
+                end={
+                  <>
+                    {s.state === 'void' ? (
+                      <Badge tone="destructive" icon={Undo2}>
+                        {t('pos.state.void')}
+                      </Badge>
+                    ) : (
+                      <Badge tone="success" icon={CircleCheck}>
+                        {t('pos.state.settled')}
+                      </Badge>
+                    )}
+                    <span className="tabular font-bold">{idr(s.total)}</span>
+                  </>
+                }
+              />
+            ))}
+          </List>
+        </Section>
+      )}
+    </>
+  );
+}

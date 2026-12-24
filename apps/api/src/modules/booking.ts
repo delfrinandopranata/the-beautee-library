@@ -1,4 +1,4 @@
-import { depositRequired, toLocal } from '@tbl/domain';
+import { cancelOutcome, depositRequired, toLocal } from '@tbl/domain';
 import { z } from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, need } from '../core/context.ts';
@@ -69,6 +69,14 @@ export function consentWrites(ctx: Ctx, clientId: string, visitId: string | null
 
 const visitParams = z.object({ id });
 const deskParams = z.object({ branchId: id, id });
+/** Ids separated by commas. An empty place means anyone suitable. */
+const idList = z
+  .string()
+  .regex(/^[\w,-]{0,500}$/)
+  .transform((v) => v.split(',').map((x) => x || null))
+  .optional();
+
+const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
 
 export function bookingRoutes(app: App): void {
   read(app, {
@@ -342,7 +350,7 @@ export function bookingRoutes(app: App): void {
       need(ctx, 'visits.read', params.branchId);
       const from = Number(query.from);
       const to = Math.min(query.to, from + 14 * 86_400);
-      const [visits, items, claims, blocks, lanes] = (await ctx.db.many([
+      const [visits, items, claims, blocks, lanes, hours, closures] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.source, v.starts, v.ends, v.version, v.quote_total AS total, v.price_state AS priceState, v.hold_expires AS holdExpires, v.deposit_required AS depositRequired,
               v.party_id AS partyId, v.series_id AS seriesId, v.arrived_at AS arrivedAt, c.name AS client,
               EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.state = 'open') AS attention
@@ -354,8 +362,10 @@ export function bookingRoutes(app: App): void {
             WHERE c.branch_id = ${params.branchId} AND c.starts >= ${from} AND c.starts < ${to} AND (v.state IN ('confirmed','arrived','in_service','completed') OR (v.state = 'held' AND v.hold_expires > ${ctx.now})) LIMIT 5000`,
         sql`SELECT id, resource_id AS resourceId, kind, starts, ends, reason FROM blocks WHERE branch_id = ${params.branchId} AND released_at IS NULL AND ends > ${from} AND starts < ${to}`,
         sql`SELECT r.id, r.kind, r.name, r.condition FROM resources r JOIN assignments a ON a.resource_id = r.id WHERE a.branch_id = ${params.branchId} AND a.active = 1 AND r.condition <> 'retired' ORDER BY r.kind, r.sort, r.name`,
-      ])) as [Record<string, unknown>[], unknown[], unknown[], unknown[], unknown[]];
-      return { asOf: ctx.now, visits: visits.map((v) => ({ ...v, attention: v.attention === 1 })), items, claims, blocks, lanes };
+        sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${params.branchId} ORDER BY weekday, opens`,
+        sql`SELECT date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${params.branchId} AND date_to >= ${day(from - 86_400)} AND date_from <= ${day(to + 86_400)}`,
+      ])) as [Record<string, unknown>[], unknown[], unknown[], unknown[], unknown[], unknown[], unknown[]];
+      return { asOf: ctx.now, visits: visits.map((v) => ({ ...v, attention: v.attention === 1 })), items, claims, blocks, lanes, hours, closures };
     },
   });
 
@@ -371,14 +381,19 @@ export function bookingRoutes(app: App): void {
       const [items, rest, view] = await Promise.all([
         getItems(ctx, v.id),
         ctx.db.many([
-          sql`SELECT id, name, phone, email, contact, locale FROM clients WHERE id = ${v.client_id}`,
+          sql`SELECT id, name, phone, email, contact, locale, user_id IS NOT NULL AS account FROM clients WHERE id = ${v.client_id}`,
           sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
           sql`SELECT id, reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
+          readinessQuery(ctx, v),
         ]),
         clientView(ctx, v),
       ]);
-      const [client, events, attention, units] = rest as [unknown[], { detail: string }[], unknown[], unknown[]];
+      const [client, events, attention, units, forms] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[], { sent: number; reviewed: number }[]];
+      const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
+        const o = cancelOutcome({ policy: view.policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: view.deposit.verified, reason, exempt });
+        return { late: o.late, fee: o.fee, refundable: o.refundable, withheld: o.withheld };
+      };
       return {
         ...view,
         source: v.source,
@@ -402,7 +417,11 @@ export function bookingRoutes(app: App): void {
           priceMax: i.price_max,
           priceType: i.price_type,
         })),
-        client: client[0] ?? null,
+        client: client[0] ? { ...client[0], account: client[0].account === 1 } : null,
+        outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
+        noShowFrom: v.starts + view.policy.rules.graceMinutes * 60,
+        // Whether required forms are in order. The answers themselves stay with the practitioner.
+        readiness: forms.length === 0 ? 'none' : forms.every((f) => f.reviewed) ? 'ready' : forms.every((f) => f.reviewed || f.sent) ? 'review' : 'missing',
         history: events.map((e) => ({ ...e, detail: json(e.detail, {}) })),
         attention,
         units,
@@ -426,6 +445,8 @@ export function bookingRoutes(app: App): void {
       note: text(500).default(''),
       channel: text(40).default('direct'),
       termsExplained: z.literal(true),
+      /** The client's language, for messages. */
+      locale: z.enum(['id', 'en']).optional(),
     }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
@@ -434,7 +455,7 @@ export function bookingRoutes(app: App): void {
       if (!body.clientId && !body.contact) throw invalid('contact_required');
       const [items, policy] = await Promise.all([priceSelections(ctx, b.id, body.selections), currentPolicy(ctx, b.id)]);
       const { placement, rev } = await placeAt(ctx, b, items, body.start, { ignoreLead: true, pins: body.pins });
-      const fresh = body.clientId || !body.contact ? null : newClient(body.contact, body.source, ctx.locale);
+      const fresh = body.clientId || !body.contact ? null : newClient(body.contact, body.source, body.locale ?? ctx.locale);
       const clientId = body.clientId ?? fresh?.id ?? null;
       const hold = holdWrites(ctx, {
         branch: b,
@@ -448,6 +469,7 @@ export function bookingRoutes(app: App): void {
         depositRequired: 0,
         channel: body.channel,
         clientId,
+        ...(body.locale ? { locale: body.locale } : {}),
         extra: { request_note: body.note },
       });
       const link = await newLink(ctx, { id: hold.id, ends: placement.end }, false);
@@ -474,10 +496,10 @@ export function bookingRoutes(app: App): void {
     summary: 'Free times for moving a visit',
     access: 'staff',
     params: deskParams,
-    query: z.object({ date: localDate }),
+    query: z.object({ date: localDate, staffIds: idList, pins: idList }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'visits.write', params.branchId);
-      return alternatives(ctx, await getVisit(ctx, params.id, params.branchId), query.date, true);
+      return alternatives(ctx, await getVisit(ctx, params.id, params.branchId), query.date, true, query);
     },
   });
 
@@ -514,11 +536,19 @@ export function bookingRoutes(app: App): void {
     summary: 'Cancel a visit or record a no-show. Waiving the fee needs a manager',
     access: 'staff',
     params: deskParams,
-    body: obj({ reason: z.enum(['client', 'salon', 'no_show']), exempt: z.boolean().default(false), note: text(300).default(''), version }),
+    body: obj({
+      reason: z.enum(['client', 'salon', 'no_show']),
+      exempt: z.boolean().default(false),
+      note: text(300).default(''),
+      version,
+      acceptFee: z.number().int().min(0).optional(),
+    }),
     handler: async (ctx, { params, body }) => {
       need(ctx, body.exempt ? 'visits.override' : 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
       const close = await closeVisit(ctx, v, body);
+      // The amount on screen must be the amount recorded, even when the deadline passes in between.
+      if (body.acceptFee !== undefined && close.outcome.fee !== body.acceptFee) throw conflict('fee_changed', { fee: close.outcome.fee });
       return {
         body: { state: body.reason === 'no_show' ? 'no_show' : 'cancelled', ...close.outcome },
         write: close.write,
@@ -595,14 +625,24 @@ export function bookingRoutes(app: App): void {
   });
 }
 
-async function alternatives(ctx: Ctx, v: VisitRow, date: string, desk: boolean) {
+async function alternatives(ctx: Ctx, v: VisitRow, date: string, desk: boolean, want: { staffIds?: (string | null)[] | undefined; pins?: (string | null)[] | undefined } = {}) {
   const b = await getBranch(ctx, v.branch_id);
-  const items = await agreedItems(ctx, await getItems(ctx, v.id));
-  const opts = { ignoreLead: desk, ignoreVisits: [v.id] };
+  const items = await agreedItems(ctx, await getItems(ctx, v.id), want.staffIds);
+  const pins = (want.pins ?? []).filter((p) => p !== null);
+  const opts = { ignoreLead: desk, ignoreVisits: [v.id], ...(pins.length ? { pins } : {}) };
   const { placements } = await searchDay(ctx, b, items, date, opts);
   return {
     timeZone: b.time_zone,
-    slots: placements.filter((p) => p.start !== v.starts).map((p) => ({ start: p.start, end: p.end })),
+    slots: placements.filter((p) => want.staffIds || p.start !== v.starts).map((p) => ({ start: p.start, end: p.end })),
     next: placements.length ? [] : await nextDates(ctx, b, items, date, 14, opts),
   };
+}
+
+/** One row for each form the booked services need: whether it was sent in, and whether a practitioner reviewed it in time. */
+function readinessQuery(ctx: Ctx, v: VisitRow): Statement {
+  return sql`
+    SELECT EXISTS (SELECT 1 FROM intakes n JOIN form_templates t ON t.id = n.template_id WHERE n.visit_id = ${v.id} AND t.key = q.form_key AND n.review = 'pending') AS sent,
+      EXISTS (SELECT 1 FROM intakes n JOIN form_templates t ON t.id = n.template_id WHERE n.client_id = ${v.client_id} AND t.key = q.form_key AND n.review = 'reviewed'
+        AND (n.visit_id = ${v.id} OR (q.valid_days > 0 AND n.submitted_at > ${ctx.now} - q.valid_days * 86400))) AS reviewed
+    FROM (SELECT form_key, MIN(valid_days) AS valid_days FROM service_requirements WHERE service_id IN (SELECT service_id FROM visit_items WHERE visit_id = ${v.id}) GROUP BY form_key) q`;
 }

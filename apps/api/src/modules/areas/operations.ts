@@ -1,3 +1,26 @@
 import type { App } from '../../core/router.ts';
+import { attendanceRoutes } from '../operations/attendance.ts';
+import { dayRoutes } from '../operations/day.ts';
+import { equipmentRoutes } from '../operations/equipment.ts';
+import { leaveRoutes } from '../operations/leave.ts';
+import { lifecycleRoutes } from '../operations/lifecycle.ts';
+import { productRoutes } from '../operations/products.ts';
+import { purchaseRoutes } from '../operations/purchasing.ts';
+import { recipeRoutes } from '../operations/recipes.ts';
+import { rosterRoutes } from '../operations/roster.ts';
+import { transferRoutes } from '../operations/transfers.ts';
+import { usageRoutes } from '../operations/usage.ts';
 
-export function operationsArea(_app: App): void {}
+export function operationsArea(app: App): void {
+  productRoutes(app);
+  purchaseRoutes(app);
+  transferRoutes(app);
+  recipeRoutes(app);
+  usageRoutes(app);
+  equipmentRoutes(app);
+  rosterRoutes(app);
+  lifecycleRoutes(app);
+  attendanceRoutes(app);
+  leaveRoutes(app);
+  dayRoutes(app);
+}

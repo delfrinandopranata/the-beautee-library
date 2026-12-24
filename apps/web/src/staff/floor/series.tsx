@@ -1,0 +1,257 @@
+import { useQuery } from '@tanstack/react-query';
+import { toLocal } from '@tbl/domain';
+import { useState } from 'react';
+import { Badge, Button, Checkbox, Choices, Field, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
+import { StateBadge, type VisitState } from '@/components/visits';
+import { ask, get } from '@/lib/api';
+import { type Bilingual, useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { visitLists } from './data.ts';
+import { onSubmit } from './lookup.tsx';
+
+export interface Occurrence {
+  index: number;
+  date: string;
+  start: number;
+  end: number | null;
+  problem: 'closed' | 'full' | 'past' | 'too_far' | null;
+  reason: Bilingual | null;
+  others: number[];
+  was?: number | null;
+}
+/** The start chosen for each date, or null when the date is skipped. */
+export type Chosen = Record<number, number | null>;
+
+export const firstChoice = (list: readonly Occurrence[]): Chosen => Object.fromEntries(list.map((o) => [o.index, o.problem ? null : o.start]));
+
+/** Every date with its problem. A date that does not fit takes another time that day or is skipped. */
+export function OccurrenceList({ list, chosen, onChosen, skipLabel }: { list: Occurrence[]; chosen: Chosen; onChosen(c: Chosen): void; skipLabel: string }) {
+  const { t, pick, localDate, time, date } = useI18n();
+  const { timeZone } = useBranch();
+  return (
+    <ol className="border-t border-border">
+      {list.map((o) => {
+        const start = chosen[o.index] ?? null;
+        const label = localDate(o.date);
+        return (
+          <li key={o.index} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-2">
+            <div className="min-w-0 flex-1 basis-52">
+              <p className="tabular">
+                <span className="font-bold">{label}</span>, {time(start ?? o.start, timeZone)}
+              </p>
+              {o.was && <p className="tabular text-sm text-muted-foreground">{t('desk.series_was', { date: date(o.was, timeZone, 'short'), time: time(o.was, timeZone) })}</p>}
+              {o.problem && (
+                <p className="text-sm font-bold text-attention">
+                  {o.problem === 'closed' && o.reason ? t('desk.closed_day', { reason: pick(o.reason) }) : t(`desk.series.${o.problem}`)}
+                </p>
+              )}
+            </div>
+            {o.problem ? (
+              o.others.length ? (
+                <Select
+                  aria-label={t('desk.series_choice', { date: label })}
+                  className="w-auto"
+                  value={start === null ? '' : String(start)}
+                  onChange={(e) => onChosen({ ...chosen, [o.index]: e.target.value ? Number(e.target.value) : null })}
+                >
+                  <option value="">{skipLabel}</option>
+                  {o.others.map((s) => (
+                    <option key={s} value={s}>
+                      {time(s, timeZone)}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Badge tone="attention">{skipLabel}</Badge>
+              )
+            ) : (
+              <Checkbox
+                label={t('desk.series_include')}
+                aria-label={t('desk.series_include_date', { date: label })}
+                checked={start !== null}
+                onCheckedChange={(x) => onChosen({ ...chosen, [o.index]: x === true ? o.start : null })}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+interface SeriesView {
+  visits: { id: string; index: number; code: string; state: VisitState; starts: number; ends: number; changeable: boolean; fee: { client: number; salon: number } }[];
+}
+
+const clockOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** The repeating visit this one belongs to. Changes reach this date and later ones, never earlier ones. */
+export function SeriesPanel({ seriesId, visitId }: { seriesId: string; visitId: string }) {
+  const { t, date, time } = useI18n();
+  const b = useBranch();
+  const { can } = useSession();
+  const q = useQuery({ queryKey: ['series', b.id, seriesId], queryFn: () => get<SeriesView>(`/v1/branches/${b.id}/series/${seriesId}`) });
+  const [dialog, setDialog] = useState<'move' | 'cancel' | null>(null);
+  return (
+    <section className="grid gap-2">
+      <h3>{t('desk.series')}</h3>
+      <Loaded query={q} rows={2}>
+        {(s) => {
+          const here = s.visits.find((x) => x.id === visitId);
+          const following = s.visits.filter((x) => x.changeable && x.index >= (here?.index ?? 0));
+          return (
+            <>
+              <ol>
+                {s.visits.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-3 border-b border-border py-2 last:border-0">
+                    <span className={x.id === visitId ? 'tabular font-bold' : 'tabular'}>
+                      {date(x.starts, b.timeZone)}, {time(x.starts, b.timeZone)}
+                    </span>
+                    <StateBadge state={x.state} />
+                  </li>
+                ))}
+              </ol>
+              {can('visits.write') && here && following.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => setDialog('move')}>
+                    {t('desk.series_move')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setDialog('cancel')}>
+                    {t('desk.series_cancel')}
+                  </Button>
+                </div>
+              )}
+              {here && dialog === 'move' && <SeriesMove seriesId={seriesId} from={here.index} start={here.starts} onClose={() => setDialog(null)} />}
+              {here && dialog === 'cancel' && (
+                <SeriesCancel seriesId={seriesId} from={here.index} visits={following} onClose={() => setDialog(null)} onReload={() => q.refetch()} />
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </section>
+  );
+}
+
+function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from: number; start: number; onClose(): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const [at, setAt] = useState(() => clockOf(toLocal(start, b.timeZone).minute));
+  const [days, setDays] = useState('0');
+  const [reason, setReason] = useState('');
+  const [chosen, setChosen] = useState<Chosen>({});
+  const minute = Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5));
+  const preview = useAskOnce(['series', b.id, seriesId, 'preview', from, minute, days], async () => {
+    const r = await ask<{ occurrences: Occurrence[] }>(`/v1/branches/${b.id}/series/${seriesId}/move-preview`, { from, minute, days: Number(days) });
+    setChosen(firstChoice(r.occurrences));
+    return r;
+  });
+  const save = useAction({ refresh: visitLists(b.id), success: 'desk.series_moved', onDone: onClose });
+  const agreed = Object.entries(chosen).flatMap(([index, s]) => (s === null ? [] : [{ index: Number(index), start: s }]));
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      side="center"
+      wide
+      title={t('desk.series_move')}
+      description={t('desk.series_move_hint')}
+      footer={
+        <Button type="submit" form="series-move" busy={save.busy} disabled={!agreed.length}>
+          {t('desk.series_move_save', { count: agreed.length })}
+        </Button>
+      }
+    >
+      <form
+        id="series-move"
+        className="grid gap-5"
+        onSubmit={onSubmit(() =>
+          save.runAsync({ path: `/v1/branches/${b.id}/series/${seriesId}/move`, body: { from, occurrences: agreed, reason: reason.trim() } }).catch(() => preview.refetch()),
+        )}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('desk.series_time')}>
+            <Input type="time" required step={900} value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+          </Field>
+          <Field label={t('desk.series_shift')}>
+            <Select value={days} onChange={(e) => setDays(e.target.value)}>
+              {[-7, -3, -2, -1, 0, 1, 2, 3, 7].map((d) => (
+                <option key={d} value={d}>
+                  {d === 0 ? t('desk.series_same_day') : t(d < 0 ? 'desk.series_earlier' : 'desk.series_later', { count: Math.abs(d) })}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Loaded query={preview} rows={3}>
+          {(p) => <OccurrenceList list={p.occurrences} chosen={chosen} onChosen={setChosen} skipLabel={t('desk.series_keep')} />}
+        </Loaded>
+        <Field label={t('common.reason')} hint={t('desk.move_reason_hint')}>
+          <Input required maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </form>
+    </Sheet>
+  );
+}
+
+function SeriesCancel({ seriesId, from, visits, onClose, onReload }: { seriesId: string; from: number; visits: SeriesView['visits']; onClose(): void; onReload(): void }) {
+  const { t, idr, date, time } = useI18n();
+  const b = useBranch();
+  const [reason, setReason] = useState<'client' | 'salon'>('client');
+  const save = useAction({ refresh: visitLists(b.id), success: 'desk.series_cancelled', onDone: onClose });
+  const fee = visits.reduce((a, v) => a + v.fee[reason], 0);
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      side="center"
+      title={t('desk.series_cancel')}
+      description={t('desk.series_cancel_hint', { count: visits.length })}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {t('desk.keep_visits')}
+          </Button>
+          <Button
+            variant="destructive"
+            busy={save.busy}
+            onClick={() => save.runAsync({ path: `/v1/branches/${b.id}/series/${seriesId}/cancel`, body: { from, reason, acceptFee: fee } }).catch(onReload)}
+          >
+            {t('desk.series_cancel_save', { count: visits.length })}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-5">
+        <ul className="tabular">
+          {visits.map((v) => (
+            <li key={v.id} className="flex justify-between gap-4 border-b border-border py-2">
+              <span>
+                {date(v.starts, b.timeZone)}, {time(v.starts, b.timeZone)}
+              </span>
+              {v.fee[reason] > 0 && <span>{idr(v.fee[reason])}</span>}
+            </li>
+          ))}
+        </ul>
+        <Choices<typeof reason>
+          label={t('desk.cancel_who')}
+          value={reason}
+          onValue={setReason}
+          options={[
+            { value: 'client', label: t('desk.cancel_client') },
+            { value: 'salon', label: t('desk.cancel_salon') },
+          ]}
+        />
+        <Note tone={fee ? 'attention' : 'info'} live>
+          {fee ? t('desk.fee', { amount: idr(fee) }) : t('desk.fee_none')}
+        </Note>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A preview is only as good as the moment it was made, so it is never served from an old copy. */
+export function useAskOnce<D>(key: readonly unknown[], run: () => Promise<D>, enabled = true) {
+  return useQuery({ queryKey: key, queryFn: run, enabled, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: false });
+}

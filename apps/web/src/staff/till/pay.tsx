@@ -1,0 +1,258 @@
+import qrcode from 'qrcode-generator';
+import { useMemo, useState } from 'react';
+import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
+import { useBranch } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { CHANNEL_LABEL, type Channel, type IssuedSale, useMoneyKeys, useOutletPath, useOutletQuery, useTill } from './data.ts';
+import { FormSheet } from './draft-sheets.tsx';
+import type { GiftCode } from './gift-codes.tsx';
+
+interface Paid {
+  id: string;
+  state: 'verified' | 'pending';
+  change: number;
+  due: number;
+  gifts: GiftCode[];
+}
+
+/** Notes a client is likely to hand over for this amount. */
+export function likelyCash(due: number): number[] {
+  const steps = [10_000, 20_000, 50_000, 100_000];
+  return [...new Set([due, ...steps.map((s) => Math.ceil(due / s) * s)])].sort((a, b) => a - b).slice(0, 4);
+}
+
+export function PaySheet({
+  sale: s,
+  way,
+  onClose,
+  onGifts,
+  onStarted,
+}: {
+  sale: IssuedSale;
+  way: Channel;
+  onClose(): void;
+  onGifts(g: GiftCode[] | undefined): void;
+  onStarted(tenderId: string): void;
+}) {
+  const { t, idr } = useI18n();
+  const at = useOutletPath();
+  const waiting = s.allPayments.filter((p) => p.state === 'pending').reduce((a, p) => a + p.amount, 0);
+  const [amount, setAmount] = useState<number | null>(Math.max(0, s.totals.due - waiting) || s.totals.due);
+  const [given, setGiven] = useState<number | null>(null);
+  const [credit, setCredit] = useState<{ code: string; accountId: string | null }>({ code: '', accountId: null });
+  const digital = way === 'qris' || way === 'transfer' || way === 'card';
+  const pay = useAction<Paid>({
+    refresh: useMoneyKeys(),
+    success: digital ? null : 'pos.payment_taken',
+    onDone: (r) => {
+      onClose();
+      onGifts(r.gifts);
+      if (r.state === 'pending') onStarted(r.id);
+    },
+  });
+  const short = way === 'cash' && given !== null && amount !== null && given < amount;
+  const ready =
+    Boolean(amount && amount <= s.totals.due) &&
+    (way !== 'cash' || (given !== null && !short)) &&
+    (way !== 'credit' || credit.accountId !== null || credit.code.trim().length >= 8);
+  const send = () => {
+    if (!amount) return;
+    const extra = way === 'cash' ? { given } : way === 'credit' ? { code: credit.accountId ? null : credit.code.trim(), accountId: credit.accountId } : {};
+    pay.run({ path: at(`sales/${s.id}/tenders`), body: { method: way, amount, version: s.version, ...extra } });
+  };
+  return (
+    <FormSheet
+      title={t(CHANNEL_LABEL[way])}
+      description={t('pos.still_due', { amount: idr(s.totals.due) })}
+      action={t(way === 'cash' ? 'pos.take_cash' : way === 'credit' ? 'pos.use_credit' : 'pos.wait_payment')}
+      busy={pay.busy}
+      disabled={!ready}
+      onClose={onClose}
+      onSave={send}
+    >
+      <Field label={t('pos.amount_now')} hint={t('pos.amount_hint')} error={amount && amount > s.totals.due ? t('pos.too_much') : undefined}>
+        <MoneyInput value={amount} onValue={setAmount} />
+      </Field>
+      {way === 'cash' && amount && (
+        <>
+          <Field label={t('pos.cash_given')} error={short ? t('error.cash_short') : undefined}>
+            <MoneyInput value={given} onValue={setGiven} />
+          </Field>
+          <Choices
+            layout="chips"
+            label={t('pos.cash_quick')}
+            className="tabular"
+            value={given === null ? null : String(given)}
+            onValue={(v) => setGiven(Number(v))}
+            options={likelyCash(amount).map((v, i) => ({ value: String(v), label: i === 0 ? t('pos.exact') : idr(v) }))}
+          />
+          {given !== null && !short && (
+            <p role="status" className="tabular text-2xl font-bold">
+              {t('pos.change', { amount: idr(given - amount) })}
+            </p>
+          )}
+        </>
+      )}
+      {way === 'credit' && <CreditChoice sale={s} value={credit} onValue={setCredit} onAmount={(left) => setAmount(Math.min(left, s.totals.due))} />}
+      {digital && <Note>{t(`pos.${way}_hint`)}</Note>}
+    </FormSheet>
+  );
+}
+
+interface Entitled {
+  credits: { id: string; kind: string; balance: number; state: string; branchId: string; expiresAt: number | null }[];
+}
+
+function CreditChoice({
+  sale: s,
+  value,
+  onValue,
+  onAmount,
+}: {
+  sale: IssuedSale;
+  value: { code: string; accountId: string | null };
+  onValue(v: { code: string; accountId: string | null }): void;
+  onAmount(left: number): void;
+}) {
+  const { t, idr } = useI18n();
+  const branch = useBranch();
+  const query = useOutletQuery<Entitled>(`prepaid:${s.client?.id}`, `prepaid/${s.client?.id}`, { enabled: s.client !== null });
+  const own = (query.data?.credits ?? []).filter(
+    (c) => c.state === 'active' && c.balance > 0 && c.branchId === branch.id && (c.expiresAt === null || c.expiresAt > Date.now() / 1000),
+  );
+  return (
+    <>
+      {own.length > 0 && (
+        <Choices
+          label={t('pos.credit_of', { name: s.client?.name ?? '' })}
+          value={value.accountId ?? 'code'}
+          onValue={(v) => {
+            onValue({ code: '', accountId: v === 'code' ? null : v });
+            const account = own.find((c) => c.id === v);
+            if (account) onAmount(account.balance);
+          }}
+          options={[
+            ...own.map((c) => ({ value: c.id, label: t(`pos.credit_kind.${c.kind}` as 'pos.credit_kind.goodwill'), hint: t('pos.balance', { amount: idr(c.balance) }) })),
+            { value: 'code', label: t('pos.gift_code') },
+          ]}
+        />
+      )}
+      {value.accountId === null && (
+        <Field label={t('pos.gift_code')} hint={t('pos.gift_code_hint')}>
+          <Input
+            autoComplete="off"
+            autoCapitalize="characters"
+            className="font-mono"
+            maxLength={40}
+            value={value.code}
+            onChange={(e) => onValue({ code: e.target.value, accountId: null })}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** The salon's own static merchant QR. The app only draws it and never talks to the provider. */
+function MerchantQr({ payload, name }: { payload: string; name: string }) {
+  const { t } = useI18n();
+  const path = useMemo(() => {
+    const qr = qrcode(0, 'M');
+    qr.addData(payload);
+    qr.make();
+    const n = qr.getModuleCount();
+    let d = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+    return { d, size: n + 8 };
+  }, [payload]);
+  return (
+    <figure className="grid justify-items-center gap-2">
+      <svg role="img" aria-label={t('pos.qr_label')} viewBox={`0 0 ${path.size} ${path.size}`} className="w-64 max-w-full rounded-lg bg-white" shapeRendering="crispEdges">
+        <path d={path.d} fill="#000" />
+      </svg>
+      {name && <figcaption className="font-bold">{name}</figcaption>}
+    </figure>
+  );
+}
+
+/** What to look for and the confirmation that it was seen. Shared by the till and deposits. */
+export function MerchantCheck({
+  channel,
+  reference,
+  onReference,
+  seen,
+  onSeen,
+}: {
+  channel: 'qris' | 'transfer' | 'card';
+  reference: string;
+  onReference(v: string): void;
+  seen: boolean;
+  onSeen(v: boolean): void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Field label={t(`pos.${channel}_reference`)} hint={t(`pos.${channel}_reference_hint`)}>
+        <Input autoComplete="off" autoCapitalize="characters" maxLength={80} value={reference} onChange={(e) => onReference(e.target.value)} />
+      </Field>
+      <Checkbox label={t(`pos.${channel}_seen`)} hint={t('pos.seen_hint')} checked={seen} onCheckedChange={(v) => onSeen(v === true)} />
+    </>
+  );
+}
+
+export function VerifySheet({ sale: s, tenderId, onClose, onGifts }: { sale: IssuedSale; tenderId: string; onClose(): void; onGifts(g: GiftCode[] | undefined): void }) {
+  const { t, idr } = useI18n();
+  const at = useOutletPath();
+  const till = useTill();
+  const p = s.allPayments.find((x) => x.id === tenderId);
+  const [amount, setAmount] = useState<number | null>(p?.amount ?? null);
+  const [reference, setReference] = useState('');
+  const [seen, setSeen] = useState(false);
+  const verify = useAction<Paid>({
+    refresh: useMoneyKeys(),
+    success: 'pos.payment_verified',
+    onDone: (r) => {
+      onClose();
+      onGifts(r.gifts);
+    },
+  });
+  if (!p) return null;
+  const channel = p.channel as 'qris' | 'transfer' | 'card';
+  return (
+    <FormSheet
+      title={t('pos.check_payment')}
+      description={`${t(CHANNEL_LABEL[channel])}, ${idr(p.amount)}`}
+      action={t('pos.confirm_received')}
+      busy={verify.busy}
+      disabled={!seen || !amount || reference.trim().length < 4}
+      onClose={onClose}
+      onSave={() => verify.run({ path: at(`sales/${s.id}/tenders/${p.id}/verify`), body: { reference: reference.trim(), amount, seenInMerchantRecord: true, version: s.version } })}
+      extra={
+        <Button variant="outline" onClick={onClose}>
+          {t('pos.check_later')}
+        </Button>
+      }
+    >
+      {channel !== 'card' && (
+        <Loaded query={till} rows={2}>
+          {(d) =>
+            channel === 'qris' ? (
+              d.qris.payload ? (
+                <MerchantQr payload={d.qris.payload} name={d.qris.name} />
+              ) : (
+                <Note>{t('pos.qr_missing')}</Note>
+              )
+            ) : (
+              <p className="whitespace-pre-line rounded-lg bg-secondary px-4 py-3 text-secondary-foreground">{d.bankDetails || t('pos.bank_missing')}</p>
+            )
+          }
+        </Loaded>
+      )}
+      <Field label={t('pos.amount_received')} error={amount && amount > s.totals.due ? t('pos.too_much') : undefined}>
+        <MoneyInput value={amount} onValue={setAmount} />
+      </Field>
+      <MerchantCheck channel={channel} reference={reference} onReference={setReference} seen={seen} onSeen={setSeen} />
+    </FormSheet>
+  );
+}

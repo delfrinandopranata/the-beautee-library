@@ -1,4 +1,4 @@
-import { dayBounds, toInstant } from '@tbl/domain';
+import { addDays, dayBounds, toLocal } from '@tbl/domain';
 import { z } from 'zod';
 import { can, need, staff } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
@@ -6,6 +6,7 @@ import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { forbidden, invalid } from '../core/errors.ts';
 import { type App, id, instant, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
+import { datesBetween, doubleBooked, loadRosters, personClaims, settle, uncovered } from './operations/cover.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
 const FAR = 9_999_999_999;
@@ -19,7 +20,33 @@ const one = z.object({ branchId: id, id });
 const inBranch = (branchId: string, resourceId: string) =>
   guard('not_found', sql`EXISTS (SELECT 1 FROM assignments WHERE branch_id = ${branchId} AND resource_id = ${resourceId})`);
 
+type ProfileRow = Record<string, string | number | null>;
+const profileView = (s: ProfileRow) => ({
+  id: s.id,
+  name: s.name,
+  slug: s.slug,
+  title: { id: s.title_id, en: s.title_en },
+  bio: { id: s.bio_id, en: s.bio_en },
+  languages: json(s.languages as string, []),
+  specialties: json(s.specialties as string, []),
+  profileState: s.profile_state,
+  version: s.version,
+});
+
 export function teamRoutes(app: App): void {
+  read(app, {
+    path: '/v1/branches/:branchId/my-profile',
+    tag: 'team',
+    summary: 'The public profile of the signed-in practitioner',
+    access: 'staff',
+    params: branch,
+    handler: async (ctx, { params }) => {
+      const actor = need(ctx, 'profile.own', params.branchId);
+      const row = await ctx.db.one<ProfileRow>(sql`SELECT * FROM staff WHERE id = ${actor.staffId}`);
+      return { profile: row ? profileView(row) : null };
+    },
+  });
+
   read(app, {
     path: '/v1/branches/:branchId/team',
     tag: 'team',
@@ -29,26 +56,25 @@ export function teamRoutes(app: App): void {
     query: z.object({ from: localDate.optional() }),
     handler: async (ctx, { params, query }) => {
       if (!can(ctx, 'staff.read', params.branchId)) throw forbidden();
-      const [people, skills, rules, exceptions] = (await ctx.db.many([
-        sql`SELECT st.*, a.active, u.handle FROM staff st JOIN assignments a ON a.resource_id = st.id AND a.branch_id = ${params.branchId} LEFT JOIN users u ON u.id = st.user_id ORDER BY st.status, st.name`,
+      const [people, skills, rules, exceptions, services] = (await ctx.db.many([
+        sql`SELECT st.*, a.active, u.handle, (SELECT json_group_array(branch_id) FROM assignments WHERE resource_id = st.id AND active = 1) AS outlets FROM staff st JOIN assignments a ON a.resource_id = st.id AND a.branch_id = ${params.branchId} LEFT JOIN users u ON u.id = st.user_id ORDER BY st.status, st.name`,
         sql`SELECT id, staff_id AS staffId, service_id AS serviceId, valid_from AS validFrom, valid_to AS validTo, evidence, verified_at AS verifiedAt FROM staff_skills WHERE branch_id = ${params.branchId}`,
         sql`SELECT id, staff_id AS staffId, weekday, kind, starts, ends, valid_from AS validFrom, valid_to AS validTo FROM roster_rules WHERE branch_id = ${params.branchId} AND (valid_to IS NULL OR valid_to >= ${query.from ?? '0000-00-00'}) ORDER BY weekday, starts`,
         sql`SELECT id, staff_id AS staffId, date, kind, starts, ends, note FROM roster_exceptions WHERE branch_id = ${params.branchId} AND date >= ${query.from ?? new Date(ctx.now * 1000).toISOString().slice(0, 10)} ORDER BY date, starts`,
-      ])) as [Record<string, string | number | null>[], unknown[], unknown[], unknown[]];
+        sql`SELECT s.id, v.name_id, v.name_en FROM services s JOIN service_branches b ON b.service_id = s.id AND b.branch_id = ${params.branchId}
+            JOIN service_versions v ON v.id = (SELECT id FROM service_versions WHERE service_id = s.id AND state = 'published' ORDER BY effective_at DESC, number DESC LIMIT 1)
+            WHERE s.status = 'published' ORDER BY v.name_id LIMIT 300`,
+      ])) as [ProfileRow[], unknown[], unknown[], unknown[], { id: string; name_id: string; name_en: string }[]];
       return {
+        services: services.map((s) => ({ id: s.id, name: { id: s.name_id, en: s.name_en } })),
         people: people.map((s) => ({
-          id: s.id,
-          name: s.name,
-          slug: s.slug,
-          title: { id: s.title_id, en: s.title_en },
-          bio: { id: s.bio_id, en: s.bio_en },
-          languages: json(s.languages as string, []),
-          specialties: json(s.specialties as string, []),
-          profileState: s.profile_state,
+          ...profileView(s),
+          outlets: json<string[]>(s.outlets as string, []),
           status: s.status,
           active: s.active === 1,
+          lastDay: s.last_day,
+          linked: s.user_id !== null,
           handle: s.handle,
-          version: s.version,
         })),
         skills,
         rules,
@@ -214,13 +240,21 @@ export function teamRoutes(app: App): void {
         if (r.kind === 'work' && body.rules.some((o) => o !== r && o.kind === 'work' && o.weekday === r.weekday && o.starts < r.ends && r.starts < o.ends))
           throw invalid('hours_overlap');
       }
-      const elsewhere = await ctx.db.all<{ weekday: number; starts: number; ends: number }>(sql`
-        SELECT weekday, starts, ends FROM roster_rules WHERE staff_id = ${params.id} AND branch_id <> ${params.branchId} AND kind = 'work' AND (valid_to IS NULL OR valid_to >= ${body.from})`);
-      if (body.rules.some((r) => r.kind === 'work' && elsewhere.some((e) => e.weekday === r.weekday && e.starts < r.ends && r.starts < e.ends)))
-        throw invalid('roster_other_outlet');
+      const b = await getBranch(ctx, params.branchId);
+      const horizon = addDays(body.from, 180);
+      const rosters = await loadRosters(ctx, [params.id], body.from, horizon);
+      rosters.rules = [
+        ...rosters.rules.filter((r) => r.branchId !== b.id),
+        ...body.rules.map((r) => ({ ...r, staffId: params.id, branchId: b.id, validFrom: body.from, validTo: null })),
+      ];
+      // Two weeks show every weekday next to every other outlet. Outlets may lie in different time zones.
+      const clash = doubleBooked(rosters, params.id, b.id, datesBetween(body.from, addDays(body.from, 13)));
+      if (clash) throw invalid('roster_other_outlet', { date: clash });
+      const visits = uncovered(rosters, b.id, await personClaims(ctx, b.id, [params.id], dayBounds(body.from, b.time_zone).start, dayBounds(horizon, b.time_zone).end));
+      const source = newId('rst');
       const dayBefore = new Date(Date.parse(`${body.from}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       return {
-        body: { ok: true },
+        body: { ok: true, affected: visits },
         write: [
           inBranch(params.branchId, params.id),
           sql`DELETE FROM roster_rules WHERE staff_id = ${params.id} AND branch_id = ${params.branchId} AND valid_from >= ${body.from}`,
@@ -230,9 +264,15 @@ export function teamRoutes(app: App): void {
             ['id', 'branch_id', 'staff_id', 'weekday', 'kind', 'starts', 'ends', 'valid_from'],
             body.rules.map((r) => [newId('ros'), params.branchId, params.id, r.weekday, r.kind, r.starts, r.ends, body.from]),
           ),
+          settle(
+            ctx,
+            'roster_changed',
+            sql`resource_id = ${params.id} AND branch_id = ${b.id} AND reason = 'roster' AND visit_id IN (SELECT id FROM visits WHERE starts >= ${dayBounds(body.from, b.time_zone).start})`,
+          ),
+          ...flag(b.id, visits, 'roster', source),
           bumpSchedule(),
         ],
-        audit: { action: 'roster.week', target: params.id, branchId: params.branchId, detail: { from: body.from } },
+        audit: { action: 'roster.week', target: params.id, branchId: params.branchId, detail: { from: body.from, affected: visits.length } },
       };
     },
   });
@@ -252,16 +292,15 @@ export function teamRoutes(app: App): void {
       if (body.entries.some((e) => e.starts >= e.ends)) throw invalid('hours_order');
       const b = await getBranch(ctx, params.branchId);
       const day = dayBounds(body.date, b.time_zone);
-      const work = body.entries
-        .filter((e) => e.kind === 'work')
-        .map((e) => ({ start: toInstant(body.date, e.starts, b.time_zone), end: toInstant(body.date, e.ends, b.time_zone) }));
-      // Visits that no longer sit inside a working window need a decision.
-      const visits =
-        body.entries.length === 0
-          ? []
-          : (await affectedVisits(ctx, { branchId: b.id, resourceId: params.id, from: day.start, to: day.end })).filter(
-              (v) => !work.some((w) => w.start <= v.starts && v.starts < w.end),
-            );
+      const rosters = await loadRosters(ctx, [params.id], addDays(body.date, -1), addDays(body.date, 1));
+      rosters.exceptions = [
+        ...rosters.exceptions.filter((e) => e.branchId !== b.id || e.date !== body.date),
+        ...body.entries.map((e) => ({ ...e, id: '', staffId: params.id, branchId: b.id, date: body.date })),
+      ];
+      if (doubleBooked(rosters, params.id, b.id, [body.date])) throw invalid('roster_other_outlet', { date: body.date });
+      // Visits that no longer sit inside working time, breaks included, need a decision.
+      const visits = uncovered(rosters, b.id, await personClaims(ctx, b.id, [params.id], day.start, day.end)).filter((v) => toLocal(v.from, b.time_zone).date === body.date);
+      const source = newId('rst');
       return {
         body: { affected: visits },
         write: [
@@ -272,7 +311,12 @@ export function teamRoutes(app: App): void {
             ['id', 'branch_id', 'staff_id', 'date', 'kind', 'starts', 'ends', 'note'],
             body.entries.map((e) => [newId('rex'), b.id, params.id, body.date, e.kind, e.starts, e.ends, e.note]),
           ),
-          ...flag(b.id, visits, 'roster', `${params.id}:${body.date}`),
+          settle(
+            ctx,
+            'roster_changed',
+            sql`resource_id = ${params.id} AND branch_id = ${b.id} AND reason = 'roster' AND visit_id IN (SELECT id FROM visits WHERE starts >= ${day.start} AND starts < ${day.end})`,
+          ),
+          ...flag(b.id, visits, 'roster', source),
           bumpSchedule(),
         ],
         audit: { action: 'roster.exception', target: params.id, branchId: b.id, detail: { date: body.date, affected: visits.length } },

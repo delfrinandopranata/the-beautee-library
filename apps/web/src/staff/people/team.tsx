@@ -1,0 +1,128 @@
+import { useQuery } from '@tanstack/react-query';
+import { CalendarX, EyeOff, UserX } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Empty, Loaded } from '@/components/ui';
+import { get } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
+import type { Person, Team } from './parts.tsx';
+import { ProfileForm } from './profile-form.tsx';
+
+export const teamQuery = (branchId: string) => ({ queryKey: ['team', branchId], queryFn: () => get<Team>(`/v1/branches/${branchId}/team`) });
+
+export default function TeamPage() {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const branch = useBranch();
+  const go = useNavigate();
+  const [adding, setAdding] = useState(false);
+  const query = useQuery(teamQuery(branch.id));
+  const manage = can('staff.manage');
+  return (
+    <>
+      <PageHeader title={t('people.title')} description={t('people.lead')} actions={manage && <Button onClick={() => setAdding(true)}>{t('people.add')}</Button>} />
+      <Loaded query={query}>
+        {(d) => {
+          const here = d.people.filter((p) => p.status === 'active');
+          const left = d.people.filter((p) => p.status === 'ended');
+          return (
+            <>
+              {here.length === 0 ? (
+                <div className="mb-8">
+                  <Empty title={t('people.empty')}>{t('people.empty_hint')}</Empty>
+                </div>
+              ) : (
+                <List label={t('people.title')} className="mb-8">
+                  {here.map((p) => (
+                    <PersonRow key={p.id} p={p} team={d} />
+                  ))}
+                </List>
+              )}
+              {manage && <Accounts />}
+              {left.length > 0 && (
+                <Section title={t('people.left')} hint={t('people.left_hint')}>
+                  <List>
+                    {left.map((p) => (
+                      <PersonRow key={p.id} p={p} team={d} />
+                    ))}
+                  </List>
+                </Section>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+      {adding && <ProfileForm onClose={() => setAdding(false)} onSaved={(id) => go(`/team/people/${id}`)} />}
+    </>
+  );
+}
+
+function PersonRow({ p, team }: { p: Person; team: Team }) {
+  const { t, pick, localDate } = useI18n();
+  const skills = team.skills.filter((s) => s.staffId === p.id).length;
+  return (
+    <LinkRow
+      to={`/team/people/${p.id}`}
+      title={p.name}
+      detail={[pick(p.title), skills ? t('people.can_do', { n: skills }) : t('people.no_skills')].filter(Boolean).join(', ')}
+      end={
+        p.status === 'ended' ? (
+          p.lastDay && <Badge>{t('people.last_day_was', { date: localDate(p.lastDay, 'short') })}</Badge>
+        ) : (
+          <>
+            {p.lastDay && (
+              <Badge tone="attention" icon={CalendarX}>
+                {t('people.leaves_on', { date: localDate(p.lastDay, 'short') })}
+              </Badge>
+            )}
+            {!p.active && <Badge>{t('people.paused')}</Badge>}
+            {!p.linked && (
+              <Badge tone="attention" icon={UserX}>
+                {t('people.no_account')}
+              </Badge>
+            )}
+            {p.profileState === 'draft' && skills > 0 && <Badge icon={EyeOff}>{t('people.hidden')}</Badge>}
+          </>
+        )
+      }
+    />
+  );
+}
+
+/** Reception, stock and finance accounts start without a place on the team list. */
+function Accounts() {
+  const { t } = useI18n();
+  const branch = useBranch();
+  const query = useQuery({
+    queryKey: ['team', branch.id, 'accounts'],
+    queryFn: () => get<{ accounts: { id: string; name: string }[] }>(`/v1/branches/${branch.id}/team-accounts`),
+  });
+  const add = useAction({ refresh: [['team', branch.id]] });
+  if (!query.data?.accounts.length) return null;
+  return (
+    <Section title={t('people.not_listed')} hint={t('people.not_listed_hint')}>
+      <List>
+        {query.data.accounts.map((a) => (
+          <Row
+            key={a.id}
+            title={a.name}
+            end={
+              <Button
+                variant="outline"
+                busy={add.busy}
+                aria-label={t('people.put_on_list_name', { name: a.name })}
+                onClick={() => add.run({ path: `/v1/branches/${branch.id}/team-accounts/${a.id}` })}
+              >
+                {t('people.put_on_list')}
+              </Button>
+            }
+          />
+        ))}
+      </List>
+    </Section>
+  );
+}

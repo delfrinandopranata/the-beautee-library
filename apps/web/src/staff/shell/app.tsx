@@ -1,4 +1,4 @@
-import { LogOut, Menu as MenuIcon, ShieldCheck } from 'lucide-react';
+import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
@@ -9,7 +9,7 @@ import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { GROUPS, type StaffRoute, staffRoutes } from '../routes.tsx';
 import { Bell } from './bell.tsx';
-import { IdleLock } from './lock.tsx';
+import { IdleLock, lockNow } from './lock.tsx';
 
 type NavRoute = StaffRoute & { nav: NonNullable<StaffRoute['nav']> };
 
@@ -112,8 +112,11 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
   const logout = useAction({ success: null, onDone: refresh });
+  // Recent browsers return a promise from scrollTo, which React would take for a clean-up function.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts at the top
-  useEffect(() => scrollTo(0, 0), [pathname]);
+  useEffect(() => {
+    void scrollTo(0, 0);
+  }, [pathname]);
   const bar = nav.slice(0, 4);
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
@@ -147,6 +150,9 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
                   <Link to="/team/security">
                     <ShieldCheck aria-hidden /> {t('staff.security')}
                   </Link>
+                </MenuItem>
+                <MenuItem onSelect={lockNow}>
+                  <LockKeyhole aria-hidden /> {t('care.lock.now')}
                 </MenuItem>
                 <MenuItem onSelect={() => logout.run({ path: '/v1/auth/logout' })}>
                   <LogOut aria-hidden /> {t('staff.sign_out')}

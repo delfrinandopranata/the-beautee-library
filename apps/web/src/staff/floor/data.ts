@@ -1,0 +1,227 @@
+import { useQuery } from '@tanstack/react-query';
+import { addDays, dayBounds, toLocal, weekday } from '@tbl/domain';
+import type { VisitState } from '@/components/visits';
+import { ask, get } from '@/lib/api';
+import type { Bilingual } from '@/lib/i18n';
+import { useBranch } from '@/lib/session';
+
+export interface CalendarVisit {
+  id: string;
+  code: string;
+  state: VisitState;
+  source: string;
+  starts: number;
+  ends: number;
+  version: number;
+  total: number;
+  priceState: 'agreed' | 'estimate';
+  holdExpires: number;
+  depositRequired: number;
+  partyId: string | null;
+  seriesId: string | null;
+  arrivedAt: number | null;
+  client: string | null;
+  attention: boolean;
+}
+export interface CalendarItem {
+  id: string;
+  visitId: string;
+  titleId: string;
+  titleEn: string;
+  staffId: string | null;
+  staff: string | null;
+  starts: number;
+  ends: number;
+}
+export interface Claim {
+  visitId: string;
+  resourceId: string;
+  starts: number;
+  ends: number;
+}
+export interface Block {
+  id: string;
+  resourceId: string;
+  kind: 'maintenance' | 'manual' | 'leave';
+  starts: number;
+  ends: number;
+  reason: string;
+}
+export interface Lane {
+  id: string;
+  kind: string;
+  name: string;
+  condition: string;
+}
+export interface Calendar {
+  asOf: number;
+  visits: CalendarVisit[];
+  items: CalendarItem[];
+  claims: Claim[];
+  blocks: Block[];
+  lanes: Lane[];
+  hours: { weekday: number; opens: number; closes: number }[];
+  closures: { dateFrom: string; dateTo: string; reasonId: string; reasonEn: string }[];
+}
+
+export interface DeskOption {
+  id: string;
+  groupKey: string | null;
+  required: boolean;
+  name: Bilingual;
+  priceDelta: number;
+  minutesDelta: number;
+  excludes: string[];
+}
+export interface DeskService {
+  id: string;
+  categoryId: string;
+  name: Bilingual;
+  priceType: string;
+  priceMin: number;
+  priceMax: number;
+  minutes: number;
+  options: DeskOption[];
+}
+export interface DeskCatalog {
+  categories: { id: string; name: Bilingual }[];
+  services: DeskService[];
+  people: { id: string; name: string; services: string[] }[];
+}
+
+export interface Selection {
+  serviceId: string;
+  optionIds: string[];
+  staffId: string | null;
+}
+
+export interface Slot {
+  start: number;
+  end: number;
+  staff?: { id: string | null; name: string | null }[];
+}
+export interface Availability {
+  quote: { id: string; total: number; totalMax: number; priceState: string; minutes: number; deposit: number };
+  date: string;
+  timeZone: string;
+  slots: Slot[];
+  next: string[];
+}
+
+export interface VisitDetail {
+  id: string;
+  code: string;
+  state: VisitState;
+  version: number;
+  starts: number;
+  ends: number;
+  holdExpires: number | null;
+  branch: { id: string; name: string; timeZone: string };
+  items: {
+    id: string;
+    serviceId: string;
+    title: Bilingual;
+    staffId: string | null;
+    preferredStaffId: string | null;
+    staff: string | null;
+    starts: number;
+    ends: number;
+    price: number;
+    priceMax: number;
+    priceType: string;
+  }[];
+  total: number;
+  totalMax: number;
+  priceState: 'agreed' | 'estimate';
+  deposit: { required: number; verified: number };
+  source: string;
+  requestNote: string;
+  partyId: string | null;
+  seriesId: string | null;
+  arrivedAt: number | null;
+  startedAt: number | null;
+  client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;
+  outcomes: Record<'client' | 'salon' | 'no_show', Outcome>;
+  noShowFrom: number;
+  readiness: 'none' | 'missing' | 'review' | 'ready';
+  history: { at: number; kind: string; actor: string | null; detail: Record<string, unknown> }[];
+  attention: { id: string; reason: string; note: string; at: number }[];
+  units: { id: string; name: string; kind: string; starts: number; ends: number }[];
+}
+export interface Outcome {
+  late: boolean;
+  fee: number;
+  refundable: number;
+  withheld: number;
+}
+
+export const PLACES = ['chair', 'room', 'station'];
+export const isPlace = (l: { kind: string }) => PLACES.includes(l.kind);
+
+export function useToday(): string {
+  const { timeZone } = useBranch();
+  return toLocal(Math.floor(Date.now() / 1000), timeZone).date;
+}
+
+/** The later of two local dates. They are text, so they cannot go through Math.max. */
+export const later = (a: string, b: string): string => [a, b].sort()[1] ?? a;
+
+export const calendarKey = (branchId: string) => ['calendar', branchId] as const;
+export const visitKey = (branchId: string, id: string) => ['desk-visit', branchId, id] as const;
+
+/** Every list a change to a visit can alter. */
+export const visitLists = (branchId: string) => [
+  ['calendar', branchId],
+  ['desk-visit', branchId],
+  ['arrivals', branchId],
+  ['queue', branchId],
+  ['series', branchId],
+  ['party', branchId],
+  ['handoffs', branchId],
+];
+
+export function useCalendar(from: string, days: number) {
+  const b = useBranch();
+  const start = dayBounds(from, b.timeZone).start;
+  const end = dayBounds(addDays(from, days - 1), b.timeZone).end;
+  return useQuery({ queryKey: [...calendarKey(b.id), from, days], queryFn: () => get<Calendar>(`/v1/branches/${b.id}/calendar?from=${start}&to=${end}`), refetchInterval: 60_000 });
+}
+
+export function useDeskVisit(id: string | null) {
+  const b = useBranch();
+  return useQuery({ queryKey: visitKey(b.id, id ?? ''), queryFn: () => get<VisitDetail>(`/v1/branches/${b.id}/visits/${id}`), enabled: Boolean(id) });
+}
+
+export function useDeskCatalog() {
+  const b = useBranch();
+  return useQuery({ queryKey: ['desk-services', b.id], queryFn: () => get<DeskCatalog>(`/v1/branches/${b.id}/desk/services`), staleTime: 300_000 });
+}
+
+/** Is every required choice made? The server decides again. */
+export function selectionReady(list: readonly Selection[], services: readonly DeskService[]): boolean {
+  return (
+    list.length > 0 &&
+    list.every((s) => {
+      const service = services.find((x) => x.id === s.serviceId);
+      if (!service) return false;
+      const groups = new Set(service.options.filter((o) => o.required && o.groupKey).map((o) => o.groupKey));
+      return [...groups].every((g) => service.options.some((o) => o.groupKey === g && s.optionIds.includes(o.id)));
+    })
+  );
+}
+
+export function useAvailability(selections: readonly Selection[], date: string, ready: boolean) {
+  const b = useBranch();
+  return useQuery({
+    queryKey: ['desk-times', b.id, date, selections],
+    queryFn: () => ask<Availability>('/v1/availability', { branchId: b.id, selections, date }),
+    enabled: ready && Boolean(date),
+    staleTime: 15_000,
+  });
+}
+
+export function hoursOn(c: Pick<Calendar, 'hours' | 'closures'>, date: string) {
+  const closure = c.closures.find((x) => x.dateFrom <= date && date <= x.dateTo) ?? null;
+  const list = c.hours.filter((h) => h.weekday === weekday(date));
+  return { closure, open: closure ? [] : list };
+}

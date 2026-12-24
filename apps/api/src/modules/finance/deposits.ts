@@ -1,0 +1,246 @@
+import { z } from 'zod';
+import type { EventSpec } from '../../core/command.ts';
+import { need } from '../../core/context.ts';
+import { newId } from '../../core/crypto.ts';
+import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
+import { conflict, invalid } from '../../core/errors.ts';
+import { type App, id, money, obj, read, required, write } from '../../core/router.ts';
+import { confirmWrites } from '../engine.ts';
+import { depositHeld, getVisit, type VisitRow, visitEvent } from '../visits.ts';
+import { depositEvents } from './collect.ts';
+import { branchParams, itemParams, needAny, outlet, reference } from './common.ts';
+import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites } from './ledger.ts';
+import { getTender, openDrawer, readReference, referenceGuard, stored } from './tenders.ts';
+
+const HELD = `COALESCE(SUM(CASE WHEN e.kind = 'verified' THEN e.amount WHEN e.kind IN ('applied','released','withheld','disputed') THEN -e.amount ELSE 0 END), 0)`;
+
+export function depositRoutes(app: App): void {
+  read(app, {
+    path: '/v1/branches/:branchId/deposits',
+    tag: 'deposits',
+    summary: 'Deposits that need someone: waiting for a transfer, arrived too late, to give back, to review or disputed',
+    access: 'staff',
+    params: branchParams,
+    handler: async (ctx, { params }) => {
+      needAny(ctx, ['tenders.verify', 'ledger.read'], params.branchId);
+      const b = params.branchId;
+      const since = ctx.now - 180 * 86_400;
+      const [awaiting, unmatched, disputed, closed] = (await ctx.db.many([
+        sql`SELECT v.id, v.code, v.starts, v.version, v.deposit_required AS required, v.hold_expires AS holdExpires, c.name AS client,
+              (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'verified') AS received
+            FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.state = 'held' AND v.hold_expires > ${ctx.now} AND v.branch_id = ${b} AND v.deposit_required > 0
+              AND EXISTS (SELECT 1 FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'requested') ORDER BY v.hold_expires LIMIT 100`,
+        sql`SELECT * FROM (SELECT t.id, t.channel, t.reference, t.verified_at AS at, v.id AS visitId, v.code, v.state AS visitState, c.name AS client,
+              t.amount - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state <> 'failed') AS amount
+            FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'unmatched') WHERE amount > 0 ORDER BY at LIMIT 100`,
+        sql`SELECT t.id, t.channel, t.reference, t.amount, t.note, t.verified_at AS at, t.invoice_id AS invoiceId, v.id AS visitId, v.code, c.name AS client
+            FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'disputed' ORDER BY t.verified_at LIMIT 100`,
+        {
+          sql: `WITH d AS (SELECT DISTINCT visit_id FROM tenders WHERE branch_id = ? AND state IN ('verified','disputed') AND purpose = 'deposit' AND visit_id IS NOT NULL AND created_at > ?)
+            SELECT v.id, v.code, v.state, v.starts, c.name AS client, ${HELD} AS held,
+              COALESCE(SUM(CASE WHEN e.kind = 'withheld' THEN e.amount END), 0) AS withheld, COALESCE(SUM(CASE WHEN e.kind = 'released' THEN e.amount END), 0) AS released,
+              (SELECT decision FROM deposit_reviews w WHERE w.visit_id = v.id) AS decision,
+              (SELECT COALESCE(SUM(r.amount), 0) FROM refunds r JOIN tenders t ON t.id = r.tender_id WHERE t.visit_id = v.id AND t.state <> 'unmatched' AND r.invoice_id IS NULL AND r.state <> 'failed') AS refunded
+            FROM d JOIN visits v ON v.id = d.visit_id LEFT JOIN clients c ON c.id = v.client_id JOIN deposit_events e ON e.visit_id = v.id
+            WHERE v.state NOT IN ('confirmed','arrived','in_service') AND NOT (v.state = 'held' AND v.hold_expires > ?) GROUP BY v.id ORDER BY v.starts DESC LIMIT 200`,
+          args: [b, since, ctx.now],
+        },
+      ])) as [unknown[], unknown[], unknown[], { id: string; state: string; held: number; withheld: number; released: number; decision: string | null; refunded: number }[]];
+      return {
+        asOf: ctx.now,
+        awaiting,
+        unmatched,
+        disputed,
+        toReturn: closed.map((v) => ({ ...v, amount: v.released + (v.decision === 'return' ? v.withheld : 0) - v.refunded })).filter((v) => v.amount > 0),
+        toReview: closed.filter((v) => v.withheld > 0 && !v.decision).map((v) => ({ ...v, amount: v.withheld })),
+        // Money of a visit that ended without a decision, for example a part payment before the hold ran out.
+        stranded: closed.filter((v) => v.held > 0 && v.state !== 'completed').map((v) => ({ ...v, amount: v.held })),
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/deposits/verify',
+    tag: 'deposits',
+    summary: 'Record a deposit that was seen in the merchant app or bank account. It confirms a live hold, or waits for review when the hold is gone',
+    access: 'staff',
+    params: branchParams,
+    body: obj({
+      visitId: id,
+      channel: z.enum(['cash', 'qris', 'transfer', 'card']),
+      amount: money.min(1),
+      reference: reference.nullable().default(null),
+      seenInMerchantRecord: z.literal(true),
+    }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'tenders.verify', params.branchId);
+      const [v, { date }] = await Promise.all([getVisit(ctx, body.visitId, params.branchId), outlet(ctx, params.branchId)]);
+      const held = await depositHeld(ctx, v.id);
+      const target = accepts(v, held, ctx.now);
+      const enough = held + body.amount >= v.deposit_required;
+      const outcome = target === 'none' ? 'review' : target === 'hold' && !enough ? 'partial' : 'confirmed';
+      const tenderId = newId('tnd');
+      const how: (Statement | Guard)[] = [];
+      let fields: Record<string, string | number | null>;
+      if (body.channel === 'cash') {
+        const drawer = await openDrawer(ctx, params.branchId);
+        how.push(drawer.guard);
+        fields = { method: 'cash', merchant: '', cash_given: body.amount, change_given: 0, drawer_id: drawer.id };
+      } else {
+        if (!body.reference) throw invalid('reference_required');
+        const m = stored(body.channel, params.branchId);
+        const ref = readReference(body.channel, body.reference);
+        how.push(referenceGuard(m, ref));
+        fields = { ...m, reference: ref };
+      }
+      const events: EventSpec[] = outcome === 'confirmed' && target === 'hold' ? [visitEvent('visit.confirmed', v, v.version + 1)] : [];
+      return {
+        status: 201,
+        body: { id: tenderId, outcome, received: held + (outcome === 'review' ? 0 : body.amount), required: v.deposit_required },
+        write: [
+          ...how,
+          // Nothing may change between the check above and the commit: a hold that ran out meanwhile fails here.
+          guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${v.version}`),
+          ...(target === 'hold' ? [guard('hold_ended', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'held' AND hold_expires > unixepoch())`)] : []),
+          insert('tenders', {
+            id: tenderId,
+            branch_id: params.branchId,
+            purpose: 'deposit',
+            visit_id: v.id,
+            amount: body.amount,
+            state: outcome === 'review' ? 'unmatched' : 'verified',
+            created_by: actor.id,
+            created_at: ctx.now,
+            verified_by: actor.id,
+            verified_at: ctx.now,
+            ...fields,
+          }),
+          ...(outcome === 'review' ? [] : depositEvents(ctx, v.id, [{ tenderId, kind: 'verified', amount: body.amount }])),
+          ...(outcome === 'confirmed' && target === 'hold' ? confirmWrites(ctx, v.id, v.version) : []),
+          ...journalWrites(ctx, {
+            branchId: params.branchId,
+            date,
+            source: { type: 'tender', id: tenderId },
+            entries: [
+              [CHANNEL_ACCOUNT[body.channel], body.amount],
+              [outcome === 'review' ? ACCOUNT.unmatched : ACCOUNT.deposits, -body.amount],
+            ],
+          }),
+        ],
+        events,
+        audit: { action: 'deposit.verify', target: v.id, branchId: params.branchId, detail: { tenderId, amount: body.amount, outcome } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/deposits/:id/attach',
+    tag: 'deposits',
+    summary: 'Use money that arrived too late for another live visit of the same client',
+    access: 'staff',
+    params: itemParams,
+    body: obj({ visitCode: z.string().trim().toUpperCase().length(6) }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'tenders.verify', params.branchId);
+      const t = await getTender(ctx, params.id, params.branchId);
+      if (t.state !== 'unmatched') throw conflict('invalid_transition');
+      const v = await ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE branch_id = ${params.branchId} AND code = ${body.visitCode}`);
+      if (!v) throw invalid('visit_unknown');
+      const [held, { date }] = await Promise.all([depositHeld(ctx, v.id), outlet(ctx, params.branchId)]);
+      const target = accepts(v, held, ctx.now);
+      if (target === 'none') throw conflict('visit_not_open');
+      const confirms = target === 'hold' && held + t.amount >= v.deposit_required;
+      return {
+        body: { outcome: confirms || target === 'open' ? 'confirmed' : 'partial', visitId: v.id },
+        write: [
+          guard('stale_version', sql`(SELECT version FROM tenders WHERE id = ${t.id} AND state = 'unmatched') = ${t.version}`),
+          guard('refund_pending', sql`NOT EXISTS (SELECT 1 FROM refunds WHERE tender_id = ${t.id} AND state <> 'failed')`),
+          guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${v.version}`),
+          sql`UPDATE tenders SET state = 'verified', visit_id = ${v.id}, version = version + 1 WHERE id = ${t.id}`,
+          ...depositEvents(ctx, v.id, [{ tenderId: t.id, kind: 'verified', amount: t.amount }]),
+          ...(confirms ? confirmWrites(ctx, v.id, v.version) : []),
+          ...journalWrites(ctx, {
+            branchId: params.branchId,
+            date,
+            source: { type: 'deposit_attach', id: t.id },
+            entries: [
+              [ACCOUNT.unmatched, t.amount],
+              [ACCOUNT.deposits, -t.amount],
+            ],
+          }),
+        ],
+        events: confirms ? [visitEvent('visit.confirmed', v, v.version + 1)] : [],
+        audit: { action: 'deposit.attach', target: v.id, branchId: params.branchId, detail: { tenderId: t.id, amount: t.amount } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/deposits/:id/release',
+    tag: 'deposits',
+    summary: 'Mark the money of a visit that ended as something to give back',
+    access: 'staff',
+    params: itemParams,
+    body: obj({}),
+    handler: async (ctx, { params }) => {
+      need(ctx, 'tenders.verify', params.branchId);
+      const v = await getVisit(ctx, params.id, params.branchId);
+      const live = v.state === 'held' && v.hold_expires > ctx.now;
+      if (live || !['held', 'expired', 'cancelled', 'no_show'].includes(v.state)) throw conflict('invalid_transition');
+      const held = await depositHeld(ctx, v.id);
+      if (held <= 0) throw conflict('nothing_held');
+      return {
+        body: { amount: held },
+        write: [
+          guard(
+            'stale_version',
+            sql`(SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) FROM deposit_events WHERE visit_id = ${v.id}) = ${held}`,
+          ),
+          ...depositEvents(ctx, v.id, [{ tenderId: null, kind: 'released', amount: held }]),
+        ],
+        audit: { action: 'deposit.release', target: v.id, branchId: params.branchId, detail: { amount: held } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/deposits/:id/review',
+    tag: 'deposits',
+    summary: 'Decide whether a deposit withheld after a late cancellation or no-show is kept or given back',
+    access: 'staff',
+    params: itemParams,
+    body: obj({ decision: z.enum(['keep', 'return']), reason: required(300) }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'refunds.approve', params.branchId);
+      const [v, { date }] = await Promise.all([getVisit(ctx, params.id, params.branchId), outlet(ctx, params.branchId)]);
+      const row = await ctx.db.one<{ amount: number }>(sql`SELECT COALESCE(SUM(amount), 0) AS amount FROM deposit_events WHERE visit_id = ${v.id} AND kind = 'withheld'`);
+      const amount = row?.amount ?? 0;
+      if (amount <= 0) throw conflict('nothing_held');
+      return {
+        body: { decision: body.decision, amount },
+        write: [
+          guard('already_decided', sql`NOT EXISTS (SELECT 1 FROM deposit_reviews WHERE visit_id = ${v.id})`),
+          insert('deposit_reviews', { visit_id: v.id, branch_id: params.branchId, amount, decision: body.decision, reason: body.reason, actor: actor.id, at: ctx.now }),
+          ...(body.decision === 'keep'
+            ? journalWrites(ctx, {
+                branchId: params.branchId,
+                date,
+                source: { type: 'deposit_kept', id: v.id },
+                entries: [
+                  [ACCOUNT.deposits, amount],
+                  [ACCOUNT.cancellation, -amount],
+                ],
+              })
+            : []),
+        ],
+        audit: { action: 'deposit.review', target: v.id, branchId: params.branchId, detail: { decision: body.decision, amount } },
+      };
+    },
+  });
+}
+
+/** Where a payment for this visit can go. A late or second payment never forces a reservation. */
+function accepts(v: VisitRow, held: number, now: number): 'hold' | 'open' | 'none' {
+  if (v.state === 'held') return v.hold_expires > now && v.client_id && v.deposit_required > 0 ? 'hold' : 'none';
+  return ['confirmed', 'arrived', 'in_service'].includes(v.state) && held === 0 ? 'open' : 'none';
+}

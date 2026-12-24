@@ -1,0 +1,98 @@
+import { readFileSync } from 'node:fs';
+import { as } from './env.ts';
+import { expect, test } from './fixtures.ts';
+import { type Colleague, checkQuiet, colleague, finished, paid, tick } from './relations-scene.ts';
+
+let who: Colleague;
+const stamp = Date.now().toString(36).toUpperCase().slice(-5);
+test.beforeAll(async () => {
+  who = await colleague(`Laras Angka ${stamp}`);
+  await paid(who, `Bunga Laporan ${stamp}`);
+  await finished(who, `Citra Tanpa Tagihan ${stamp}`);
+  await tick();
+});
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem('tbl.locale') ?? localStorage.setItem('tbl.locale', 'en'));
+});
+test.use(as('owner'));
+
+test('every figure on the overview opens the records behind it, and gaps are named with a cutoff (TBL-086)', async ({ page }) => {
+  await page.goto('/team/overview');
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByText(/^Not complete\. Figures up to/)).toBeVisible();
+  await checkQuiet(page);
+  await page.getByRole('button', { name: /completed visits? ha(s|ve) no bill yet/ }).click();
+  let sheet = page.getByRole('dialog');
+  await expect(sheet.getByText(/^\d+ records?\./)).toBeVisible();
+  await checkQuiet(page);
+  await page.keyboard.press('Escape');
+
+  const net = page.getByRole('button', { name: /See the records behind Net sales/ });
+  const shown = /Rp[\d.]+/.exec(await net.innerText())?.[0] ?? 'nothing';
+  await net.click();
+  sheet = page.getByRole('dialog', { name: 'Net sales' });
+  await expect(sheet.getByText(`Together ${shown}.`)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Show as table' }).first().click();
+  await expect(page.getByRole('table', { name: 'Money in by payment method' })).toBeVisible();
+  await page.getByText('What these figures mean').click();
+  await expect(page.getByText(/^Services and products after discounts and returns/)).toBeVisible();
+  await page.getByLabel('Period').selectOption('month');
+  await expect(page.getByText(/^Compared with .* to /)).toBeVisible();
+  await checkQuiet(page);
+});
+
+test('shows hours, returning clients and margins with a table for every chart (TBL-087, TBL-088, TBL-089)', async ({ page }) => {
+  await page.goto('/team/reports/capacity');
+  await expect(page.getByRole('row', { name: new RegExp(`Laras Angka ${stamp}`) })).toBeVisible();
+  await page.getByRole('button', { name: 'Show as table' }).last().click();
+  await expect(page.getByRole('table', { name: 'Chair use' })).toBeVisible();
+  await checkQuiet(page);
+  await page.goto('/team/reports/retention');
+  await expect(page.getByRole('heading', { name: 'New clients who came back' })).toBeVisible();
+  await expect(page.getByText('Too early').filter({ visible: true }).first()).toBeVisible();
+  await checkQuiet(page);
+  await page.goto('/team/reports/margin');
+  // Haircuts here use no recorded products, so what is left is said to be unknown and never guessed.
+  await expect(page.getByRole('row', { name: /^Haircut/ })).toContainText('Unknown');
+  await expect(page.getByText('Not included: wages, rent, marketing, waste, other expenses.')).toBeVisible();
+  await checkQuiet(page);
+});
+
+test('builds, saves, reopens and downloads a custom report (TBL-090)', async ({ page }) => {
+  await page.goto('/team/reports/custom');
+  await page.getByText('Visits', { exact: true }).click();
+  await page.getByLabel('Group by').selectOption('staff');
+  await page.getByLabel('Then by').selectOption('state');
+  await page.getByLabel('Treatments').check();
+  await expect(page.getByRole('row', { name: new RegExp(`Laras Angka ${stamp}`) }).first()).toBeVisible();
+  await checkQuiet(page);
+  await page.getByRole('button', { name: 'Save report' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Name').fill(`Kunjungan per orang ${stamp}`);
+  await checkQuiet(page);
+  await sheet.getByRole('button', { name: 'Save report' }).click();
+  await page.reload();
+  await page.getByLabel('Saved reports').selectOption({ label: `Kunjungan per orang ${stamp}` });
+  await expect(page.getByLabel('Group by')).toHaveValue('staff');
+  const wait = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download CSV' }).click();
+  const file = await wait;
+  expect(file.suggestedFilename()).toMatch(/\.csv$/);
+  expect(readFileSync(await file.path(), 'utf8')).toContain(`Laras Angka ${stamp}`);
+  await page.getByRole('button', { name: 'Delete report' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete report' }).click();
+  await expect(page.getByRole('option', { name: `Kunjungan per orang ${stamp}` })).toHaveCount(0);
+});
+
+test.describe('at the desk', () => {
+  test.use(as('desk'));
+  test('reports are not offered and not opened', async ({ page }) => {
+    await page.goto('/team/clients');
+    await expect(page.getByRole('heading', { name: 'Clients', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Overview' })).toHaveCount(0);
+    await page.goto('/team/overview');
+    await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
+  });
+});

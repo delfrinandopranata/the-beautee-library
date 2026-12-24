@@ -23,6 +23,8 @@ const DATABASE_CODES = [
   'invalid_transition',
   'new_hold_required',
   'version_immutable',
+  'consent_immutable',
+  'note_immutable',
   'refund_exceeds_collected',
   'promo_exhausted',
   'package_unavailable',
@@ -38,6 +40,12 @@ const DATABASE_CODES = [
   'lot_mismatch',
   'lot_unavailable',
   'stock_insufficient',
+  'second_person_required',
+  'drawer_closed',
+  'consent_missing',
+  'review_reason_required',
+  'visit_not_completed',
+  'legal_hold',
   'precondition_failed',
 ] as const;
 

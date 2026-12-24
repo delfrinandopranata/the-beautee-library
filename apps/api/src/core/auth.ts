@@ -35,6 +35,7 @@ interface SessionRow {
   kind: 'staff' | 'client';
   name: string;
   rotated_at: number;
+  locked_at: number | null;
   grants: string;
   client_id: string | null;
   staff_id: string | null;
@@ -50,7 +51,7 @@ export async function resolveActor(db: Db, env: Env, req: Request, now: number):
   const token = readCookie(req, cookieName(req, 'tbl'));
   if (token) {
     const row = await db.one<SessionRow>(sql`
-      SELECT s.id, s.user_id, s.csrf, s.rotated_at, u.kind, u.name,
+      SELECT s.id, s.user_id, s.csrf, s.rotated_at, s.locked_at, u.kind, u.name,
         (SELECT json_group_array(json_object('role', role, 'branchId', branch_id)) FROM grants WHERE user_id = u.id) AS grants,
         (SELECT id FROM clients WHERE user_id = u.id) AS client_id,
         (SELECT id FROM staff WHERE user_id = u.id AND status = 'active') AS staff_id
@@ -61,7 +62,7 @@ export async function resolveActor(db: Db, env: Env, req: Request, now: number):
       const rotate = now - row.rotated_at > ROTATE_AFTER;
       if (row.kind === 'staff') {
         return {
-          actor: { kind: 'staff', id: `staff:${row.user_id}`, staffId: row.staff_id, grants: json<Grant[]>(row.grants, []), ...base },
+          actor: { kind: 'staff', id: `staff:${row.user_id}`, staffId: row.staff_id, grants: json<Grant[]>(row.grants, []), locked: row.locked_at !== null, ...base },
           rotate,
         };
       }

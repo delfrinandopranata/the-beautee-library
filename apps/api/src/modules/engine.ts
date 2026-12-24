@@ -444,3 +444,109 @@ export function confirmWrites(ctx: Ctx, visitId: string, version: number): (Stat
     history(ctx, visitId, 'confirmed'),
   ];
 }
+
+/** Reserve a planned visit in memory, so the next one planned from the same snapshot works around it. */
+export function occupy(snap: Snapshot, placement: Placement): void {
+  snap.resources = snap.resources.map((r) => {
+    const own = placement.claims.filter((c) => c.resource === r.id);
+    return own.length ? { ...r, busy: [...r.busy, ...own.map((c) => ({ start: c.start, end: c.end }))] } : r;
+  });
+}
+
+/** Place items at one start in a snapshot that is already loaded. */
+export function placeIn(b: BranchRow, items: readonly PricedItem[], start: number, snap: Snapshot): Placement | null {
+  return place(plans(items, snap), snap.resources, start, b.transition_minutes);
+}
+
+export interface PlannedVisit {
+  items: readonly PricedItem[];
+  placement: Placement;
+  clientId: string;
+  note?: string;
+  seriesId?: string | null;
+  seriesIndex?: number | null;
+  partyId?: string | null;
+}
+
+/**
+ * Confirm several visits together, as one group or one series. The claims go in as single statements,
+ * so any clash rolls every visit back.
+ */
+export function manyVisits(
+  ctx: Ctx,
+  b: BranchRow,
+  rev: number,
+  policyId: string | null,
+  list: readonly PlannedVisit[],
+): { visits: { id: string; code: string; starts: number; ends: number }[]; write: (Statement | Guard)[] } {
+  const rows = list.map((p) => ({ ...p, id: newId('vis'), code: randomCode(6), itemIds: p.items.map(() => newId('itm')) }));
+  const merge = (all: Statement[]): Statement[] => {
+    const first = all[0];
+    if (!first) return [];
+    return [{ sql: first.sql, args: [JSON.stringify(all.flatMap((s) => JSON.parse(String(s.args[0])) as unknown[]))] }];
+  };
+  const events = (kind: string) =>
+    insertMany(
+      'visit_events',
+      ['visit_id', 'at', 'actor', 'kind', 'detail'],
+      rows.map((r) => [r.id, ctx.now, ctx.actor.id, kind, '{}']),
+    );
+  const ids = JSON.stringify(rows.map((r) => r.id));
+  return {
+    visits: rows.map((r) => ({ id: r.id, code: r.code, starts: r.placement.start, ends: r.placement.end })),
+    write: [
+      revisionGuard(rev),
+      ...insertMany(
+        'visits',
+        [
+          'id',
+          'branch_id',
+          'code',
+          'client_id',
+          'party_id',
+          'series_id',
+          'series_index',
+          'source',
+          'state',
+          'starts',
+          'ends',
+          'hold_expires',
+          'holder',
+          'quote_total',
+          'quote_max',
+          'price_state',
+          'policy_id',
+          'locale',
+          'request_note',
+          'created_by',
+        ],
+        rows.map((r) => [
+          r.id,
+          b.id,
+          r.code,
+          r.clientId,
+          r.partyId ?? null,
+          r.seriesId ?? null,
+          r.seriesIndex ?? null,
+          'reception',
+          'held',
+          r.placement.start,
+          r.placement.end,
+          ctx.now + 60,
+          ctx.actor.id,
+          r.items.reduce((a, i) => a + i.price, 0),
+          r.items.reduce((a, i) => a + i.priceMax, 0),
+          r.items.every((i) => i.version.price_type === 'fixed') ? 'agreed' : 'estimate',
+          policyId,
+          ctx.locale,
+          r.note ?? '',
+          ctx.actor.id,
+        ]),
+      ),
+      ...merge(rows.flatMap((r) => itemWrites(b.id, r.id, r.itemIds, r.items, r.placement))),
+      ...merge(rows.flatMap((r) => claimWrites(b.id, r.id, r.itemIds, r.placement))),
+      sql`UPDATE visits SET state = 'confirmed', confirmed_at = ${ctx.now}, version = version + 1 WHERE id IN (SELECT value FROM json_each(${ids}))`,
+      ...events('confirmed'),
+    ],
+  };
+}

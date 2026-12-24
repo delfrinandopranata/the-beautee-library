@@ -21,6 +21,8 @@ interface RouteBase<P extends Shape, Q extends Shape, B extends Shape> {
   params?: P;
   query?: Q;
   body?: B;
+  /** Characters of JSON accepted instead of the default. Only for small encoded images. */
+  maxBody?: number;
   /** Who may call this. The handler still checks outlet, assignment and ownership. */
   access: 'public' | 'guest' | 'client' | 'staff' | 'signed-in';
 }
@@ -93,11 +95,11 @@ function respond(status: ContentfulStatusCode, body: unknown, ctxId: string, hea
   return new Response(JSON.stringify(body), { status, headers: h });
 }
 
-async function readBody(req: Request): Promise<unknown> {
+async function readBody(req: Request, max = MAX_BODY): Promise<unknown> {
   if (!req.headers.get('Content-Type')?.startsWith('application/json')) throw new ApiError(415, 'json_required');
-  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY) throw new ApiError(413, 'too_large');
+  if (Number(req.headers.get('Content-Length') ?? 0) > max) throw new ApiError(413, 'too_large');
   const text = await req.text();
-  if (text.length > MAX_BODY) throw new ApiError(413, 'too_large');
+  if (text.length > max) throw new ApiError(413, 'too_large');
   try {
     return JSON.parse(text || '{}');
   } catch {
@@ -116,7 +118,11 @@ function parse<T extends Shape>(schema: T | undefined, value: unknown): z.output
   return r.data;
 }
 
-function checkAccess(ctx: Ctx, access: RouteBase<Shape, Shape, Shape>['access']): void {
+/** What a locked session may still do: see who it is, unlock, or sign out and in again. */
+const WHILE_LOCKED = /^\/v1\/(session|auth\/[\w/]+|me\/(lock|unlock))$/;
+
+function checkAccess(ctx: Ctx, access: RouteBase<Shape, Shape, Shape>['access'], path: string): void {
+  if (ctx.actor.kind === 'staff' && ctx.actor.locked && access !== 'public' && !WHILE_LOCKED.test(path)) throw new ApiError(423, 'locked');
   const kind = ctx.actor.kind;
   if (access === 'public' || access === 'guest') return;
   if (access === 'signed-in' ? kind === 'staff' || kind === 'client' : kind === access) return;
@@ -164,11 +170,11 @@ function mount(
         const sent = c.req.header('X-CSRF-Token') ?? '';
         if (!ctx.actor.csrf || !(await safeEqual(sent, ctx.actor.csrf))) throw new ApiError(403, 'bad_csrf');
       }
-      checkAccess(ctx, spec.access);
+      checkAccess(ctx, spec.access, spec.path);
       const input: AnyInput = {
         params: parse(spec.params, c.req.param()),
         query: parse(spec.query, c.req.query()),
-        body: method === 'get' ? {} : parse(spec.body, await readBody(c.req.raw)),
+        body: method === 'get' ? {} : parse(spec.body, await readBody(c.req.raw, spec.maxBody)),
       };
       const out = await run(ctx, input);
       if (cache !== undefined) headers.push(['Cache-Control', `public, max-age=${cache}`], ['Vary', 'X-Locale']);

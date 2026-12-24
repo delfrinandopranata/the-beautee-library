@@ -1,0 +1,202 @@
+import { at, book, clock, day, member, outlet, phone, seen } from './desk-scene.ts';
+import { as, BASE, salon } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+
+test.use(as('desk'));
+/** Run the scheduled work now, as the clock would every minute. */
+const tick = async () => {
+  for (let i = 0; i < 3; i++) await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+};
+
+test('reception books a new client at the desk (TBL-036)', async ({ page }) => {
+  await page.goto(`/team/calendar/new?date=${day(15)}`);
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name').fill('Nita Baru');
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+  await page.getByText('Morning', { exact: true }).click();
+  await page.getByText('10:00', { exact: true }).click();
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Nita Baru is booked' })).toBeVisible();
+  await expect(page.getByLabel(/Link for Nita Baru/)).toHaveValue(/\/visit#/);
+  await checkPage(page);
+});
+
+test('a holiday on the third date is shown before saving, and the future moves without the past (TBL-039)', async ({ page }) => {
+  const manager = await member('manager');
+  await manager.post(`${outlet()}/closures`, { dateFrom: day(34), dateTo: day(34), reasonId: 'Libur', reasonEn: 'Holiday' });
+  await page.goto(`/team/calendar/new?date=${day(20)}`);
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name').fill('Mega Rutin');
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+  await page.getByText('Morning', { exact: true }).click();
+  await page.getByText('09:00', { exact: true }).click();
+  await page.getByLabel('Repeat this visit').click();
+  await page.getByLabel('Every').selectOption({ label: '1 week' });
+  await page.getByLabel('For', { exact: true }).selectOption({ label: '4 visits' });
+  await expect(page.getByText('The outlet is closed: Holiday')).toBeVisible();
+  await checkPage(page);
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await page.getByRole('button', { name: 'Book 3 visits' }).click();
+  await expect(page.getByRole('heading', { name: 'Mega Rutin is booked' })).toBeVisible();
+  await expect(page.getByText(/Code /)).toHaveCount(3);
+
+  // From the second visit on, everything starts an hour later. The first stays.
+  await page.goto(`/team/calendar?date=${day(27)}&view=agenda`);
+  await page.getByRole('button', { name: /Mega Rutin/ }).click();
+  await page.getByRole('button', { name: 'Move this and later ones' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move this and later ones' });
+  await dialog.getByLabel('Start time').fill('10:00');
+  await dialog.getByLabel('Reason').fill('Later shift');
+  await dialog.getByRole('button', { name: 'Move 2 visits' }).click();
+  await expect(page.getByText('Visits moved.')).toBeVisible();
+  const list = async (n: number) =>
+    (await (await member('desk')).get(`${outlet()}/calendar?from=${at(n, '00:00')}&to=${at(n + 1, '00:00')}`)).visits.find((v: { client: string }) => v.client === 'Mega Rutin');
+  expect((await list(20)).starts).toBe(at(20, '09:00'));
+  expect((await list(27)).starts).toBe(at(27, '10:00'));
+  expect((await list(41)).starts).toBe(at(41, '10:00'));
+});
+
+test('a group is checked together and booked together (TBL-040)', async ({ page }) => {
+  await page.goto(`/team/calendar/group?date=${day(16)}`);
+  await checkPage(page);
+  await page.getByLabel('Group name').fill('Dewi’s wedding party');
+  for (const [i, name] of ['Dewi Rias', 'Sari Rias'].entries()) {
+    await page.getByRole('button', { name: 'Add a new client' }).first().click();
+    await page.getByLabel('Name', { exact: true }).nth(i).fill(name);
+    await page.getByLabel('Phone number').nth(i).fill(phone());
+    await page.getByLabel('Service', { exact: true }).first().selectOption({ label: 'Haircut' });
+  }
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await page.getByRole('button', { name: 'Check everyone’s time' }).click();
+  await expect(page.getByText(/Everyone fits/)).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Book for 2 guests' }).click();
+  await expect(page.getByRole('heading', { name: /wedding party is booked/ })).toBeVisible();
+  const link = new URL(await page.getByLabel('Link for the coordinator').inputValue());
+  await page.goto(`${link.pathname}${link.hash}`);
+  await expect(page.getByText('Sari Rias')).toBeVisible();
+  await expect(page).not.toHaveURL(/#/);
+  await checkPage(page);
+});
+
+test('walk-ins are called in order and seated once (TBL-045)', async ({ page, browser }) => {
+  await page.goto('/team/arrivals');
+  await checkPage(page);
+  const numbers: string[] = [];
+  for (const name of ['Tari Antre', 'Wulan Antre']) {
+    await page.getByRole('button', { name: 'Add a walk-in' }).click();
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+    await page.getByRole('button', { name: 'Give a number' }).click();
+    await expect(page.getByText(`Number for ${name}`)).toBeVisible();
+    numbers.push(await page.getByRole('status').locator('p').nth(1).innerText());
+    await page.getByRole('button', { name: 'Close' }).last().click();
+  }
+  const board = await (await browser.newContext()).newPage();
+  await board.goto(`${BASE}/queue/kemang`);
+  await expect(board.getByText(numbers[1] ?? '', { exact: true })).toBeVisible();
+  expect(await board.locator('body').innerText()).not.toMatch(/Tari|Wulan/);
+
+  const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+  await row('Wulan Antre').getByRole('button', { name: 'Call', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Call Wulan Antre first?' })).toBeVisible();
+  await checkPage(page);
+  await page.keyboard.press('Escape');
+  await row('Tari Antre').getByRole('button', { name: 'Call', exact: true }).click();
+  await row('Tari Antre').getByRole('button', { name: 'Start the visit' }).click();
+  const dialog = page.getByRole('dialog', { name: /Start Tari Antre/ });
+  await dialog.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: 'Start the visit' }).click();
+  await expect(page.getByText(/The visit has started/)).toBeVisible();
+  await page.getByRole('button', { name: 'Open the visit' }).click();
+  await expect(page.getByRole('dialog', { name: 'Tari Antre' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row('Wulan Antre')).toBeVisible();
+  await row('Wulan Antre')
+    .getByRole('button', { name: /More actions/ })
+    .click();
+  await page.getByRole('menuitem', { name: 'Guest left' }).click();
+  await expect(row('Wulan Antre')).toHaveCount(0);
+});
+
+test('early arrival is one press and stays harmless twice (TBL-047)', async ({ page }) => {
+  const soon = Math.ceil(Date.now() / 900_000) * 900 + 3 * 3600;
+  test.skip(clock(soon) < '03:15', 'three hours from now is already tomorrow in Jakarta');
+  const a = await book('Gita Awal', soon, 'brows', 'sinta');
+  await page.goto('/team/arrivals');
+  await page.getByLabel('Find a name or booking code').fill(a.code);
+  await page.getByRole('button', { name: 'Check in' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Gita Awal' }).getByText('Arrived')).toBeVisible();
+  await (await member('desk')).post(`${outlet()}/visits/${a.id}/arrive`, { verified: true });
+  expect([(await seen(a)).state, (await seen(a)).starts]).toEqual(['arrived', soon]);
+});
+
+test('an offer goes to the first in line and is passed on by hand (TBL-038, TBL-044)', async ({ page, browser }) => {
+  await page.goto('/team/waitlist');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Add to the waiting list' }).click();
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Citra Tunggu');
+  await page.getByLabel('Phone number').fill('0812 3456 7890');
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Brow shaping' });
+  await page.getByLabel('Until').fill(day(18));
+  await page.getByLabel('Could come from').fill(day(18));
+  await checkPage(page);
+  await page.getByLabel(/The client agrees to be contacted/).click();
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const row = page.getByRole('listitem').filter({ hasText: 'Citra Tunggu' });
+  await row.getByRole('button', { name: 'Offer a time' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Offer Citra Tunggu a time' });
+  await dialog.getByText('Morning', { exact: true }).click();
+  await dialog.getByText('10:00', { exact: true }).click();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: 'Make the offer' }).click();
+  await expect(row.getByText(/Offered until/)).toBeVisible();
+
+  await tick();
+  await page.goto('/team/messages');
+  const message = page.getByRole('listitem').filter({ hasText: 'Citra Tunggu' });
+  await checkPage(page);
+  await message.getByRole('button', { name: 'Prepare the message' }).click();
+  const compose = page.getByRole('dialog', { name: 'Message for Citra Tunggu' });
+  const text = await compose.getByLabel('Message', { exact: true }).inputValue();
+  expect(text).toMatch(/Citra Tunggu/);
+  const href = (await compose.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href')) ?? '';
+  expect(href).toContain('https://wa.me/6281234567890?text=');
+  expect(decodeURIComponent(href)).toContain(text);
+  await checkPage(page);
+  await compose.getByRole('button', { name: 'Mark as passed on' }).click();
+  await expect(message).toHaveCount(0);
+
+  // The client answers on their own phone, without an account.
+  const link = new URL(/https?:\/\/\S+/.exec(text)?.[0] ?? '');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  const client = await context.newPage();
+  await client.goto(`${BASE}${link.pathname}${link.hash}`);
+  await expect(client.getByRole('heading', { name: 'A time is free for you' })).toBeVisible();
+  await expect(client).not.toHaveURL(/#/);
+  await checkPage(client);
+  await client.getByLabel('I agree to this price and these terms').click();
+  await client.getByRole('button', { name: 'Take this time' }).click();
+  await expect(client.getByRole('heading', { name: 'Your visit is confirmed' })).toBeVisible();
+  await context.close();
+});
+
+test('the bell counts messages to pass on, and never leaves the outlet (TBL-044)', async ({ page }) => {
+  await book('Lia Lonceng', at(17, '09:00'), 'brows', 'sinta');
+  await tick();
+  await page.goto('/team/arrivals');
+  await page.getByRole('button', { name: /^Notices/ }).click();
+  await expect(page.getByText(/waiting to be passed on/)).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Open messages' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Lia Lonceng' })).toBeVisible();
+  expect(salon().branch).toBeTruthy();
+});

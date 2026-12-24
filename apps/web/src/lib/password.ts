@@ -11,6 +11,10 @@ function b64url(bytes: ArrayBuffer): string {
 /** The password is stretched here and never sent. Only the result travels to the server. */
 export async function passwordProof(kind: 'staff' | 'client', handle: string, password: string): Promise<string> {
   const { salt, iterations } = await ask<{ salt: string; iterations: number }>('/v1/auth/prelude', { kind, handle: handle.trim().toLowerCase() });
+  return stretch(password, salt, iterations);
+}
+
+export async function stretch(password: string, salt: string, iterations: number): Promise<string> {
   const key = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
   return b64url(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, key, 256));
 }

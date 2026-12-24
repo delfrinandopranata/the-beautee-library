@@ -61,14 +61,14 @@ export class Visitor {
   }
 }
 
-async function proof(v: Visitor, handle: string, password: string): Promise<string> {
+export async function proof(v: Visitor, handle: string, password: string): Promise<string> {
   const { salt, iterations } = await v.post('/v1/auth/prelude', { kind: 'staff', handle });
   const key = await subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   return Buffer.from(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations }, key, 256)).toString('base64url');
 }
 
 export const code = (secret: string) => new TOTP({ secret: Secret.fromBase32(secret) }).generate();
-const newSecret = () => new Secret({ size: 20 }).base32;
+export const newSecret = () => new Secret({ size: 20 }).base32;
 export const PASSWORD = 'lampu taman ungu 27';
 
 const stage = (kind: string, minutes: number, needs: string[]) => ({

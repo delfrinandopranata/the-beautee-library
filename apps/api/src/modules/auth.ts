@@ -97,7 +97,7 @@ export async function sessionView(ctx: Ctx) {
       .filter((b) => b.permissions.length > 0);
     return {
       ...base,
-      user: { kind: 'staff' as const, name: actor.name, staffId: actor.staffId, owner: actor.grants.some((g) => g.role === 'owner'), roles: actor.grants },
+      user: { kind: 'staff' as const, name: actor.name, staffId: actor.staffId, owner: actor.grants.some((g) => g.role === 'owner'), roles: actor.grants, locked: actor.locked },
       branches,
     };
   }
@@ -249,7 +249,16 @@ export function authRoutes(app: App): void {
         write: [
           guard('handle_taken', sql`NOT EXISTS (SELECT 1 FROM users WHERE kind = 'client' AND handle = ${body.handle})`),
           insert('users', { id: userId, kind: 'client', handle: body.handle, name: body.name, password_hash: await passwordHash(ctx, userId, body.proof), locale: body.locale }),
-          insert('clients', { id: clientId, user_id: userId, name: body.name, phone: body.phone, email: body.handle, locale: body.locale }),
+          // Without a number there is nothing to message, so news stays in the account.
+          insert('clients', {
+            id: clientId,
+            user_id: userId,
+            name: body.name,
+            phone: body.phone,
+            email: body.handle,
+            contact: body.phone ? 'whatsapp' : 'inbox',
+            locale: body.locale,
+          }),
           session.write,
         ],
         audit: { action: 'client.register', target: clientId },

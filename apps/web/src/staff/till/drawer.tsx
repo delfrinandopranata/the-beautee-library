@@ -1,0 +1,279 @@
+import { ArrowDownToLine, ArrowUpFromLine, CircleCheck, Hourglass } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
+import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
+import { FormSheet } from './draft-sheets.tsx';
+
+interface Account {
+  code: string;
+  nameId: string;
+  nameEn: string;
+}
+interface Current {
+  id: string;
+  state: 'open' | 'counted';
+  opening: number;
+  date: string;
+  openedAt: number;
+  openedBy: string | null;
+  expected: number | null;
+  counted: number | null;
+  variance: number | null;
+  note: string;
+  mine: boolean;
+  countedBy: string | null;
+  version: number;
+}
+interface Drawers {
+  current: Current | null;
+  moves: { id: string; kind: 'in' | 'out'; amount: number; reason: string; accountId: string; accountEn: string; at: number; actor: string | null }[];
+  past: { id: string; date: string; openedAt: number; closedAt: number; counted: number; variance: number }[];
+  lastCounted: number;
+  accounts: Account[];
+  moveAccounts: { in: string[]; out: string[] };
+}
+
+/** One shift of the cash drawer: open, move, count, close. */
+export default function Drawer() {
+  const { t, idr, localDate, time } = useI18n();
+  const { timeZone } = useBranch();
+  const query = useOutletQuery<Drawers>('drawers');
+  return (
+    <>
+      <PageHeader title={t('pos.drawer')} description={t('pos.drawer_lead')} />
+      <Loaded query={query}>
+        {(d) => (
+          <>
+            {!d.current && <Opening last={d.lastCounted} />}
+            {d.current?.state === 'open' && <Shift data={d} current={d.current} />}
+            {d.current?.state === 'counted' && <Difference current={d.current} />}
+            {d.past.length > 0 && (
+              <Section title={t('pos.past_shifts')}>
+                <List>
+                  {d.past.map((p) => (
+                    <LinkRow
+                      key={p.id}
+                      to={`/team/drawer/${p.id}`}
+                      title={localDate(p.date)}
+                      detail={
+                        <span className="tabular">
+                          {time(p.openedAt, timeZone)}–{time(p.closedAt, timeZone)}
+                        </span>
+                      }
+                      end={
+                        <>
+                          {p.variance === 0 ? (
+                            <Badge tone="success" icon={CircleCheck}>
+                              {t('pos.matches')}
+                            </Badge>
+                          ) : (
+                            <Badge tone="attention">{t(p.variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: idr(Math.abs(p.variance)) })}</Badge>
+                          )}
+                          <span className="tabular font-bold">{idr(p.counted)}</span>
+                        </>
+                      }
+                    />
+                  ))}
+                </List>
+              </Section>
+            )}
+          </>
+        )}
+      </Loaded>
+    </>
+  );
+}
+
+function Opening({ last }: { last: number }) {
+  const { t, idr } = useI18n();
+  const at = useOutletPath();
+  const [opening, setOpening] = useState<number | null>(null);
+  const [difference, setDifference] = useState<'1010' | '3000'>('1010');
+  const open = useAction({ refresh: useMoneyKeys(), success: 'pos.drawer_opened' });
+  const moved = opening !== null && opening !== last;
+  return (
+    <Section title={t('pos.open_drawer')}>
+      <form className="grid max-w-md gap-5" onSubmit={onSubmit(() => open.run({ path: at('drawers'), body: { opening, difference } }))}>
+        <Field label={t('pos.float')} hint={t('pos.float_hint', { amount: idr(last) })}>
+          <MoneyInput value={opening} onValue={setOpening} />
+        </Field>
+        {moved && (
+          <Choices
+            label={t('pos.float_source')}
+            value={difference}
+            onValue={(v) => setDifference(v)}
+            options={[
+              { value: '1010', label: t(opening > last ? 'pos.float_from_bank' : 'pos.float_to_bank') },
+              { value: '3000', label: t(opening > last ? 'pos.float_from_owner' : 'pos.float_to_owner') },
+            ]}
+          />
+        )}
+        <div>
+          <Button type="submit" busy={open.busy} disabled={opening === null}>
+            {t('pos.open_drawer')}
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function Shift({ data: d, current: c }: { data: Drawers; current: Current }) {
+  const { t, idr, time, pick } = useI18n();
+  const { timeZone } = useBranch();
+  const at = useOutletPath();
+  const [move, setMove] = useState<'in' | 'out' | null>(null);
+  const [counting, setCounting] = useState(false);
+  const [counted, setCounted] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  const count = useAction({ refresh: useMoneyKeys(), success: 'pos.counted', onDone: () => setCounting(false) });
+  return (
+    <>
+      <Section
+        title={t('pos.drawer_open')}
+        hint={t('pos.drawer_open_hint', { time: time(c.openedAt, timeZone), name: c.openedBy ?? '', amount: idr(c.opening) })}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setMove('in')}>
+              <ArrowDownToLine aria-hidden /> {t('pos.cash_in')}
+            </Button>
+            <Button variant="outline" onClick={() => setMove('out')}>
+              <ArrowUpFromLine aria-hidden /> {t('pos.cash_out')}
+            </Button>
+            <Button onClick={() => setCounting(true)}>{t('pos.count')}</Button>
+          </div>
+        }
+      >
+        {d.moves.length > 0 ? (
+          <List label={t('pos.cash_moves')}>
+            {d.moves.map((m) => (
+              <Row
+                key={m.id}
+                title={m.reason}
+                detail={
+                  <span className="tabular">
+                    {time(m.at, timeZone)}, {m.actor}, {pick({ id: m.accountId, en: m.accountEn })}
+                  </span>
+                }
+                end={
+                  <span className="tabular font-bold">
+                    {m.kind === 'in' ? '+' : '−'}
+                    {idr(m.amount)}
+                  </span>
+                }
+              />
+            ))}
+          </List>
+        ) : (
+          <p className="text-muted-foreground">{t('pos.no_moves')}</p>
+        )}
+      </Section>
+      {move && <MoveSheet kind={move} data={d} drawerId={c.id} onClose={() => setMove(null)} />}
+      {counting && (
+        <FormSheet
+          title={t('pos.count')}
+          description={t('pos.count_hint')}
+          action={t('pos.count_save')}
+          busy={count.busy}
+          disabled={counted === null}
+          onClose={() => setCounting(false)}
+          onSave={() => count.run({ path: at(`drawers/${c.id}/count`), body: { counted, note: note.trim(), version: c.version } })}
+        >
+          <Field label={t('pos.counted_cash')}>
+            <MoneyInput value={counted} onValue={setCounted} />
+          </Field>
+          <Field label={t('common.note')} optional>
+            <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </FormSheet>
+      )}
+    </>
+  );
+}
+
+function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; data: Drawers; drawerId: string; onClose(): void }) {
+  const { t, pick } = useI18n();
+  const at = useOutletPath();
+  const [amount, setAmount] = useState<number | null>(null);
+  const [reason, setReason] = useState('');
+  const [account, setAccount] = useState('');
+  const save = useAction({ refresh: useMoneyKeys(), onDone: onClose });
+  return (
+    <FormSheet
+      title={t(kind === 'in' ? 'pos.cash_in' : 'pos.cash_out')}
+      action={t(kind === 'in' ? 'pos.cash_in_save' : 'pos.cash_out_save')}
+      busy={save.busy}
+      disabled={!amount || !reason.trim() || !account}
+      onClose={onClose}
+      onSave={() => save.run({ path: at(`drawers/${drawerId}/moves`), body: { kind, amount, reason: reason.trim(), account } })}
+    >
+      <Field label={t('common.amount')}>
+        <MoneyInput value={amount} onValue={setAmount} />
+      </Field>
+      <Field label={t(kind === 'in' ? 'pos.cash_from' : 'pos.cash_for')}>
+        <Select value={account} onChange={(e) => setAccount(e.target.value)}>
+          <option value="">{t('pos.choose')}</option>
+          {d.accounts
+            .filter((a) => d.moveAccounts[kind].includes(a.code))
+            .map((a) => (
+              <option key={a.code} value={a.code}>
+                {pick({ id: a.nameId, en: a.nameEn })}
+              </option>
+            ))}
+        </Select>
+      </Field>
+      <Field label={t('common.reason')}>
+        <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </FormSheet>
+  );
+}
+
+function Difference({ current: c }: { current: Current }) {
+  const { t, idr } = useI18n();
+  const { can } = useSession();
+  const at = useOutletPath();
+  const [note, setNote] = useState('');
+  const close = useAction({ refresh: useMoneyKeys() });
+  const send = (accept: boolean) => close.run({ path: at(`drawers/${c.id}/close`), body: { accept, note: note.trim(), version: c.version } });
+  const variance = c.variance ?? 0;
+  return (
+    <Section
+      title={t(variance < 0 ? 'pos.short_by' : 'pos.over_by', { amount: idr(Math.abs(variance)) })}
+      hint={t('pos.difference_hint', { counted: idr(c.counted ?? 0), expected: idr(c.expected ?? 0), name: c.countedBy ?? '' })}
+    >
+      {c.note && <Note className="mb-4">{c.note}</Note>}
+      {can('drawer.approve') ? (
+        <form className="grid max-w-md gap-4" onSubmit={onSubmit(() => send(true))}>
+          <Field label={t('pos.difference_note')}>
+            <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          {c.mine && <Note tone="attention">{t('error.second_person_required')}</Note>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" busy={close.busy} disabled={!note.trim() || c.mine}>
+              {t('pos.accept_difference')}
+            </Button>
+            <Button variant="outline" busy={close.busy} disabled={!note.trim()} onClick={() => send(false)}>
+              {t('pos.count_again')}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Badge tone="attention" icon={Hourglass}>
+          {t('pos.waits_other')}
+        </Badge>
+      )}
+      <p className="mt-4">
+        <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to={`/team/drawer/${c.id}`}>
+          {t('pos.shift_report')}
+        </Link>
+      </p>
+    </Section>
+  );
+}

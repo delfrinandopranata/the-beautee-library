@@ -1,0 +1,92 @@
+import { addDays, toLocal } from '@tbl/domain';
+import { Download } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button, Field, Input } from '@/components/ui';
+import { ApiFailure } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { useBranch } from '@/lib/session';
+
+export interface Range {
+  from: string;
+  to: string;
+}
+export function useToday(): string {
+  return toLocal(Math.floor(Date.now() / 1000), useBranch().timeZone).date;
+}
+/** The running month up to today. */
+export function useMonthRange(): [Range, (r: Range) => void] {
+  const today = useToday();
+  return useState<Range>({ from: `${today.slice(0, 7)}-01`, to: today });
+}
+export const yearBack = (today: string) => addDays(today, -365);
+
+export function RangeFields({ range, onRange }: { range: Range; onRange(r: Range): void }) {
+  const { t } = useI18n();
+  const set = (change: Partial<Range>) => {
+    const next = { ...range, ...change };
+    if (next.from && next.to) onRange(next.from > next.to ? { from: next.from, to: next.from } : next);
+  };
+  return (
+    <div className="mb-6 flex flex-wrap gap-4">
+      <Field label={t('fin.from')} className="min-w-36 flex-1 sm:flex-none">
+        <Input type="date" value={range.from} onChange={(e) => set({ from: e.target.value })} />
+      </Field>
+      <Field label={t('fin.to')} className="min-w-36 flex-1 sm:flex-none">
+        <Input type="date" min={range.from} value={range.to} onChange={(e) => set({ to: e.target.value })} />
+      </Field>
+    </div>
+  );
+}
+
+/** Fetch a file with the session of this page and hand it to the browser as a download. */
+export function DownloadButton({ path, name }: { path: string; name: string }) {
+  const { t, problem, locale } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(path, { credentials: 'same-origin', headers: { 'X-Locale': locale } });
+      if (!res.ok) {
+        const e = (await res.json().catch(() => ({}))) as { code?: string; requestId?: string };
+        throw new ApiFailure(res.status, e.code ?? 'internal_error', e.requestId ?? '');
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${name}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error(problem(e instanceof ApiFailure ? e : new ApiFailure(0, 'network', '')));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button variant="outline" busy={busy} onClick={run}>
+      <Download aria-hidden /> {t('fin.download')}
+    </Button>
+  );
+}
+
+/** Read "reference, gross, fee" rows pasted from a statement. Separators can be a tab, semicolon or comma. */
+export function parseStatement(text: string): { rows: { reference: string; gross: number; fee: number }[]; bad: number[] } {
+  const rows: { reference: string; gross: number; fee: number }[] = [];
+  const bad: number[] = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const cells = line.split(line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    const [reference = '', gross = '', fee = '0'] = cells;
+    const amount = (v: string) => (/^(rp\s*)?\d{1,3}([.,]\d{3})*$|^(rp\s*)?\d+$/i.test(v) ? Number(v.replace(/\D/g, '')) : Number.NaN);
+    const g = amount(gross);
+    const f = amount(fee || '0');
+    if (cells.length > 3 || !/^[\w\s./-]{4,80}$/.test(reference) || !(g > 0) || Number.isNaN(f)) {
+      // A first line without any amount is the heading of the table.
+      if (!(i === 0 && !/\d/.test(gross))) bad.push(i + 1);
+      return;
+    }
+    rows.push({ reference, gross: g, fee: f });
+  });
+  return { rows, bad };
+}

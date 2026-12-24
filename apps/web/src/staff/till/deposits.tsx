@@ -1,0 +1,354 @@
+import { Clock } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
+import { type MessageKey, useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { List, Row, Section } from '../stock/parts.tsx';
+import { CHANNEL_LABEL, type Channel, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
+import { FormSheet } from './draft-sheets.tsx';
+import { ReasonSheet } from './issued.tsx';
+import { MerchantCheck } from './pay.tsx';
+
+interface Awaiting {
+  id: string;
+  code: string;
+  starts: number;
+  required: number;
+  received: number;
+  holdExpires: number;
+  client: string | null;
+}
+interface Ended {
+  id: string;
+  code: string;
+  state: string;
+  starts: number;
+  client: string | null;
+  amount: number;
+}
+interface Loose {
+  id: string;
+  channel: Channel;
+  reference: string | null;
+  amount: number;
+  at: number;
+  note?: string;
+  code: string | null;
+  client: string | null;
+}
+interface Queue {
+  asOf: number;
+  awaiting: Awaiting[];
+  unmatched: Loose[];
+  disputed: Loose[];
+  toReturn: Ended[];
+  toReview: Ended[];
+  stranded: Ended[];
+}
+type Ask = { title: MessageKey; hint: MessageKey; action: MessageKey; path: string; body(reason: string): unknown };
+
+export default function Deposits() {
+  const { t, idr, date, time } = useI18n();
+  const { timeZone } = useBranch();
+  const { can } = useSession();
+  const at = useOutletPath();
+  const refresh = useMoneyKeys();
+  const query = useOutletQuery<Queue>('deposits', 'deposits', { every: 30_000 });
+  const [record, setRecord] = useState<Awaiting | null>(null);
+  const [attach, setAttach] = useState<Loose | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [release, setRelease] = useState<Ended | null>(null);
+  const freed = useAction({ refresh, onDone: () => setRelease(null) });
+  const verifies = can('tenders.verify');
+  const decides = can('refunds.approve');
+  const ended = (v: Ended, end: ReactNode) => (
+    <Row
+      key={v.id}
+      title={v.client ?? t('pos.no_client')}
+      detail={
+        <span className="tabular">
+          {v.code}, {date(v.starts, timeZone, 'short')}, {t(`visit.state.${v.state}` as MessageKey)}
+        </span>
+      }
+      end={
+        <>
+          <span className="tabular font-bold">{idr(v.amount)}</span>
+          {end}
+        </>
+      }
+    />
+  );
+  const refund = (id: string, kind: 'visit' | 'payment'): Ask => ({
+    title: 'pos.give_back',
+    hint: 'pos.give_back_hint',
+    action: 'pos.give_back_ask',
+    path: at(`deposits/${id}/refund`),
+    body: (reason) => ({ kind, reason }),
+  });
+  return (
+    <>
+      <PageHeader title={t('pos.deposits')} description={t('pos.deposits_lead')} />
+      <Loaded query={query}>
+        {(d) => {
+          const count = d.awaiting.length + d.unmatched.length + d.disputed.length + d.toReturn.length + d.toReview.length + d.stranded.length;
+          if (count === 0) return <Empty title={t('pos.no_deposits')}>{t('pos.no_deposits_hint')}</Empty>;
+          return (
+            <>
+              {d.awaiting.length > 0 && (
+                <Section title={t('pos.dep_awaiting')} hint={t('pos.dep_awaiting_hint')}>
+                  <List>
+                    {d.awaiting.map((v) => (
+                      <Row
+                        key={v.id}
+                        title={v.client ?? t('pos.no_client')}
+                        detail={
+                          <span className="tabular">
+                            {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
+                            {v.received > 0 && <span className="block">{t('pos.dep_partly', { amount: idr(v.received) })}</span>}
+                          </span>
+                        }
+                        end={
+                          <>
+                            <Badge tone="attention" icon={Clock}>
+                              {t('pos.held_until', { time: time(v.holdExpires, timeZone) })}
+                            </Badge>
+                            <span className="tabular font-bold">{idr(v.required - v.received)}</span>
+                            {verifies && <Button onClick={() => setRecord(v)}>{t('pos.dep_record')}</Button>}
+                          </>
+                        }
+                      />
+                    ))}
+                  </List>
+                </Section>
+              )}
+              {d.unmatched.length > 0 && (
+                <Section title={t('pos.dep_late')} hint={t('pos.dep_late_hint')}>
+                  <List>
+                    {d.unmatched.map((p) => (
+                      <Row
+                        key={p.id}
+                        title={p.client ?? t('pos.no_client')}
+                        detail={<PaymentDetail payment={p} />}
+                        end={
+                          <>
+                            <span className="tabular font-bold">{idr(p.amount)}</span>
+                            {verifies && (
+                              <>
+                                <Button variant="outline" onClick={() => setAsk(refund(p.id, 'payment'))}>
+                                  {t('pos.give_back')}
+                                </Button>
+                                <Button onClick={() => setAttach(p)}>{t('pos.dep_attach')}</Button>
+                              </>
+                            )}
+                          </>
+                        }
+                      />
+                    ))}
+                  </List>
+                </Section>
+              )}
+              {d.toReturn.length > 0 && (
+                <Section title={t('pos.dep_return')} hint={t('pos.dep_return_hint')}>
+                  <List>{d.toReturn.map((v) => ended(v, verifies && <Button onClick={() => setAsk(refund(v.id, 'visit'))}>{t('pos.give_back')}</Button>))}</List>
+                </Section>
+              )}
+              {d.toReview.length > 0 && (
+                <Section title={t('pos.dep_review')} hint={t(decides ? 'pos.dep_review_hint' : 'pos.dep_review_wait')}>
+                  <List>
+                    {d.toReview.map((v) =>
+                      ended(
+                        v,
+                        decides &&
+                          (['return', 'keep'] as const).map((decision) => (
+                            <Button
+                              key={decision}
+                              variant="outline"
+                              onClick={() =>
+                                setAsk({
+                                  title: `pos.dep_${decision}_title`,
+                                  hint: `pos.dep_${decision}_hint`,
+                                  action: `pos.dep_${decision}_action`,
+                                  path: at(`deposits/${v.id}/review`),
+                                  body: (reason) => ({ decision, reason }),
+                                })
+                              }
+                            >
+                              {t(`pos.dep_${decision}_action`)}
+                            </Button>
+                          )),
+                      ),
+                    )}
+                  </List>
+                </Section>
+              )}
+              {d.stranded.length > 0 && (
+                <Section title={t('pos.dep_stranded')} hint={t('pos.dep_stranded_hint')}>
+                  <List>
+                    {d.stranded.map((v) =>
+                      ended(
+                        v,
+                        verifies && (
+                          <Button variant="outline" onClick={() => setRelease(v)}>
+                            {t('pos.dep_release')}
+                          </Button>
+                        ),
+                      ),
+                    )}
+                  </List>
+                </Section>
+              )}
+              {d.disputed.length > 0 && (
+                <Section title={t('pos.dep_disputed')}>
+                  <List>
+                    {d.disputed.map((p) => (
+                      <Row
+                        key={p.id}
+                        title={p.client ?? t('pos.no_client')}
+                        detail={
+                          <>
+                            <PaymentDetail payment={p} />
+                            {p.note && <span className="block">{p.note}</span>}
+                          </>
+                        }
+                        end={
+                          <>
+                            <span className="tabular font-bold">{idr(p.amount)}</span>
+                            {decides && (
+                              <Button
+                                variant="outline"
+                                onClick={() =>
+                                  setAsk({
+                                    title: 'pos.dispute_close',
+                                    hint: 'pos.dispute_close_hint',
+                                    action: 'pos.dispute_close',
+                                    path: at(`tenders/${p.id}/dispute`),
+                                    body: (note) => ({ open: false, note }),
+                                  })
+                                }
+                              >
+                                {t('pos.dispute_close')}
+                              </Button>
+                            )}
+                          </>
+                        }
+                      />
+                    ))}
+                  </List>
+                </Section>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+      {record && <RecordSheet visit={record} onClose={() => setRecord(null)} />}
+      {attach && <AttachSheet payment={attach} onClose={() => setAttach(null)} />}
+      {ask && <ReasonSheet title={t(ask.title)} description={t(ask.hint)} action={t(ask.action)} path={ask.path} body={ask.body} onClose={() => setAsk(null)} />}
+      <Confirm
+        open={release !== null}
+        onOpenChange={(o) => !o && setRelease(null)}
+        destructive={false}
+        title={t('pos.dep_release')}
+        body={t('pos.dep_release_body', { amount: idr(release?.amount ?? 0) })}
+        action={t('pos.dep_release')}
+        busy={freed.busy}
+        onConfirm={() => release && freed.run({ path: at(`deposits/${release.id}/release`) })}
+      />
+    </>
+  );
+}
+
+function PaymentDetail({ payment: p }: { payment: Loose }) {
+  const { t, date, time } = useI18n();
+  const { timeZone } = useBranch();
+  return (
+    <span className="tabular block break-words">
+      {[t(CHANNEL_LABEL[p.channel]), p.reference, `${date(p.at, timeZone, 'short')} ${time(p.at, timeZone)}`, p.code && t('pos.for_visit', { code: p.code })]
+        .filter(Boolean)
+        .join(', ')}
+    </span>
+  );
+}
+
+function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }) {
+  const { t, idr } = useI18n();
+  const at = useOutletPath();
+  const [channel, setChannel] = useState<'transfer' | 'qris' | 'card' | 'cash'>('transfer');
+  const [amount, setAmount] = useState<number | null>(v.required - v.received);
+  const [reference, setReference] = useState('');
+  const [seen, setSeen] = useState(false);
+  const [late, setLate] = useState(false);
+  const save = useAction<{ outcome: 'confirmed' | 'partial' | 'review' }>({
+    refresh: [...useMoneyKeys(), ['desk']],
+    success: 'pos.dep_recorded',
+    onDone: (r) => (r.outcome === 'review' ? setLate(true) : onClose()),
+  });
+  return (
+    <FormSheet
+      title={t('pos.dep_record')}
+      description={t('pos.dep_for', { name: v.client ?? '', code: v.code, amount: idr(v.required - v.received) })}
+      action={t(late ? 'common.close' : 'pos.confirm_received')}
+      busy={save.busy}
+      disabled={!late && (!amount || !seen || (channel !== 'cash' && reference.trim().length < 4))}
+      onClose={onClose}
+      onSave={() =>
+        late
+          ? onClose()
+          : save.run({
+              path: at('deposits/verify'),
+              body: { visitId: v.id, channel, amount, reference: channel === 'cash' ? null : reference.trim(), seenInMerchantRecord: true },
+            })
+      }
+    >
+      {late ? (
+        <Note tone="attention" live>
+          {t('pos.dep_too_late')}
+        </Note>
+      ) : (
+        <>
+          <Choices
+            layout="chips"
+            label={t('pos.paid_by')}
+            value={channel}
+            onValue={(c) => {
+              setChannel(c);
+              setSeen(false);
+            }}
+            options={(['transfer', 'qris', 'card', 'cash'] as const).map((c) => ({ value: c, label: t(CHANNEL_LABEL[c]) }))}
+          />
+          <Field label={t('pos.amount_received')}>
+            <MoneyInput value={amount} onValue={setAmount} />
+          </Field>
+          {channel === 'cash' ? (
+            <Checkbox label={t('pos.cash_seen')} checked={seen} onCheckedChange={(x) => setSeen(x === true)} />
+          ) : (
+            <MerchantCheck channel={channel} reference={reference} onReference={setReference} seen={seen} onSeen={setSeen} />
+          )}
+        </>
+      )}
+    </FormSheet>
+  );
+}
+
+function AttachSheet({ payment: p, onClose }: { payment: Loose; onClose(): void }) {
+  const { t, idr } = useI18n();
+  const at = useOutletPath();
+  const [code, setCode] = useState('');
+  const save = useAction({ refresh: [...useMoneyKeys(), ['desk']], onDone: onClose });
+  return (
+    <FormSheet
+      title={t('pos.dep_attach')}
+      description={t('pos.dep_attach_hint', { amount: idr(p.amount) })}
+      action={t('pos.dep_attach')}
+      busy={save.busy}
+      disabled={code.trim().length !== 6}
+      onClose={onClose}
+      onSave={() => save.run({ path: at(`deposits/${p.id}/attach`), body: { visitCode: code.trim().toUpperCase() } })}
+    >
+      <Field label={t('pos.visit_code')}>
+        <Input autoComplete="off" autoCapitalize="characters" maxLength={6} className="max-w-40 font-mono" value={code} onChange={(e) => setCode(e.target.value)} />
+      </Field>
+    </FormSheet>
+  );
+}

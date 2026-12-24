@@ -1,0 +1,70 @@
+import { enter } from './care-scene.ts';
+import { salon } from './env.ts';
+import { expect, test } from './fixtures.ts';
+import { asGuest, type Colleague, checkQuiet, client, colleague, finished, outlet, person } from './relations-scene.ts';
+
+let who: Colleague;
+test.beforeAll(async () => {
+  who = await colleague(`Laras Ulasan ${Date.now()}`);
+});
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem('tbl.locale') ?? localStorage.setItem('tbl.locale', 'en'));
+});
+
+test('a guest reviews a finished visit, chooses who reads it, and can take it back (TBL-085)', async ({ page }) => {
+  const v = await finished(who, 'Dewi Bintang');
+  await page.goto(`/visit#${v.token}`);
+  await expect(page.getByRole('heading', { name: 'Your review of this visit' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send review' }).click();
+  await expect(page.getByText('Choose one to five stars.')).toBeVisible();
+  await expect(page.getByText('Choose who may read it.')).toBeVisible();
+  await page.getByRole('radio', { name: '4 out of 5 stars' }).click();
+  await expect(page.getByText('Good', { exact: true })).toBeVisible();
+  await page.getByLabel('In your words').fill('Potongannya rapi, tehnya enak.');
+  await page.getByText('Everyone', { exact: true }).click();
+  await page.getByLabel('Name to show').fill('Dewi');
+  await checkQuiet(page);
+  await page.getByRole('button', { name: 'Send and allow publishing' }).click();
+  await expect(page.getByText('Waiting to be published')).toBeVisible();
+  await checkQuiet(page);
+
+  const manager = await person('manager');
+  const { items } = await manager.get(`${outlet()}/reviews?show=waiting`);
+  const mine = items.find((x: { code: string }) => x.code === v.code);
+  await manager.post(`${outlet()}/reviews/${mine.id}/decision`, { to: 'approved' });
+  const open = async () =>
+    JSON.stringify(
+      await manager.get(`/v1/reviews?branch=${(await manager.get('/v1/session')).branches.find((b: { id: string }) => b.id === salon().branch).name.toLowerCase()}&limit=50`),
+    );
+  expect(await open()).toContain('Potongannya rapi');
+  await page.reload();
+  await page.goto(`/visit#${v.token}`);
+  await expect(page.getByText('On the public page')).toBeVisible();
+  await page.getByRole('button', { name: 'Take it off the public page' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Take it off the public page' }).click();
+  await expect(page.getByText('Only the salon can read this')).toBeVisible();
+  expect(await open()).not.toContain('Potongannya rapi');
+});
+
+test('a client shares a code after a first visit, and cannot use it for themselves (TBL-085)', async ({ page }) => {
+  const manager = await person('manager');
+  const s = await manager.get(`${outlet()}/outreach/settings`);
+  await (await person('owner')).put(`${outlet()}/features`, { feature: 'stored_value', enabled: true });
+  await manager.put(`${outlet()}/outreach/settings`, {
+    version: s.version,
+    quietFrom: s.quietFrom,
+    quietTo: s.quietTo,
+    gapDays: s.gapDays,
+    rules: s.rules,
+    referral: { reward: 25_000, minSale: 100_000, perYear: 10 },
+  });
+  const v = await finished(who, 'Ratna Ajak');
+  await enter(page, await client('Ratna Ajak', v));
+  await page.goto(`/visits/${v.id}`);
+  await expect(page.getByText(/you receive Rp25\.000 credit/)).toBeVisible();
+  await page.getByRole('button', { name: 'Get my code' }).click();
+  await expect(page.getByRole('button', { name: 'Copy code' })).toBeVisible();
+  await checkQuiet(page);
+  const { code } = await asGuest(v, 'GET', 'referral');
+  await expect(asGuest(v, 'POST', 'referral', { code })).rejects.toThrow(/referral_(self|not_new)/);
+});

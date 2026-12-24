@@ -1,3 +1,21 @@
+import { ArrowLeftRight, ClipboardList, FlaskConical, Package, ShoppingBasket } from 'lucide-react';
+import { lazy } from 'react';
 import type { StaffRoute } from '../routes.tsx';
 
-export const stockRoutes: StaffRoute[] = [];
+const nav = (label: `stock.${'title' | 'purchases' | 'transfers' | 'counts' | 'recipes'}`, icon: typeof Package, order: number): StaffRoute['nav'] => ({
+  group: 'stock',
+  label,
+  icon,
+  order,
+});
+
+export const stockRoutes: StaffRoute[] = [
+  { path: 'stock', component: lazy(() => import('../stock/products.tsx')), permissions: ['stock.read'], nav: nav('stock.title', Package, 1) },
+  { path: 'stock/:productId', component: lazy(() => import('../stock/product.tsx')), permissions: ['stock.read'] },
+  { path: 'purchases', component: lazy(() => import('../stock/purchases.tsx')), permissions: ['stock.manage'], nav: nav('stock.purchases', ShoppingBasket, 2) },
+  { path: 'purchases/:orderId', component: lazy(() => import('../stock/order.tsx')), permissions: ['stock.manage'] },
+  { path: 'transfers', component: lazy(() => import('../stock/transfers.tsx')), permissions: ['stock.manage'], nav: nav('stock.transfers', ArrowLeftRight, 3) },
+  { path: 'counts', component: lazy(() => import('../stock/counts.tsx')), permissions: ['stock.manage'], nav: nav('stock.counts', ClipboardList, 4) },
+  { path: 'recipes', component: lazy(() => import('../stock/recipes.tsx')), permissions: ['stock.manage'], nav: nav('stock.recipes', FlaskConical, 5) },
+  { path: 'usage/:visitId', component: lazy(() => import('../stock/usage.tsx')), permissions: ['stages.work', 'stock.manage'] },
+];
