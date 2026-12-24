@@ -1,37 +1,41 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { invalid, notFound } from '../../core/errors.ts';
 import { every } from '../../core/jobs.ts';
-import { type App, id, instant, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, instant, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
 import { livePromotion } from './promotions.ts';
 import { compose, DAY, marketingOk } from './shared.ts';
 
-const at = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
-const days = z.number().int().min(1).max(1095).nullable().default(null);
+const at = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
+const days = lazy(() => z.number().int().min(1).max(1095).nullable().default(null));
 /** The only questions a segment can ask. Anything else is refused. */
-const segment = obj({
-  seenWithin: days,
-  notSeenFor: days,
-  minVisits: z.number().int().min(1).max(100).default(1),
-  serviceId: id.nullable().default(null),
-  tag: text(40).default(''),
-});
-type Segment = z.output<typeof segment>;
-const content = obj({
-  kind: z.enum(['rebooking', 'missed_visit', 'offer']),
-  name: required(80),
-  messageId: required(400),
-  messageEn: required(400),
-  promotionId: id.nullable().default(null),
-  segment,
-  minGapDays: z.number().int().min(1).max(365).default(30),
-  sendAt: instant.nullable().default(null),
-});
-type Content = z.output<typeof content>;
+const segment = lazy(() =>
+  obj({
+    seenWithin: days(),
+    notSeenFor: days(),
+    minVisits: z.number().int().min(1).max(100).default(1),
+    serviceId: id.nullable().default(null),
+    tag: text(40).default(''),
+  }),
+);
+type Segment = z.output<ReturnType<typeof segment>>;
+const content = lazy(() =>
+  obj({
+    kind: z.enum(['rebooking', 'missed_visit', 'offer']),
+    name: required(80),
+    messageId: required(400),
+    messageEn: required(400),
+    promotionId: id.nullable().default(null),
+    segment: segment(),
+    minGapDays: z.number().int().min(1).max(365).default(30),
+    sendAt: instant.nullable().default(null),
+  }),
+);
+type Content = z.output<ReturnType<typeof content>>;
 
 /** A visit booked within this time after the message counts as following it. It does not prove the cause. */
 export const ATTRIBUTION_DAYS = 14;
@@ -125,7 +129,7 @@ export function campaignRoutes(app: App): void {
     summary: 'How many clients a campaign would reach, and why others are left out',
     access: 'staff',
     params: at,
-    body: obj({ kind: content.shape.kind, segment, minGapDays: content.shape.minGapDays }),
+    body: () => obj({ kind: content().shape.kind, segment: segment(), minGapDays: content().shape.minGapDays }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       return audience(ctx, params.branchId, body);
@@ -159,7 +163,7 @@ export function campaignRoutes(app: App): void {
     summary: 'Change a campaign that is not approved yet',
     access: 'staff',
     params: one,
-    body: content.extend({ version }),
+    body: () => content().extend({ version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       if (body.promotionId) await livePromotion(ctx, params.branchId, body.promotionId);
@@ -184,7 +188,7 @@ export function campaignRoutes(app: App): void {
     summary: 'Approve a campaign after seeing its audience. It then goes out at its time, outside quiet hours',
     access: 'staff',
     params: one,
-    body: obj({ version, seenAudience: z.number().int().min(0) }),
+    body: () => obj({ version, seenAudience: z.number().int().min(0) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       const c = await ctx.db.one<{ segment: string; kind: Content['kind']; min_gap_days: number; send_at: number | null; promotion_id: string | null }>(
@@ -193,7 +197,7 @@ export function campaignRoutes(app: App): void {
       if (!c) throw notFound();
       if (!(await featureOn(ctx, params.branchId, 'marketing'))) throw invalid('marketing_off');
       if (c.promotion_id) await livePromotion(ctx, params.branchId, c.promotion_id);
-      const size = await audience(ctx, params.branchId, { segment: json(c.segment, segment.parse({})), kind: c.kind, minGapDays: c.min_gap_days });
+      const size = await audience(ctx, params.branchId, { segment: json(c.segment, segment().parse({})), kind: c.kind, minGapDays: c.min_gap_days });
       if (size.willReceive === 0) throw invalid('audience_empty');
       // The approver decides on a number. When the group has grown a lot since, they look again.
       if (size.willReceive > body.seenAudience * 1.1 + 5) throw invalid('audience_changed', { willReceive: size.willReceive });
@@ -215,7 +219,7 @@ export function campaignRoutes(app: App): void {
     summary: 'Stop a campaign. Messages that have not gone out are dropped',
     access: 'staff',
     params: one,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       return {
@@ -239,7 +243,7 @@ export async function fillCampaigns(ctx: Ctx): Promise<void> {
     sql`SELECT id, branch_id, kind, segment, min_gap_days FROM campaigns WHERE state = 'scheduled' AND send_at <= ${ctx.now} ORDER BY send_at LIMIT 1`,
   );
   if (c) {
-    const s = json<Segment>(c.segment, segment.parse({}));
+    const s = json<Segment>(c.segment, segment().parse({}));
     const take = compose(
       sql`FROM clients c WHERE NOT EXISTS (SELECT 1 FROM outreach o WHERE o.dedupe = ${`campaign:${c.id}:`} || c.id) AND `,
       marketingOk('c.id'),

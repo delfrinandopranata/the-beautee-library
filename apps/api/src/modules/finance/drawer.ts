@@ -1,5 +1,5 @@
 import { expectedCash } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
@@ -88,7 +88,7 @@ export function drawerRoutes(app: App): void {
     summary: 'Open the drawer with a counted float. A difference with the last close is booked to the bank or the owner',
     access: 'staff',
     params: branchParams,
-    body: obj({ opening: money, difference: z.enum([ACCOUNT.bank, ACCOUNT.equity]).default(ACCOUNT.bank) }),
+    body: () => obj({ opening: money, difference: z.enum([ACCOUNT.bank, ACCOUNT.equity]).default(ACCOUNT.bank) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'drawer.operate', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -124,7 +124,7 @@ export function drawerRoutes(app: App): void {
     summary: 'Put cash in or take cash out, with a reason',
     access: 'staff',
     params: itemParams,
-    body: obj({ kind: z.enum(['in', 'out']), amount: money.min(1), reason: required(200), account: z.string().max(8) }),
+    body: () => obj({ kind: z.enum(['in', 'out']), amount: money.min(1), reason: required(200), account: z.string().max(8) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'drawer.operate', params.branchId);
       if (!(MOVES[body.kind] as readonly string[]).includes(body.account)) throw conflict('account_not_allowed');
@@ -157,7 +157,7 @@ export function drawerRoutes(app: App): void {
     summary: 'Record the counted cash. The expected amount is worked out by the server and shown afterwards. An exact count closes the shift',
     access: 'staff',
     params: itemParams,
-    body: obj({ counted: money, note: text(300).default(''), version }),
+    body: () => obj({ counted: money, note: text(300).default(''), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'drawer.operate', params.branchId);
       const d = await getDrawer(ctx, params.id, params.branchId);
@@ -185,7 +185,7 @@ export function drawerRoutes(app: App): void {
     summary: 'A second person accepts the difference and closes the shift, or sends it back for a new count',
     access: 'staff',
     params: itemParams,
-    body: obj({ accept: z.boolean(), note: required(300), version }),
+    body: () => obj({ accept: z.boolean(), note: required(300), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'drawer.approve', params.branchId);
       const d = await getDrawer(ctx, params.id, params.branchId);
@@ -222,7 +222,7 @@ export function drawerRoutes(app: App): void {
     tag: 'drawer',
     summary: 'Shift report for a counted drawer, with other payments listed separately',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'drawer.operate', params.branchId);
       const d = await getDrawer(ctx, params.id, params.branchId);

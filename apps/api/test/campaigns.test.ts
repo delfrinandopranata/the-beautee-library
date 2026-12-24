@@ -138,8 +138,8 @@ describe('TBL-084 campaigns', () => {
     await tick();
     expect(await sql("SELECT state, reason FROM outreach WHERE id = 'otr_x'")).toEqual([{ state: 'stopped', reason: 'opted_out' }]);
     expect(await refusal("UPDATE outreach SET state = 'sent' WHERE id = 'otr_x'")).toBe('consent_missing');
-    const b = ok(await bookDesk(w, at(8, '10:00'), [pick(w.service.cut)], { clientId: v.clientId, contact: undefined }));
-    await tick(at(7, '11:00'));
+    const b = ok(await bookDesk(w, at(8, '14:00'), [pick(w.service.cut, w.staff.mira)], { clientId: v.clientId, contact: undefined }));
+    await tick(at(7, '15:00'));
     expect((await sql('SELECT kind FROM notifications WHERE visit_id = ?', b.visitId)).length).toBeGreaterThan(0);
   });
 
@@ -222,7 +222,8 @@ describe('TBL-084 automatic follow-up', () => {
 
   it('stops after a new booking, an open complaint or an opt-out', async () => {
     const booked = await finished('Pesan lagi');
-    ok(await bookDesk(w, at(20, '10:00'), [pick(w.service.cut)], { clientId: booked.clientId, contact: undefined }));
+    // A named person on a day that nothing else in this file uses.
+    ok(await bookDesk(w, at(40, '14:00'), [pick(w.service.cut, w.staff.mira)], { clientId: booked.clientId, contact: undefined }));
     await tick();
     expect((await follow(booked.id)).rebooking).toMatchObject({ state: 'stopped', reason: 'booked_again' });
 

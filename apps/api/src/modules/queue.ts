@@ -1,10 +1,10 @@
 import { toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, json, sql } from '../core/db.ts';
 import { conflict, invalid, notFound } from '../core/errors.ts';
-import { type App, id, instant, obj, read, required, text, write } from '../core/router.ts';
+import { type App, id, instant, lazy, obj, read, required, text, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
 import { consentWrites, newClient } from './booking.ts';
 import { type BranchRow, currentPolicy, featureOn, getBranch } from './branches.ts';
@@ -94,8 +94,8 @@ function freeNow(ctx: Ctx, snap: Snapshot) {
   return { people: free('person'), places: free('unit') };
 }
 
-const branch = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const branch = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 
 export function queueRoutes(app: App): void {
   read(app, {
@@ -144,7 +144,8 @@ export function queueRoutes(app: App): void {
     tag: 'queue',
     summary: 'The waiting-room board: numbers and expected times only, never names or services',
     access: 'public',
-    params: z.object({ slug: z.string().regex(/^[a-z0-9-]{1,60}$/) }),
+    anonymous: true,
+    params: () => z.object({ slug: z.string().regex(/^[a-z0-9-]{1,60}$/) }),
     handler: async (ctx, { params }) => {
       const b = await ctx.db.one<BranchRow>(sql`SELECT * FROM branches WHERE slug = ${params.slug} AND status = 'open'`);
       if (!b || !(await featureOn(ctx, b.id, 'walk_ins'))) throw notFound();
@@ -169,7 +170,7 @@ export function queueRoutes(app: App): void {
     summary: 'Give a walk-in guest a number. A number never moves ahead of a booking',
     access: 'staff',
     params: branch,
-    body: obj({ name: required(80), phone: text(20).default(''), selections: selections.or(z.array(z.never()).length(0)) }),
+    body: () => obj({ name: required(80), phone: text(20).default(''), selections: selections().or(z.array(z.never()).length(0)) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -215,7 +216,7 @@ export function queueRoutes(app: App): void {
     summary: 'Call a guest. Calling someone before an earlier guest needs a reason',
     access: 'staff',
     params: one,
-    body: obj({ skipReason: z.enum(['', 'away', 'no_capacity']).default('') }),
+    body: () => obj({ skipReason: z.enum(['', 'away', 'no_capacity']).default('') }),
     handler: async (ctx, { params, body }) => {
       const t = await ticket(ctx, params.branchId, params.id);
       return {
@@ -275,7 +276,7 @@ export function queueRoutes(app: App): void {
     summary: 'Set the expected time by hand, or go back to the calculated one',
     access: 'staff',
     params: one,
-    body: obj({ at: instant.nullable() }),
+    body: () => obj({ at: instant.nullable() }),
     handler: async (ctx, { params, body }) => {
       const t = await ticket(ctx, params.branchId, params.id);
       if (body.at !== null && (body.at < ctx.now - 300 || body.at > ctx.now + 86_400)) throw invalid('date_past');
@@ -293,7 +294,7 @@ export function queueRoutes(app: App): void {
     summary: 'Seat a guest now. The chair and the person are reserved exactly like a booking, so two desks cannot give out the same one',
     access: 'staff',
     params: one,
-    body: obj({ selections, clientId: id.nullable().default(null), phone: text(20).default(''), termsExplained: z.literal(true) }),
+    body: () => obj({ selections: selections(), clientId: id.nullable().default(null), phone: text(20).default(''), termsExplained: z.literal(true) }),
     handler: async (ctx, { params, body }) => {
       const t = await ticket(ctx, params.branchId, params.id);
       if (!['waiting', 'called'].includes(t.state)) throw conflict('ticket_closed');

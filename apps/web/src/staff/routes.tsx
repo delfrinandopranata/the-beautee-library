@@ -9,6 +9,7 @@ import { insightRoutes } from './areas/insight.tsx';
 import { peopleRoutes } from './areas/people.tsx';
 import { settingsRoutes } from './areas/settings.tsx';
 import { stockRoutes } from './areas/stock.tsx';
+import { systemRoutes } from './areas/system.tsx';
 import { tillRoutes } from './areas/till.tsx';
 
 /** Navigation groups, in the order they appear. */
@@ -36,4 +37,5 @@ export const staffRoutes: StaffRoute[] = [
   ...peopleRoutes,
   ...insightRoutes,
   ...settingsRoutes,
+  ...systemRoutes,
 ];

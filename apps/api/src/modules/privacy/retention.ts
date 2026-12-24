@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { type Statement, sql } from '../../core/db.ts';
@@ -124,7 +124,7 @@ export function retentionRuleRoutes(app: App): void {
     tag: 'privacy',
     summary: 'How many records a period would remove, before it is saved',
     access: 'staff',
-    query: z.object({ subject: z.enum(SUBJECTS), days: z.coerce.number().int().min(1).max(3650) }),
+    query: () => z.object({ subject: z.enum(SUBJECTS), days: z.coerce.number().int().min(1).max(3650) }),
     handler: async (ctx, { query }) => {
       need(ctx, 'privacy.manage', null);
       const row = await ctx.db.one<{ n: number }>(dueQuery(RULES[query.subject] as Rule, query.days, ctx.now, 'COUNT(*) AS n'));
@@ -138,7 +138,7 @@ export function retentionRuleRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Set how long a kind of record is kept',
     access: 'staff',
-    body: obj({ subject: z.enum(SUBJECTS), days: z.number().int().min(1).max(3650).nullable() }),
+    body: () => obj({ subject: z.enum(SUBJECTS), days: z.number().int().min(1).max(3650).nullable() }),
     handler: async (ctx, { body }) => {
       const actor = need(ctx, 'privacy.manage', null);
       return {

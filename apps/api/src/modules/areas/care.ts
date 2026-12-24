@@ -11,6 +11,7 @@ import { intakeRoutes } from '../care/intake.ts';
 import { lockRoutes } from '../care/lock.ts';
 import { overrunRoutes } from '../care/overruns.ts';
 import { photoRoutes } from '../care/photos.ts';
+import { portfolioRoutes } from '../care/portfolio.ts';
 import { resetRoutes } from '../care/resets.ts';
 import { stageRoutes } from '../care/stages.ts';
 import { notice } from '../notices.ts';
@@ -26,6 +27,7 @@ export function careArea(app: App): void {
   changeRoutes(app);
   historyRoutes(app);
   photoRoutes(app);
+  portfolioRoutes(app);
   resetRoutes(app);
   caseRoutes(app);
   lockRoutes(app);

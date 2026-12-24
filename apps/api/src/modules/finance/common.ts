@@ -1,14 +1,14 @@
 import { toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can } from '../../core/context.ts';
 import { type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { forbidden, invalid } from '../../core/errors.ts';
 import type { Permission } from '../../core/permissions.ts';
-import { id } from '../../core/router.ts';
+import { id, lazy } from '../../core/router.ts';
 import { type BranchRow, getBranch } from '../branches.ts';
 
-export const branchParams = z.object({ branchId: id });
-export const itemParams = z.object({ branchId: id, id });
+export const branchParams = lazy(() => z.object({ branchId: id }));
+export const itemParams = lazy(() => z.object({ branchId: id, id }));
 
 /** Any one of these permissions is enough. */
 export function needAny(ctx: Ctx, permissions: readonly Permission[], branchId: string): void {
@@ -69,12 +69,14 @@ export function refuseCardNumber(value: string): void {
 }
 
 export const list = (values: readonly SqlValue[]) => JSON.stringify(values);
-export const reference = z
-  .string()
-  .trim()
-  .min(4)
-  .max(80)
-  .regex(/^[\w\s./-]+$/);
+export const reference = lazy(() =>
+  z
+    .string()
+    .trim()
+    .min(4)
+    .max(80)
+    .regex(/^[\w\s./-]+$/),
+);
 
 /** Staff who can be credited with work or a tip in an outlet. */
 export function outletStaff(ctx: Ctx, branchId: string) {

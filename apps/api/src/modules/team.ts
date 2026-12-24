@@ -1,21 +1,23 @@
 import { addDays, dayBounds, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { can, need, staff } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { forbidden, invalid } from '../core/errors.ts';
-import { type App, id, instant, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
+import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
 import { datesBetween, doubleBooked, loadRosters, personClaims, settle, uncovered } from './operations/cover.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
 const FAR = 9_999_999_999;
-const slug = z
-  .string()
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-  .max(60);
-const branch = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const slug = lazy(() =>
+  z
+    .string()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .max(60),
+);
+const branch = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 
 const inBranch = (branchId: string, resourceId: string) =>
   guard('not_found', sql`EXISTS (SELECT 1 FROM assignments WHERE branch_id = ${branchId} AND resource_id = ${resourceId})`);
@@ -53,7 +55,7 @@ export function teamRoutes(app: App): void {
     summary: 'People, skills and rosters of an outlet',
     access: 'staff',
     params: branch,
-    query: z.object({ from: localDate.optional() }),
+    query: () => z.object({ from: localDate.optional() }),
     handler: async (ctx, { params, query }) => {
       if (!can(ctx, 'staff.read', params.branchId)) throw forbidden();
       const [people, skills, rules, exceptions, services] = (await ctx.db.many([
@@ -83,16 +85,18 @@ export function teamRoutes(app: App): void {
     },
   });
 
-  const profile = obj({
-    name: required(80),
-    slug,
-    titleId: text(80).default(''),
-    titleEn: text(80).default(''),
-    bioId: text(1500).default(''),
-    bioEn: text(1500).default(''),
-    languages: z.array(required(30)).max(10).default([]),
-    specialties: z.array(required(60)).max(12).default([]),
-  });
+  const profile = lazy(() =>
+    obj({
+      name: required(80),
+      slug: slug(),
+      titleId: text(80).default(''),
+      titleEn: text(80).default(''),
+      bioId: text(1500).default(''),
+      bioEn: text(1500).default(''),
+      languages: z.array(required(30)).max(10).default([]),
+      specialties: z.array(required(60)).max(12).default([]),
+    }),
+  );
 
   write(app, {
     path: '/v1/branches/:branchId/team',
@@ -136,7 +140,7 @@ export function teamRoutes(app: App): void {
     summary: 'Update a profile. Practitioners may edit their own; publishing needs a manager',
     access: 'staff',
     params: one,
-    body: obj({ profile, profileState: z.enum(['draft', 'published']), version }),
+    body: () => obj({ profile: profile(), profileState: z.enum(['draft', 'published']), version }),
     handler: async (ctx, { params, body }) => {
       const manager = can(ctx, 'staff.manage', params.branchId);
       if (!manager && !(can(ctx, 'profile.own', params.branchId) && staff(ctx).staffId === params.id)) throw forbidden();
@@ -163,7 +167,7 @@ export function teamRoutes(app: App): void {
     summary: 'Let an existing team member also work in this outlet, or pause them here',
     access: 'staff',
     params: one,
-    body: obj({ active: z.boolean() }),
+    body: () => obj({ active: z.boolean() }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'staff.manage', params.branchId);
       const visits = body.active ? [] : await affectedVisits(ctx, { branchId: params.branchId, resourceId: params.id, from: ctx.now, to: FAR });
@@ -187,7 +191,7 @@ export function teamRoutes(app: App): void {
     summary: 'Replace verified skills. Future visits that lose cover are flagged',
     access: 'staff',
     params: one,
-    body: obj({ skills: z.array(obj({ serviceId: id, validFrom: localDate, validTo: localDate.nullable().default(null), evidence: text(200).default('') })).max(200) }),
+    body: () => obj({ skills: z.array(obj({ serviceId: id, validFrom: localDate, validTo: localDate.nullable().default(null), evidence: text(200).default('') })).max(200) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'staff.manage', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -227,10 +231,11 @@ export function teamRoutes(app: App): void {
     summary: 'Set the recurring week from a date onwards. Split shifts and breaks are separate rows',
     access: 'staff',
     params: one,
-    body: obj({
-      from: localDate,
-      rules: z.array(obj({ weekday: z.number().int().min(0).max(6), kind: z.enum(['work', 'break', 'training']), starts: minuteOfDay, ends: minuteOfDay })).max(60),
-    }),
+    body: () =>
+      obj({
+        from: localDate,
+        rules: z.array(obj({ weekday: z.number().int().min(0).max(6), kind: z.enum(['work', 'break', 'training']), starts: minuteOfDay, ends: minuteOfDay })).max(60),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'roster.manage', params.branchId);
       for (const r of body.rules) {
@@ -283,10 +288,11 @@ export function teamRoutes(app: App): void {
     summary: 'Replace one date in the roster, for example a day off or a changed shift',
     access: 'staff',
     params: one,
-    body: obj({
-      date: localDate,
-      entries: z.array(obj({ kind: z.enum(['work', 'break', 'training', 'off']), starts: minuteOfDay, ends: minuteOfDay, note: text(120).default('') })).max(8),
-    }),
+    body: () =>
+      obj({
+        date: localDate,
+        entries: z.array(obj({ kind: z.enum(['work', 'break', 'training', 'off']), starts: minuteOfDay, ends: minuteOfDay, note: text(120).default('') })).max(8),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'roster.manage', params.branchId);
       if (body.entries.some((e) => e.starts >= e.ends)) throw invalid('hours_order');
@@ -343,12 +349,14 @@ export function teamRoutes(app: App): void {
     },
   });
 
-  const unit = obj({
-    kind: z.enum(['chair', 'basin', 'station', 'room', 'device']),
-    name: required(60),
-    capabilities: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
-    sort: z.number().int().min(0).max(999).default(0),
-  });
+  const unit = lazy(() =>
+    obj({
+      kind: z.enum(['chair', 'basin', 'station', 'room', 'device']),
+      name: required(60),
+      capabilities: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+      sort: z.number().int().min(0).max(999).default(0),
+    }),
+  );
   write(app, {
     path: '/v1/branches/:branchId/units',
     tag: 'units',
@@ -379,13 +387,14 @@ export function teamRoutes(app: App): void {
     summary: 'Rename a unit, change what it can do, or retire it',
     access: 'staff',
     params: one,
-    body: obj({
-      name: required(60),
-      capabilities: z.array(z.string().trim().min(1).max(40)).max(12),
-      sort: z.number().int().min(0).max(999),
-      retired: z.boolean().default(false),
-      version,
-    }),
+    body: () =>
+      obj({
+        name: required(60),
+        capabilities: z.array(z.string().trim().min(1).max(40)).max(12),
+        sort: z.number().int().min(0).max(999),
+        retired: z.boolean().default(false),
+        version,
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'equipment.manage', params.branchId);
       const visits = body.retired ? await affectedVisits(ctx, { branchId: params.branchId, resourceId: params.id, from: ctx.now, to: FAR }) : [];
@@ -409,7 +418,7 @@ export function teamRoutes(app: App): void {
     summary: 'Take a person or unit out of the calendar for a time, with a reason',
     access: 'staff',
     params: branch,
-    body: obj({ resourceId: id, kind: z.enum(['maintenance', 'manual']), starts: instant, ends: instant, reason: required(200) }),
+    body: () => obj({ resourceId: id, kind: z.enum(['maintenance', 'manual']), starts: instant, ends: instant, reason: required(200) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, body.kind === 'maintenance' ? 'equipment.manage' : 'visits.override', params.branchId);
       if (body.starts >= body.ends) throw invalid('date_order');

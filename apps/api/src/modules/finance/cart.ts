@@ -1,57 +1,63 @@
 import { type Discount, type PricedSale, priceSale, type SaleLine, toLocal, weekday } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Ctx } from '../../core/context.ts';
 import { json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { id, money, obj, required } from '../../core/router.ts';
+import { id, lazy, money, obj, required } from '../../core/router.ts';
 import { type BranchRow, featureOn } from '../branches.ts';
 import { getItems, getVisit, type VisitRow } from '../visits.ts';
 import type { Share } from './commission.ts';
 import { type FinanceSettings, list } from './common.ts';
 import { PACKAGE_BILLED, visitValue } from './prepaid-rules.ts';
 
-const lineKey = z
-  .string()
-  .min(1)
-  .max(80)
-  .regex(/^[\w-]+$/);
-const share = obj({ staffId: id, weight: z.number().int().min(1).max(10_000) });
-const staffList = z
-  .array(share)
-  .max(8)
-  .refine((v) => new Set(v.map((s) => s.staffId)).size === v.length);
-const tip = obj({ staffId: id, amount: money.min(1) });
+const lineKey = lazy(() =>
+  z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[\w-]+$/),
+);
+const share = lazy(() => obj({ staffId: id, weight: z.number().int().min(1).max(10_000) }));
+const staffList = lazy(() =>
+  z
+    .array(share())
+    .max(8)
+    .refine((v) => new Set(v.map((s) => s.staffId)).size === v.length),
+);
+const tip = lazy(() => obj({ staffId: id, amount: money.min(1) }));
 
 /** What reception may send. Prices are never accepted from the browser, except the value of a gift. */
-export const cartInput = obj({
-  clientId: id.nullable(),
-  lines: z
-    .array(
-      obj({
-        key: lineKey,
-        kind: z.enum(['product', 'package', 'membership', 'gift']),
-        refId: id.nullable().default(null),
-        qty: z.number().int().min(1).max(99).default(1),
-        amount: money.nullable().default(null),
-        staff: staffList.default([]),
-      }),
-    )
-    .max(40)
-    .refine((v) => new Set(v.map((l) => l.key)).size === v.length),
-  /** Who shares the work of a delivered service, by line key. */
-  splits: z.record(lineKey, staffList).default({}),
-  discounts: z
-    .array(obj({ id: lineKey, lineKey: lineKey.nullable(), type: z.enum(['fixed', 'percent']), value: z.number().int().min(1).max(1_000_000_000), reason: required(200) }))
-    .max(10)
-    .refine((v) => new Set(v.map((d) => d.id)).size === v.length && v.every((d) => d.type === 'fixed' || d.value <= 10_000)),
-  promo: z.string().trim().max(40).nullable().default(null),
-  tips: z
-    .array(tip)
-    .max(10)
-    .refine((v) => new Set(v.map((t) => t.staffId)).size === v.length)
-    .default([]),
-});
-export type CartInput = z.output<typeof cartInput>;
+export const cartInput = lazy(() =>
+  obj({
+    clientId: id.nullable(),
+    lines: z
+      .array(
+        obj({
+          key: lineKey(),
+          kind: z.enum(['product', 'package', 'membership', 'gift']),
+          refId: id.nullable().default(null),
+          qty: z.number().int().min(1).max(99).default(1),
+          amount: money.nullable().default(null),
+          staff: staffList().default([]),
+        }),
+      )
+      .max(40)
+      .refine((v) => new Set(v.map((l) => l.key)).size === v.length),
+    /** Who shares the work of a delivered service, by line key. */
+    splits: z.record(lineKey(), staffList()).default({}),
+    discounts: z
+      .array(obj({ id: lineKey(), lineKey: lineKey().nullable(), type: z.enum(['fixed', 'percent']), value: z.number().int().min(1).max(1_000_000_000), reason: required(200) }))
+      .max(10)
+      .refine((v) => new Set(v.map((d) => d.id)).size === v.length && v.every((d) => d.type === 'fixed' || d.value <= 10_000)),
+    promo: z.string().trim().max(40).nullable().default(null),
+    tips: z
+      .array(tip())
+      .max(10)
+      .refine((v) => new Set(v.map((t) => t.staffId)).size === v.length)
+      .default([]),
+  }),
+);
+export type CartInput = z.output<ReturnType<typeof cartInput>>;
 
 export interface CartDiscount {
   id: string;

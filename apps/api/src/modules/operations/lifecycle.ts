@@ -1,5 +1,5 @@
 import { dayBounds, isLocalDate, place, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need, needAnywhere, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
@@ -7,7 +7,7 @@ import { type Guard, guard, insert, json, type Statement, sql } from '../../core
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { every, onEvent } from '../../core/jobs.ts';
 import { type Grant, permits } from '../../core/permissions.ts';
-import { type App, id, localDate, obj, read, version, write } from '../../core/router.ts';
+import { type App, id, lazy, localDate, obj, read, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { loadSnapshot, plans } from '../engine.ts';
 import { notice } from '../notices.ts';
@@ -98,7 +98,7 @@ export function lifecycleRoutes(app: App): void {
     summary: 'Set a last working day, or end access now. Later visits move to the reassignment list',
     access: 'staff',
     params: oneParam,
-    body: obj({ lastDay: localDate, now: z.boolean().default(false) }),
+    body: () => obj({ lastDay: localDate, now: z.boolean().default(false) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'staff.manage', params.branchId);
       if (!isLocalDate(body.lastDay)) throw invalid('invalid_date');
@@ -174,7 +174,7 @@ export function lifecycleRoutes(app: App): void {
     tag: 'access',
     summary: 'Close the account of someone who is not on the team list',
     access: 'staff',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       const actor = need(ctx, 'access.manage', null);
       if (params.id === actor.userId) throw conflict('needs_other_person');
@@ -258,7 +258,7 @@ export function lifecycleRoutes(app: App): void {
     },
   });
 
-  const which = z.object({ branchId: id, visitId: id, staffId: id });
+  const which = lazy(() => z.object({ branchId: id, visitId: id, staffId: id }));
   read(app, {
     path: '/v1/branches/:branchId/reassign/:visitId/:staffId',
     tag: 'team',
@@ -292,7 +292,7 @@ export function lifecycleRoutes(app: App): void {
     summary: 'Give the visit to someone else at the same time and let the client know',
     access: 'staff',
     params: which,
-    body: obj({ toStaffId: id, version }),
+    body: () => obj({ toStaffId: id, version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.visitId, params.branchId);

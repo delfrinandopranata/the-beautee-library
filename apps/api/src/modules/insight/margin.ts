@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
@@ -11,7 +11,7 @@ export function marginRoutes(app: App): void {
     tag: 'reports',
     summary: 'Contribution of each service and product use, from the costs written down when the work was done',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     query: rangeQuery,
     handler: async (ctx, { params, query }) => {
       need(ctx, 'reports.margin', params.branchId);

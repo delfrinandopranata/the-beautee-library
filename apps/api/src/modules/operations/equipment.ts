@@ -1,5 +1,5 @@
 import { isLocalDate, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
@@ -81,15 +81,16 @@ export function equipmentRoutes(app: App): void {
     summary: 'Record a fault, check, service or repair. A fault or failed check takes the unit out of use at once',
     access: 'staff',
     params: oneParam,
-    body: obj({
-      kind: z.enum(['check', 'service', 'fault', 'repair']),
-      topic: z.enum(['general', 'safety', 'calibration']).default('general'),
-      note: required(500),
-      reading: text(80).default(''),
-      passed: z.boolean().nullable().default(null),
-      nextDue: localDate.nullable().default(null),
-      backInUse: z.boolean().default(false),
-    }),
+    body: () =>
+      obj({
+        kind: z.enum(['check', 'service', 'fault', 'repair']),
+        topic: z.enum(['general', 'safety', 'calibration']).default('general'),
+        note: required(500),
+        reading: text(80).default(''),
+        passed: z.boolean().nullable().default(null),
+        nextDue: localDate.nullable().default(null),
+        backInUse: z.boolean().default(false),
+      }),
     handler: async (ctx, { params, body }) => {
       // Anyone who works at the stations can report a fault. Everything else is for whoever looks after them.
       if (body.kind === 'fault') needEquipment(ctx, params.branchId);

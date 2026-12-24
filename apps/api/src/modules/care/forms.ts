@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insertMany, json, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, write } from '../../core/router.ts';
 import { formKey, type Question, questions } from './questions.ts';
 
 interface TemplateRow {
@@ -30,7 +30,7 @@ const view = (t: TemplateRow) => ({
   createdAt: t.created_at,
 });
 
-const byKey = z.object({ key: formKey });
+const byKey = lazy(() => z.object({ key: formKey() }));
 
 export function formRoutes(app: App): void {
   read(app, {
@@ -86,16 +86,17 @@ export function formRoutes(app: App): void {
     summary: 'Save the draft of a form. Published versions never change, so earlier answers keep their questions',
     access: 'staff',
     params: byKey,
-    body: obj({
-      /** The draft this edit started from. Null when there was none. */
-      draftId: id.nullable(),
-      titleId: required(120),
-      titleEn: required(120),
-      audience: z.enum(['client', 'team']),
-      reReview: z.boolean(),
-      questions,
-      isNew: z.boolean().default(false),
-    }),
+    body: () =>
+      obj({
+        /** The draft this edit started from. Null when there was none. */
+        draftId: id.nullable(),
+        titleId: required(120),
+        titleEn: required(120),
+        audience: z.enum(['client', 'team']),
+        reReview: z.boolean(),
+        questions: questions(),
+        isNew: z.boolean().default(false),
+      }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'forms.manage');
       const templateId = newId('frm');
@@ -120,7 +121,7 @@ export function formRoutes(app: App): void {
     summary: 'Publish the draft. Clients fill in this version from now on',
     access: 'staff',
     params: byKey,
-    body: obj({ draftId: id }),
+    body: () => obj({ draftId: id }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'forms.manage');
       const row = await ctx.db.one<TemplateRow>(sql`SELECT * FROM form_templates WHERE id = ${body.draftId} AND key = ${params.key}`);
@@ -142,13 +143,14 @@ export function formRoutes(app: App): void {
     tag: 'forms',
     summary: 'Choose which reviewed forms a service needs before work starts, and how long a review stays valid',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({
-      requirements: z
-        .array(obj({ formKey, validDays: z.number().int().min(0).max(730) }))
-        .max(10)
-        .refine((l) => new Set(l.map((x) => x.formKey)).size === l.length),
-    }),
+    params: () => z.object({ id }),
+    body: () =>
+      obj({
+        requirements: z
+          .array(obj({ formKey: formKey(), validDays: z.number().int().min(0).max(730) }))
+          .max(10)
+          .refine((l) => new Set(l.map((x) => x.formKey)).size === l.length),
+      }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'forms.manage');
       const keys = JSON.stringify(body.requirements.map((r) => r.formKey));

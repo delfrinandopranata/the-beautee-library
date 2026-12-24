@@ -1,14 +1,14 @@
 import { dayBounds, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../core/context.ts';
 import { json, sql } from '../core/db.ts';
-import { type App, id, obj, read, required, write } from '../core/router.ts';
+import { type App, id, lazy, obj, read, required, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
 import { publicService, publishedServices } from './catalog.ts';
 import { getVisit, newLink } from './visits.ts';
 
-const params = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const params = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 
 interface Found {
   id: string;
@@ -63,7 +63,7 @@ export function frontDeskRoutes(app: App): void {
     summary: 'Find a client by name or full phone number, or a visit by its booking code',
     access: 'staff',
     params,
-    body: obj({ q: required(80) }),
+    body: () => obj({ q: required(80) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'clients.read', p.branchId);
       need(ctx, 'visits.read', p.branchId);
@@ -101,7 +101,7 @@ export function frontDeskRoutes(app: App): void {
     summary: 'Make a private link for the client of a visit. Replacing it stops every earlier link',
     access: 'staff',
     params: one,
-    body: obj({ replace: z.boolean().default(false) }),
+    body: () => obj({ replace: z.boolean().default(false) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'visits.write', p.branchId);
       const v = await getVisit(ctx, p.id, p.branchId);

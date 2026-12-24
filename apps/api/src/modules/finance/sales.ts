@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Command, EventSpec } from '../../core/command.ts';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
@@ -254,7 +254,7 @@ export function saleRoutes(app: App): void {
     summary: 'Find a client to put on a sale by name or phone',
     access: 'staff',
     params: branchParams,
-    body: obj({ search: z.string().trim().min(2).max(80) }),
+    body: () => obj({ search: z.string().trim().min(2).max(80) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.sell', params.branchId);
       need(ctx, 'clients.read', params.branchId);
@@ -273,7 +273,7 @@ export function saleRoutes(app: App): void {
     summary: 'Start a sale for a finished visit or for retail only. A visit has one open sale',
     access: 'staff',
     params: branchParams,
-    body: obj({ visitId: id.nullable().default(null) }),
+    body: () => obj({ visitId: id.nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'pos.sell', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -332,7 +332,7 @@ export function saleRoutes(app: App): void {
     summary: 'Save the cart. Prices come from the server, and a discount stays pending until someone with authority approves it',
     access: 'staff',
     params: itemParams,
-    body: cartInput.extend({ version }),
+    body: () => cartInput().extend({ version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'pos.sell', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -377,7 +377,7 @@ export function saleRoutes(app: App): void {
     summary: 'Approve the discounts requested on an open sale, up to their current amounts',
     access: 'staff',
     params: itemParams,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'pos.adjust', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -399,7 +399,7 @@ export function saleRoutes(app: App): void {
     summary: 'Issue the invoice at the total shown. Number, stock, deposit, commission and ledger commit together',
     access: 'staff',
     params: itemParams,
-    body: obj({ version, total: money }),
+    body: () => obj({ version, total: money }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.sell', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -425,7 +425,7 @@ export function saleRoutes(app: App): void {
     summary: 'Throw away an open sale that was never issued',
     access: 'staff',
     params: itemParams,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.sell', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -444,7 +444,7 @@ export function saleRoutes(app: App): void {
     summary: 'Ask to void an issued invoice that has not been paid, or withdraw that request',
     access: 'staff',
     params: itemParams,
-    body: obj({ version, reason: required(300).nullable() }),
+    body: () => obj({ version, reason: required(300).nullable() }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'pos.sell', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -467,7 +467,7 @@ export function saleRoutes(app: App): void {
     summary: 'A second person voids an unpaid invoice. It keeps its number and every posting is reversed',
     access: 'staff',
     params: itemParams,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'refunds.approve', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);

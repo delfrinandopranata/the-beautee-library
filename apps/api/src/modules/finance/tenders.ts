@@ -1,17 +1,17 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, money, obj, required, version, write } from '../../core/router.ts';
+import { type App, id, lazy, money, obj, required, version, write } from '../../core/router.ts';
 import { advance, collected, depositEvents, getInvoice, giftHash } from './collect.ts';
 import { cleanReference, itemParams, outlet, reference, refuseCardNumber } from './common.ts';
 import { ACCOUNT, CHANNEL_ACCOUNT, type Channel, journalWrites } from './ledger.ts';
 
-const tenderParams = z.object({ branchId: id, id, tenderId: id });
-const positive = money.min(1);
+const tenderParams = lazy(() => z.object({ branchId: id, id, tenderId: id }));
+const positive = lazy(() => money.min(1));
 
 export interface TenderRow {
   id: string;
@@ -70,11 +70,12 @@ export function tenderRoutes(app: App): void {
     summary: 'Take cash or prepaid credit now, or start a QRIS, transfer or card payment that still has to be verified',
     access: 'staff',
     params: itemParams,
-    body: z.discriminatedUnion('method', [
-      obj({ method: z.literal('cash'), amount: positive, given: positive, version }),
-      obj({ method: z.literal('credit'), amount: positive, code: z.string().trim().min(8).max(40).nullable().default(null), accountId: id.nullable().default(null), version }),
-      obj({ method: z.enum(['qris', 'transfer', 'card']), amount: positive, version }),
-    ]),
+    body: () =>
+      z.discriminatedUnion('method', [
+        obj({ method: z.literal('cash'), amount: positive(), given: positive(), version }),
+        obj({ method: z.literal('credit'), amount: positive(), code: z.string().trim().min(8).max(40).nullable().default(null), accountId: id.nullable().default(null), version }),
+        obj({ method: z.enum(['qris', 'transfer', 'card']), amount: positive(), version }),
+      ]),
     handler: async (ctx, { params, body }): Promise<Command> => {
       const actor = need(ctx, 'pos.sell', params.branchId);
       const inv = await getInvoice(ctx, params.id, params.branchId);
@@ -162,7 +163,7 @@ export function tenderRoutes(app: App): void {
     summary: 'Confirm a payment that was seen in the merchant app, bank account or terminal slip. A picture from the client is never enough',
     access: 'staff',
     params: tenderParams,
-    body: obj({ reference, amount: positive, seenInMerchantRecord: z.literal(true), version }),
+    body: () => obj({ reference: reference(), amount: positive(), seenInMerchantRecord: z.literal(true), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'tenders.verify', params.branchId);
       const [inv, t] = await Promise.all([getInvoice(ctx, params.id, params.branchId), getTender(ctx, params.tenderId, params.branchId)]);
@@ -203,7 +204,7 @@ export function tenderRoutes(app: App): void {
     summary: 'Stop waiting for a payment that did not arrive',
     access: 'staff',
     params: tenderParams,
-    body: obj({}),
+    body: () => obj({}),
     handler: async (ctx, { params }) => {
       need(ctx, 'pos.sell', params.branchId);
       const t = await getTender(ctx, params.tenderId, params.branchId);
@@ -225,7 +226,7 @@ export function tenderRoutes(app: App): void {
     summary: 'Mark a verified payment as disputed, or close the dispute when the salon keeps the money',
     access: 'staff',
     params: itemParams,
-    body: obj({ open: z.boolean(), note: required(300) }),
+    body: () => obj({ open: z.boolean(), note: required(300) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'refunds.approve', params.branchId);
       const t = await getTender(ctx, params.id, params.branchId);

@@ -1,13 +1,13 @@
 import { addDays, dayBounds, daysBetween, isLocalDate, toLocal, zoneOffset } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Ctx } from '../../core/context.ts';
 import { type Statement, sql } from '../../core/db.ts';
 import { invalid } from '../../core/errors.ts';
-import { localDate } from '../../core/router.ts';
+import { lazy, localDate } from '../../core/router.ts';
 import type { BranchRow } from '../branches.ts';
 import { compose } from '../crm/shared.ts';
 
-export const rangeQuery = z.object({ from: localDate, to: localDate });
+export const rangeQuery = lazy(() => z.object({ from: localDate, to: localDate }));
 
 export interface Range {
   from: string;

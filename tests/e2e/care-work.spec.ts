@@ -1,4 +1,19 @@
-import { arriveVisit, ask, bookVisit, type Colleague, checkScreen, colleague, enter, finishVisit, outlet, person, publishForm, startVisit, work } from './care-scene.ts';
+import {
+  arriveVisit,
+  ask,
+  bookVisit,
+  type Colleague,
+  checkScreen,
+  colleague,
+  enter,
+  finishVisit,
+  outlet,
+  ownService,
+  person,
+  publishForm,
+  startVisit,
+  work,
+} from './care-scene.ts';
 import { expect, test } from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -48,8 +63,9 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
 });
 
 test('TBL-052 the start waits for a review by the practitioner', async ({ page }) => {
-  await publishForm('cek-kulit', 'Cek kulit kepala', 'Scalp check', [ask('sore', 'Apakah kulit kepala sedang luka?', 'Is your scalp sore today?', { flag: ['yes'] })], ['brows']);
-  const v = await bookVisit('brows', me.staffId, 'Maya Anggraini');
+  const service = await ownService(me, 'Scalp care', 20);
+  await publishForm('cek-kulit', 'Cek kulit kepala', 'Scalp check', [ask('sore', 'Apakah kulit kepala sedang luka?', 'Is your scalp sore today?', { flag: ['yes'] })], [service]);
+  const v = await bookVisit(service, me.staffId, 'Maya Anggraini');
   await arriveVisit(v);
   await page.goto(`/team/care/${v.id}`);
   const start = page.getByRole('button', { name: 'Start the treatment' });
