@@ -26,7 +26,9 @@ database, `beautee-production`, and nothing deploys to it yet.
 2. In the Worker under Settings, Build, Variables and secrets, add the secret `SETUP_TOKEN`.
    Use a random value of 20 characters or more and keep a copy. It claims the owner account.
 
-The first deploy creates `SESSION_PEPPER` itself and later deploys never replace it.
+The first deploy creates `SESSION_PEPPER` itself and later deploys never replace it. Cloudflare never shows it again, and
+without it nobody can sign in. For production, set your own value of 32 characters or more as the build secret
+`SESSION_PEPPER` before the first deploy and keep a copy. See `docs/operations/RECOVERY.md`.
 Set the build variable `SMOKE_URL` when a custom domain is in use.
 
 ## What a deploy does

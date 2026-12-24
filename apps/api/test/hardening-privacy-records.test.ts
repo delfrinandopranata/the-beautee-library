@@ -168,6 +168,38 @@ describe('retention', () => {
     expect(await sql("SELECT state FROM photos WHERE id = 'pho_held'")).toEqual([{ state: 'private' }]);
   });
 
+  it('forgets old invitations and guests who left the queue, and keeps the open ones', async () => {
+    const old = now() - 60 * 86_400;
+    for (const [id, expires, used] of [
+      ['inv_old', old, old],
+      ['inv_open', now() + 3600, null],
+    ] as const)
+      await sql(
+        "INSERT INTO invites (id, token_hash, kind, handle, expires_at, used_at, created_by) VALUES (?, ?, 'staff', ?, ?, ?, 'x')",
+        id,
+        id,
+        `${id}@example.test`,
+        expires,
+        used,
+      );
+    for (const [id, number, visit] of [
+      ['tik_left', 901, null],
+      ['tik_visit', 902, (await sql('SELECT id FROM visits LIMIT 1'))[0].id],
+    ] as const)
+      await sql(
+        "INSERT INTO queue_tickets (id, branch_id, date, number, visit_id, name, state, created_at) VALUES (?, ?, '2020-01-01', ?, ?, 'Tamu', 'left', ?)",
+        id,
+        w.branch,
+        number,
+        visit,
+        old,
+      );
+    for (const subject of ['invites', 'queue_tickets']) ok(await w.owner.put('/v1/privacy/retention', { subject, days: 30 }));
+    await runRetention(system());
+    expect(await sql("SELECT id FROM invites WHERE id IN ('inv_old','inv_open')")).toEqual([{ id: 'inv_open' }]);
+    expect(await sql("SELECT id FROM queue_tickets WHERE id IN ('tik_left','tik_visit')")).toEqual([{ id: 'tik_visit' }]);
+  });
+
   it('a hold also keeps the everyday notes of the desk', async () => {
     const v = await past(w, 63, { name: 'Catatan' });
     const n = ok(await w.desk.post(url(w, `clients/${v.clientId}/notes`), { body: 'Marah di kasir' }));

@@ -117,11 +117,15 @@ export function readDeployOutput(ndjson) {
 /**
  * Decides which secrets go up with this deploy. SESSION_PEPPER is created once and
  * then left alone, because changing it would sign everyone out.
- * `existing` is null when the Worker has never been deployed.
+ * `existing` is null when the Worker has never been deployed. Cloudflare never shows a secret again,
+ * so an operator who wants a copy chooses the pepper before the first deploy.
  */
-export function planSecrets(existing, setupToken, newPepper) {
+export function planSecrets(existing, setupToken, newPepper, ownPepper) {
   const upload = {};
-  if (!existing?.includes('SESSION_PEPPER')) upload.SESSION_PEPPER = newPepper();
+  if (!existing?.includes('SESSION_PEPPER')) {
+    if (ownPepper && ownPepper.length < 32) return { problem: 'SESSION_PEPPER must have at least 32 characters.' };
+    upload.SESSION_PEPPER = ownPepper || newPepper();
+  }
   if (setupToken) {
     if (setupToken.length < 20) return { problem: 'SETUP_TOKEN must have at least 20 characters.' };
     upload.SETUP_TOKEN = setupToken;

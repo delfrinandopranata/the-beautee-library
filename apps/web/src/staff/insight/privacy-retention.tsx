@@ -7,7 +7,7 @@ import { useAction } from '@/lib/use-action';
 import { useSettled } from '../clients/campaign-form.tsx';
 import { List, NumberInput, Row } from '../stock/parts.tsx';
 
-type Subject = 'sessions' | 'idempotency' | 'notifications' | 'guest_links' | 'expired_holds' | 'intakes' | 'care_notes' | 'photos';
+type Subject = 'sessions' | 'idempotency' | 'notifications' | 'guest_links' | 'invites' | 'queue_tickets' | 'expired_holds' | 'intakes' | 'care_notes' | 'photos';
 interface Rule {
   subject: Subject;
   days: number | null;

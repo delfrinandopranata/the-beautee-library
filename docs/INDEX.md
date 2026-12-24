@@ -12,6 +12,7 @@
 - [Interaction, accessibility and localization](design/EXPERIENCE.md)
 - [Pilot and production evidence](operations/RELEASE.md)
 - [Daily operations](operations/RUNBOOK.md)
+- [Backup and recovery](operations/RECOVERY.md)
 - [HTTP contract](platform/API.md)
 - [Runtime and boundaries](platform/ARCHITECTURE.md)
 - [Cloudflare Free operating plan](platform/CLOUDFLARE.md)

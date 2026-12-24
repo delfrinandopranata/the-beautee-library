@@ -56,6 +56,15 @@ export const RULES: Record<string, Rule> = {
   },
   notifications: { table: 'notifications', key: 'id', due: 'created_at < ?', apply: remove('notifications') },
   guest_links: { table: 'guest_links', key: 'id', due: 'MIN(expires_at, COALESCE(revoked_at, expires_at)) < ?', apply: remove('guest_links') },
+  // An invitation or reset link that ended keeps the email address it was made for.
+  invites: { table: 'invites', key: 'id', due: 'MIN(expires_at, COALESCE(used_at, revoked_at, expires_at)) < ?', apply: remove('invites') },
+  // A name and phone taken at the door that never became a visit.
+  queue_tickets: {
+    table: 'queue_tickets',
+    key: 'id',
+    due: "created_at < ? AND visit_id IS NULL AND (state IN ('served','left') OR created_at < unixepoch() - 2 * 86400)",
+    apply: remove('queue_tickets'),
+  },
   expired_holds: {
     table: 'visits',
     key: 'id',

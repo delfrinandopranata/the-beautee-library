@@ -151,6 +151,9 @@ export function failure(error: unknown, requestId: string, headers: [string, str
 
 type AnyInput = Input<Shape, Shape, Shape>;
 
+/** Not signed in, not allowed, locked, or asking too often. Worth seeing in the log when they pile up. */
+const REFUSED = new Set<number>([401, 403, 423, 429]);
+
 function mount(
   app: App,
   method: Method,
@@ -189,6 +192,17 @@ function mount(
       } else response = respond(out.status, out.body, ctx.requestId, headers);
     } catch (error) {
       response = failure(error, ctx?.requestId ?? newId('req'), headers);
+      if (error instanceof ApiError && REFUSED.has(error.status))
+        log('warn', 'request_refused', {
+          requestId: response.headers.get('X-Request-Id'),
+          status: error.status,
+          code: error.code,
+          method,
+          // The pattern, not the address, which can hold a private link.
+          route: spec.path,
+          actor: ctx?.actor.kind ?? null,
+          userId: ctx && 'userId' in ctx.actor ? ctx.actor.userId : null,
+        });
     }
     if (ctx) recordUsage(ctx, spec.path, response.status, Date.now() - started);
     return response;
