@@ -1,6 +1,6 @@
 import { finishVisit, soon, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
-import { bill, type Colleague, colleague, doneVisit, ensureDrawer, heldBooking, outlet, pay, person, product, retail } from './finance-scene.ts';
+import { bill, type Colleague, colleague, doneVisit, ensureDrawer, enter, heldBooking, outlet, ownDrawer, pay, person, product, retail } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
 const phone = { width: 390, height: 844 };
@@ -135,7 +135,7 @@ test('TBL-061: a discount from reception waits until a manager approves it', asy
   await desk.goto('/team/till');
   await desk.getByRole('button', { name: 'New sale' }).click();
   await desk.getByRole('button', { name: 'Add a product' }).click();
-  await desk.getByRole('button', { name: /Serum/ }).click();
+  await desk.getByRole('button', { name: /^Serum \d/ }).click();
   await desk.getByRole('button', { name: 'Add a discount' }).click();
   const sheet = desk.getByRole('dialog');
   await sheet.getByLabel('Amount').fill('20000');
@@ -246,8 +246,9 @@ test.describe('a group at the till', () => {
 });
 
 test('TBL-068: the drawer is counted blind and a difference needs another person', async ({ browser }) => {
-  await ensureDrawer();
-  const desk = await (await browser.newContext(as('desk'))).newPage();
+  const own = await ownDrawer('Laci Uji');
+  const desk = await (await browser.newContext()).newPage();
+  await enter(desk, own.desk);
   await desk.goto('/team/drawer');
   await desk.getByRole('button', { name: 'Cash out' }).click();
   await desk.getByLabel('Amount').fill('25000');
@@ -264,7 +265,8 @@ test('TBL-068: the drawer is counted blind and a difference needs another person
   await expect(desk.getByRole('heading', { name: /short$/ })).toBeVisible();
   await expect(desk.getByText('Waiting for another person')).toBeVisible();
 
-  const manager = await (await browser.newContext(as('manager'))).newPage();
+  const manager = await (await browser.newContext()).newPage();
+  await enter(manager, own.manager);
   await manager.goto('/team/drawer');
   await manager.getByLabel('Explain the difference').fill('Checked together');
   await checkPage(manager);
@@ -275,5 +277,5 @@ test('TBL-068: the drawer is counted blind and a difference needs another person
   await checkPage(manager);
   await desk.context().close();
   await manager.context().close();
-  expect((await (await person('desk')).get(`${outlet()}/drawers`)).current).toBeNull();
+  expect((await own.desk.get(own.path)).current).toBeNull();
 });

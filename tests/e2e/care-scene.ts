@@ -22,6 +22,16 @@ export interface Colleague {
   secret: string;
   used: string;
 }
+/** Someone who accepts an invitation to one role at one outlet. */
+export async function joins(name: string, handle: string, role: string, branchId: string, staffId: string | null = null) {
+  const { token } = await (await person('owner')).post('/v1/access/invites', { handle, name, roles: [{ role, branchId }], staffId });
+  const api = await new Visitor(BASE).open();
+  const secret = newSecret();
+  const used = code(secret);
+  await api.post('/v1/auth/invite/accept', { token, name, proof: await proof(api, handle, PASSWORD), totpSecret: secret, totpCode: used, locale: 'en' });
+  await api.open();
+  return { api, secret, used };
+}
 /** A practitioner of our own with every skill and a chair, so these tests never compete with others for time. */
 export async function colleague(name: string): Promise<Colleague> {
   const owner = await person('owner');
@@ -31,13 +41,7 @@ export async function colleague(name: string): Promise<Colleague> {
   await owner.put(`${outlet()}/team/${staffId}/skills`, { skills: Object.values(service).map((serviceId) => ({ serviceId, validFrom: '2024-01-01' })) });
   await owner.put(`${outlet()}/team/${staffId}/roster`, { from: '2024-01-01', rules: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, kind: 'work', starts: 0, ends: 1440 })) });
   await owner.post(`${outlet()}/units`, { kind: 'chair', name: `Kursi ${name}` });
-  const { token } = await owner.post('/v1/access/invites', { handle, name, roles: [{ role: 'practitioner', branchId: branch }], staffId });
-  const api = await new Visitor(BASE).open();
-  const secret = newSecret();
-  const used = code(secret);
-  await api.post('/v1/auth/invite/accept', { token, name, proof: await proof(api, handle, PASSWORD), totpSecret: secret, totpCode: used, locale: 'en' });
-  await api.open();
-  return { staffId, name, api, secret, used };
+  return { staffId, name, ...(await joins(name, handle, 'practitioner', branch, staffId)) };
 }
 /** Use the app as this person, in English. */
 export async function enter(page: Page, who: Visitor) {

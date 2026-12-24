@@ -1,4 +1,4 @@
-import { bookVisit, type Colleague, colleague, enter, finishVisit, outlet, person, startVisit } from './care-scene.ts';
+import { bookVisit, type Colleague, colleague, enter, finishVisit, joins, outlet, person, startVisit } from './care-scene.ts';
 import { BASE, salon } from './env.ts';
 import { Visitor } from './salon.ts';
 
@@ -15,7 +15,27 @@ export async function ensureDrawer(opening = 200_000): Promise<string> {
   const desk = await person('desk');
   const { current } = await desk.get(`${outlet()}/drawers`);
   if (current) return current.id;
-  return (await desk.post(`${outlet()}/drawers`, { opening })).id;
+  try {
+    return (await desk.post(`${outlet()}/drawers`, { opening })).id;
+  } catch (e) {
+    // Another file may have opened it in the meantime.
+    const { current: theirs } = await desk.get(`${outlet()}/drawers`);
+    if (!theirs) throw e;
+    return theirs.id;
+  }
+}
+/**
+ * An outlet with a drawer and two people of its own. Every cash test shares the drawer of the first
+ * outlet, so a test that closes a drawer closes this one.
+ */
+export async function ownDrawer(name: string) {
+  const mark = unique().toLowerCase();
+  const { id } = await (await person('owner')).post('/v1/branches', { name, slug: `uji-${mark}`, timeZone: 'Asia/Jakarta' });
+  const { api: desk } = await joins('Lia Laci', `lia-${mark}@example.test`, 'reception', id);
+  const { api: manager } = await joins('Hadi Laci', `hadi-${mark}@example.test`, 'manager', id);
+  const path = `/v1/branches/${id}/drawers`;
+  await desk.post(path, { opening: 200_000 });
+  return { desk, manager, path };
 }
 /** A product with stock on the shelf. */
 export async function retail(name: string, price: number, qty = 20): Promise<string> {
