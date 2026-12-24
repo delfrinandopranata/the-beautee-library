@@ -90,7 +90,12 @@ if (rehearse) {
   process.exit(0);
 }
 
-const listed = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', '--env', target, '--format', 'json'], {
+// Cloudflare's own builds deploy to the connected Worker whatever the configuration calls it.
+// `secret list` ignores that name, and asking the wrong Worker would replace a live pepper.
+const connected = process.env.WRANGLER_CI_OVERRIDE_NAME;
+// Wrangler would join --name and --env into another name, so only one of them is passed.
+const worker = connected ? ['--name', connected] : ['--env', target];
+const listed = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', ...worker, '--format', 'json'], {
   cwd: root,
   encoding: 'utf8',
   env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' },

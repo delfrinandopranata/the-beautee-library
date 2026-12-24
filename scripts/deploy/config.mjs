@@ -126,7 +126,7 @@ export function planSecrets(existing, setupToken, newPepper) {
     if (setupToken.length < 20) return { problem: 'SETUP_TOKEN must have at least 20 characters.' };
     upload.SETUP_TOKEN = setupToken;
   } else if (!existing?.includes('SETUP_TOKEN')) {
-    return { problem: 'SETUP_TOKEN is not set. Add it as a secret in the GitHub environment.' };
+    return { problem: 'SETUP_TOKEN is not set. See scripts/deploy/README.md.' };
   }
   return { upload };
 }
