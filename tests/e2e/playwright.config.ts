@@ -12,7 +12,7 @@ export default defineConfig({
   // Pictures are renewed on purpose with `pnpm baselines`, never as a side effect of a test run.
   updateSnapshots: 'none',
   snapshotPathTemplate: '{testDir}/baselines/{arg}{ext}',
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide' } },
+  expect: { toHaveScreenshot: { maxDiffPixels: 60, animations: 'disabled', caret: 'hide' } },
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]],
   use: { baseURL: BASE, locale: 'en-GB', timezoneId: 'America/New_York', trace: 'retain-on-failure', serviceWorkers: 'block' },
   projects: [
