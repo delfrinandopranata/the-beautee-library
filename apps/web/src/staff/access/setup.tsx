@@ -6,10 +6,10 @@ import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { place, ZONES } from '@/lib/zones';
 import { AccessFrame } from './frame.tsx';
 import { Authenticator, PasswordFields, RecoveryCodes, useTotpSecret } from './parts.tsx';
 
-const ZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'];
 const slugify = (s: string) =>
   s
     .toLowerCase()
@@ -99,7 +99,7 @@ export default function Setup() {
           <Select value={f.timeZone} onChange={(e) => set({ ...f, timeZone: e.target.value })}>
             {ZONES.map((z) => (
               <option key={z} value={z}>
-                {zone(z)} ({z.split('/')[1]})
+                {zone(z)} ({place(z)})
               </option>
             ))}
           </Select>

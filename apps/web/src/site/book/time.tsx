@@ -38,8 +38,7 @@ export function ChooseTime({
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter((d) => d <= last);
   const closed = (d: string) => !b.hours.some((h) => h.weekday === weekday(d)) || b.closures.some((c) => c.dateFrom <= d && d <= c.dateTo);
   const move = (by: number) => {
-    const next = addDays(start, by);
-    const to = next < today ? today : next > last ? last : next;
+    const [to = today] = [today, addDays(start, by), last].sort().slice(1);
     setFrom(to);
     onDate(to);
   };

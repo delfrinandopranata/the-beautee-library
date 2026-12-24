@@ -1,4 +1,4 @@
-import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck } from 'lucide-react';
+import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck, UserRound } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
@@ -140,8 +140,9 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
               <Preferences />
               <Menu
                 trigger={
-                  <Button variant="ghost" className="max-w-40">
-                    <span className="truncate">{session?.user?.name}</span>
+                  <Button variant="ghost" className="max-w-40 max-sm:px-3">
+                    <UserRound className="sm:hidden" aria-hidden />
+                    <span className="truncate max-sm:sr-only">{session?.user?.name}</span>
                   </Button>
                 }
               >

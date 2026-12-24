@@ -11,6 +11,7 @@ import { authRoutes } from './modules/auth.ts';
 import { bookingRoutes } from './modules/booking.ts';
 import { branchRoutes } from './modules/branches.ts';
 import { catalogRoutes } from './modules/catalog.ts';
+import { launchRoutes } from './modules/launch.ts';
 import { pageRoutes } from './modules/pages.ts';
 import { systemRoutes } from './modules/system.ts';
 import { teamRoutes } from './modules/team.ts';
@@ -21,6 +22,7 @@ export function buildApp(): App {
   pageRoutes(app);
   authRoutes(app);
   branchRoutes(app);
+  launchRoutes(app);
   catalogRoutes(app);
   teamRoutes(app);
   bookingRoutes(app);

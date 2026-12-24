@@ -6,6 +6,7 @@ import { guard, insert, sql } from '../../core/db.ts';
 import { type App, id, obj, read, required, text, version, write } from '../../core/router.ts';
 import { consentWrites, contact } from '../booking.ts';
 import { getBranch } from '../branches.ts';
+import { DESK_KEYS } from '../preferences.ts';
 import { stopWaiting } from './outreach.ts';
 import { branchClient, compose, DAY, live, marketingOk, phoneDigits, seenAt } from './shared.ts';
 
@@ -121,7 +122,7 @@ export function clientRoutes(app: App): void {
             FROM visits v WHERE v.client_id = ${c.id} AND v.branch_id = ${b.id} AND v.state NOT IN ('held','expired') ORDER BY v.starts DESC LIMIT 50`,
         sql`SELECT tag FROM client_tags WHERE client_id = ${c.id} ORDER BY tag`,
         sql`SELECT n.id, n.body, n.at, u.name AS author FROM client_notes n LEFT JOIN users u ON 'staff:' || u.id = n.author WHERE n.client_id = ${c.id} AND n.branch_id = ${b.id} ORDER BY n.at DESC, n.id DESC LIMIT 50`,
-        sql`SELECT key, value FROM client_preferences WHERE client_id = ${c.id} AND key <> 'accessibility'`,
+        sql`SELECT key, value FROM client_preferences WHERE client_id = ${c.id} AND key IN (SELECT value FROM json_each(${JSON.stringify(DESK_KEYS)}))`,
         sql`SELECT granted, at FROM consents WHERE client_id = ${c.id} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1`,
         sql`SELECT m.id, m.at, m.reason, m.moved, u.name AS actor FROM client_merges m LEFT JOIN users u ON 'staff:' || u.id = m.actor WHERE m.into_client_id = ${c.id} ORDER BY m.at DESC LIMIT 20`,
         sql`SELECT COUNT(*) AS n FROM legal_holds WHERE client_id = ${c.id} AND released_at IS NULL`,

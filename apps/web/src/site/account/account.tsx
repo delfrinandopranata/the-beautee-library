@@ -13,7 +13,7 @@ import { Page, useClient } from './parts.tsx';
 import { Devices, PasswordChange, PreferenceForm, ProfileForm } from './settings.tsx';
 
 /** Only paths inside the client's own area are followed after signing in. */
-const safeNext = (v: string | null) => (v && /^\/(visits|visit|offer|account|book|waitlist)(\/[\w-]*)*$/.test(v) ? v : null);
+const safeNext = (v: string | null) => (v && /^\/(visits|visit|offer|account|book|waitlist|privacy)(\/[\w-]*)*$/.test(v) ? v : null);
 
 export default function AccountPage() {
   const { t } = useI18n();

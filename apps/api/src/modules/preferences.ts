@@ -8,7 +8,7 @@ import { getVisit, type VisitRow } from './visits.ts';
 export const PREFERENCE_KEYS = ['products', 'communication', 'accessibility', 'quiet', 'other'] as const;
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 /** What reception needs to greet and seat someone. The rest is for the person giving the treatment. */
-const DESK_KEYS: readonly PreferenceKey[] = ['communication', 'accessibility', 'quiet'];
+export const DESK_KEYS: readonly PreferenceKey[] = ['communication', 'accessibility', 'quiet'];
 
 const values = obj({
   products: text(300).optional(),

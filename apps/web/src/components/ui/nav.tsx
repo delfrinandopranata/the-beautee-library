@@ -1,5 +1,5 @@
 import { DropdownMenu as M, Tabs as T } from 'radix-ui';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 
 export function Tabs({
@@ -15,9 +15,17 @@ export function Tabs({
   onValue(v: string): void;
   children: ReactNode;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  // On a phone the strip scrolls, so a tab opened from a link is brought into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the strip moves when another tab becomes active
+  useEffect(() => {
+    const list = strip.current;
+    const on = list?.querySelector<HTMLElement>('[data-state=active]');
+    if (list && on) list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - on.clientWidth) / 2;
+  }, [value]);
   return (
     <T.Root value={value} onValueChange={onValue}>
-      <T.List aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+      <T.List ref={strip} aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
         {tabs.map((t) => (
           <T.Trigger
             key={t.value}

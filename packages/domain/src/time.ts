@@ -96,6 +96,8 @@ export function zoneLabel(zone: string): string {
     'Asia/Pontianak': 'WIB',
     'Asia/Makassar': 'WITA',
     'Asia/Jayapura': 'WIT',
+    'Asia/Kuala_Lumpur': 'MYT',
+    'Asia/Singapore': 'SGT',
   };
   return known[zone] ?? zone;
 }

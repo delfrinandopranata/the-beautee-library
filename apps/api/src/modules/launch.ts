@@ -1,0 +1,97 @@
+import { isTimeZone, toLocal } from '@tbl/domain';
+import { z } from 'zod';
+import { need } from '../core/context.ts';
+import { guard, type Statement, sql } from '../core/db.ts';
+import { type App, id, obj, read, write } from '../core/router.ts';
+import { getBranch } from './branches.ts';
+import { bumpSchedule } from './scheduling-writes.ts';
+
+const params = z.object({ branchId: id });
+
+/** Runs a query against `offered`: the services of an outlet with the version that applies now. */
+function onOffered(branchId: string, now: number, query: Statement): Statement {
+  const offered = sql`
+    SELECT s.id, (SELECT id FROM service_versions WHERE service_id = s.id AND state = 'published' AND effective_at <= ${now} ORDER BY effective_at DESC, number DESC LIMIT 1) AS version
+    FROM services s JOIN service_branches b ON b.service_id = s.id AND b.branch_id = ${branchId} WHERE s.status = 'published'`;
+  return { sql: `WITH offered AS (${offered.sql}) ${query.sql}`, args: [...offered.args, ...query.args] };
+}
+
+export function launchRoutes(app: App): void {
+  read(app, {
+    path: '/v1/branches/:branchId/launch',
+    tag: 'outlets',
+    summary: 'What is still missing before clients can book at an outlet',
+    access: 'staff',
+    params,
+    handler: async (ctx, { params: p }) => {
+      need(ctx, 'branch.manage', p.branchId);
+      const b = await getBranch(ctx, p.branchId);
+      const today = toLocal(ctx.now, b.time_zone).date;
+      const [facts, missing] = (await ctx.db.many([
+        onOffered(
+          b.id,
+          ctx.now,
+          sql`SELECT
+            EXISTS (SELECT 1 FROM branch_hours WHERE branch_id = ${b.id}) AS hours,
+            EXISTS (SELECT 1 FROM policies WHERE branch_id = ${b.id} AND state = 'published' AND effective_at <= ${ctx.now}) AS terms,
+            (SELECT COUNT(*) FROM offered WHERE version IS NOT NULL) AS services,
+            (SELECT COUNT(DISTINCT k.staff_id) FROM staff_skills k
+              JOIN offered o ON o.id = k.service_id AND o.version IS NOT NULL
+              JOIN assignments a ON a.resource_id = k.staff_id AND a.branch_id = k.branch_id AND a.active = 1
+              JOIN staff t ON t.id = k.staff_id AND t.status = 'active'
+              WHERE k.branch_id = ${b.id} AND (k.valid_to IS NULL OR k.valid_to >= ${today})
+                AND EXISTS (SELECT 1 FROM roster_rules r WHERE r.staff_id = k.staff_id AND r.branch_id = ${b.id} AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= ${today}))) AS people,
+            EXISTS (SELECT 1 FROM branch_features WHERE branch_id = ${b.id} AND feature = 'online_booking' AND enabled = 1) AS online`,
+        ),
+        onOffered(
+          b.id,
+          ctx.now,
+          sql`SELECT DISTINCT json_extract(n.value, '$.kind') AS kind FROM offered o JOIN service_stages g ON g.service_version_id = o.version, json_each(g.needs) n
+          WHERE json_extract(n.value, '$.kind') <> 'person' AND NOT EXISTS (
+            SELECT 1 FROM resources r JOIN assignments a ON a.resource_id = r.id AND a.branch_id = ${b.id} AND a.active = 1
+            WHERE r.kind = json_extract(n.value, '$.kind') AND r.condition <> 'retired')`,
+        ),
+      ])) as [{ hours: number; terms: number; services: number; people: number; online: number }[], { kind: string }[]];
+      const f = facts[0] ?? { hours: 0, terms: 0, services: 0, people: 0, online: 0 };
+      return {
+        status: b.status,
+        slug: b.slug,
+        missingPlaces: missing.map((m) => m.kind),
+        steps: {
+          contact: b.address !== '' && (b.phone !== '' || b.whatsapp !== ''),
+          hours: f.hours === 1,
+          terms: f.terms === 1,
+          services: f.services > 0,
+          places: f.services > 0 && missing.length === 0,
+          people: f.people > 0,
+          online: f.online === 1,
+        },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/time-zone',
+    method: 'put',
+    tag: 'outlets',
+    summary: 'Correct the time zone of an outlet. Refused while upcoming visits were agreed in the current one',
+    access: 'staff',
+    params,
+    body: obj({ timeZone: z.string().max(60).refine(isTimeZone) }),
+    handler: async (ctx, { params: p, body }) => {
+      need(ctx, 'branch.manage', p.branchId);
+      return {
+        body: { ok: true },
+        write: [
+          guard(
+            'time_zone_in_use',
+            sql`NOT EXISTS (SELECT 1 FROM visits WHERE branch_id = ${p.branchId} AND ends > ${ctx.now} AND state IN ('held','confirmed','arrived','in_service'))`,
+          ),
+          sql`UPDATE branches SET time_zone = ${body.timeZone}, version = version + 1 WHERE id = ${p.branchId}`,
+          bumpSchedule(),
+        ],
+        audit: { action: 'branch.time_zone', target: p.branchId, branchId: p.branchId, detail: { timeZone: body.timeZone } },
+      };
+    },
+  });
+}

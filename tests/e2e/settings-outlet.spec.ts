@@ -1,0 +1,107 @@
+import { at, book, day } from './desk-scene.ts';
+import { as, salon } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { Visitor } from './salon.ts';
+
+test.use(as('owner'));
+
+test('TBL-005 a new outlet is prepared step by step and then opened', async ({ page }) => {
+  await page.goto('/team/outlet');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Add outlet' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add outlet' });
+  await sheet.getByLabel('Outlet name').fill('Kota Damansara');
+  await sheet.getByLabel('Time zone').selectOption('Asia/Kuala_Lumpur');
+  await checkPage(page);
+  await sheet.getByRole('button', { name: 'Add outlet' }).click();
+  await expect(page.getByText('Clients cannot see this outlet yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open outlet' })).toBeDisabled();
+
+  await page.getByRole('link', { name: 'Set up: Opening hours' }).click();
+  await page.getByRole('switch', { name: 'Monday' }).click();
+  await page.getByRole('switch', { name: 'Tuesday' }).click();
+  await expect(page.getByLabel('Opens')).toHaveCount(2);
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Save opening hours' }).click();
+  await expect(page.getByText('Saved').first()).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Terms' }).click();
+  await page.getByLabel('Late cancellation fee').fill('50');
+  await page.getByLabel('Text in Indonesian').fill('Batal gratis sampai 24 jam sebelumnya.');
+  await page.getByLabel('Text in English').fill('Cancel free until 24 hours before.');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Check before publishing' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Publish these terms now?' });
+  await expect(ask.getByText('After that, 50% of the price applies.')).toBeVisible();
+  await checkPage(page);
+  await ask.getByRole('button', { name: 'Publish terms' }).click();
+  await expect(page.getByText('Cancelling is free until 24 hours before the start.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Contact' }).click();
+  await page.getByLabel('Address', { exact: true }).fill('Jalan Contoh 1');
+  await page.getByLabel('WhatsApp').fill('+60120000000');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Save contact details' }).click();
+  await page.getByRole('tab', { name: 'Getting ready' }).click();
+  await expect(page.getByText('Steps left before clients can book: 4.')).toBeVisible();
+  await page.getByRole('button', { name: 'Open outlet' }).click();
+  const open = page.getByRole('alertdialog', { name: 'Open Kota Damansara?' });
+  await expect(open.getByText(/Not finished: Services and prices/)).toBeVisible();
+  await open.getByRole('button', { name: 'Open outlet' }).click();
+  await expect(page.getByText('Clients can see this outlet')).toBeVisible();
+  // Put it away again so other tests see the outlets they know.
+  await page.getByRole('button', { name: 'Close outlet' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close outlet' }).click();
+  await expect(page.getByText('This outlet is closed')).toBeVisible();
+});
+
+test('TBL-005 a holiday lists the visits that need a decision and closes only this outlet', async ({ page }) => {
+  await book('Nira Libur', at(45, '11:00'), 'cut', 'rani');
+  await page.goto('/team/outlet?tab=hours');
+  await page.getByLabel('First closed day').fill(day(45));
+  await page.getByLabel('Reason in Indonesian').fill('Libur Lebaran');
+  await page.getByRole('button', { name: 'Close on certain dates' }).click();
+  await expect(page.getByRole('link', { name: /11:00/ })).toBeVisible();
+  await checkPage(page);
+  const s = salon();
+  const v = await new Visitor(s.base).open();
+  const times = async (branchId: string) =>
+    (await v.post('/v1/availability', { branchId, selections: [{ serviceId: s.service.cut, staffId: null, optionIds: [] }], date: day(45) })).slots.length;
+  expect(await times(s.branch)).toBe(0);
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).click();
+  await expect(page.getByText('No closures planned')).toBeVisible();
+  expect(await times(s.branch)).toBeGreaterThan(0);
+});
+
+test('TBL-010 switching online booking off stops new bookings and nothing else', async ({ page }) => {
+  await page.goto('/team/outlet?tab=features');
+  await checkPage(page);
+  const online = page.getByRole('switch', { name: 'Online booking' });
+  await online.click();
+  await expect(online).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Outside services' })).toBeDisabled();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /Haircut/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Book a visit' })).toHaveCount(0);
+  await page.goto('/team/outlet?tab=features');
+  await online.click();
+  await expect(online).toBeChecked();
+});
+
+test('TBL-030 tomorrow’s terms are shown as upcoming and today’s stay in force', async ({ page }) => {
+  await page.goto('/team/outlet?tab=terms');
+  await page.getByRole('button', { name: 'Change terms' }).click();
+  await page.getByLabel('Free cancellation until').fill('48');
+  await page.getByRole('radio', { name: 'On a date' }).click();
+  await page.getByRole('button', { name: 'Check before publishing' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Publish terms' }).click();
+  await expect(page.getByText('Not in force yet')).toBeVisible();
+  const now = page.locator('section', { has: page.getByRole('heading', { name: 'Terms in force' }) });
+  await expect(now.getByText('Cancelling is free until 24 hours before the start.')).toBeVisible();
+  await page.goto('/team/outlet?tab=booking');
+  await checkPage(page);
+  await page.getByLabel('How far ahead').fill('');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Enter a number from 1 to 365.')).toBeVisible();
+});
