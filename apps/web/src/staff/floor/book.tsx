@@ -234,7 +234,7 @@ export default function BookPage() {
             </Field>
           </Section>
         </div>
-        <aside className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:sticky lg:top-24">
+        <aside aria-label={t('desk.summary')} className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:sticky lg:top-24">
           <h2>{t('desk.summary')}</h2>
           <div className="grid gap-1">
             <p className="font-bold">{personName(person) || t('desk.no_client_yet')}</p>

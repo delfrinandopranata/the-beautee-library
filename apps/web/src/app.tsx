@@ -1,7 +1,8 @@
 import { type ComponentType, lazy, Suspense } from 'react';
 import { createBrowserRouter, isRouteErrorResponse, type RouteObject, useRouteError } from 'react-router';
+import { Missing } from '@/components/page';
 import { Button, Loading, Note } from '@/components/ui';
-import { useI18n } from '@/lib/i18n';
+import { loadTeamTexts, useI18n } from '@/lib/i18n';
 import { accountRoutes } from './site/account-routes.tsx';
 import { publicRoutes } from './site/public-routes.tsx';
 import { SiteShell } from './site/shell.tsx';
@@ -21,6 +22,9 @@ const page = (load: () => Promise<{ default: ComponentType }>) => {
   );
 };
 
+/** A screen of the team, together with the texts that guests do not download. */
+const teamPage = (load: () => Promise<{ default: ComponentType }>) => page(async () => (await Promise.all([load(), loadTeamTexts()]))[0]);
+
 /** A failed page keeps the rest of the app usable. A stale download after an update is fixed by reloading. */
 function RouteFailed() {
   const error = useRouteError();
@@ -38,12 +42,17 @@ function RouteFailed() {
 function NotFound() {
   const { t } = useI18n();
   return (
-    <div className="mx-auto grid max-w-xl justify-items-start gap-4 px-5 py-16">
-      <h1>{t('site.not_found')}</h1>
-      <p className="text-muted-foreground">{t('site.not_found_hint')}</p>
-      <Button asChild>
-        <a href="/">{t('site.go_home')}</a>
-      </Button>
+    <div className="mx-auto w-full max-w-xl px-5 py-16">
+      <Missing
+        title={t('site.not_found')}
+        action={
+          <Button asChild>
+            <a href="/">{t('site.go_home')}</a>
+          </Button>
+        }
+      >
+        {t('site.not_found_hint')}
+      </Missing>
     </div>
   );
 }
@@ -52,11 +61,11 @@ const routes: RouteObject[] = [
   {
     errorElement: <RouteFailed />,
     children: [
-      { path: '/setup', element: page(() => import('./staff/access/setup.tsx')) },
-      { path: '/team/login', element: page(() => import('./staff/access/login.tsx')) },
-      { path: '/team/invite', element: page(() => import('./staff/access/invite.tsx')) },
-      { path: '/team/reset', element: page(() => import('./staff/access/reset.tsx')) },
-      { path: '/team/*', element: page(() => import('./staff/shell/app.tsx')) },
+      { path: '/setup', element: teamPage(() => import('./staff/access/setup.tsx')) },
+      { path: '/team/login', element: teamPage(() => import('./staff/access/login.tsx')) },
+      { path: '/team/invite', element: teamPage(() => import('./staff/access/invite.tsx')) },
+      { path: '/team/reset', element: teamPage(() => import('./staff/access/reset.tsx')) },
+      { path: '/team/*', element: teamPage(() => import('./staff/shell/app.tsx')) },
       { element: <SiteShell />, children: [...publicRoutes, ...accountRoutes, { path: '*', element: <NotFound /> }] },
     ],
   },

@@ -55,7 +55,8 @@ export default function OverviewPage() {
     queryKey: ['overview', branch.id, from, to],
     queryFn: () => get<Overview>(at(`reports/overview?from=${from}&to=${to}`)),
     enabled: !period.problem,
-    refetchInterval: 300_000,
+    // Long periods read a lot of history and hardly change during the day.
+    refetchInterval: from === to ? 300_000 : 1_800_000,
   });
   return (
     <div className="max-w-4xl">
@@ -248,7 +249,7 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
         <span className="block font-bold">{label}</span>
         {children && <span className="block text-sm text-muted-foreground">{children}</span>}
       </span>
-      <span className="tabular min-h-11 content-center font-bold">{value}</span>
+      <span className="tabular min-h-11 content-center font-bold [&_button]:justify-end">{value}</span>
     </li>
   );
 }

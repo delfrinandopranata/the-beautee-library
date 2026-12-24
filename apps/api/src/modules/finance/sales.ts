@@ -216,8 +216,8 @@ export function saleRoutes(app: App): void {
       needAny(ctx, ['pos.sell', 'ledger.read'], params.branchId);
       const { branch: b, settings: s, date } = await outlet(ctx, params.branchId);
       const [ready, open, recent, requests, drawers, features] = await ctx.db.many([
-        sql`SELECT v.id, v.code, v.starts, v.completed_at AS completedAt, v.quote_total AS total, c.name AS client FROM visits v LEFT JOIN clients c ON c.id = v.client_id
-          WHERE v.branch_id = ${b.id} AND v.starts > ${ctx.now - 14 * 86_400} AND v.starts <= ${ctx.now + 86_400} AND v.state = 'completed'
+        sql`SELECT v.id, v.code, v.starts, v.completed_at AS completedAt, v.quote_total AS total, c.name AS client FROM visits v INDEXED BY visit_unbilled LEFT JOIN clients c ON c.id = v.client_id
+          WHERE v.branch_id = ${b.id} AND v.state = 'completed' AND v.billed = 0 AND +v.starts > ${ctx.now - 14 * 86_400} AND +v.starts <= ${ctx.now + 86_400}
             AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state <> 'void') ORDER BY v.starts DESC LIMIT 50`,
         sql`SELECT i.id, i.number, i.state, i.created_at AS at, i.total - i.prepaid AS total, c.name AS client, v.code, i.void_by IS NOT NULL AS voiding,
             (SELECT COALESCE(SUM(amount), 0) FROM tenders t WHERE t.invoice_id = i.id AND t.state IN ('verified','disputed')) + (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.invoice_id = i.id AND e.kind = 'applied') AS paid,
@@ -225,7 +225,7 @@ export function saleRoutes(app: App): void {
           FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
           WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') ORDER BY i.created_at DESC LIMIT 50`,
         sql`SELECT i.id, i.number, i.state, i.total, i.issued_at AS at, c.name AS client, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
-          WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY i.number DESC LIMIT 100`,
+          WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY +i.number DESC LIMIT 100`,
         sql`SELECT COUNT(*) AS n FROM refunds WHERE branch_id = ${b.id} AND state = 'pending'`,
         sql`SELECT id, state, opening, opened_at AS openedAt FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed'`,
         sql`SELECT 1 FROM branch_features WHERE branch_id = ${b.id} AND feature = 'stored_value' AND enabled = 1`,

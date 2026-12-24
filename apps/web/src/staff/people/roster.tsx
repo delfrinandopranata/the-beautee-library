@@ -143,7 +143,7 @@ function OnPhone({ d, day, onDay, onEdit }: { d: Roster; day: string; onDay(v: s
                 <CellText p={p} cell={cell} />
               </div>
               {onEdit && (
-                <Button variant="outline" aria-label={t('people.change_day_of', { name: p.name, date: localDate(cell.date) })} onClick={() => onEdit(p, cell)}>
+                <Button variant="outline" aria-label={`${t('common.edit')}: ${p.name}, ${localDate(cell.date)}`} onClick={() => onEdit(p, cell)}>
                   {t('common.edit')}
                 </Button>
               )}
@@ -177,8 +177,8 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
         <tbody>
           {d.people.map((p) => (
             <tr key={p.id} className="border-t border-border align-top">
-              <th scope="row" className="px-3 py-3">
-                <Link to={`/team/people/${p.id}`} className="underline-offset-4 hover:underline">
+              <th scope="row" className="px-3 py-1">
+                <Link to={`/team/people/${p.id}`} className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:underline">
                   {p.name}
                 </Link>
               </th>

@@ -111,7 +111,7 @@ function ServiceRow({ s, products, onEdit }: { s: Service; products: Product[]; 
         )
       }
       end={
-        <Button variant="outline" onClick={onEdit} aria-label={t('stock.recipe_for', { name: pick(s.name) })}>
+        <Button variant="outline" onClick={onEdit} aria-label={`${t(s.recipe ? 'stock.change_recipe' : 'stock.write_recipe')}: ${pick(s.name)}`}>
           {s.recipe ? t('stock.change_recipe') : t('stock.write_recipe')}
         </Button>
       }

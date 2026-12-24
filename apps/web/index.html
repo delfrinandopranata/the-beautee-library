@@ -15,7 +15,30 @@
     <script src="/theme.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- What a guest sees while the app loads: the same header and picture that the first page draws. theme.js decides where it shows. -->
+      <div aria-hidden="true" class="hidden [html[data-first]_&]:block">
+        <div class="border-b border-border pt-safe">
+          <div class="mx-auto flex max-w-6xl items-center px-5 py-3">
+            <span class="flex h-11 items-center">
+              <img src="/brand/wordmark.svg" alt="" class="h-10 w-auto dark:hidden" />
+              <img src="/brand/wordmark-light.svg" alt="" class="hidden h-10 w-auto dark:block" />
+            </span>
+          </div>
+        </div>
+        <img
+          src="/media/salon-640.webp"
+          srcset="/media/salon-640.webp 640w, /media/salon-1024.webp 1024w"
+          sizes="100vw"
+          alt=""
+          width="1024"
+          height="683"
+          fetchpriority="high"
+          loading="lazy"
+          class="hidden aspect-[16/10] w-full object-cover [html[data-first=home]_&]:block lg:[html[data-first=home]_&]:hidden"
+        />
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

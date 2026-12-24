@@ -6,7 +6,7 @@ import { newId, seal, sha256, unseal } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
-import { currentPolicy, featureOn, getBranch } from './branches.ts';
+import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
 import { confirmWrites, holdWrites, nextDates, type PricedItem, placeAt, priceSelections, type Selection, searchDay, selections } from './engine.ts';
 import { agreedItems, clientView, clientVisit, closeVisit, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
@@ -100,7 +100,7 @@ export function bookingRoutes(app: App): void {
       const b = await getBranch(ctx, body.branchId);
       const desk = ctx.actor.kind === 'staff';
       if (desk) need(ctx, 'visits.write', b.id);
-      else if (b.status !== 'open' || !(await featureOn(ctx, b.id, 'online_booking'))) throw conflict('online_booking_off');
+      else if (!(await intakeOpen(ctx, b))) throw conflict('online_booking_off');
       const items = await priceSelections(ctx, b.id, body.selections);
       const [{ placements, snap }, policy, deposits] = await Promise.all([
         searchDay(ctx, b, items, body.date, { ignoreLead: desk }),
@@ -151,13 +151,15 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { body }) => {
       if (ctx.actor.kind === 'staff') throw invalid('use_desk_booking');
       if (!ctx.actor.id) throw new ApiError(401, 'session_required');
-      await throttle(ctx, 'hold-ip', ctx.ip, 30, 3600);
-      await throttle(ctx, 'hold', ctx.actor.id, 12, 3600);
+      if (!ctx.replans) {
+        await throttle(ctx, 'hold-ip', ctx.ip, 30, 3600);
+        await throttle(ctx, 'hold', ctx.actor.id, 12, 3600);
+      }
       const quote = await unseal<Quote>(ctx.env.SESSION_PEPPER, 'quote', body.quoteId);
       if (!quote || quote.b !== body.branchId) throw invalid('quote_invalid');
       if (quote.x < ctx.now) throw conflict('quote_expired');
       const b = await getBranch(ctx, body.branchId);
-      if (b.status !== 'open' || !(await featureOn(ctx, b.id, 'online_booking'))) throw conflict('online_booking_off');
+      if (!(await intakeOpen(ctx, b))) throw conflict('online_booking_off');
       const items = await priceSelections(ctx, b.id, quote.s);
       const view = quoteView(items);
       if (view.total !== quote.t || view.totalMax !== quote.m || items.some((i, n) => i.version.id !== quote.v[n])) throw conflict('quote_changed');
@@ -188,6 +190,7 @@ export function bookingRoutes(app: App): void {
           guard('too_many_holds', sql`(SELECT COUNT(*) FROM visits WHERE holder = ${ctx.actor.id} AND state = 'held' AND hold_expires > unixepoch()) < ${MAX_HOLDS}`),
           ...hold.write,
         ],
+        replan: true,
         audit: { action: 'hold.create', target: hold.id, branchId: b.id },
       };
     },
@@ -326,6 +329,7 @@ export function bookingRoutes(app: App): void {
         body: { starts: move.starts, ends: move.ends, version: v.version + 1, token: link.token },
         write: [...move.write, ...link.write],
         events: move.events,
+        replan: true,
         audit: { action: 'visit.move', target: v.id, branchId: v.branch_id, detail: { from: v.starts, to: move.starts } },
       };
     },
@@ -371,15 +375,17 @@ export function bookingRoutes(app: App): void {
               EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.state = 'open') AS attention
             FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to}
               AND (v.state NOT IN ('held','expired') OR (v.state = 'held' AND v.hold_expires > ${ctx.now})) ORDER BY v.starts LIMIT 1000`,
-        sql`SELECT i.id, i.visit_id AS visitId, i.title_id AS titleId, i.title_en AS titleEn, i.staff_id AS staffId, s.name AS staff, i.starts, i.ends FROM visit_items i JOIN visits v ON v.id = i.visit_id LEFT JOIN staff s ON s.id = i.staff_id
-            WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to} ORDER BY i.seq LIMIT 3000`,
+        sql`SELECT i.id, i.seq, i.visit_id AS visitId, i.title_id AS titleId, i.title_en AS titleEn, i.staff_id AS staffId, s.name AS staff, i.starts, i.ends FROM visit_items i JOIN visits v ON v.id = i.visit_id LEFT JOIN staff s ON s.id = i.staff_id
+            WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to} LIMIT 3000`,
         sql`SELECT c.visit_id AS visitId, c.resource_id AS resourceId, c.starts, c.ends FROM claims c JOIN visits v ON v.id = c.visit_id
             WHERE c.branch_id = ${params.branchId} AND c.starts >= ${from} AND c.starts < ${to} AND (v.state IN ('confirmed','arrived','in_service','completed') OR (v.state = 'held' AND v.hold_expires > ${ctx.now})) LIMIT 5000`,
         sql`SELECT id, resource_id AS resourceId, kind, starts, ends, reason FROM blocks WHERE branch_id = ${params.branchId} AND released_at IS NULL AND ends > ${from} AND starts < ${to}`,
         sql`SELECT r.id, r.kind, r.name, r.condition FROM resources r JOIN assignments a ON a.resource_id = r.id WHERE a.branch_id = ${params.branchId} AND a.active = 1 AND r.condition <> 'retired' ORDER BY r.kind, r.sort, r.name`,
         sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${params.branchId} ORDER BY weekday, opens`,
         sql`SELECT date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${params.branchId} AND date_to >= ${day(from - 86_400)} AND date_from <= ${day(to + 86_400)}`,
-      ])) as [Record<string, unknown>[], unknown[], unknown[], unknown[], unknown[], unknown[], unknown[]];
+      ])) as [Record<string, unknown>[], { seq: number }[], unknown[], unknown[], unknown[], unknown[], unknown[]];
+      // Sorted here because the database counts every row it sorts as read once more.
+      items.sort((a, z) => a.seq - z.seq);
       return { asOf: ctx.now, visits: visits.map((v) => ({ ...v, attention: v.attention === 1 })), items, claims, blocks, lanes, hours, closures };
     },
   });
@@ -501,6 +507,7 @@ export function bookingRoutes(app: App): void {
           ...link.write,
         ],
         events: [visitEvent('visit.confirmed', { id: hold.id, branch_id: b.id }, 2)],
+        replan: true,
         audit: { action: 'visit.create', target: hold.id, branchId: b.id, detail: { source: body.source, starts: placement.start } },
       };
     },
@@ -541,6 +548,7 @@ export function bookingRoutes(app: App): void {
         body: { starts: move.starts, ends: move.ends, version: v.version + 1 },
         write: move.write,
         events: move.events,
+        replan: true,
         audit: { action: 'visit.move', target: v.id, branchId: v.branch_id, detail: { from: v.starts, to: move.starts } },
       };
     },

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Loaded } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Page } from './parts.tsx';
@@ -21,7 +21,7 @@ export default function BoardPage() {
   const q = useQuery({ queryKey: ['board', slug], queryFn: () => get<Board>(`/v1/queue/${encodeURIComponent(slug)}`), refetchInterval: 30_000 });
   return (
     <Page>
-      <Loaded query={q}>
+      <LoadedPage query={q} title={t('site.queue')}>
         {(b) => (
           <>
             <PageHeader title={t('account.board', { branch: b.branch })} description={t('account.board_updated', { time: time(b.asOf, b.timeZone) })} />
@@ -55,7 +55,7 @@ export default function BoardPage() {
             <p className="mt-4 text-muted-foreground">{t('account.board_hint')}</p>
           </>
         )}
-      </Loaded>
+      </LoadedPage>
     </Page>
   );
 }

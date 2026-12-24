@@ -49,15 +49,18 @@ export interface Usage {
   queries: number;
   read: number;
   written: number;
+  /** Size of the database in bytes, as last reported with a result. */
+  size: number;
 }
 
 export class Db {
-  readonly usage: Usage = { queries: 0, read: 0, written: 0 };
+  readonly usage: Usage = { queries: 0, read: 0, written: 0, size: 0 };
   constructor(private readonly d1: D1Database) {}
 
   private track(meta: D1Meta): void {
     this.usage.read += meta.rows_read ?? 0;
     this.usage.written += meta.rows_written ?? 0;
+    this.usage.size = meta.size_after ?? this.usage.size;
   }
 
   private prepare(s: Statement): D1PreparedStatement {

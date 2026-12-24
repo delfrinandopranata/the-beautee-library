@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Confirm, Empty, Loaded, Note, Table } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Button, Confirm, Empty, Note, Table } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { BackLink } from '../stock/parts.tsx';
@@ -29,7 +30,7 @@ export default function Payout() {
   const [open, setOpen] = useState<string | null>(null);
   const run = useAction({ refresh, onDone: () => setAsk(null) });
   return (
-    <Loaded query={query}>
+    <LoadedPage query={query} title={t('fin.payouts')} back={<BackLink to="/team/payouts">{t('fin.payouts')}</BackLink>}>
       {(p) => {
         const total = p.statements.reduce((a, s) => a + s.total, 0);
         const over = p.dateTo < today;
@@ -107,6 +108,6 @@ export default function Payout() {
           </>
         );
       }}
-    </Loaded>
+    </LoadedPage>
   );
 }

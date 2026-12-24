@@ -1,6 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Empty, Loaded } from '@/components/ui';
+import { LoadedPage, Missing } from '@/components/page';
+import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { readPlan, writePlan } from '../book/plan.ts';
 import { type Catalog, type Specialist, useCatalog } from './catalog.ts';
@@ -12,12 +13,12 @@ export default function PersonPage() {
   const q = useCatalog();
   return (
     <Page className="max-w-4xl">
-      <Loaded query={q}>
+      <LoadedPage query={q} title={t('site.people')}>
         {(c) => {
           const p = c.specialists.find((x) => x.slug === slug);
-          return p ? <Profile catalog={c} person={p} /> : <Empty title={t('site.person_gone')}>{t('site.person_gone_hint')}</Empty>;
+          return p ? <Profile catalog={c} person={p} /> : <Missing title={t('site.person_gone')}>{t('site.person_gone_hint')}</Missing>;
         }}
-      </Loaded>
+      </LoadedPage>
     </Page>
   );
 }

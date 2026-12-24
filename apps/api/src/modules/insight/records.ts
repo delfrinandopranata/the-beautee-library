@@ -89,15 +89,15 @@ function source(ctx: Ctx, branchId: string, kind: Kind, r: Range, accounts: stri
     case 'future':
       return visit(sql`WHERE v.branch_id = ${branchId} AND v.starts > ${ctx.now} AND v.state = 'confirmed'`);
     case 'unbilled':
-      return visit(sql`WHERE v.branch_id = ${branchId} AND v.completed_at >= ${r.start} AND v.completed_at < ${r.end} AND v.source <> 'corrective' AND v.quote_total > 0
-        AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state NOT IN ('draft','void'))`);
+      return visit(sql`WHERE v.branch_id = ${branchId} AND v.state = 'completed' AND v.billed = 0 AND v.completed_at >= ${r.start} AND v.completed_at < ${r.end}
+        AND v.source <> 'corrective' AND v.quote_total > 0`);
     case 'outstanding':
     case 'unpaid':
       return compose(
         bill,
         `i.total - i.prepaid - (SELECT COALESCE(SUM(amount),0) FROM tenders t WHERE t.invoice_id = i.id AND t.state IN ('verified','disputed'))
           - (SELECT COALESCE(SUM(amount),0) FROM deposit_events d WHERE d.invoice_id = i.id AND d.kind = 'applied') AS amount, i.visit_id, i.id AS invoice_id FROM invoices i `,
-        sql`WHERE i.branch_id = ${branchId} AND i.state IN ('issued','partially_paid')`,
+        sql`WHERE i.branch_id = ${branchId} AND i.state IN ('draft','issued','partially_paid') AND i.state <> 'draft'`,
       );
     case 'unposted':
       return compose(

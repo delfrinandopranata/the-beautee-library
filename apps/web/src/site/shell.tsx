@@ -19,7 +19,7 @@ export function SiteShell() {
       <StatusStrip />
       <header className="no-print border-b border-border pt-safe">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
-          <Link to="/" aria-label="The Beautee Library">
+          <Link to="/" aria-label="The Beautee Library" className="flex min-h-11 items-center">
             <Wordmark />
           </Link>
           <div className="flex items-center gap-1">
@@ -44,7 +44,8 @@ export function SiteShell() {
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="flex-1 outline-none">
+      {/* On a phone the footer starts below the screen, so it never jumps while a page fills in. */}
+      <main id="main" tabIndex={-1} className="flex-1 outline-none max-md:min-h-dvh">
         <Outlet />
       </main>
       <footer className="no-print border-t border-border pb-24 md:pb-6">

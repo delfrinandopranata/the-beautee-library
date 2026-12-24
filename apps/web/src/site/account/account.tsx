@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -192,8 +193,8 @@ function Signed({ name }: { name: string }) {
           { to: '/account/notices', label: unread ? t('account.notices_new', { count: unread }) : t('account.notices') },
         ].map((x) => (
           <li key={x.to} className="border-b border-border">
-            <Link to={x.to} className="flex min-h-13 items-center font-bold underline-offset-4 hover:underline">
-              {x.label}
+            <Link to={x.to} className="flex min-h-13 items-center justify-between gap-3 font-bold underline-offset-4 hover:underline">
+              {x.label} <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           </li>
         ))}

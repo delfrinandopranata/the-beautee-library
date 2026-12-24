@@ -114,7 +114,7 @@ function Accounts() {
               <Button
                 variant="outline"
                 busy={add.busy}
-                aria-label={t('people.put_on_list_name', { name: a.name })}
+                aria-label={`${t('people.put_on_list')}: ${a.name}`}
                 onClick={() => add.run({ path: `/v1/branches/${branch.id}/team-accounts/${a.id}` })}
               >
                 {t('people.put_on_list')}

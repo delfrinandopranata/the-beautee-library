@@ -103,9 +103,13 @@ test('TBL-016 a time that was just taken is announced and the next one works', a
   await page.getByRole('button', { name: /^Take / }).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'This time was just taken' })).toBeVisible();
   await expect(page.getByRole('radio', { name: label.trim(), exact: true })).toHaveCount(0);
-  await page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').last().click();
-  await page.getByRole('button', { name: /^Take / }).click();
-  await expect(page.getByRole('heading', { name: 'Review and confirm' })).toBeVisible();
+  // The pressed button is gone. The keyboard goes on from the times, without starting over at the top.
+  await expect(page.getByRole('heading', { name: 'Start time' })).toBeFocused();
+  const left = page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio');
+  for (let i = 0; i < 6 && !(await left.evaluateAll((all) => all.includes(document.activeElement as HTMLElement))); i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight', { delay: 60 });
+  await page.getByRole('button', { name: /^Take / }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Review and confirm' })).toBeFocused();
 });
 
 test('TBL-028 a price range is an estimate everywhere, and a large one asks for a deposit first', async ({ page }) => {

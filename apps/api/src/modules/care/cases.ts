@@ -297,6 +297,7 @@ export function caseRoutes(app: App): void {
           sql`UPDATE cases SET redo_visit_id = ${hold.id}, state = 'in_progress', version = version + 1 WHERE id = ${c.id}`,
         ],
         events: [visitEvent('visit.confirmed', { id: hold.id, branch_id: b.id }, 2)],
+        replan: true,
         audit: { action: 'case.redo', target: c.id, branchId: c.branch_id, detail: { visitId: hold.id, original: original.id } },
       };
     },
