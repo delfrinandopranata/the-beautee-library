@@ -13,5 +13,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { setupFiles: ['./test/setup.ts'], testTimeout: 20_000 },
+  test: { setupFiles: ['./test/setup.ts'], testTimeout: 20_000, silent: 'passed-only' },
 });

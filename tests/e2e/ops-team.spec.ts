@@ -172,11 +172,10 @@ test.describe('as owner', () => {
     const today = toLocal(now(), 'Asia/Makassar').date;
     await page.goto('/team');
     await page.getByRole('combobox', { name: 'Outlet' }).selectOption({ label: 'Ubud' });
-    await page.goto(`/team/open-close/${addDays(today, -1)}`);
-    await expect(page.getByText('The cash drawer is still open')).toBeVisible();
     const sign = page.getByRole('button', { name: 'Sign the closing' });
-    await expect(sign).toBeDisabled();
-    for (const why of await page.getByLabel('Why carry on anyway?').all()) await why.fill('Dihitung besok pagi bersama manajer');
+    // Today's drawer is no reason to hold up yesterday's closing.
+    await page.goto(`/team/open-close/${addDays(today, -1)}`);
+    await expect(page.getByText('The cash drawer is closed')).toBeVisible();
     await page.getByLabel('Message for the next shift').fill('Tolong pesan handuk bersih.');
     await checkPage(page);
     await sign.click();
@@ -188,6 +187,14 @@ test.describe('as owner', () => {
     await page.getByRole('button', { name: 'I have read this' }).click();
     await expect(page.getByText(/^Read by Ayu Lestari/)).toBeVisible();
     await checkPage(page);
+
+    await page.getByRole('tab', { name: 'Closing' }).click();
+    await expect(page.getByText('The cash drawer is still open')).toBeVisible();
+    await expect(sign).toBeDisabled();
+    for (const why of await page.getByLabel('Why carry on anyway?').all()) await why.fill('Dihitung besok pagi bersama manajer');
+    await checkPage(page);
+    await sign.click();
+    await expect(page.getByText('Outlet closed').first()).toBeVisible();
   });
 });
 

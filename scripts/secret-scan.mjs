@@ -37,7 +37,8 @@ export function randomness(text) {
   for (const c of text) seen.set(c, (seen.get(c) ?? 0) + 1);
   return [...seen.values()].reduce((sum, n) => sum - (n / text.length) * Math.log2(n / text.length), 0);
 }
-const random = (value) => randomness(value) > 3.6 && /\d/.test(value) && /[a-z]/i.test(value);
+// Hexadecimal has 16 signs, so even a perfectly random value stays below 4 and often falls under the general limit.
+const random = (value) => randomness(value) > (/^[0-9a-f]+$/i.test(value) ? 2.9 : 3.6) && /\d/.test(value) && /[a-z]/i.test(value);
 
 /** @returns {{ line: number, kind: string }[]} */
 export function scanText(text) {
