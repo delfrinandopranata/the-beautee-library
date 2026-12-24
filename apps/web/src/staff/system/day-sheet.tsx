@@ -121,7 +121,7 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
         <table className="w-full table-fixed border-collapse text-left text-sm [&_td]:h-9 [&_td]:border [&_td]:border-input [&_th]:border [&_th]:border-input [&_th]:p-1.5 [&_th]:align-top">
           <thead>
             <tr>
-              <th scope="col" className="w-1/6">
+              <th scope="col" className="w-[4.25rem]">
                 {t('system.sheet_time')}
               </th>
               <th scope="col">{t('system.sheet_name')}</th>

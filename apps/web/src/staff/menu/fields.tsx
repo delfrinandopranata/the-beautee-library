@@ -45,7 +45,7 @@ export function TwoLanguages({
         {label} {optional && <span className="font-normal text-muted-foreground">({t('common.optional')})</span>}
       </legend>
       {hint && <p className="-mt-1.5 text-sm text-muted-foreground">{hint}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @lg:grid-cols-2">
         <Field label={<span className="font-normal">{t('menu.in_id')}</span>} hint={borrowed(id, en, 'menu.shows_en')} error={error}>
           <Control lang="id" aria-label={`${label}, ${t('menu.in_id')}`} maxLength={max} value={id} onChange={(e: { target: { value: string } }) => onId(e.target.value)} />
         </Field>
@@ -107,7 +107,7 @@ export function Price({ f, set, problems }: Part) {
         onValue={(priceType) => set({ priceType })}
         options={(['fixed', 'range', 'consultation'] as const).map((value) => ({ value, label: t(`menu.price.${value}`), hint: t(`menu.price.${value}_hint`) }))}
       />
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-5 @lg:grid-cols-2">
         <Field
           label={t(f.priceType === 'fixed' ? 'menu.price_is' : f.priceType === 'range' ? 'menu.price_lowest' : 'menu.price_starts')}
           optional={f.priceType === 'consultation'}

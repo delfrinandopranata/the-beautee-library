@@ -25,7 +25,7 @@ export function TimeAndPlace({ f, set, problems }: Part) {
       {f.detailed ? (
         <Steps f={f} set={set} problems={problems} />
       ) : (
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid gap-5 @lg:grid-cols-3">
           <Field label={t('menu.how_long')} error={problems.minutes && t(problems.minutes)}>
             <NumberInput value={f.minutes} onValue={(minutes) => set({ minutes })} unit={t('menu.minutes')} />
           </Field>
@@ -92,7 +92,7 @@ function Steps({ f, set, problems }: Part) {
                   </Button>
                 </div>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 @lg:grid-cols-2">
                 <Field label={t('menu.step_kind')}>
                   <Select value={s.kind} onChange={(e) => change(s.key, { kind: e.target.value as StageKind })}>
                     {STAGES.map((k) => (
@@ -143,7 +143,7 @@ function Needs({ needs, onNeeds }: { needs: readonly Need[]; onNeeds(n: Need[]):
   return (
     <fieldset>
       <legend className="font-bold">{t('menu.step_uses')}</legend>
-      <div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-4 @lg:grid-cols-3">
         {(['person', ...PLACES] as const).map((k) => (
           <Checkbox
             key={k}
