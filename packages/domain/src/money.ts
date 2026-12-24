@@ -14,7 +14,7 @@ export function bps(amount: number, rate: number): number {
 }
 
 /**
- * Split a pool by weight. Leftover rupiah go to the largest remainders first and
+ * Split a pool by weight. Leftover units go to the largest remainders first and
  * ties fall back to input order, so callers pass weights in stable ID order.
  */
 export function allocate(pool: number, weights: readonly number[]): number[] {
@@ -63,7 +63,7 @@ export interface Discount {
   /** Lower numbers apply first. */
   priority: number;
   type: 'fixed' | 'percent';
-  /** Rupiah for fixed, basis points for percent. */
+  /** An amount for fixed, basis points for percent. */
   value: number;
   /** Optional ceiling for percentage discounts. */
   cap?: number | null;

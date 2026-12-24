@@ -67,7 +67,7 @@ export interface CartDiscount {
   reason: string;
   requestedBy: string;
   approvedBy: string | null;
-  /** The approval covers up to this many rupiah. A larger amount needs a new one. */
+  /** The approval covers up to this amount. A larger amount needs a new one. */
   approvedAmount: number;
 }
 export type Cart = Omit<CartInput, 'discounts' | 'clientId'> & { discounts: CartDiscount[] };

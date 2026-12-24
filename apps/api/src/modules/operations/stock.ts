@@ -21,7 +21,7 @@ export interface LotLevel {
   qty: number;
 }
 
-/** Rupiah for a quantity of base units, or null while the lot cost is unknown. */
+/** Amount for a quantity of base units, or null while the lot cost is unknown. */
 export const costOf = (qty: number, costPer1000: number | null) => (costPer1000 === null ? null : Math.round((qty * costPer1000) / 1000));
 
 /** Usable lots of some products in one outlet, the one that expires first at the top. */

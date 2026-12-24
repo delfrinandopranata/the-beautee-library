@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currencyOf, formatMoney, internationalPhone, parseMoney, toDecimal } from '../src/index.ts';
+import { currencyOf, formatMoney, internationalPhone, likelyCash, parseMoney, toDecimal } from '../src/index.ts';
 
 const SAMPLES = [0, 7, 99, 100, 999, 1000, 12_345, 180_000, 1_234_567, 987_654_321, 1_000_000_000];
 
@@ -45,6 +45,11 @@ describe('TBL-005 currencies', () => {
     expect(toDecimal(12_050, 'MYR')).toBe(120.5);
     expect(toDecimal(-5, 'MYR')).toBe(-0.05);
     expect(toDecimal(180_000, 'IDR')).toBe(180_000);
+  });
+
+  it('suggests the notes of the country at the till', () => {
+    expect(likelyCash(187_000, 'IDR')).toEqual([187_000, 190_000, 200_000]);
+    expect(likelyCash(11_850, 'MYR')).toEqual([11_850, 12_000, 15_000, 20_000]);
   });
 
   it('dials and starts in the right country', () => {

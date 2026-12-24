@@ -43,7 +43,7 @@ export interface Earned {
 
 /**
  * Commission on the net sales value of one line. With one rate the pool is worked out first and then
- * split, so the shares add up to the agreed pool. Leftover rupiah follow the stable order of ids.
+ * split, so the shares add up to the agreed pool. Leftover units follow the stable order of ids.
  */
 export function commissionOn(rules: readonly CommissionRule[], line: { applies: 'service' | 'product'; refId: string; earned: number; staff: readonly Share[] }): Earned[] {
   const people = line.staff.filter((s) => s.weight > 0).sort((a, b) => (a.staffId < b.staffId ? -1 : 1));

@@ -13,7 +13,7 @@ export interface OrderLine {
   productId: string;
   /** Base units. */
   qty: number;
-  /** Rupiah for the whole line. */
+  /** Amount for the whole line. */
   cost: number;
 }
 interface OrderRow {

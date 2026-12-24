@@ -307,7 +307,7 @@ function Credit({ c, path, onClose }: { c: Case; path: string; onClose(): void }
       title={t('care.credit.action')}
       description={t('care.credit.hint')}
       footer={
-        <Button busy={act.busy} disabled={!amount || amount < 1000} onClick={() => act.run({ path: `${path}/credit`, body: { amount, version: c.version } })}>
+        <Button busy={act.busy} disabled={!amount} onClick={() => act.run({ path: `${path}/credit`, body: { amount, version: c.version } })}>
           {t('care.credit.confirm')}
         </Button>
       }
