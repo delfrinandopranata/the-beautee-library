@@ -24,7 +24,7 @@ Each row names the test that fails when the defense is removed. Paths are under 
 
 | Threat | Defense | Evidence |
 |---|---|---|
-| Someone guesses or passes on a visit link | Random link, only its hash is stored, it expires, ends when the visit is cancelled and shows no private care records | `booking.test.ts`, `hardening-privacy-care.test.ts` |
+| Someone guesses or passes on a visit link | Random link, only its hash is stored, it expires, a new link replaces the old one, and it shows no private care records | `booking.test.ts`, `hardening-privacy-care.test.ts` |
 | Password guessing at sign-in | Limits per address and per account, one answer for unknown and wrong, an authenticator for the whole team | `auth.test.ts` |
 | A stolen or shared staff device | Screen lock, a session list with sign-out, hourly token change, sessions that end when access ends | `auth.test.ts`, `hardening-session.test.ts` |
 | A lost password or authenticator used to take over an account | A link replaces one factor and still asks for the other. Only the owner issues one for an authenticator, never for their own account | `hardening-gaps.test.ts` |

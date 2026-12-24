@@ -32,7 +32,10 @@ interface Mine {
     version: number;
   }[];
   answerDays: number;
-  retention: { subject: 'sessions' | 'idempotency' | 'notifications' | 'guest_links' | 'invites' | 'queue_tickets' | 'expired_holds' | 'intakes' | 'care_notes' | 'photos'; days: number }[];
+  retention: {
+    subject: 'sessions' | 'idempotency' | 'notifications' | 'guest_links' | 'invites' | 'queue_tickets' | 'expired_holds' | 'intakes' | 'care_notes' | 'photos';
+    days: number;
+  }[];
 }
 const KEY = ['my-privacy'];
 // An account is not tied to one outlet, so dates here use the salon's home zone.

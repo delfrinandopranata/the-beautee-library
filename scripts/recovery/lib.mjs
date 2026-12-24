@@ -127,7 +127,8 @@ export function newOwner(handle, name, now) {
   const token = randomBytes(32).toString('base64url');
   const values = [
     text(`inv_${randomBytes(12).toString('hex')}`),
-    text(sha256(token)),
+    // The app looks a link up by this form of its hash.
+    text(createHash('sha256').update(token).digest('base64url')),
     "'staff'",
     text(handle),
     text(name),

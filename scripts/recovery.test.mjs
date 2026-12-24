@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { drillRecord, newOwner, open, seal, sha256, verify } from './recovery/lib.mjs';
+import { drillRecord, newOwner, open, seal, verify } from './recovery/lib.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const migrations = join(root, 'packages/data/migrations');
@@ -80,13 +80,15 @@ test('the result of a drill is stored without client details', () => {
   assert.deepEqual(JSON.parse(row.checks), [{ name: "Client's deposits", broken: 1 }]);
 });
 
-test('after the pepper is lost a new owner can be invited with the same email', () => {
+test('after the pepper is lost a new owner can be invited with the same email', async () => {
   const db = salon();
   db.exec("INSERT INTO sessions (id, token_hash, user_id, csrf, expires_at) VALUES ('ses_1', 't', 'usr_1', 'c', 9999999999)");
   const { token, sql } = newOwner('owner@example.test', "O'Neil", 1000);
   db.exec(sql);
   const invite = db.prepare('SELECT * FROM invites WHERE used_at IS NULL AND revoked_at IS NULL').get();
-  assert.equal(invite.token_hash, sha256(token));
+  // The app's own hash, so the link is found.
+  const app = await import('../apps/api/src/core/crypto.ts');
+  assert.equal(invite.token_hash, await app.sha256(token));
   assert.equal(invite.expires_at, 1000 + 72 * 3600);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE handle = 'owner@example.test' OR status = 'active'").get().n, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE revoked_at IS NULL').get().n, 0);
