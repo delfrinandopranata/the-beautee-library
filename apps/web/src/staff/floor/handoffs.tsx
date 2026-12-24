@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/chrome';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Button, Empty, Failed, Field, Loaded, Loading, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { useBothLanguages, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 
@@ -30,6 +30,7 @@ export default function HandoffsPage() {
   const { t, date, time } = useI18n();
   const b = useBranch();
   const text = useNoticeText();
+  const languages = useBothLanguages();
   const [open, setOpen] = useState<Item | null>(null);
   const list = useQuery({ queryKey: ['handoffs', b.id], queryFn: () => get<{ items: Item[] }>(`/v1/branches/${b.id}/handoffs`), refetchInterval: 60_000 });
   return (
@@ -59,7 +60,7 @@ export default function HandoffsPage() {
           )
         }
       </Loaded>
-      {open && <Compose key={open.id} item={open} onClose={() => setOpen(null)} />}
+      {open && languages && <Compose key={open.id} item={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

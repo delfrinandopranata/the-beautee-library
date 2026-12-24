@@ -1,8 +1,7 @@
-import { isKey } from '@tbl/i18n';
 import { useState } from 'react';
 import { Button, Failed } from '@/components/ui';
 import { get } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { isKey, useI18n } from '@/lib/i18n';
 import { saveJson } from '@/lib/save-file';
 
 type Value = string | number | boolean | null | Value[] | { [key: string]: Value };

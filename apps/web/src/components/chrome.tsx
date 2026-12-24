@@ -103,14 +103,14 @@ export function SkipLink() {
 /** Heading, document title and focus after navigation, so each page announces itself. */
 export function PageHeader({ title, description, actions, back }: { title: string; description?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
   useEffect(() => {
     document.title = `${title} | The Beautee Library`;
   }, [title]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves once for each navigation
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves once for each page, not when filters in the address change
   useEffect(() => {
     if (key !== 'default') ref.current?.focus({ preventScroll: true });
-  }, [key]);
+  }, [pathname]);
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-2xl">

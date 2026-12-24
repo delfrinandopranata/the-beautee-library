@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { isKey, type MessageKey } from '@tbl/i18n';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { Empty, Loaded, Note, Sheet } from '@/components/ui';
 import type { VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useI18n } from '@/lib/i18n';
+import { isKey, type MessageKey, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useOutlet } from '../clients/data.ts';
 import type { Period } from './period.tsx';

@@ -1,5 +1,5 @@
-import { isKey, type Locale, translate } from '@tbl/i18n';
-import { type Bilingual, useI18n } from '@/lib/i18n';
+import type { Locale } from '@tbl/i18n';
+import { type Bilingual, isKey, translate, useI18n } from '@/lib/i18n';
 
 export interface Notice {
   id: string;

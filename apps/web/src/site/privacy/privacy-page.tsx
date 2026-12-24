@@ -17,7 +17,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-10">
       <PageHeader title={t('privacy.title')} description={t('privacy.lead')} />
-      {token && <StopMessages token={token} />}
+      {token && <StopMessages key={token} token={token} />}
       {client && <Center />}
       <section aria-labelledby="stored">
         <h2 id="stored" className="mb-4">

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
+import { Install } from './install.tsx';
 
 const NAV = [
   { to: '/', label: 'site.nav.services', icon: BookOpen },
@@ -49,7 +50,8 @@ export function SiteShell() {
       <footer className="no-print border-t border-border pb-24 md:pb-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-muted-foreground">
           <p>{t('site.footer')}</p>
-          <div className="flex gap-5">
+          <div className="flex flex-wrap items-center gap-x-5">
+            <Install />
             <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/privacy">
               {t('site.privacy')}
             </Link>

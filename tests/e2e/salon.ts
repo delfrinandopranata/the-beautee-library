@@ -203,6 +203,21 @@ export async function buildSalon(base: string, out: string) {
     await owner.put(`/v1/branches/${branch}/team/${id}/skills`, { skills: does.map((s) => ({ serviceId: service[s], validFrom: '2024-01-01' })) });
     await owner.put(`/v1/branches/${branch}/team/${id}/roster`, { from: '2024-01-01', rules: hours.map((h) => ({ weekday: h.weekday, kind: 'work', starts: 0, ends: 1440 })) });
   }
+  for (const p of (await owner.get(`/v1/branches/${branch}/team`)).people.filter((x: Json) => x.name !== 'Sinta'))
+    await owner.put(`/v1/branches/${branch}/team/${p.id}`, {
+      profile: {
+        name: p.name,
+        slug: p.slug,
+        titleId: 'Penata rambut',
+        titleEn: 'Hair stylist',
+        bioId: 'Bekerja dengan rambut tebal dan bergelombang.',
+        bioEn: 'Works with thick and wavy hair.',
+        languages: ['id', 'en'],
+        specialties: ['Balayage'],
+      },
+      profileState: 'published',
+      version: p.version,
+    });
   const unit: Record<string, string> = {};
   for (const [kind, name] of [
     ['chair', 'Kursi 1'],

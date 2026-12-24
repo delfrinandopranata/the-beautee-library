@@ -11,12 +11,14 @@ import { authRoutes } from './modules/auth.ts';
 import { bookingRoutes } from './modules/booking.ts';
 import { branchRoutes } from './modules/branches.ts';
 import { catalogRoutes } from './modules/catalog.ts';
+import { pageRoutes } from './modules/pages.ts';
 import { systemRoutes } from './modules/system.ts';
 import { teamRoutes } from './modules/team.ts';
 
 export function buildApp(): App {
   const app: App = new Hono();
   systemRoutes(app);
+  pageRoutes(app);
   authRoutes(app);
   branchRoutes(app);
   catalogRoutes(app);

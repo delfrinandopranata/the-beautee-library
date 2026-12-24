@@ -1,0 +1,23 @@
+@font-face { font-family: Library; src: url('/fonts/cormorant-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: DM; src: url('/fonts/dmsans-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: DM; src: url('/fonts/dmsans-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+body { margin: 0; background: #fcf8f3; color: #2c2024; font: 1rem/1.55 DM, Arial, sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #d9c7c5; }
+main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+h1, h2, h3 { font-family: Library, Georgia, serif; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: 2.4rem; margin: 0.5rem 0; }
+h2 { font-size: 1.75rem; margin: 2.25rem 0 0.5rem; }
+h3 { font-size: 1.375rem; margin: 1.25rem 0 0; border-bottom: 2px solid; padding-bottom: 0.25rem; }
+p { white-space: pre-line; }
+a { color: #59283b; text-underline-offset: 0.25em; }
+a, header a { min-height: 44px; }
+address { font-style: normal; }
+ul { list-style: none; padding: 0; margin: 0; }
+li { padding: 0.6rem 0; border-bottom: 1px solid #d9c7c5; }
+.menu li { display: flex; align-items: baseline; gap: 0.5rem; }
+.menu i { flex: 1; border-bottom: 2px dotted #8f7079; }
+.menu span { white-space: nowrap; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 2rem; font-variant-numeric: tabular-nums; }
+dd { margin: 0; }
+.button { display: inline-flex; align-items: center; padding: 0 1.5rem; border-radius: 0.75rem; background: #59283b; color: #fff9f4; font-weight: 700; text-decoration: none; }
+:focus-visible { outline: 3px solid #803254; outline-offset: 2px; }

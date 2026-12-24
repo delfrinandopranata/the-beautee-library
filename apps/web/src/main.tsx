@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import { Toaster } from 'sonner';
 import { ApiFailure } from '@/lib/api';
-import { I18nProvider } from '@/lib/i18n';
+import { firstLocale, I18nProvider, loadLocale } from '@/lib/i18n';
 import { registerWorker } from '@/lib/offline';
 import { SessionProvider } from '@/lib/session';
 import { router } from './app.tsx';
@@ -23,6 +23,7 @@ const queries = new QueryClient({
 });
 
 registerWorker();
+await loadLocale(firstLocale());
 const root = document.getElementById('root');
 if (root)
   createRoot(root).render(

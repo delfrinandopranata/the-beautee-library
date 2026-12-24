@@ -1,12 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { isKey } from '@tbl/i18n';
 import { Download } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
 import { Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, Note, Select, Sheet, Table } from '@/components/ui';
 import { ask, get } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { isKey, useI18n } from '@/lib/i18n';
 import { saveText } from '@/lib/save-file';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { test } from '@playwright/test';
 import { AUTH, BASE, type RoleName, salon } from './env.ts';
 import { Visitor } from './salon.ts';
 
@@ -17,7 +18,9 @@ type Staff = keyof ReturnType<typeof salon>['staff'];
 
 /** The outlet runs on Jakarta time, seven hours ahead of UTC all year. */
 const JAKARTA = 7 * 3600;
-export const day = (n: number) => new Date(Date.now() + JAKARTA * 1000 + n * 86400_000).toISOString().slice(0, 10);
+/** Client tests run twice, on a desktop and on a phone, so the phone books its own later days. */
+export const onPhone = () => test.info().project.name === 'phone';
+export const day = (n: number) => new Date(Date.now() + JAKARTA * 1000 + (n >= 20 && onPhone() ? n + 16 : n) * 86400_000).toISOString().slice(0, 10);
 export const at = (n: number, clock: string) => Date.parse(`${day(n)}T${clock}:00+07:00`) / 1000;
 export const clock = (instant: number) => new Date((instant + JAKARTA) * 1000).toISOString().slice(11, 16);
 

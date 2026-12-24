@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { at, book, day, member, outlet, phone, seen } from './desk-scene.ts';
+import { at, book, day, member, onPhone, outlet, phone, seen } from './desk-scene.ts';
 import { as, BASE, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { Visitor } from './salon.ts';
@@ -183,7 +183,7 @@ test('a guest joins the waiting list with permission (TBL-038)', async ({ page }
 test.describe('the assigned practitioner', () => {
   test.use(as('practitioner'));
   test('reads the client’s preferences before the visit (TBL-048)', async ({ page }) => {
-    const a = await book('Ratna Aroma', at(1, '20:00'), 'cut', 'rani');
+    const a = await book('Ratna Aroma', at(1, onPhone() ? '17:00' : '20:00'), 'cut', 'rani');
     await (await member('desk')).put(`${outlet()}/visits/${a.id}/preferences`, { communication: 'Please face me when you speak', quiet: 'yes' });
     await page.goto(`/team/care/${a.id}`);
     await expect(page.getByText('Please face me when you speak').first()).toBeVisible();

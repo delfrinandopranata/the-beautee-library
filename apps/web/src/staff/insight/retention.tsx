@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { isKey } from '@tbl/i18n';
 import { PageHeader } from '@/components/chrome';
 import { Empty, Facts, Loaded, Table } from '@/components/ui';
 import { get } from '@/lib/api';
-import { type Bilingual, useI18n } from '@/lib/i18n';
+import { type Bilingual, isKey, useI18n } from '@/lib/i18n';
 import { useOutlet } from '../clients/data.ts';
 import { Section } from '../stock/parts.tsx';
 import { Bars, Definitions } from './charts.tsx';

@@ -84,6 +84,5 @@ test('the link in a message stops offers without signing in (TBL-084)', async ({
   await expect(page.getByText('You will not receive offers or follow-ups')).toBeVisible();
   await checkQuiet(page);
   await page.goto(`/privacy#stop=${'x'.repeat(40)}`);
-  await page.reload();
   await expect(page.getByText('This link does not work')).toBeVisible();
 });

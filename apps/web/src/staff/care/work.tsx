@@ -56,6 +56,11 @@ function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {
       <StageBoard w={w} receivedAt={receivedAt} />
       {(w.state === 'arrived' || w.state === 'in_service' || w.changes.length > 0) && <OfferPanel w={w} />}
       {w.state === 'completed' && <Afterwards w={w} />}
+      {(w.state === 'in_service' || w.state === 'completed') && (
+        <Button asChild variant="outline" className="justify-self-start">
+          <Link to={`/team/usage/${w.id}`}>{t('stock.usage')}</Link>
+        </Button>
+      )}
     </div>
   );
   return (
