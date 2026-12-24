@@ -41,6 +41,29 @@ describe('the price on the screen is the price that is booked', () => {
     expect((await bookDesk(w, at(4, '10:00'), cut(), { acceptTotal: fresh })).status).toBe(201);
   });
 
+  it('and a group, guest by guest', async () => {
+    const { old, fresh } = await raise();
+    const guest = (staffId: string, start: number, price: number) => ({
+      selections: [pick(w.service.cut, staffId)],
+      start,
+      contact: contact(),
+      acceptTotal: price,
+      acceptMax: price,
+    });
+    const book = (second: number) =>
+      w.desk.post(u('parties'), {
+        name: 'Rombongan',
+        members: [guest(w.staff.rani, at(5, '10:00'), fresh), guest(w.staff.mira, at(5, '10:00'), second)],
+        payer: null,
+        allowPartial: true,
+        termsExplained: true,
+      });
+    const stale = await book(old);
+    expect([stale.status, stale.body.code]).toEqual([409, 'quote_changed']);
+    expect(await sql('SELECT 1 FROM parties')).toEqual([]);
+    expect(ok(await book(fresh)).visits).toHaveLength(2);
+  });
+
   it('a series is not cancelled past a deposit that came in meanwhile', async () => {
     const [a] = await sql('SELECT id, series_id FROM visits WHERE series_id IS NOT NULL ORDER BY series_index');
     const from = u(`series/${a.series_id}/cancel`);
@@ -110,5 +133,24 @@ describe('gift codes at the till', () => {
     expect((await pay('TIDAK-ADA-X', 1000)).body.code).toBe('too_many_attempts');
     // While locked, a real code waits too. Otherwise the answer would tell which guess was right.
     expect((await pay(code, 1000)).body.code).toBe('too_many_attempts');
+  });
+});
+
+describe('a commission rate for oneself', () => {
+  const rate = (c: World['finance'], staffId: string | null) => c.post(u('commission-rules'), { applies: 'service', refId: null, staffId, rateBps: 5000, effectiveFrom: day(0) });
+
+  it('is set by someone else, and by oneself only without a colleague', async () => {
+    const [user] = await sql("SELECT u.id FROM users u JOIN grants g ON g.user_id = u.id WHERE g.role = 'finance'");
+    const [owner] = await sql("SELECT u.id FROM users u JOIN grants g ON g.user_id = u.id WHERE g.role = 'owner'");
+    await sql('UPDATE staff SET user_id = ? WHERE id = ?', user.id, w.staff.mira);
+    const own = await rate(w.finance, w.staff.mira);
+    expect([own.status, own.body.code]).toEqual([409, 'second_person_required']);
+    ok(await rate(w.finance, w.staff.rani));
+    ok(await rate(w.owner, w.staff.mira));
+
+    await sql("UPDATE users SET status = 'ended' WHERE id = ?", owner.id);
+    ok(await rate(w.finance, w.staff.mira));
+    const [entry] = await sql("SELECT detail FROM audit WHERE action = 'commission.rule' ORDER BY rowid DESC LIMIT 1");
+    expect(JSON.parse(entry.detail)).toMatchObject({ alone: true });
   });
 });

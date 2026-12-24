@@ -12,6 +12,7 @@ import { type BranchRow, currentPolicy, getBranch } from './branches.ts';
 import { publishedServices } from './catalog.ts';
 import {
   assertDate,
+  assertShown,
   loadSnapshot,
   manyVisits,
   occupy,
@@ -22,6 +23,7 @@ import {
   type Selection,
   type Snapshot,
   selections,
+  shownPrice,
   startsOn,
 } from './engine.ts';
 import { newLink, visitEvent } from './visits.ts';
@@ -128,7 +130,7 @@ export function partyRoutes(app: App): void {
       obj({
         name: required(80),
         members: z
-          .array(obj({ ...member(), clientId: id.nullable().default(null), contact: contact().nullable().default(null) }))
+          .array(obj({ ...member(), ...shownPrice(), clientId: id.nullable().default(null), contact: contact().nullable().default(null) }))
           .min(2)
           .max(MAX_MEMBERS),
         /** Position of the member who pays for everyone. Null means each pays their own. */
@@ -145,6 +147,9 @@ export function partyRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       const [planned, policy, found] = await Promise.all([planParty(ctx, b, body.members), currentPolicy(ctx, b.id), knownClients(ctx, b.id, known)]);
       if (found.length !== known.length) throw notFound();
+      body.members.forEach((m, i) => {
+        assertShown(planned.priced[i] ?? [], m);
+      });
       const left = planned.rows.flatMap((r, i) => (r.ok ? [] : [i]));
       if (left.length && !body.allowPartial) throw conflict('party_conflict', { members: planned.rows });
       if (body.members.length - left.length < 1) throw conflict('party_conflict', { members: planned.rows });

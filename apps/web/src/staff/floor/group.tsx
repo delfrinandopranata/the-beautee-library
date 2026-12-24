@@ -92,14 +92,15 @@ export default function GroupPage() {
         path: `/v1/branches/${b.id}/parties`,
         body: {
           name: name.trim(),
-          members: guests.map((g, i) => ({ ...members[i], ...personBody(g.person as Person) })),
+          // The prices on screen are what the guests were told, so they go along.
+          members: guests.map((g, i) => ({ ...members[i], ...personBody(g.person as Person), acceptTotal: plan?.[i]?.total, acceptMax: plan?.[i]?.totalMax })),
           payer: payer === '' ? null : guests.findIndex((g) => String(g.key) === payer),
           allowPartial: partial && !allFit,
           termsExplained: true,
         },
       });
     } catch (e) {
-      if (e instanceof ApiFailure && ['party_conflict', 'slot_unavailable', 'resource_conflict'].includes(e.code)) await check();
+      if (e instanceof ApiFailure && ['party_conflict', 'slot_unavailable', 'resource_conflict', 'quote_changed'].includes(e.code)) await check();
     }
   };
   const label = (g: Guest, i: number) => personName(g.person) || t('desk.guest_n', { n: i + 1 });

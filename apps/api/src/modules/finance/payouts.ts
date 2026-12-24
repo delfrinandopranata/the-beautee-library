@@ -11,6 +11,7 @@ import { checkPeople } from './cart.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { adjustWrites, ask, pendingRequests } from './requests.ts';
+import { approval } from './two-people.ts';
 
 interface Period {
   id: string;
@@ -73,11 +74,14 @@ export function payoutRoutes(app: App): void {
         !(await ctx.db.one(body.applies === 'service' ? sql`SELECT 1 FROM services WHERE id = ${body.refId}` : sql`SELECT 1 FROM products WHERE id = ${body.refId}`))
       )
         throw notFound();
+      // Nobody sets their own rate, unless there is no colleague who could.
+      const by = await approval(ctx, 'payouts.manage', params.branchId, body.staffId && body.staffId === actor.staffId ? actor.id : null);
       const ruleId = newId('cmr');
       return {
         status: 201,
         body: { id: ruleId },
         write: [
+          ...by.guard,
           insert('commission_rules', {
             id: ruleId,
             branch_id: params.branchId,
@@ -90,7 +94,12 @@ export function payoutRoutes(app: App): void {
             created_at: ctx.now,
           }),
         ],
-        audit: { action: 'commission.rule', target: ruleId, branchId: params.branchId, detail: { applies: body.applies, rateBps: body.rateBps, from: body.effectiveFrom } },
+        audit: {
+          action: 'commission.rule',
+          target: ruleId,
+          branchId: params.branchId,
+          detail: { applies: body.applies, rateBps: body.rateBps, from: body.effectiveFrom, ...by.detail },
+        },
       };
     },
   });
