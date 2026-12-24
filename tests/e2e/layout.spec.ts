@@ -97,6 +97,35 @@ test.describe('team pages', () => {
     await everySize(page, '/team/calendar/new', () => page.getByRole('button', { name: 'Simpan kunjungan' }));
   });
 
+  test('TBL-015 the service editor keeps its fields whole beside the preview', async ({ browser }) => {
+    const context = await browser.newContext({ ...as('owner'), serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await inIndonesian(page);
+    await page.goto(`/team/services/${salon().service.balayage}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Balayage' })).toBeVisible();
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await checkPage(page);
+      const cut = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('#service label, #service input:not([type=checkbox], [type=radio]), aside[aria-label] p > span:not([aria-hidden])')]
+          .filter((e) => e.offsetWidth > 0 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')
+          .map((e) => e.id || e.textContent),
+      );
+      expect(cut, `cut off at ${width} px`).toEqual([]);
+      const overlap = await page.evaluate(() => {
+        const labels = [...document.querySelectorAll('#service fieldset label')].map((e) => {
+          const text = document.createRange();
+          text.selectNodeContents(e);
+          return { name: e.textContent, r: text.getBoundingClientRect() };
+        });
+        const boxes = [...document.querySelectorAll('#service fieldset [role=checkbox]')].map((e) => e.getBoundingClientRect());
+        return labels.filter(({ r }) => r.width > 0 && boxes.some((b) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top)).map((l) => l.name);
+      });
+      expect(overlap, `labels under a box at ${width} px`).toEqual([]);
+    }
+    await context.close();
+  });
+
   test('TBL-020 the checkout button is never covered, and the check fails when it is', async ({ page }) => {
     const b = await bill([product(await retail('Sampo rambut berwarna', 185_000))]);
     const cash = () => page.getByRole('button', { name: 'Tunai', exact: true });

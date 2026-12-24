@@ -274,7 +274,7 @@ function Lists() {
     <Group id="lists" title="system.g.lists">
       <div className="grid gap-6">
         <Table
-          caption={t('system.g.lists')}
+          caption={t('system.g.name')}
           head={[
             { key: 'name', label: t('system.g.name') },
             { key: 'state', label: t('system.g.state') },

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Confirm, Empty, Loaded, Loading, Note } from '@/components/ui';
+import { LoadedPage, Missing } from '@/components/page';
+import { Button, Confirm, Loading, Note } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
 import { useBothLanguages, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -23,20 +24,19 @@ export default function ServicePage() {
   const again = useCallback(() => setRound((n) => n + 1), []);
   if (!languages) return <Loading />;
   return (
-    <Loaded query={query}>
+    <LoadedPage query={query} title={t(serviceId === 'new' ? 'menu.add' : 'menu.title')} back={<BackLink to="/team/services">{t('menu.title')}</BackLink>}>
       {(menu) => {
         const service = menu.services.find((s) => s.id === serviceId) ?? null;
         if (serviceId !== 'new' && !service)
           return (
-            <>
-              <PageHeader back={<BackLink to="/team/services">{t('menu.title')}</BackLink>} title={t('menu.gone')} />
-              <Empty title={t('menu.gone')}>{t('menu.gone_hint')}</Empty>
-            </>
+            <Missing back={<BackLink to="/team/services">{t('menu.title')}</BackLink>} title={t('menu.gone')}>
+              {t('menu.gone_hint')}
+            </Missing>
           );
         // A new round starts from what the server has now. Work that is not saved yet is kept.
         return <Editor key={`${serviceId}:${round}`} first={service} service={service} menu={menu} onSaved={again} />;
       }}
-    </Loaded>
+    </LoadedPage>
   );
 }
 
@@ -186,8 +186,9 @@ function Editor({ first, service, menu, onSaved }: { first: MenuService | null; 
           <Preview content={content} />
         </div>
       ) : (
-        <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
-          <form id="service" className="min-w-0" noValidate onSubmit={(e) => e.preventDefault()}>
+        <div className="grid items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_18rem] xl:gap-x-12 xl:grid-cols-[minmax(0,1fr)_24rem]">
+          {/* Beside the preview the form can be narrower than on a phone, so its columns follow its own width. */}
+          <form id="service" className="@container min-w-0" noValidate onSubmit={(e) => e.preventDefault()}>
             {l?.draft && l.current && <Note className="mb-6">{t('menu.draft_waiting')}</Note>}
             {l?.planned[0]?.effectiveAt && (
               <Note tone="attention" className="mb-6">

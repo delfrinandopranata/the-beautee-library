@@ -18,10 +18,10 @@ export function Preview({ content: c }: { content: Content }) {
   return (
     <div className="grid gap-5 rounded-xl border border-border bg-background p-5 text-foreground">
       <div>
-        <p className="flex items-baseline gap-2">
-          <span className="min-w-0 break-words font-serif text-2xl font-bold">{text('name') || t('menu.no_name')}</span>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="max-w-full break-words font-serif text-2xl font-bold">{text('name') || t('menu.no_name')}</span>
           <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
-          <span className="tabular shrink-0 font-bold">{price(c)}</span>
+          <span className="tabular ml-auto font-bold">{price(c)}</span>
         </p>
         <p className="mt-1 text-muted-foreground">
           {duration(t, clientMinutes(c.stages))}
