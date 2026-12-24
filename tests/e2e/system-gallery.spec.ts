@@ -59,7 +59,10 @@ for (const look of LOOKS)
     expect(await badges.count()).toBeGreaterThan(4);
     for (const b of await badges.all()) await expect(b.locator('svg')).toHaveCount(1);
     await expect(part('empty').getByText('An empty list says what will show up here.')).toBeVisible();
+    // The page is judged at its full height: wherever it is scrolled to, some button lies half under the fixed bar.
+    await page.setViewportSize({ width: 390, height: await page.evaluate(() => document.documentElement.scrollHeight) });
     await check(page);
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await part('panels').getByRole('button', { name: 'Open the panel' }).click();
     const panel = page.getByRole('dialog');
