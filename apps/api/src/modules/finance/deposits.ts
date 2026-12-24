@@ -39,7 +39,7 @@ export function depositRoutes(app: App): void {
             FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'disputed' ORDER BY t.verified_at LIMIT 100`,
         // The hold is over, but the client said the money was sent. It may be in the bank record.
         sql`SELECT v.id, v.code, v.starts, v.state, v.deposit_required AS required, v.hold_expires AS holdExpires, c.name AS client, p.at AS claimedAt, v.deposit_required - p.amount AS received
-            FROM deposit_events p JOIN visits v ON v.id = p.visit_id LEFT JOIN clients c ON c.id = v.client_id
+            FROM deposit_events p INDEXED BY deposit_claim_open CROSS JOIN visits v ON v.id = p.visit_id LEFT JOIN clients c ON c.id = v.client_id
             WHERE p.kind = 'pending' AND p.closed_at IS NULL AND v.branch_id = ${b} AND NOT (v.state = 'held' AND v.hold_expires > ${ctx.now}) ORDER BY p.at LIMIT 100`,
         {
           sql: `WITH d AS (SELECT DISTINCT visit_id FROM tenders WHERE branch_id = ? AND state IN ('verified','disputed') AND purpose = 'deposit' AND visit_id IS NOT NULL AND created_at > ?)

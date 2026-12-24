@@ -93,7 +93,7 @@ it('the desk and the treatment room agree on whether the forms are in order', as
   await send(second, { allergy: 'no', pregnant: 'yes' });
   expect(await desk()).toBe('review');
   await review('deferred', 'Tunggu dokter');
-  expect(await desk()).toBe('missing');
+  expect(await desk()).toBe('deferred');
   await requireForms(w, w.service.colour, []);
   expect(await desk()).toBe('none');
 });

@@ -119,7 +119,7 @@ it('keeps the calendar whole while visits are booked, moved, handed over, extend
     extend: (v) => w.owner.post(`/v1/branches/${v.branch_id}/care/visits/${v.id}/extend`, { minutes: 5 + 5 * int(4), version: v.version }),
     start: async (v) => {
       const c = v.staff[0] === w.staff.rani ? w.rani : w.mira;
-      await w.desk.post(`/v1/branches/${v.branch_id}/visits/${v.id}/arrive`, { verified: true });
+      await w.desk.post(`/v1/branches/${v.branch_id}/visits/${v.id}/arrive`, { verified: 'known' });
       return c.post(`/v1/branches/${v.branch_id}/care/visits/${v.id}/start`, { version: v.version + (v.state === 'confirmed' ? 1 : 0) });
     },
   };

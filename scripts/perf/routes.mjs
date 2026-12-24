@@ -69,7 +69,7 @@ async function prepare(file, out) {
     visits.push(await book(service, staff, at(3, `${String(8 + Math.floor(i / 3) * 2).padStart(2, '0')}:00`), i));
   }
   const soon = await book('cut', 'rani', (Math.floor(Date.now() / 900_000) + 2) * 900, 24);
-  await desk.post(`/v1/branches/${salon.branch}/visits/${soon.visitId}/arrive`, { verified: true });
+  await desk.post(`/v1/branches/${salon.branch}/visits/${soon.visitId}/arrive`, { verified: 'known' });
   const sale = await desk.post(`/v1/branches/${salon.branch}/sales`, { visitId: soon.visitId });
   const { sale: draft } = { sale: await desk.get(`/v1/branches/${salon.branch}/sales/${sale.id}`) };
   const guest = await new Visitor(BASE).open();

@@ -92,8 +92,8 @@ describe('TBL-093 when the connection or the database fails', () => {
     const v = (await bookDesk(w, at(0, '15:00'), [pick(w.service.cut)])).body;
     const k = key();
     const path = `/v1/branches/${w.branch}/visits/${v.visitId}/arrive`;
-    const first = await w.desk.post(path, { verified: true }, k);
-    const again = await w.desk.post(path, { verified: true }, k);
+    const first = await w.desk.post(path, { verified: 'known' }, k);
+    const again = await w.desk.post(path, { verified: 'known' }, k);
     expect([first.status, again.status, again.headers.get('Idempotent-Replay')]).toEqual([200, 200, 'true']);
     expect(again.body).toEqual(first.body);
     expect(await events('visit.arrived', v.visitId)).toBe(1);

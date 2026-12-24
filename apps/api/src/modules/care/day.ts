@@ -31,7 +31,7 @@ export function dayRoutes(app: App): void {
       if (!actor.staffId) return { asOf: ctx.now, date, timeZone: b.time_zone, linked: false, visits: [], breaks: [], shift: [] };
       const { start, end } = dayBounds(date, b.time_zone);
       const me = actor.staffId;
-      const [rows, items, units, notes, roster, held] = (await ctx.db.many([
+      const [rows, items, units, notes, roster] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.starts, v.ends, v.version, v.client_id, v.request_note, v.started_at, c.name AS client,
               (SELECT COUNT(*) FROM visit_changes g WHERE g.visit_id = v.id AND g.state = 'proposed') AS offers,
               CASE WHEN v.state = 'in_service' THEN (SELECT s.name_id FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) END AS stage_id,
@@ -41,15 +41,13 @@ export function dayRoutes(app: App): void {
               AND +v.branch_id = ${b.id} AND +v.starts >= ${start - 43_200} AND +v.starts < ${end} AND v.ends > ${start} AND +v.state IN ('confirmed','arrived','in_service','completed') LIMIT 60`,
         sql`SELECT i.visit_id, i.title_id, i.title_en, i.starts, i.ends FROM visit_items i JOIN visits v ON v.id = i.visit_id
             WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} AND v.branch_id = ${b.id} AND v.state IN ('confirmed','arrived','in_service','completed') ORDER BY i.starts LIMIT 200`,
-        sql`SELECT c.visit_id, r.name, r.kind FROM visit_items i JOIN visits v ON v.id = i.visit_id AND v.ends > ${start} CROSS JOIN claims c ON c.visit_id = v.id JOIN resources r ON r.id = c.resource_id AND r.kind <> 'person'
+        // Places of this person's own services stay reserved until `until`. What lies past the service is the clean-up.
+        sql`SELECT c.visit_id, r.name, r.kind, CASE WHEN c.item_id = i.id THEN c.ends END AS until FROM visit_items i JOIN visits v ON v.id = i.visit_id AND v.ends > ${start} CROSS JOIN claims c ON c.visit_id = v.id JOIN resources r ON r.id = c.resource_id AND r.kind <> 'person'
             WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} LIMIT 300`,
         sql`SELECT h.visit_id, h.note, s.name FROM stage_handoffs h JOIN visit_items i ON i.id = h.item_id AND i.staff_id = ${me} LEFT JOIN staff s ON s.id = h.from_staff_id WHERE h.to_staff_id = ${me} AND h.at > ${start - 86_400 * 14} AND h.note <> '' ORDER BY h.at LIMIT 50`,
         sql`SELECT kind, starts, ends FROM roster_exceptions WHERE branch_id = ${b.id} AND staff_id = ${me} AND date = ${date}
             UNION ALL SELECT kind, starts, ends FROM roster_rules WHERE branch_id = ${b.id} AND staff_id = ${me} AND weekday = ${weekday(date)} AND valid_from <= ${date} AND (valid_to IS NULL OR valid_to >= ${date})
               AND NOT EXISTS (SELECT 1 FROM roster_exceptions WHERE branch_id = ${b.id} AND staff_id = ${me} AND date = ${date}) ORDER BY starts`,
-        // Until when the places of this person's own services stay reserved. What lies past the service is the clean-up.
-        sql`SELECT i.visit_id, MAX(c.ends) AS until FROM visit_items i JOIN claims c ON c.visit_id = i.visit_id AND c.item_id = i.id
-            WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} GROUP BY i.visit_id LIMIT 200`,
       ])) as [
         (Pick<VisitRow, 'id' | 'code' | 'state' | 'starts' | 'ends' | 'version' | 'client_id' | 'request_note' | 'started_at'> & {
           client: string | null;
@@ -58,10 +56,9 @@ export function dayRoutes(app: App): void {
           stage_en: string | null;
         })[],
         { visit_id: string; title_id: string; title_en: string; starts: number; ends: number }[],
-        { visit_id: string; name: string; kind: string }[],
+        { visit_id: string; name: string; kind: string; until: number | null }[],
         { visit_id: string; note: string; name: string | null }[],
         { kind: string; starts: number; ends: number }[],
-        { visit_id: string; until: number }[],
       ];
       // Sorted here because the database counts every row it sorts as read once more.
       rows.sort((a, z) => a.starts - z.starts);
@@ -78,7 +75,7 @@ export function dayRoutes(app: App): void {
           const own = items.filter((i) => i.visit_id === v.id);
           const checks = ready.get(v.id)?.checks ?? [];
           const ends = Math.max(...own.map((i) => i.ends), own[0]?.ends ?? v.ends);
-          const until = held.find((h) => h.visit_id === v.id)?.until ?? ends;
+          const until = Math.max(ends, ...units.filter((u) => u.visit_id === v.id).map((u) => u.until ?? 0));
           return {
             id: v.id,
             code: v.code,
