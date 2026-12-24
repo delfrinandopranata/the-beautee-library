@@ -187,23 +187,23 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
           >
             <ul className="flex px-1">
               {bar.map(({ path, nav: { icon: Icon, label } }) => (
-                <li key={path} className="min-w-11 flex-auto">
+                <li key={path} className="flex-auto">
                   <NavLink
                     to={`/team/${path}`}
                     className={({ isActive }) =>
                       cn(
-                        'flex min-h-14 flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                        'flex min-h-14 min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
                         isActive && 'font-bold text-foreground',
                       )
                     }
                   >
                     {({ isActive }) => (
                       <>
-                        <span className={cn('rounded-full px-3 py-0.5', isActive && 'bg-secondary')}>
+                        <span className={cn('rounded-full px-[12px] py-0.5', isActive && 'bg-secondary')}>
                           <Icon className="size-5" aria-hidden />
                         </span>
                         {/* The bold copy keeps its room, so nothing shifts when a page opens. */}
-                        <span className="grid">
+                        <span className="grid grid-cols-[auto]">
                           <span className="col-start-1 row-start-1">{t(label)}</span>
                           <span aria-hidden className="invisible col-start-1 row-start-1 font-bold">
                             {t(label)}
@@ -214,11 +214,11 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
                   </NavLink>
                 </li>
               ))}
-              <li className="min-w-11 flex-auto">
+              <li className="flex-auto">
                 <button
                   type="button"
                   onClick={() => setMore(true)}
-                  className="flex min-h-14 w-full flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground"
+                  className="flex min-h-14 w-full min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground"
                 >
                   <MenuIcon className="size-[min(1.5rem,28px)]" aria-hidden /> {t('common.menu')}
                 </button>
