@@ -49,6 +49,9 @@ function permission(kind: Kind): Permission {
   return 'reports.sales';
 }
 
+/** These rows come from outside the books, so the figure alone does not open them. The attention list asks for the same. */
+const ALSO: Partial<Record<Kind, Permission>> = { cases: 'cases.manage', visits_decide: 'visits.read' };
+
 async function accountsIn(ctx: Ctx, kind: Kind): Promise<string[] | null> {
   if (kind !== 'net' && kind !== 'result' && kind !== 'deposits' && !GROUPS.includes(kind as Group)) return null;
   if (kind === 'deposits') return ['2100'];
@@ -136,6 +139,8 @@ export function recordRoutes(app: App): void {
     query: rangeQuery.extend({ kind: z.enum(KINDS) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, permission(query.kind), params.branchId);
+      const also = ALSO[query.kind];
+      if (also) need(ctx, also, params.branchId);
       const b = await getBranch(ctx, params.branchId);
       const r = rangeOf(b, query, 366);
       const q = source(ctx, b.id, query.kind, r, await accountsIn(ctx, query.kind));

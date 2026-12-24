@@ -14,6 +14,7 @@ export interface InviteView {
   kind: 'staff' | 'reset';
   handle: string;
   name: string;
+  replaces: 'password' | 'authenticator';
 }
 /** The token sits after the # so it never reaches a server log. */
 export const linkToken = () => location.hash.slice(1);

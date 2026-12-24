@@ -149,7 +149,8 @@ export function leaveRoutes(app: App): void {
       const actor = manager ? need(ctx, 'time.manage', params.branchId) : need(ctx, 'time.own', params.branchId);
       const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
       if (!l || (!manager && l.staff_id !== actor.staffId)) throw notFound();
-      if (!manager && l.state === 'approved' && l.date_from <= toLocal(ctx.now, b.time_zone).date) throw forbidden();
+      // Days already taken are given back by someone else, whatever the person's own role.
+      if ((!manager || l.staff_id === actor.staffId) && l.state === 'approved' && l.date_from <= toLocal(ctx.now, b.time_zone).date) throw forbidden();
       return {
         body: { ok: true },
         write: [

@@ -4,7 +4,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, obj, read, required, write } from '../../core/router.ts';
-import { auditRead, careScope, careVisit, stillAssigned } from './access.ts';
+import { auditRead, careScope, careVisit, GRANTEES, stillAssigned } from './access.ts';
 import { type IntakeRow, intakeView } from './intake.ts';
 
 const KINDS = ['formula', 'outcome', 'note'] as const;
@@ -169,7 +169,7 @@ export function historyRoutes(app: App): void {
             FROM care_grants g JOIN users u ON u.id = g.user_id JOIN clients c ON c.id = g.client_id LEFT JOIN users by ON g.granted_by = 'staff:' || by.id
             WHERE g.branch_id = ${params.branchId} AND (g.user_id = ${me} OR ${all ? 1 : 0}) AND (${all ? 1 : 0} OR (g.revoked_at IS NULL AND g.expires_at > ${ctx.now})) ORDER BY g.rowid DESC LIMIT 100`,
         all
-          ? sql`SELECT DISTINCT u.id, u.name FROM users u JOIN grants g ON g.user_id = u.id WHERE u.kind = 'staff' AND u.status = 'active' AND g.role IN ('owner','manager','reception','practitioner') AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL) ORDER BY u.name LIMIT 200`
+          ? sql`SELECT DISTINCT u.id, u.name FROM users u JOIN grants g ON g.user_id = u.id WHERE u.kind = 'staff' AND u.status = 'active' AND g.role IN (SELECT value FROM json_each(${JSON.stringify(GRANTEES)})) AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL) ORDER BY u.name LIMIT 200`
           : sql`SELECT id, name FROM users WHERE 0`,
       ])) as [Record<string, unknown>[], { id: string; name: string }[]];
       return { asOf: ctx.now, me, grants, people: people.filter((p) => mayReceive(ctx, p.id)) };
@@ -196,7 +196,7 @@ export function historyRoutes(app: App): void {
         write: [
           guard(
             'not_found',
-            sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE g.user_id = ${body.userId} AND g.role IN ('owner','manager','reception','practitioner') AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL))`,
+            sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE g.user_id = ${body.userId} AND g.role IN (SELECT value FROM json_each(${JSON.stringify(GRANTEES)})) AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL))`,
           ),
           insert('care_grants', {
             id: grantId,

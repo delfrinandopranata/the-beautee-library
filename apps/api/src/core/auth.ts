@@ -8,6 +8,8 @@ export const STAFF_SESSION = 12 * 3600;
 export const CLIENT_SESSION = 30 * 86_400;
 /** Session tokens are replaced at this interval while in use. */
 export const ROTATE_AFTER = 3600;
+/** How long a replaced token still works once the browser has shown the new one. */
+const OVERLAP = 60;
 const GUEST_LIFETIME = 30 * 86_400;
 
 export function cookieName(req: Request, name: 'tbl' | 'tblg'): string {
@@ -35,6 +37,9 @@ interface SessionRow {
   kind: 'staff' | 'client';
   name: string;
   rotated_at: number;
+  current: number;
+  prev_hash: string | null;
+  prev_until: number | null;
   locked_at: number | null;
   grants: string;
   client_id: string | null;
@@ -43,36 +48,47 @@ interface SessionRow {
 
 export interface Resolved {
   actor: Actor;
-  /** Set when the token should be replaced. */
-  rotate: boolean;
+  /** Token upkeep that is due: replace it, or retire the one before it. */
+  renew: 'replace' | 'retire' | null;
 }
 
 export async function resolveActor(db: Db, env: Env, req: Request, now: number): Promise<Resolved> {
   const token = readCookie(req, cookieName(req, 'tbl'));
   if (token) {
+    const hash = await sha256(token);
     const row = await db.one<SessionRow>(sql`
-      SELECT s.id, s.user_id, s.csrf, s.rotated_at, s.locked_at, u.kind, u.name,
+      SELECT s.id, s.user_id, s.csrf, s.rotated_at, s.token_hash = ${hash} AS current, s.prev_hash, s.prev_until, s.locked_at, u.kind, u.name,
         (SELECT json_group_array(json_object('role', role, 'branchId', branch_id)) FROM grants WHERE user_id = u.id) AS grants,
         (SELECT id FROM clients WHERE user_id = u.id) AS client_id,
         (SELECT id FROM staff WHERE user_id = u.id AND status = 'active') AS staff_id
       FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = ${await sha256(token)} AND s.revoked_at IS NULL AND s.expires_at > ${now} AND u.status = 'active'`);
+      WHERE (s.token_hash = ${hash} OR (s.prev_hash = ${hash} AND COALESCE(s.prev_until, ${now + 1}) > ${now})) AND s.revoked_at IS NULL AND s.expires_at > ${now} AND u.status = 'active'`);
     if (row) {
       const base = { userId: row.user_id, sessionId: row.id, name: row.name, csrf: row.csrf };
-      const rotate = now - row.rotated_at > ROTATE_AFTER;
+      const age = now - row.rotated_at;
+      // The old token coming back alone after a while means the answer with the new one was lost.
+      const renew = row.current
+        ? age > ROTATE_AFTER
+          ? 'replace'
+          : row.prev_hash && row.prev_until === null
+            ? 'retire'
+            : null
+        : row.prev_until === null && age > OVERLAP
+          ? 'replace'
+          : null;
       if (row.kind === 'staff') {
         return {
           actor: { kind: 'staff', id: `staff:${row.user_id}`, staffId: row.staff_id, grants: json<Grant[]>(row.grants, []), locked: row.locked_at !== null, ...base },
-          rotate,
+          renew,
         };
       }
       if (row.client_id) {
-        return { actor: { kind: 'client', id: `client:${row.user_id}`, clientId: row.client_id, ...base }, rotate };
+        return { actor: { kind: 'client', id: `client:${row.user_id}`, clientId: row.client_id, ...base }, renew };
       }
     }
   }
   const guest = await readGuest(env, req, now);
-  return { actor: { kind: 'guest', id: guest?.id ?? '', csrf: guest?.csrf ?? '' }, rotate: false };
+  return { actor: { kind: 'guest', id: guest?.id ?? '', csrf: guest?.csrf ?? '' }, renew: null };
 }
 
 async function readGuest(env: Env, req: Request, now: number): Promise<{ id: string; csrf: string } | null> {
@@ -120,15 +136,40 @@ export async function newSession(
   };
 }
 
-/** Swap the token of a live session. The compare-and-set keeps parallel requests from fighting over it. */
-export async function rotateSession(ctx: Ctx): Promise<void> {
+/**
+ * Swap the token of a live session. The compare-and-set keeps parallel requests from fighting over it, and the
+ * replaced token stays valid until `retireToken` runs, so requests that already carry it still get through.
+ */
+export async function replaceToken(ctx: Ctx): Promise<void> {
   if (ctx.actor.kind !== 'staff' && ctx.actor.kind !== 'client') return;
   const token = randomToken();
-  const old = readCookie(ctx.req, cookieName(ctx.req, 'tbl')) ?? '';
+  const old = await sha256(readCookie(ctx.req, cookieName(ctx.req, 'tbl')) ?? '');
   const row = await ctx.db.one<{ expires_at: number }>(sql`
-    UPDATE sessions SET token_hash = ${await sha256(token)}, rotated_at = ${ctx.now}, seen_at = ${ctx.now}
-    WHERE id = ${ctx.actor.sessionId} AND token_hash = ${await sha256(old)} AND revoked_at IS NULL RETURNING expires_at`);
+    UPDATE sessions SET token_hash = ${await sha256(token)}, prev_hash = ${old}, prev_until = NULL, rotated_at = ${ctx.now}, seen_at = ${ctx.now}
+    WHERE id = ${ctx.actor.sessionId} AND revoked_at IS NULL
+      AND ((token_hash = ${old} AND rotated_at < ${ctx.now - ROTATE_AFTER}) OR (prev_hash = ${old} AND prev_until IS NULL AND rotated_at < ${ctx.now - OVERLAP}))
+    RETURNING expires_at`);
   if (row) ctx.setHeader('Set-Cookie', cookie(ctx.req, 'tbl', token, row.expires_at - ctx.now));
+}
+
+/** The browser has the new token, so the one before it ends shortly. */
+export async function retireToken(ctx: Ctx): Promise<void> {
+  if (ctx.actor.kind !== 'staff' && ctx.actor.kind !== 'client') return;
+  await ctx.db.write([sql`UPDATE sessions SET prev_until = ${ctx.now + OVERLAP} WHERE id = ${ctx.actor.sessionId} AND prev_until IS NULL`]);
+}
+
+/** Address used for limits. One IPv6 subscriber holds a whole /64, so the rest of the address is ignored. */
+export function clientAddress(req: Request): string {
+  const ip = req.headers.get('CF-Connecting-IP') ?? '0.0.0.0';
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':');
 }
 
 export function assertSameOrigin(req: Request): void {

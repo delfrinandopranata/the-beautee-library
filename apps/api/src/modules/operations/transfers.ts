@@ -307,6 +307,16 @@ export function transferRoutes(app: App): void {
         body: { ok: true },
         write: [
           guard('already_decided', sql`(SELECT state FROM stock_counts WHERE id = ${params.id}) = 'submitted'`),
+          // A difference approved after this count was taken is already on the shelf. The same lots have to be counted again.
+          ...(body.approve
+            ? [
+                guard(
+                  'stale_version',
+                  sql`NOT EXISTS (SELECT 1 FROM stock_moves WHERE branch_id = ${params.branchId} AND kind = 'count' AND source LIKE 'count:%' AND substr(id, 5) > substr(${params.id}, 5)
+                    AND lot_id IN (SELECT value FROM json_each(${JSON.stringify(moves.map((m) => m.lotId))})))`,
+                ),
+              ]
+            : []),
           sql`UPDATE stock_counts SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.userId}, decided_at = ${ctx.now}, reason = trim(reason || char(10) || ${body.reason}) WHERE id = ${params.id}`,
           ...(body.approve ? [...moveWrites(ctx, moves), ...(await postMoves(ctx, params.branchId, { type: 'stock_count', id: params.id }, moves))] : []),
         ],

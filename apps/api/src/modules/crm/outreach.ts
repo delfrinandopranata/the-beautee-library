@@ -207,7 +207,7 @@ export function outreachRoutes(app: App): void {
               COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, m.code
             FROM outreach o JOIN clients c ON c.id = o.client_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
               LEFT JOIN followup_rules r ON r.branch_id = o.branch_id AND r.kind = o.kind
-            WHERE o.branch_id = ${params.branchId} AND o.state = 'ready' AND c.anonymized_at IS NULL AND `,
+            WHERE o.branch_id = ${params.branchId} AND o.state = 'ready' AND c.anonymized_at IS NULL AND c.contact NOT IN ('none','inbox') AND `,
           marketingOk('o.client_id'),
           ' ORDER BY o.ready_at, o.id LIMIT 50',
         ),

@@ -219,7 +219,7 @@ export function pageRoutes(app: App): void {
   const serve = async (c: Context<{ Bindings: Env }>, name: string, run: (ctx: Ctx, origin: string, live: boolean) => Promise<Response>) => {
     const started = Date.now();
     try {
-      const ctx = await makeContext(c.env, c.req.raw, c.executionCtx, []);
+      const ctx = await makeContext(c.env, c.req.raw, c.executionCtx, [], false);
       // Only the live site belongs in search results.
       const res = await run(ctx, new URL(c.req.url).origin, c.env.ENVIRONMENT === 'production');
       recordUsage(ctx, name, res.status, Date.now() - started);

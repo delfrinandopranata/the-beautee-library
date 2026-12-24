@@ -237,7 +237,13 @@ onEvent('invoice.paid', async (ctx, event) => {
   const policy = await policyAt(ctx, paidAt);
   if (!policy) return { suppress: 'no_policy' };
   const base = Math.max(0, inv.qualifying - inv.credit);
-  const amount = Math.floor(base / policy.earn_per);
+  // Refunds of a part payment, or ones delivered before this event, never earn. The base stays whole for later refunds.
+  const [refunds, lines] = (await ctx.db.many([
+    sql`SELECT lines, earned FROM refunds WHERE invoice_id = ${inv.id} AND state = 'succeeded'`,
+    sql`SELECT id, kind FROM invoice_lines WHERE invoice_id = ${inv.id}`,
+  ])) as [{ lines: string; earned: number }[], { id: string; kind: string }[]];
+  const back = refunds.reduce((a, r) => a + returnedValue(r, lines), 0);
+  const amount = Math.floor(Math.max(0, base - back) / policy.earn_per);
   if (amount < 1) return { suppress: 'below_one_point' };
   return {
     write: [

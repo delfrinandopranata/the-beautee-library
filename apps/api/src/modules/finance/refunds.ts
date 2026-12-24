@@ -12,7 +12,7 @@ import { depositEvents, getInvoice, type InvoiceRow, type LineRow, linesOf } fro
 import { branchParams, cleanReference, itemParams, needAny, numberWrites, outlet, reference } from './common.ts';
 import { ACCOUNT, CHANNEL_ACCOUNT, type Channel, goodsCostWrites, journalWrites } from './ledger.ts';
 import { packageLeft } from './prepaid-rules.ts';
-import { getTender, openDrawer } from './tenders.ts';
+import { getTender, openDrawer, type TenderRow } from './tenders.ts';
 import { paymentsOf } from './views.ts';
 
 /** Part of a line given back. `amount` is net sales, `gross` is what the client receives. */
@@ -216,22 +216,22 @@ export function refundRoutes(app: App): void {
         limit = (events[0]?.amount ?? 0) - (refunds[0]?.amount ?? 0);
         counted = refunds[0]?.n ?? 0;
       }
-      const tenders = await ctx.db.all<{ id: string; free: number }>(
+      const tenders = await ctx.db.all<{ id: string; free: number; version: number }>(
         body.kind === 'visit'
           ? {
-              sql: `SELECT t.id, ${free} AS free FROM tenders t WHERE t.visit_id = ? AND t.branch_id = ? AND t.purpose = 'deposit' AND t.state = 'verified' ORDER BY t.verified_at, t.id`,
+              sql: `SELECT t.id, t.version, ${free} AS free FROM tenders t WHERE t.visit_id = ? AND t.branch_id = ? AND t.purpose = 'deposit' AND t.state = 'verified' ORDER BY t.verified_at, t.id`,
               args: [params.id, params.branchId],
             }
           : {
-              sql: `SELECT t.id, ${free} AS free FROM tenders t WHERE t.id = ? AND t.branch_id = ? AND t.purpose = 'deposit' AND t.state IN ('unmatched','disputed')`,
+              sql: `SELECT t.id, t.version, ${free} AS free FROM tenders t WHERE t.id = ? AND t.branch_id = ? AND t.purpose = 'deposit' AND t.state IN ('unmatched','disputed')`,
               args: [params.id, params.branchId],
             },
       );
-      const rows: { tenderId: string; amount: number }[] = [];
+      const rows: { tenderId: string; amount: number; version: number }[] = [];
       for (const t of tenders) {
         const amount = Math.min(limit, t.free);
         if (amount <= 0) continue;
-        rows.push({ tenderId: t.id, amount });
+        rows.push({ tenderId: t.id, amount, version: t.version });
         limit -= amount;
       }
       if (!rows.length) throw conflict('nothing_held');
@@ -240,6 +240,8 @@ export function refundRoutes(app: App): void {
         body: { amount: rows.reduce((a, r) => a + r.amount, 0) },
         write: [
           ...(body.kind === 'visit' ? [guard('stale_version', { sql: `(SELECT n FROM (${refundsOf.sql})) = ?`, args: [...refundsOf.args, counted] })] : []),
+          // Late money may have been moved to a visit in the meantime.
+          ...rows.map((r) => guard('stale_version', sql`(SELECT version FROM tenders WHERE id = ${r.tenderId}) = ${r.version}`)),
           ...rows.map((r) =>
             insert('refunds', {
               id: newId('rfd'),
@@ -360,7 +362,7 @@ async function settle(ctx: Ctx, r: RefundRow, how: { approver: string; reference
   const [t, { date }] = await Promise.all([getTender(ctx, r.tender_id, r.branch_id), outlet(ctx, r.branch_id)]);
   const inv = r.invoice_id ? await getInvoice(ctx, r.invoice_id, r.branch_id) : null;
   const drawer = t.method === 'cash' ? await openDrawer(ctx, r.branch_id) : null;
-  const effects = inv ? await saleEffects(ctx, inv, r, date) : { write: [], entries: [[t.state === 'unmatched' ? ACCOUNT.unmatched : ACCOUNT.deposits, r.amount] as const] };
+  const effects = inv ? await saleEffects(ctx, inv, r, date) : await depositEffects(ctx, t, r.amount);
   const from = how.payout === 'bank' ? ACCOUNT.bank : CHANNEL_ACCOUNT[t.channel as Channel];
   return {
     body: { state: 'succeeded', amount: r.amount },
@@ -381,6 +383,24 @@ async function settle(ctx: Ctx, r: RefundRow, how: { approver: string; reference
   };
 }
 
+/** Where returned deposit money stood in the books. A part that was already kept as a fee comes out of the fees. */
+async function depositEffects(ctx: Ctx, t: TenderRow, amount: number): Promise<{ write: (Statement | Guard)[]; entries: (readonly [string, number])[] }> {
+  if (t.state === 'unmatched') return { write: [], entries: [[ACCOUNT.unmatched, amount]] };
+  const row = await ctx.db.one<{ owed: number }>(sql`SELECT
+    (SELECT COALESCE(SUM(amount), 0) FROM tenders WHERE visit_id = ${t.visit_id} AND purpose = 'deposit' AND state IN ('verified','disputed'))
+    - (SELECT COALESCE(SUM(amount), 0) FROM deposit_events WHERE visit_id = ${t.visit_id} AND kind = 'applied')
+    - (SELECT COALESCE(SUM(amount), 0) FROM deposit_reviews WHERE visit_id = ${t.visit_id} AND decision = 'keep')
+    - (SELECT COALESCE(SUM(r.amount), 0) FROM refunds r JOIN tenders x ON x.id = r.tender_id WHERE x.visit_id = ${t.visit_id} AND x.state IN ('verified','disputed') AND r.invoice_id IS NULL AND r.state = 'succeeded') AS owed`);
+  const fromDeposits = Math.min(amount, Math.max(0, row?.owed ?? 0));
+  return {
+    write: [],
+    entries: [
+      [ACCOUNT.deposits, fromDeposits],
+      [ACCOUNT.cancellation, amount - fromDeposits],
+    ],
+  };
+}
+
 async function saleEffects(ctx: Ctx, inv: InvoiceRow, r: RefundRow, date: string): Promise<{ write: (Statement | Guard)[]; entries: (readonly [string, number])[] }> {
   const parts = json<RefundLine[]>(r.lines, []);
   const ids = JSON.stringify(parts.map((p) => p.lineId));
@@ -397,7 +417,8 @@ async function saleEffects(ctx: Ctx, inv: InvoiceRow, r: RefundRow, date: string
       .flatMap((p) => json<RefundLine[]>(p.lines, []))
       .filter((l) => l.lineId === lineId)
       .reduce((a, l) => a + l.amount, 0);
-  const write: (Statement | Guard)[] = [];
+  // Commission and tips are taken back relative to earlier refunds, so two approvals have to line up. This one counts already.
+  const write: (Statement | Guard)[] = [guard('stale_version', sql`(SELECT COUNT(*) FROM refunds WHERE invoice_id = ${inv.id} AND state = 'succeeded') = ${past.length + 1}`)];
   const entries: (readonly [string, number])[] = [
     [ACCOUNT.tax, r.tax],
     [ACCOUNT.serviceCharge, r.service_charge],

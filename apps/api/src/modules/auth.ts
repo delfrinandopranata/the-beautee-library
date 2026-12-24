@@ -404,6 +404,8 @@ export function authRoutes(app: App): void {
 
   interface Invite {
     id: string;
+    /** 1 when the link replaces a lost authenticator instead of a password. */
+    factor: number;
     kind: 'staff' | 'reset';
     handle: string;
     name: string;
@@ -414,7 +416,7 @@ export function authRoutes(app: App): void {
   const findInvite = async (ctx: Ctx, token: string): Promise<Invite> => {
     await throttle(ctx, 'invite', ctx.ip, 30, 900);
     const row = await ctx.db.one<Invite>(sql`
-      SELECT id, kind, handle, name, roles, user_id, staff_id FROM invites
+      SELECT id, kind, factor, handle, name, roles, user_id, staff_id FROM invites
       WHERE token_hash = ${await sha256(token)} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ${ctx.now}`);
     if (!row) throw new ApiError(404, 'invite_expired');
     return row;
@@ -430,7 +432,7 @@ export function authRoutes(app: App): void {
     body: obj({ token }),
     handler: async (ctx, { body }) => {
       const i = await findInvite(ctx, body.token);
-      return { kind: i.kind, handle: i.handle, name: i.name };
+      return { kind: i.kind, handle: i.handle, name: i.name, replaces: i.factor ? ('authenticator' as const) : ('password' as const) };
     },
   });
 
@@ -479,7 +481,11 @@ export function authRoutes(app: App): void {
     },
   });
 
-  const resetInvite = async (ctx: Ctx, userHandle: string, kind: 'staff' | 'client', by: string) => {
+  /** What a recovery link replaces. The other factor is always asked for, so no link opens an account by itself. */
+  const lost = z.enum(['password', 'authenticator']).default('password');
+  type Lost = z.output<typeof lost>;
+
+  const resetInvite = async (ctx: Ctx, userHandle: string, kind: 'staff' | 'client', by: string, replaces: Lost = 'password') => {
     const user = await ctx.db.one<{ id: string; name: string }>(sql`SELECT id, name FROM users WHERE kind = ${kind} AND handle = ${userHandle} AND status = 'active'`);
     if (!user) throw notFound();
     const value = randomToken();
@@ -492,6 +498,7 @@ export function authRoutes(app: App): void {
           id: newId('inv'),
           token_hash: await sha256(value),
           kind: 'reset',
+          factor: replaces === 'authenticator' ? 1 : 0,
           handle: userHandle,
           name: user.name,
           user_id: user.id,
@@ -505,34 +512,43 @@ export function authRoutes(app: App): void {
   write(app, {
     path: '/v1/access/users/:id/reset',
     tag: 'access',
-    summary: 'Issue a one-hour password reset link. The person still needs their authenticator or a recovery code',
+    summary: 'Issue a one-hour link for a lost password or a lost authenticator. The person still needs the factor they did not lose',
     access: 'staff',
     params: z.object({ id }),
-    handler: async (ctx, { params }) => {
+    body: obj({ lost }),
+    handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'access.manage', null);
+      // An open session alone must not be a way around one's own authenticator.
+      if (body.lost === 'authenticator' && params.id === actor.userId) throw conflict('needs_other_person');
       const user = await ctx.db.one<{ handle: string }>(sql`SELECT handle FROM users WHERE id = ${params.id} AND kind = 'staff'`);
       if (!user) throw notFound();
-      const r = await resetInvite(ctx, user.handle, 'staff', actor.userId);
-      return { status: 201, secret: true, body: { token: r.token, expiresAt: ctx.now + 3600 }, write: r.write, audit: { action: 'access.reset_issued', target: params.id } };
+      const r = await resetInvite(ctx, user.handle, 'staff', actor.userId, body.lost);
+      return {
+        status: 201,
+        secret: true,
+        body: { token: r.token, expiresAt: ctx.now + 3600 },
+        write: r.write,
+        audit: { action: 'access.reset_issued', target: params.id, detail: { lost: body.lost } },
+      };
     },
   });
 
   write(app, {
     path: '/v1/setup/recover',
     tag: 'identity',
-    summary: 'Owner recovery with the operator setup token. It only issues a reset link, which still demands the second factor',
+    summary: 'Owner recovery with the operator setup token. It only issues a link, which still demands the factor that was not lost',
     access: 'guest',
-    body: obj({ setupToken: z.string().min(16).max(200), handle }),
+    body: obj({ setupToken: z.string().min(16).max(200), handle, lost }),
     handler: async (ctx, { body }) => {
       await throttle(ctx, 'setup', ctx.ip, 10, 900);
       if (!(await safeEqual(body.setupToken, ctx.env.SETUP_TOKEN))) throw forbidden();
-      const r = await resetInvite(ctx, body.handle, 'staff', 'operator');
+      const r = await resetInvite(ctx, body.handle, 'staff', 'operator', body.lost);
       return {
         status: 201,
         secret: true,
         body: { token: r.token, expiresAt: ctx.now + 3600 },
         write: [guard('not_found', sql`EXISTS (SELECT 1 FROM grants WHERE user_id = ${r.userId} AND role = 'owner')`), ...r.write],
-        audit: { action: 'access.owner_recovery', target: r.userId },
+        audit: { action: 'access.owner_recovery', target: r.userId, detail: { lost: body.lost } },
       };
     },
   });
@@ -545,7 +561,7 @@ export function authRoutes(app: App): void {
     body: obj({ token, proof, second: second.default('') }),
     handler: async (ctx, { body }) => {
       const invite = await findInvite(ctx, body.token);
-      if (invite.kind !== 'reset' || !invite.user_id) throw notFound();
+      if (invite.kind !== 'reset' || invite.factor || !invite.user_id) throw notFound();
       const user = await ctx.db.one<UserRow & { kind: string }>(sql`SELECT id, kind, password_hash, totp_secret, totp_step, status FROM users WHERE id = ${invite.user_id}`);
       if (user?.status !== 'active') throw notFound();
       await throttle(ctx, 'reset', user.id, 8, 900);
@@ -561,6 +577,71 @@ export function authRoutes(app: App): void {
           sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE user_id = ${user.id} AND revoked_at IS NULL`,
         ],
         audit: { action: 'access.password_reset', target: user.id },
+      };
+    },
+  });
+
+  /** A new authenticator comes with new recovery codes, and every open session ends except the one that asked. */
+  const replaceFactor = async (ctx: Ctx, userId: string, secret: string, code: string, keep: string | null) => {
+    const step = requireTotp(secret, code, ctx.now);
+    const recovery = await makeRecovery(ctx, userId);
+    return {
+      codes: recovery.codes,
+      write: [
+        sql`UPDATE users SET totp_secret = ${await encryptTotp(ctx, secret)}, totp_step = ${step} WHERE id = ${userId} AND kind = 'staff'`,
+        ...recovery.write,
+        sql`UPDATE invites SET revoked_at = ${ctx.now} WHERE user_id = ${userId} AND kind = 'reset' AND used_at IS NULL AND revoked_at IS NULL`,
+        sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE user_id = ${userId} AND revoked_at IS NULL AND id IS NOT ${keep}`,
+      ],
+    };
+  };
+
+  write(app, {
+    path: '/v1/auth/authenticator',
+    tag: 'identity',
+    summary: 'Connect a new authenticator with a recovery link and the current password. All sessions end',
+    access: 'guest',
+    body: obj({ token, proof, totpSecret, totpCode }),
+    handler: async (ctx, { body }) => {
+      const invite = await findInvite(ctx, body.token);
+      if (invite.kind !== 'reset' || !invite.factor || !invite.user_id) throw notFound();
+      const user = await ctx.db.one<UserRow>(sql`SELECT id, password_hash, totp_secret, totp_step, status FROM users WHERE id = ${invite.user_id} AND kind = 'staff'`);
+      if (user?.status !== 'active') throw notFound();
+      await throttle(ctx, 'reset', user.id, 8, 900);
+      if (!(await safeEqual(await passwordHash(ctx, user.id, body.proof), user.password_hash))) throw new ApiError(401, 'bad_password');
+      const next = await replaceFactor(ctx, user.id, body.totpSecret, body.totpCode, null);
+      return {
+        secret: true,
+        body: { recoveryCodes: next.codes },
+        write: [
+          guard('invite_expired', sql`EXISTS (SELECT 1 FROM invites WHERE id = ${invite.id} AND used_at IS NULL AND revoked_at IS NULL)`),
+          guard('stale_version', sql`(SELECT password_hash FROM users WHERE id = ${user.id}) = ${user.password_hash}`),
+          sql`UPDATE invites SET used_at = ${ctx.now} WHERE id = ${invite.id}`,
+          ...next.write,
+        ],
+        audit: { action: 'access.authenticator_replaced', target: user.id, detail: { by: 'link' } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/me/authenticator',
+    tag: 'identity',
+    summary: 'Move to a new authenticator with a code from the old one or a recovery code. Other sessions end',
+    access: 'staff',
+    body: obj({ second, totpSecret, totpCode }),
+    handler: async (ctx, { body }) => {
+      const actor = staff(ctx);
+      await throttle(ctx, 'reset', actor.userId, 8, 900);
+      const user = await ctx.db.one<UserRow>(sql`SELECT id, password_hash, totp_secret, totp_step, status FROM users WHERE id = ${actor.userId}`);
+      const factor = user && (await checkSecondFactor(ctx, user, body.second));
+      if (!factor) throw invalid('bad_second_factor');
+      const next = await replaceFactor(ctx, actor.userId, body.totpSecret, body.totpCode, actor.sessionId);
+      return {
+        secret: true,
+        body: { recoveryCodes: next.codes },
+        write: [...factor, ...next.write],
+        audit: { action: 'access.authenticator_replaced', target: actor.userId, detail: { by: 'self' } },
       };
     },
   });

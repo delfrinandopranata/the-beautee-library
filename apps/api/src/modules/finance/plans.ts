@@ -118,6 +118,10 @@ export function planRoutes(app: App): void {
     body: obj({ kind: z.enum(['package', 'membership']), state: z.enum(['active', 'retired']) }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'plans.manage');
+      if (body.kind === 'package') {
+        const plan = await ctx.db.one<{ branch_ids: string }>(sql`SELECT branch_ids FROM package_plans WHERE id = ${params.id}`);
+        for (const b of json<string[]>(plan?.branch_ids, [])) need(ctx, 'plans.manage', b);
+      }
       const from = body.state === 'active' ? 'draft' : 'active';
       return {
         body: { state: body.state },

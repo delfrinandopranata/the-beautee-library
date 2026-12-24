@@ -1,7 +1,8 @@
+import { isLocalDate } from '@tbl/domain';
 import type { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
-import { assertSameOrigin, issueGuest, resolveActor, rotateSession } from './auth.ts';
+import { assertSameOrigin, clientAddress, issueGuest, replaceToken, resolveActor, retireToken } from './auth.ts';
 import { type Command, fingerprint, runCommand } from './command.ts';
 import type { Ctx, Locale } from './context.ts';
 import { newId, safeEqual } from './crypto.ts';
@@ -61,7 +62,7 @@ export interface RouteDoc {
 export const routes: RouteDoc[] = [];
 const MAX_BODY = 256 * 1024;
 
-export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: Promise<unknown>): void }, headers: [string, string][]): Promise<Ctx> {
+export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: Promise<unknown>): void }, headers: [string, string][], renew = true): Promise<Ctx> {
   const now = Math.floor(Date.now() / 1000);
   const db = new Db(env.DB);
   const requestId = newId('req');
@@ -74,12 +75,13 @@ export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: P
     requestId,
     locale: (/^en\b/i.test(wanted) ? 'en' : 'id') satisfies Locale,
     now,
-    ip: req.headers.get('CF-Connecting-IP') ?? '0.0.0.0',
+    ip: clientAddress(req),
     req,
     setHeader: (n, v) => headers.push([n, v]),
     defer: (p) => exec.waitUntil(p),
   };
-  if (resolved.rotate) await rotateSession(ctx);
+  if (renew && resolved.renew === 'replace') await replaceToken(ctx);
+  if (renew && resolved.renew === 'retire') await retireToken(ctx);
   return ctx;
 }
 
@@ -164,7 +166,7 @@ function mount(
     const started = Date.now();
     let response: Response;
     try {
-      ctx = await makeContext(c.env, c.req.raw, c.executionCtx, headers);
+      ctx = await makeContext(c.env, c.req.raw, c.executionCtx, headers, cache === undefined);
       if (method !== 'get') {
         assertSameOrigin(c.req.raw);
         const sent = c.req.header('X-CSRF-Token') ?? '';
@@ -180,7 +182,11 @@ function mount(
       if (cache !== undefined) headers.push(['Cache-Control', `public, max-age=${cache}`], ['Vary', 'X-Locale']);
       if (out.replayed) headers.push(['Idempotent-Replay', 'true']);
       // A handler may answer with a file or an image.
-      response = out.body instanceof Response ? out.body : respond(out.status, out.body, ctx.requestId, headers);
+      if (out.body instanceof Response) {
+        response = new Response(out.body.body, out.body);
+        // A new session token has to reach the browser with a file as well.
+        for (const [n, v] of headers) if (n === 'Set-Cookie') response.headers.append(n, v);
+      } else response = respond(out.status, out.body, ctx.requestId, headers);
     } catch (error) {
       response = failure(error, ctx?.requestId ?? newId('req'), headers);
     }
@@ -223,7 +229,10 @@ export const id = z
 export const text = (max: number) => z.string().trim().max(max);
 export const required = (max: number) => z.string().trim().min(1).max(max);
 export const money = z.number().int().min(0).max(1_000_000_000);
-export const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const localDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isLocalDate, 'invalid_date');
 export const instant = z.number().int().min(0).max(9_999_999_999);
 export const minuteOfDay = z.number().int().min(0).max(1440);
 export const version = z.number().int().min(1);
