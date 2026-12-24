@@ -207,7 +207,7 @@ interface PreviewItem {
 }
 
 function Contribution(terms: { type: Promo['type']; value: number; cap: number | null; serviceIds: string[] | null }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const { branch, at } = useOutlet();
   const settled = useSettled(JSON.stringify(terms));
   const q = useQuery({
@@ -237,9 +237,9 @@ function Contribution(terms: { type: Promo['type']; value: number; cap: number |
         {q.data.items.map((i) => (
           <tr key={i.id}>
             <th scope="row">{pick(i.name)}</th>
-            <td className="tabular text-right">{idr(i.price)}</td>
-            <td className="tabular text-right">{idr(i.discount)}</td>
-            <td className="tabular text-right">{i.contribution === null ? t('crm.cost_unknown') : idr(i.contribution)}</td>
+            <td className="tabular text-right">{money(i.price)}</td>
+            <td className="tabular text-right">{money(i.discount)}</td>
+            <td className="tabular text-right">{i.contribution === null ? t('crm.cost_unknown') : money(i.contribution)}</td>
           </tr>
         ))}
       </Table>

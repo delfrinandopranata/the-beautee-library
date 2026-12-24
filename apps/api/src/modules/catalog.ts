@@ -173,6 +173,7 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
     branches: list,
     branch: {
       id: branch.id,
+      currency: branch.currency,
       slug: branch.slug,
       name: branch.name,
       timeZone: branch.time_zone,

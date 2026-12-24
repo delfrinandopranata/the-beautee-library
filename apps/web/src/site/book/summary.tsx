@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, duration } from '../public/catalog.ts';
 import type { Held, Quote } from './book.tsx';
@@ -7,7 +8,7 @@ import { type Plan, priceOf } from './plan.ts';
 /** What has been chosen and what it costs, beside the page on a desk and docked at the bottom on a phone. */
 export function Summary({ catalog: c, plan, quote, held, action }: { catalog: Catalog; plan: Plan; quote: Quote | null; held: Held | null; action: ReactNode }) {
   const { t, pick, priceRange, date, time } = useI18n();
-  const zone = c.branch?.timeZone ?? 'Asia/Jakarta';
+  const zone = c.branch?.timeZone ?? homeZone();
   const lines = plan.picks.flatMap((p) => {
     const s = c.services.find((x) => x.id === p.serviceId);
     if (!s) return [];

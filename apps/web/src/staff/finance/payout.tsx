@@ -21,7 +21,7 @@ interface Period {
 
 export default function Payout() {
   const { periodId = '' } = useParams();
-  const { t, idr, number, localDate } = useI18n();
+  const { t, money, number, localDate } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const refresh = useMoneyKeys();
@@ -88,7 +88,7 @@ export default function Payout() {
                 ))}
                 <tr className="font-bold">
                   <th scope="row">{t('common.total')}</th>
-                  <td className="whitespace-nowrap text-right">{idr(total)}</td>
+                  <td className="whitespace-nowrap text-right">{money(total)}</td>
                   <td colSpan={4} />
                 </tr>
               </Table>
@@ -99,7 +99,7 @@ export default function Payout() {
               onOpenChange={(o) => !o && setAsk(null)}
               destructive={false}
               title={t(ask === 'paid' ? 'fin.paid_title' : 'fin.lock_title')}
-              body={t(ask === 'paid' ? 'fin.paid_body' : 'fin.lock_body', { amount: idr(total) })}
+              body={t(ask === 'paid' ? 'fin.paid_body' : 'fin.lock_body', { amount: money(total) })}
               action={t(ask === 'paid' ? 'fin.mark_paid' : 'fin.lock')}
               busy={run.busy}
               onConfirm={() => run.run({ path: at(`payouts/${p.id}/${ask === 'paid' ? 'paid' : 'lock'}`) })}

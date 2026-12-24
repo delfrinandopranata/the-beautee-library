@@ -56,7 +56,7 @@ function Form({
   onClose(): void;
   onSaved?(id: string): void;
 }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const branch = useBranch();
   const [supplierId, setSupplier] = useState(order?.supplier.id ?? (suppliers.length === 1 ? (suppliers[0]?.id ?? '') : ''));
   const [expectedOn, setExpected] = useState(order?.expectedOn ?? '');
@@ -89,7 +89,7 @@ function Form({
       description={t('stock.order_hint')}
       footer={
         <>
-          <p className="mr-auto self-center font-bold">{t('stock.order_total', { total: idr(lines.reduce((a, l) => a + (l.cost ?? 0), 0)) })}</p>
+          <p className="mr-auto self-center font-bold">{t('stock.order_total', { total: money(lines.reduce((a, l) => a + (l.cost ?? 0), 0)) })}</p>
           <Button busy={save.busy} disabled={!ready} onClick={submit}>
             {t('stock.save_order')}
           </Button>

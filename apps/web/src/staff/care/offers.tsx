@@ -84,7 +84,7 @@ export function OfferPanel({ w }: { w: Work }) {
 type Kind = 'option' | 'service' | 'price';
 
 function Make({ w, onClose }: { w: Work; onClose(): void }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const b = useBranch();
   const items = w.items.filter((i) => i.mine || w.supervisor);
   const first = items.find((i) => i.priceType !== 'fixed') ?? items[0];
@@ -154,7 +154,7 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
             options={options.map((o) => ({
               value: `${o.item.id}:${o.id}`,
               label: pick(o.name),
-              hint: `${o.priceDelta ? idr(o.priceDelta) : t('care.offer.same_price')}${o.minutesDelta ? `, ${t('care.offer.longer', { n: o.minutesDelta })}` : ''}`,
+              hint: `${o.priceDelta ? money(o.priceDelta) : t('care.offer.same_price')}${o.minutesDelta ? `, ${t('care.offer.longer', { n: o.minutesDelta })}` : ''}`,
             }))}
           />
         )}
@@ -176,7 +176,7 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
                   <option value="">{t('care.choose')}</option>
                   {extras.data?.services.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {pick(s.name)}, {idr(s.priceMin)}, {t('common.minutes', { n: s.minutes })}
+                      {pick(s.name)}, {money(s.priceMin)}, {t('common.minutes', { n: s.minutes })}
                     </option>
                   ))}
                 </Select>
@@ -187,7 +187,7 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
                   {service.options.map((o) => (
                     <Button key={o.id} variant={chosen.includes(o.id) ? 'default' : 'outline'} aria-pressed={chosen.includes(o.id)} onClick={() => toggle(o)}>
                       {pick(o.name)}
-                      {o.priceDelta > 0 && ` +${idr(o.priceDelta)}`}
+                      {o.priceDelta > 0 && ` +${money(o.priceDelta)}`}
                     </Button>
                   ))}
                 </fieldset>

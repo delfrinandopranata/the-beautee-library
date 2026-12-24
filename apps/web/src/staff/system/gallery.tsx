@@ -268,7 +268,7 @@ function Status() {
 }
 
 function Lists() {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const names = [t('system.g.first'), t('system.g.second_option'), t('system.g.third')];
   return (
     <Group id="lists" title="system.g.lists">
@@ -289,7 +289,7 @@ function Lists() {
                   {t(i === 1 ? 'system.g.warning' : 'system.g.success')}
                 </Badge>
               </td>
-              <td className="text-right">{idr(180_000 * (i + 1))}</td>
+              <td className="text-right">{money(180_000 * (i + 1))}</td>
             </tr>
           ))}
         </Table>
@@ -297,8 +297,8 @@ function Lists() {
           <h3 className="mb-3">{t('system.g.total')}</h3>
           <Facts
             items={[
-              { key: 'a', label: t('system.g.first'), value: idr(180_000) },
-              { key: 'b', label: t('system.g.total'), value: idr(1_080_000) },
+              { key: 'a', label: t('system.g.first'), value: money(180_000) },
+              { key: 'b', label: t('system.g.total'), value: money(1_080_000) },
             ]}
           />
         </Card>
@@ -311,7 +311,7 @@ function Lists() {
 const LONG = ['Raden Ayu Kusumaningrum Sastrowardoyo Hadikusumo Prawirodirdjo', 'Kusumawardhaningtyasprawirodirdjosastrowardoyo'];
 
 function LongNames() {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   return (
     <Group id="names" title="system.g.long_names">
       <List label={t('system.g.long_names')}>
@@ -322,7 +322,7 @@ function LongNames() {
             detail={t('system.g.second_option')}
             end={
               <>
-                <StateBadge state="confirmed" /> <span className="tabular">{idr(12_350_000)}</span>
+                <StateBadge state="confirmed" /> <span className="tabular">{money(12_350_000)}</span>
               </>
             }
           />

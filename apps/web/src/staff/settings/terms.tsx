@@ -9,7 +9,7 @@ import { type Outlet, onSubmit, type Rules, type Terms, useOutletKeys } from './
 
 /** The rules as a client would understand them. */
 function useRuleText() {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   return (r: Rules) => [
     r.freeCancelMinutes === 0 ? t('settings.rule_free_always') : t('settings.rule_free', { n: Math.round(r.freeCancelMinutes / 60) }),
     ...(r.freeCancelMinutes > 0 ? [r.lateCancelFeeBps === 0 ? t('settings.rule_late_none') : t('settings.rule_late', { rate: r.lateCancelFeeBps / 100 })] : []),
@@ -18,7 +18,7 @@ function useRuleText() {
       ? t('settings.rule_deposit_none')
       : r.depositThreshold === 0
         ? t('settings.rule_deposit_all', { rate: r.depositBps / 100 })
-        : t('settings.rule_deposit', { rate: r.depositBps / 100, amount: idr(r.depositThreshold) }),
+        : t('settings.rule_deposit', { rate: r.depositBps / 100, amount: money(r.depositThreshold) }),
   ];
 }
 

@@ -18,7 +18,7 @@ interface Referral {
 
 /** Bring a friend: a code to pass on after a first visit, or a friend's code to enter before one. */
 export function ReferralCard({ visitId }: { visitId: string }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const path = `/v1/visits/${encodeURIComponent(visitId)}/referral`;
@@ -28,7 +28,7 @@ export function ReferralCard({ visitId }: { visitId: string }) {
   const enter = useAction({ refresh: [key], success: 'crm.friend_code_saved' });
   const r = q.data;
   if (!r?.enabled || (!r.canShare && !r.canEnter && r.entered !== 'pending')) return null;
-  const reward = idr(r.reward);
+  const reward = money(r.reward);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     enter.run({ path, body: { code: code.trim().toUpperCase() } });
@@ -38,7 +38,7 @@ export function ReferralCard({ visitId }: { visitId: string }) {
       <h2>{t(r.canShare ? 'crm.friend_share' : 'crm.friend_enter')}</h2>
       {r.canShare && (
         <>
-          <p className="mb-3 max-w-prose">{r.minSale ? t('crm.friend_share_min', { reward, min: idr(r.minSale) }) : t('crm.friend_share_hint', { reward })}</p>
+          <p className="mb-3 max-w-prose">{r.minSale ? t('crm.friend_share_min', { reward, min: money(r.minSale) }) : t('crm.friend_share_hint', { reward })}</p>
           {r.code ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="tabular select-all rounded-lg border border-dashed border-input bg-card px-4 py-2 text-xl font-bold tracking-widest">{r.code}</span>

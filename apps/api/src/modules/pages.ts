@@ -1,4 +1,4 @@
-import { formatIdr } from '@tbl/domain';
+import { CURRENCIES, type Currency, formatMoney, toDecimal } from '@tbl/domain';
 import type { Context } from 'hono';
 import type { Ctx, Locale } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
@@ -84,8 +84,6 @@ interface Page {
   data: object;
 }
 
-const idr = (n: number, locale: Locale) => formatIdr(n, locale);
-
 function layout(origin: string, locale: Locale, salon: string, index: boolean, p: Page): string {
   const c = COPY[locale];
   const other = locale === 'id' ? 'en' : 'id';
@@ -103,9 +101,10 @@ function layout(origin: string, locale: Locale, salon: string, index: boolean, p
   }`;
 }
 
-function price(s: Catalog['services'][number], locale: Locale): string {
+function price(s: Catalog['services'][number], locale: Locale, currency: Currency): string {
   if (s.priceType === 'consultation') return COPY[locale].consult;
-  return s.priceMin === s.priceMax ? idr(s.priceMin, locale) : `${idr(s.priceMin, locale)}–${idr(s.priceMax, locale)}`;
+  const amount = (n: number) => formatMoney(n, currency);
+  return s.priceMin === s.priceMax ? amount(s.priceMin) : `${amount(s.priceMin)}–${amount(s.priceMax)}`;
 }
 
 function salonData(origin: string, salon: string, b: Branch) {
@@ -115,10 +114,10 @@ function salonData(origin: string, salon: string, b: Branch) {
     name: `${salon}, ${b.name}`,
     url: `${origin}/s/id/${b.slug}`,
     image: `${origin}/media/salon-1024.webp`,
-    currenciesAccepted: 'IDR',
+    currenciesAccepted: b.currency,
     ...(b.phone ? { telephone: b.phone } : {}),
     ...(b.mapUrl ? { hasMap: b.mapUrl } : {}),
-    ...(b.address ? { address: { '@type': 'PostalAddress', streetAddress: b.address, addressLocality: b.city, addressCountry: 'ID' } } : {}),
+    ...(b.address ? { address: { '@type': 'PostalAddress', streetAddress: b.address, addressLocality: b.city, addressCountry: CURRENCIES[b.currency].country } } : {}),
     openingHoursSpecification: (b.hours as { weekday: number; opens: number; closes: number }[]).map((x) => ({
       '@type': 'OpeningHoursSpecification',
       dayOfWeek: DAYS[x.weekday],
@@ -139,7 +138,7 @@ function branchPage(origin: string, cat: Catalog, b: Branch, locale: Locale): Pa
     data: { '@context': 'https://schema.org', ...salonData(origin, cat.salon, b) },
     body: h`<h1>${cat.salon}, ${b.name}</h1>${b.address && h`<address>${b.address}${b.city && `, ${b.city}`}</address>`}
 ${b.onlineBooking && h`<p><a class="button" href="/book?branch=${b.slug}">${c.book}</a></p>`}
-<h2>${c.services}</h2>${cat.categories.map((k) => h`<h3>${k.name[locale]}</h3><ul class="menu">${cat.services.filter((s) => s.categoryId === k.id).map((s) => h`<li><a href="/s/${locale}/${b.slug}/${s.slug}">${s.name[locale]}</a><i></i><span>${price(s, locale)}</span></li>`)}</ul>`)}
+<h2>${c.services}</h2>${cat.categories.map((k) => h`<h3>${k.name[locale]}</h3><ul class="menu">${cat.services.filter((s) => s.categoryId === k.id).map((s) => h`<li><a href="/s/${locale}/${b.slug}/${s.slug}">${s.name[locale]}</a><i></i><span>${price(s, locale, b.currency)}</span></li>`)}</ul>`)}
 ${cat.specialists.length > 0 && h`<h2>${c.people}</h2><ul>${cat.specialists.map((p) => h`<li><a href="/s/${locale}/${b.slug}/tim/${p.slug}">${p.name}</a>${p.title[locale] && `, ${p.title[locale]}`}</li>`)}</ul>`}
 <h2>${c.hours}</h2><dl>${WEEK.map((d) => {
       const open = hours.filter((x) => x.weekday === d);
@@ -170,14 +169,21 @@ function servicePage(origin: string, cat: Catalog, b: Branch, s: Catalog['servic
         : {
             offers: {
               '@type': 'Offer',
-              priceCurrency: 'IDR',
+              priceCurrency: b.currency,
               ...(s.priceMin === s.priceMax
-                ? { price: s.priceMin }
-                : { priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'IDR', minPrice: s.priceMin, maxPrice: s.priceMax } }),
+                ? { price: toDecimal(s.priceMin, b.currency) }
+                : {
+                    priceSpecification: {
+                      '@type': 'PriceSpecification',
+                      priceCurrency: b.currency,
+                      minPrice: toDecimal(s.priceMin, b.currency),
+                      maxPrice: toDecimal(s.priceMax, b.currency),
+                    },
+                  }),
             },
           }),
     },
-    body: h`<p><a href="/s/${locale}/${b.slug}">${c.all}, ${b.name}</a></p><h1>${s.name[locale]}</h1><p><strong>${price(s, locale)}</strong>, ${s.minutes} ${c.minutes}</p>${s.summary[locale] && h`<p>${s.summary[locale]}</p>`}
+    body: h`<p><a href="/s/${locale}/${b.slug}">${c.all}, ${b.name}</a></p><h1>${s.name[locale]}</h1><p><strong>${price(s, locale, b.currency)}</strong>, ${s.minutes} ${c.minutes}</p>${s.summary[locale] && h`<p>${s.summary[locale]}</p>`}
 ${b.onlineBooking && h`<p><a class="button" href="/book?branch=${b.slug}&service=${s.id}">${c.book}</a></p>`}
 ${s.includes[locale] && h`<h2>${c.includes}</h2><p>${s.includes[locale]}</p>`}${s.prep[locale] && h`<h2>${c.prepare}</h2><p>${s.prep[locale]}</p>`}
 ${s.options.length > 0 && h`<h2>${c.options}</h2><ul>${s.options.map((o) => h`<li>${o.name[locale]}</li>`)}</ul>`}

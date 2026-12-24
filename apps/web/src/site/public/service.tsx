@@ -37,7 +37,7 @@ export default function ServicePage() {
 }
 
 function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service }) {
-  const { t, pick, idr } = useI18n();
+  const { t, pick, money } = useI18n();
   const [params] = useSearchParams();
   const price = usePrice();
   const branch = c.branch?.slug ?? '';
@@ -45,7 +45,7 @@ function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service
   // Coming from a booking in progress adds to it instead of starting over.
   const add = (staffId: string | null) => `/book?${writePlan({ ...plan, branch, picks: [...plan.picks, { serviceId: s.id, staffId, optionIds: [] }].slice(-5) })}`;
   const people = c.specialists.filter((p) => p.serviceIds.includes(s.id));
-  const amount = (n: number) => (n === 0 ? t('site.no_extra') : `${n > 0 ? '+' : '−'}${idr(Math.abs(n))}`);
+  const amount = (n: number) => (n === 0 ? t('site.no_extra') : `${n > 0 ? '+' : '−'}${money(Math.abs(n))}`);
   return (
     <>
       <PageHeader title={pick(s.name)} description={pick(s.summary)} />

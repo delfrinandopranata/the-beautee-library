@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Failed } from '@/components/ui';
 import { get } from '@/lib/api';
+import { homeZone } from '@/lib/currency';
 import { isKey, useI18n } from '@/lib/i18n';
 import { saveJson } from '@/lib/save-file';
 
@@ -66,7 +67,7 @@ export function MyData() {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => saveJson('the-beautee-library.json', data)}>{t('privacy.download_data')}</Button>
-        <p className="text-muted-foreground">{t('privacy.made_at', { date: date(data.madeAt, 'Asia/Jakarta', 'full'), time: time(data.madeAt, 'Asia/Jakarta') })}</p>
+        <p className="text-muted-foreground">{t('privacy.made_at', { date: date(data.madeAt, homeZone(), 'full'), time: time(data.madeAt, homeZone()) })}</p>
       </div>
       <div className="border-t border-border">
         {listed.map(({ p, rows }) => (
@@ -96,8 +97,8 @@ const rowsOf = (v: Value | undefined): Row[] =>
   Array.isArray(v) ? v.map((x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? x : { text: x })) : v && typeof v === 'object' ? [v] : [];
 
 function Fields({ row, part }: { row: Row; part: string }) {
-  const { t, pick, idr, number, date, time } = useI18n();
-  const zone = typeof row.time_zone === 'string' ? row.time_zone : 'Asia/Jakarta';
+  const { t, pick, money, number, date, time } = useI18n();
+  const zone = typeof row.time_zone === 'string' ? row.time_zone : homeZone();
   const title = pick({ id: String(row.title_id ?? row.name_id ?? ''), en: String(row.title_en ?? row.name_en ?? '') });
   const label = (k: string) => {
     const key = `privacy.field.${k}`;
@@ -108,7 +109,7 @@ function Fields({ row, part }: { row: Row; part: string }) {
     if (k === 'granted') return t(v ? 'common.yes' : 'common.no');
     if (typeof v === 'number') {
       if (TIME.test(k)) return `${date(v, zone, 'medium')} ${new Date(v * 1000).getUTCFullYear()}, ${time(v, zone)}`;
-      return MONEY.has(k) && part !== 'points' ? idr(v) : number(v);
+      return MONEY.has(k) && part !== 'points' ? money(v) : number(v);
     }
     const word = `privacy.value.${String(v)}`;
     return ['state', 'kind', 'method', 'purpose', 'contact', 'source', 'action', 'locale'].includes(k) && isKey(word)

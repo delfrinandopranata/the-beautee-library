@@ -1,3 +1,6 @@
+import type { Currency } from '@tbl/domain';
+import { setCurrency } from './currency.ts';
+
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
@@ -57,6 +60,7 @@ export interface SessionBranch {
 export interface SessionView {
   setupNeeded: boolean;
   salon: string;
+  currency: Currency;
   environment: string;
   release: string;
   csrf: string;
@@ -70,6 +74,7 @@ export interface SessionView {
 export async function loadSession(): Promise<SessionView> {
   const s = await get<SessionView>('/v1/session');
   csrf = s.csrf;
+  setCurrency(s.currency);
   return s;
 }
 

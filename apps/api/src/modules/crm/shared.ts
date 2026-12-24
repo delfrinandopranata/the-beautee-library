@@ -16,14 +16,14 @@ export function compose(...parts: readonly (string | Statement)[]): Statement {
   return { sql: out, args };
 }
 
-/** Same expression as the index client_phone_key. A match is a hint for a person, never proof of identity. */
+/** The number without 0 or a country code. Same expression as the index client_phone_key. A match is a hint for a person, never proof of identity. */
 export const phoneKey = (alias: string) => {
   const digits = `replace(replace(replace(${alias}.phone,' ',''),'-',''),'+','')`;
-  return `CASE WHEN substr(${digits},1,1) = '0' THEN '62' || substr(${digits},2) ELSE ${digits} END`;
+  return `CASE WHEN substr(${digits},1,1) = '0' THEN substr(${digits},2) WHEN substr(${digits},1,2) IN ('62','60') THEN substr(${digits},3) ELSE ${digits} END`;
 };
 export function phoneDigits(value: string): string {
   const digits = value.replace(/[\s+-]/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  return digits.replace(/^(0|62|60)/, '');
 }
 
 /** Newest marketing choice of a client. Expects the client id column as text, for example "c.id". */

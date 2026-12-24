@@ -12,7 +12,7 @@ type Contact = 'whatsapp' | 'phone' | 'email';
 const GONE = new Set(['hold_expired', 'hold_not_found', 'resource_conflict', 'resource_blocked', 'quote_changed', 'already_submitted']);
 
 export function Details({ held, outlet: b, policy, onLost }: { held: Held; outlet: Outlet; policy: Catalog['policy']; onLost(why: string): void }) {
-  const { t, pick, date, time, zone, idr, priceRange, locale, problem } = useI18n();
+  const { t, pick, date, time, zone, money, priceRange, locale, problem } = useI18n();
   const { session } = useSession();
   const go = useNavigate();
   const client = session?.user?.kind === 'client' ? session.user : null;
@@ -71,7 +71,7 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
             },
             { key: 'where', label: t('common.outlet'), value: b.name },
             { key: 'total', label: t(estimate ? 'booking.estimate' : 'common.total'), value: priceRange(held.quote.total, held.quote.totalMax) },
-            ...(held.quote.deposit ? [{ key: 'deposit', label: t('booking.deposit'), value: idr(held.quote.deposit) }] : []),
+            ...(held.quote.deposit ? [{ key: 'deposit', label: t('booking.deposit'), value: money(held.quote.deposit) }] : []),
           ]}
         />
         <p className="text-muted-foreground">{t('booking.held', { n: Math.max(1, left) })}</p>
@@ -124,7 +124,7 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
       <section className="grid gap-3">
         <h2>{t('site.terms')}</h2>
         {policy && <p className="max-w-prose whitespace-pre-line rounded-lg bg-secondary px-4 py-3 text-secondary-foreground">{pick(policy.terms)}</p>}
-        {held.quote.deposit > 0 && <p className="max-w-prose">{t('booking.deposit_hint', { amount: idr(held.quote.deposit) })}</p>}
+        {held.quote.deposit > 0 && <p className="max-w-prose">{t('booking.deposit_hint', { amount: money(held.quote.deposit) })}</p>}
         <Checkbox
           aria-invalid={tried && !terms ? true : undefined}
           label={t(estimate ? 'booking.accept_estimate' : 'booking.accept')}

@@ -9,7 +9,6 @@ import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { internationalPhone } from '../floor/handoffs.tsx';
 import { BackLink, List, Section } from '../stock/parts.tsx';
 import { type Profile, useDay, useOutlet, useProfile } from './data.ts';
 import { Points } from './points.tsx';
@@ -32,7 +31,7 @@ export default function ClientPage() {
 }
 
 function Client({ c }: { c: Profile }) {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   const { can } = useSession();
   const day = useDay();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -126,9 +125,9 @@ function Client({ c }: { c: Profile }) {
             <Section title={t('crm.spend')} hint={t('crm.spend_hint')}>
               <Facts
                 items={[
-                  { key: 'net', label: t('crm.spend_net'), value: idr(c.spend.net) },
+                  { key: 'net', label: t('crm.spend_net'), value: money(c.spend.net) },
                   { key: 'bills', label: t('crm.spend_bills'), value: c.spend.invoices },
-                  ...(c.spend.invoices ? [{ key: 'avg', label: t('crm.spend_average'), value: idr(Math.round(c.spend.net / c.spend.invoices)) }] : []),
+                  ...(c.spend.invoices ? [{ key: 'avg', label: t('crm.spend_average'), value: money(Math.round(c.spend.net / c.spend.invoices)) }] : []),
                 ]}
               />
             </Section>
@@ -269,7 +268,7 @@ function Notes({ c, edit }: { c: Profile; edit: boolean }) {
 }
 
 function ContactFacts({ c }: { c: Profile }) {
-  const { t } = useI18n();
+  const { t, dial } = useI18n();
   const link = 'inline-flex min-h-11 items-center gap-2 underline underline-offset-4';
   return (
     <>
@@ -279,7 +278,7 @@ function ContactFacts({ c }: { c: Profile }) {
             <a className={link} href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>
               <Phone className="size-5" aria-hidden /> <span className="tabular">{c.phone}</span>
             </a>
-            <a className={link} href={`https://wa.me/${internationalPhone(c.phone)}`} target="_blank" rel="noreferrer">
+            <a className={link} href={`https://wa.me/${dial(c.phone)}`} target="_blank" rel="noreferrer">
               <MessageCircle className="size-5" aria-hidden /> WhatsApp
             </a>
           </>

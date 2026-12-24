@@ -252,7 +252,7 @@ export default function CustomPage() {
 }
 
 function ResultView({ d, definition }: { d: Result; definition: Definition }) {
-  const { t, idr, number, localDate, locale } = useI18n();
+  const { t, money, number, localDate, locale } = useI18n();
   const { hours } = useFigures();
   // While a new choice loads, the earlier rows still have the earlier number of columns.
   const width = d.rows[0]?.keys.length ?? definition.dimensions.length;
@@ -269,7 +269,7 @@ function ResultView({ d, definition }: { d: Result; definition: Definition }) {
     const word = `insight.${dim === 'movement' ? 'record.stock_' : dim === 'item' || dim === 'staff' ? 'none.' : `${dim}.`}${key}`;
     return isKey(word) ? t(word) : key || t('insight.nobody');
   };
-  const write = (v: number | null, unit: Unit | undefined) => (v === null ? t('insight.unknown') : unit === 'money' ? idr(v) : unit === 'minutes' ? hours(v) : number(v));
+  const write = (v: number | null, unit: Unit | undefined) => (v === null ? t('insight.unknown') : unit === 'money' ? money(v) : unit === 'minutes' ? hours(v) : number(v));
   const several = d.branches.length > 1;
   const outlet = (id: string) => d.branches.find((b) => b.id === id)?.name ?? '';
   const charted = d.rows.length > 1 && d.rows.length <= 31 && d.rows.every((r) => (r.values[0] ?? 0) >= 0);

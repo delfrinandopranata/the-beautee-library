@@ -19,7 +19,7 @@ type Open = null | 'items' | 'stored' | 'client' | 'promo' | 'tips' | 'issue' | 
 
 /** An open sale. Every change is priced by the server, so what is shown is what will be charged. */
 export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: GiftCode[]): void }) {
-  const { t, pick, idr, date, time } = useI18n();
+  const { t, pick, money, date, time } = useI18n();
   const { can } = useSession();
   const branch = useBranch();
   const queries = useQueryClient();
@@ -110,8 +110,8 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
                   title={pick(l.title)}
                   detail={
                     <>
-                      {l.qty > 1 && <span className="tabular block">{t('pos.each', { price: idr(l.unitPrice) })}</span>}
-                      {l.discount > 0 && <span className="tabular block">{t('pos.after_discount', { amount: idr(l.discount) })}</span>}
+                      {l.qty > 1 && <span className="tabular block">{t('pos.each', { price: money(l.unitPrice) })}</span>}
+                      {l.discount > 0 && <span className="tabular block">{t('pos.after_discount', { amount: money(l.discount) })}</span>}
                       {l.prepaid && (
                         <Badge className="mt-1" icon={PackageCheck}>
                           {t('pos.from_package')}
@@ -144,7 +144,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
                           </Button>
                         </span>
                       )}
-                      <span className="tabular min-w-24 text-right font-bold">{idr(l.net)}</span>
+                      <span className="tabular min-w-24 text-right font-bold">{money(l.net)}</span>
                       {edits && (!l.prepaid || manager) && (
                         <Menu
                           trigger={
@@ -222,7 +222,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
                             {t('pos.waits_approval')}
                           </Badge>
                         )}
-                        <span className="tabular font-bold">−{idr(s.discounts[d.id] ?? 0)}</span>
+                        <span className="tabular font-bold">−{money(s.discounts[d.id] ?? 0)}</span>
                         {edits && (
                           <Button
                             variant="ghost"
@@ -272,7 +272,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
         <div data-dock className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-4 border-t border-border bg-card px-4 pb-safe pt-3 lg:hidden">
           <p>
             <span className="block text-sm text-muted-foreground">{t('pos.due')}</span>
-            <span className="tabular text-xl font-bold">{idr(s.totals.due)}</span>
+            <span className="tabular text-xl font-bold">{money(s.totals.due)}</span>
           </p>
           <Button size="lg" disabled={!ready} busy={issue.busy} onClick={() => setOpen('issue')}>
             {t('pos.issue')}
@@ -322,7 +322,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
         open={open === 'issue'}
         onOpenChange={(o) => !o && close()}
         destructive={false}
-        title={t('pos.issue_title', { amount: idr(s.totals.total) })}
+        title={t('pos.issue_title', { amount: money(s.totals.total) })}
         body={t('pos.issue_body')}
         action={t('pos.issue')}
         busy={issue.busy}

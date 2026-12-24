@@ -126,7 +126,7 @@ export default function History() {
 }
 
 function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: boolean; onOnly(target: string): void }) {
-  const { t, time, idr } = useI18n();
+  const { t, time, money } = useI18n();
   const { did, by } = useWords();
   const b = useBranch();
   const link = 'inline-flex min-h-11 items-center underline underline-offset-4';
@@ -138,7 +138,7 @@ function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: bo
       <div className="min-w-0">
         <p>
           <span className="font-bold">{by(e)}</span> {did(e.action)}
-          {e.amount !== null && <span className="tabular">, {idr(Math.abs(e.amount))}</span>}
+          {e.amount !== null && <span className="tabular">, {money(Math.abs(e.amount))}</span>}
         </p>
         <p className="flex flex-wrap items-center gap-x-5 text-sm">
           {e.visit && (

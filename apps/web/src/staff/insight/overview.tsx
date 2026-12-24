@@ -69,7 +69,7 @@ export default function OverviewPage() {
 }
 
 function Report({ d }: { d: Overview }) {
-  const { t, idr, number, priceRange } = useI18n();
+  const { t, money, number, priceRange } = useI18n();
   const { moment } = useFigures();
   const period = d.range;
   const now = d.current;
@@ -103,15 +103,15 @@ function Report({ d }: { d: Overview }) {
       <Section title={t('insight.sales')} hint={<Before range={d.previousRange} />}>
         <div className="mb-4">
           <Figure kind="net" label={t('insight.kind.net')} period={period} className="font-serif text-4xl">
-            {idr(now.net)}
+            {money(now.net)}
           </Figure>
           <p>
-            {t('insight.net_line')} <Change now={now.net} was={was.net} money />
+            {t('insight.net_line')} <Change now={now.net} was={was.net} amount />
           </p>
         </div>
         <Lines
           period={period}
-          money
+          amount
           rows={[
             row('service', now.service, was.service),
             row('retail', now.retail, was.retail),
@@ -119,7 +119,7 @@ function Report({ d }: { d: Overview }) {
             row('other_income', now.otherIncome, was.otherIncome),
           ]}
         >
-          <Line label={t('insight.average')} value={now.averageTicket === null ? t('common.unavailable') : idr(now.averageTicket)}>
+          <Line label={t('insight.average')} value={now.averageTicket === null ? t('common.unavailable') : money(now.averageTicket)}>
             {t('insight.average_from', { n: number(now.tickets) })}
           </Line>
         </Lines>
@@ -133,12 +133,12 @@ function Report({ d }: { d: Overview }) {
       </Section>
 
       <Section title={t('insight.money_in')} hint={t('insight.money_in_hint')}>
-        <Lines period={period} money rows={[row('received', now.received, was.received)]}>
+        <Lines period={period} amount rows={[row('received', now.received, was.received)]}>
           <Line
             label={t('insight.kind.outstanding')}
             value={
               <Figure kind="outstanding" label={t('insight.kind.outstanding')} period={period}>
-                {idr(d.outstanding.amount)}
+                {money(d.outstanding.amount)}
               </Figure>
             }
           >
@@ -148,7 +148,7 @@ function Report({ d }: { d: Overview }) {
             label={t('insight.kind.deposits')}
             value={
               <Figure kind="deposits" label={t('insight.kind.deposits')} period={period}>
-                {idr(d.depositsHeld)}
+                {money(d.depositsHeld)}
               </Figure>
             }
           >
@@ -158,7 +158,7 @@ function Report({ d }: { d: Overview }) {
             label={t('insight.kind.future')}
             value={
               <Figure kind="future" label={t('insight.kind.future')} period={period}>
-                {idr(d.future.agreed)}
+                {money(d.future.agreed)}
               </Figure>
             }
           >
@@ -172,7 +172,7 @@ function Report({ d }: { d: Overview }) {
           title={t('insight.by_channel')}
           valueHead={t('insight.this_period')}
           legend={{ value: t('insight.this_period'), against: t('insight.period_before') }}
-          format={idr}
+          format={money}
           rows={CHANNELS.filter((c) => now.channels[c] || was.channels[c]).map((c) => ({
             key: c,
             label: t(`insight.channel.${c}`),
@@ -186,7 +186,7 @@ function Report({ d }: { d: Overview }) {
         <Section title={t('insight.costs')} hint={t('insight.costs_hint')}>
           <Lines
             period={period}
-            money
+            amount
             rows={[
               row('goods', now.costs.goods, was.costs.goods),
               row('commission', now.costs.commission, was.costs.commission),
@@ -211,17 +211,17 @@ function Before({ range }: { range: Period }) {
 }
 
 /** The difference in words. A share of nothing is not a percentage. */
-function Change({ now, was, money }: { now: number; was: number; money?: boolean }) {
-  const { t, idr, number } = useI18n();
-  const write = money ? idr : number;
+function Change({ now, was, amount }: { now: number; was: number; amount?: boolean }) {
+  const { t, money, number } = useI18n();
+  const write = amount ? money : number;
   if (now === was) return t('insight.same_as_before');
   if (was <= 0) return t('insight.was', { was: write(was) });
   const share = Math.round(((now - was) / was) * 100);
   return t(share >= 0 ? 'insight.up' : 'insight.down', { n: number(Math.abs(share)), was: write(was) });
 }
 
-function Lines({ rows, period, money, children }: { rows: { kind: RecordKind; value: number; before: number }[]; period: Period; money?: boolean; children?: ReactNode }) {
-  const { t, idr, number } = useI18n();
+function Lines({ rows, period, amount, children }: { rows: { kind: RecordKind; value: number; before: number }[]; period: Period; amount?: boolean; children?: ReactNode }) {
+  const { t, money, number } = useI18n();
   return (
     <List>
       {rows.map((r) => (
@@ -230,11 +230,11 @@ function Lines({ rows, period, money, children }: { rows: { kind: RecordKind; va
           label={t(`insight.kind.${r.kind}`)}
           value={
             <Figure kind={r.kind} label={t(`insight.kind.${r.kind}`)} period={period}>
-              {money ? idr(r.value) : number(r.value)}
+              {amount ? money(r.value) : number(r.value)}
             </Figure>
           }
         >
-          <Change now={r.value} was={r.before} money={money ?? false} />
+          <Change now={r.value} was={r.before} amount={amount ?? false} />
         </Line>
       ))}
       {children}

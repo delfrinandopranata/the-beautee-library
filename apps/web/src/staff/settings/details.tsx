@@ -1,7 +1,8 @@
+import { CURRENCIES, type Currency, formatMoney } from '@tbl/domain';
 import { type ReactNode, useState } from 'react';
 import { Button, Choices, Field, Input, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { place, ZONES } from '@/lib/zones';
 import { NumberInput } from '../stock/parts.tsx';
@@ -22,6 +23,7 @@ export function Details({ outlet: o, part }: { outlet: Outlet; part: 'details' |
     <div className="grid max-w-2xl gap-10">
       {part === 'details' ? <Contact v={v} set={set} busy={save.busy} onSave={() => send(v)} /> : <Booking v={v} set={set} busy={save.busy} onSave={send} />}
       {part === 'details' && <Zone outlet={o} />}
+      {part === 'details' && <Money />}
       <p className="sr-only" role="status">
         {save.busy ? t('common.loading') : ''}
       </p>
@@ -189,7 +191,34 @@ function Zone({ outlet: o }: { outlet: Outlet }) {
       <Button type="submit" variant="outline" className="justify-self-start" busy={save.busy} disabled={picked === o.timeZone}>
         {t('settings.save_zone')}
       </Button>
-      <p className="text-muted-foreground">{t('settings.currency')}</p>
+    </form>
+  );
+}
+
+/** One currency for the salon. The session tells every screen, so it is read again after a change. */
+function Money() {
+  const { t, currency } = useI18n();
+  const { session } = useSession();
+  const [picked, setPicked] = useState<Currency>(currency);
+  const save = useAction({ refresh: [...useOutletKeys(), ['session'], ['menu'], ['catalog']] });
+  const owner = session?.user?.kind === 'staff' && session.user.owner;
+  return (
+    <form className="grid gap-4 border-t border-border pt-8" onSubmit={onSubmit(() => save.run({ method: 'PUT', path: '/v1/currency', body: { currency: picked } }))}>
+      <Field label={t('settings.currency')} hint={owner ? t('settings.currency_hint') : t('settings.currency_owner')}>
+        <Select className="max-w-xs" value={picked} disabled={!owner} onChange={(e) => setPicked(e.target.value as Currency)}>
+          {(Object.keys(CURRENCIES) as Currency[]).map((c) => (
+            <option key={c} value={c}>
+              {t(`settings.currency_${c}`)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {picked !== currency && <Note>{t('settings.currency_keeps', { after: formatMoney(50 * 10 ** CURRENCIES[picked].decimals, picked) })}</Note>}
+      {owner && (
+        <Button type="submit" variant="outline" className="justify-self-start" busy={save.busy} disabled={picked === currency}>
+          {t('settings.save_currency')}
+        </Button>
+      )}
     </form>
   );
 }

@@ -55,7 +55,7 @@ export default function ProductPage() {
 }
 
 function View({ d, title }: { d: Detail; title: string }) {
-  const { t, idr, localDate } = useI18n();
+  const { t, money, localDate } = useI18n();
   const { amount, packs } = useAmount();
   const { can } = useSession();
   const [open, setOpen] = useState<Open>(null);
@@ -108,7 +108,7 @@ function View({ d, title }: { d: Detail; title: string }) {
                       <>
                         {l.expiresOn ? t('stock.expires_on', { date: localDate(l.expiresOn, 'full') }) : t('stock.no_expiry')}
                         {l.costPer1000 !== null && d.showsCost && (
-                          <span className="block">{t('stock.pack_cost', { cost: idr(Math.round((l.costPer1000 * p.packSize) / 1000)) })}</span>
+                          <span className="block">{t('stock.pack_cost', { cost: money(Math.round((l.costPer1000 * p.packSize) / 1000)) })}</span>
                         )}
                         {l.state !== 'ok' && l.note && <span className="block">{l.note}</span>}
                       </>
@@ -153,7 +153,7 @@ function View({ d, title }: { d: Detail; title: string }) {
             <Facts
               items={[
                 { key: 'kind', label: t('stock.kind'), value: t(`stock.kind.${p.kind}`) },
-                ...(p.price !== null ? [{ key: 'price', label: t('stock.price'), value: idr(p.price) }] : []),
+                ...(p.price !== null ? [{ key: 'price', label: t('stock.price'), value: money(p.price) }] : []),
                 { key: 'pack', label: t('stock.pack_size'), value: amount(p.packSize, p.baseUnit) },
                 { key: 'sku', label: t('stock.sku'), value: p.sku },
                 ...(p.barcode ? [{ key: 'barcode', label: t('stock.barcode'), value: p.barcode }] : []),
@@ -179,7 +179,7 @@ function View({ d, title }: { d: Detail; title: string }) {
 }
 
 function History({ d }: { d: Detail }) {
-  const { t, idr, date, time } = useI18n();
+  const { t, money, date, time } = useI18n();
   const { amount } = useAmount();
   const branch = useBranch();
   const [older, setOlder] = useState<{ moves: Move[]; next: string | null }>({ moves: [], next: d.next });
@@ -218,7 +218,7 @@ function History({ d }: { d: Detail }) {
                     {m.qty > 0 ? '+' : '−'}
                     {amount(Math.abs(m.qty), d.product.baseUnit)}
                   </span>
-                  {m.cost !== null && <span className="block text-sm text-muted-foreground">{idr(m.cost)}</span>}
+                  {m.cost !== null && <span className="block text-sm text-muted-foreground">{money(m.cost)}</span>}
                 </span>
               }
             />

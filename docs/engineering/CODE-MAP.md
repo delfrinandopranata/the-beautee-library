@@ -23,7 +23,7 @@ How the application is laid out and the rules that keep it consistent. Read this
 - Every rule that must hold under concurrency is a `guard('code', sql\`condition\`)` in that batch, a unique index or a trigger. A check before the batch is only for a friendlier error.
 - Check the permission first with `need(ctx, 'permission', branchId)`, then that the object belongs to that outlet, client or assignment. Unknown and foreign ids both answer 404.
 - `sql` binds values. Never build SQL from input. At most 100 bound values per statement: use `insertMany`, `json_each` or several statements.
-- Money is whole rupiah as integers. Instants are epoch seconds. Local dates are `YYYY-MM-DD` in the outlet's zone. Use `@tbl/domain`.
+- Money is an integer of the smallest unit: rupiah, or sen for a salon in ringgit. Show it with `money()` from `useI18n` or `formatMoney`, type it with `MoneyInput`, export it with `toDecimal`. Instants are epoch seconds. Local dates are `YYYY-MM-DD` in the outlet's zone. Use `@tbl/domain`.
 - Anything that changes availability includes `bumpSchedule()` in its batch.
 - Side effects go through `events` and a handler registered with `onEvent()`. Periodic work uses `every()`, bounded per run.
 - Each new error code needs an `error.<code>` text in both languages. A trigger code is also listed in `core/errors.ts`.

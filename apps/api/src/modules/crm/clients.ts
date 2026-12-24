@@ -50,7 +50,7 @@ export function clientRoutes(app: App): void {
       const b = params.branchId;
       const like = `%${body.q.replace(/[\\%_]/g, '\\$&')}%`;
       const digits = phoneDigits(body.q).replace(/\D/g, '');
-      const byPhone = digits.length >= 4 && /^[\d\s+-]+$/.test(body.q) ? `%${digits.replace(/^62/, '')}%` : '';
+      const byPhone = digits.length >= 4 && /^[\d\s+-]+$/.test(body.q) ? `%${digits}%` : '';
       const rows = await ctx.db.all<ListRow>(
         compose(
           sql`WITH base AS (

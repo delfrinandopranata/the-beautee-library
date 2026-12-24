@@ -62,7 +62,7 @@ export function DiscountSheet({
   onClose(): void;
   onSave(d: CartDiscount): void;
 }) {
-  const { t, pick } = useI18n();
+  const { t, pick, currency } = useI18n();
   const [type, setType] = useState<'fixed' | 'percent'>('fixed');
   const [amount, setAmount] = useState<number | null>(null);
   const [rate, setRate] = useState('');
@@ -84,7 +84,7 @@ export function DiscountSheet({
         value={type}
         onValue={(v) => setType(v)}
         options={[
-          { value: 'fixed', label: t('pos.in_rupiah') },
+          { value: 'fixed', label: t(`currency.${currency}`) },
           { value: 'percent', label: t('pos.in_percent') },
         ]}
       />

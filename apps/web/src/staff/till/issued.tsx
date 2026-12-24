@@ -18,7 +18,7 @@ const WAYS: readonly Channel[] = ['cash', 'qris', 'transfer', 'card', 'credit'];
 
 /** An invoice after it was issued. It never changes: payments, refunds and voids are added next to it. */
 export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: GiftCode[] | undefined): void }) {
-  const { t, pick, idr, localDate, date, time } = useI18n();
+  const { t, pick, money, localDate, date, time } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const refresh = useMoneyKeys();
@@ -93,7 +93,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
             </Note>
           )}
           {owes && sells && !s.voidRequest && (
-            <Section title={t('pos.take_payment', { amount: idr(s.totals.due) })}>
+            <Section title={t('pos.take_payment', { amount: money(s.totals.due) })}>
               <div className="flex flex-wrap gap-2">
                 {WAYS.map((w) => (
                   <Button key={w} size="lg" variant={w === 'cash' ? 'default' : 'outline'} onClick={() => setWay(w)}>
@@ -113,7 +113,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                     detail={<span className="tabular">{time(p.at, zone)}</span>}
                     end={
                       <>
-                        <span className="tabular font-bold">{idr(p.amount)}</span>
+                        <span className="tabular font-bold">{money(p.amount)}</span>
                         {can('tenders.verify') && owes && <Button onClick={() => setChecking(p.id)}>{t('pos.check_payment')}</Button>}
                         {sells && (
                           <Button
@@ -141,11 +141,11 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                   title={pick(l.title)}
                   detail={
                     <span className="tabular">
-                      {l.prepaid ? t('pos.from_package') : l.qty > 1 ? `${l.qty} × ${idr(l.unitPrice)}` : null}
-                      {l.discount > 0 && <span className="block">{t('pos.after_discount', { amount: idr(l.discount) })}</span>}
+                      {l.prepaid ? t('pos.from_package') : l.qty > 1 ? `${l.qty} × ${money(l.unitPrice)}` : null}
+                      {l.discount > 0 && <span className="block">{t('pos.after_discount', { amount: money(l.discount) })}</span>}
                     </span>
                   }
-                  end={<span className="tabular font-bold">{idr(l.net)}</span>}
+                  end={<span className="tabular font-bold">{money(l.net)}</span>}
                 />
               ))}
             </List>
@@ -161,7 +161,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                       <span className="tabular">
                         {date(p.at, zone, 'short')} {time(p.at, zone)}
                         {p.reference && <span className="block break-all">{t('pos.reference_is', { ref: p.reference })}</span>}
-                        {p.change !== null && p.change > 0 && <span className="block">{t('pos.change_was', { given: idr(p.given ?? 0), change: idr(p.change) })}</span>}
+                        {p.change !== null && p.change > 0 && <span className="block">{t('pos.change_was', { given: money(p.given ?? 0), change: money(p.change) })}</span>}
                       </span>
                     }
                     end={
@@ -171,7 +171,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                             {t('pos.disputed')}
                           </Badge>
                         )}
-                        <span className="tabular font-bold">{idr(p.amount)}</span>
+                        <span className="tabular font-bold">{money(p.amount)}</span>
                         {can('refunds.approve') && !['cash', 'credit'].includes(p.channel) && (
                           <Button variant="link" onClick={() => setDispute({ id: p.id, open: p.state !== 'disputed' })}>
                             {t(p.state === 'disputed' ? 'pos.dispute_close' : 'pos.dispute')}
@@ -188,7 +188,12 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
             <Section title={t('pos.credit_notes')}>
               <List>
                 {s.refunds.map((r) => (
-                  <Row key={r.id} title={r.number} detail={`${date(r.at, zone, 'short')} ${time(r.at, zone)}`} end={<span className="tabular font-bold">−{idr(r.amount)}</span>} />
+                  <Row
+                    key={r.id}
+                    title={r.number}
+                    detail={`${date(r.at, zone, 'short')} ${time(r.at, zone)}`}
+                    end={<span className="tabular font-bold">−{money(r.amount)}</span>}
+                  />
                 ))}
               </List>
             </Section>
@@ -201,7 +206,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                 </Button>
               }
             >
-              {t('pos.refund_pending', { amount: idr(pendingRefunds.reduce((a, r) => a + r.amount, 0)) })}
+              {t('pos.refund_pending', { amount: money(pendingRefunds.reduce((a, r) => a + r.amount, 0)) })}
             </Note>
           )}
         </div>
@@ -210,7 +215,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
             {t('pos.summary')}
           </h2>
           <Totals totals={s.totals} paid={s.totals.paid} promo={s.snapshot.promo} membership={s.snapshot.membership} />
-          {s.totals.refunded > 0 && <p className="mt-3 font-bold">{t('pos.refunded_total', { amount: idr(s.totals.refunded) })}</p>}
+          {s.totals.refunded > 0 && <p className="mt-3 font-bold">{t('pos.refunded_total', { amount: money(s.totals.refunded) })}</p>}
           {sells && (
             <div className="mt-5 grid gap-2">
               {(s.state === 'settled' || s.state === 'partially_paid') && s.totals.paid > s.totals.refunded && (

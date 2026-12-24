@@ -1,4 +1,4 @@
-import { toCsv, toLocal } from '@tbl/domain';
+import { toCsv, toDecimal, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need, staff } from '../../core/context.ts';
@@ -208,7 +208,8 @@ export function customRoutes(app: App): void {
           ['outlet', ...body.dimensions, ...body.measures, 'currency', 'time_zone', 'period_from', 'period_to', 'generated_at'],
           r.rows.map((x) => {
             const b = r.branches.find((y) => y.id === x.branchId);
-            return [name(x.branchId), ...x.keys, ...x.values, b?.currency ?? '', b?.time_zone ?? zones, body.from, body.to, made];
+            const values = x.values.map((v, i) => (v !== null && r.units[i] === 'money' && b ? toDecimal(v, b.currency) : v));
+            return [name(x.branchId), ...x.keys, ...values, b?.currency ?? '', b?.time_zone ?? zones, body.from, body.to, made];
           }),
         ),
       };

@@ -9,10 +9,10 @@ import { type Choice, type Form, freshKey, STAGES, stepsOf } from './data.ts';
 import { type Part, TwoLanguages } from './fields.tsx';
 
 export function useDifference() {
-  const { t, idr } = useI18n();
+  const { t, money } = useI18n();
   /** "+Rp50.000, +20 min" or "no extra cost". */
   return (o: Pick<Choice, 'priceDelta' | 'minutesDelta'>) =>
-    [o.priceDelta !== 0 && `${o.priceDelta > 0 ? '+' : '−'}${idr(Math.abs(o.priceDelta))}`, (o.minutesDelta ?? 0) > 0 && `+${duration(t, o.minutesDelta ?? 0)}`]
+    [o.priceDelta !== 0 && `${o.priceDelta > 0 ? '+' : '−'}${money(Math.abs(o.priceDelta))}`, (o.minutesDelta ?? 0) > 0 && `+${duration(t, o.minutesDelta ?? 0)}`]
       .filter(Boolean)
       .join(', ') || t('site.no_extra');
 }

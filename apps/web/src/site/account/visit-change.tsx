@@ -104,7 +104,7 @@ export function MoveVisit({
 
 /** What cancelling costs and gives back is shown first, with moving offered as the other way out. */
 export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { visit: ClientVisit; open: boolean; onClose(): void; onChanged(): void; onMove(): void }) {
-  const { t, idr, date, time } = useI18n();
+  const { t, money, date, time } = useI18n();
   const z = v.branch.timeZone;
   const { fee, refundable, withheld } = v.cancellation;
   const save = useAction({
@@ -144,9 +144,9 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
       <div className="grid gap-4">
         {save.error && <Failed error={save.error} />}
         <ul className="grid gap-2" aria-live="polite">
-          <li className="text-lg font-bold">{fee ? t('account.fee', { amount: idr(fee) }) : t('account.fee_none')}</li>
-          {refundable > 0 && <li>{t('account.refund', { amount: idr(refundable) })}</li>}
-          {withheld > 0 && <li>{t('account.withheld', { amount: idr(withheld) })}</li>}
+          <li className="text-lg font-bold">{fee ? t('account.fee', { amount: money(fee) }) : t('account.fee_none')}</li>
+          {refundable > 0 && <li>{t('account.refund', { amount: money(refundable) })}</li>}
+          {withheld > 0 && <li>{t('account.withheld', { amount: money(withheld) })}</li>}
         </ul>
         {v.canChange && (
           <Note
