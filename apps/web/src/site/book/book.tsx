@@ -107,7 +107,16 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
   const to = (next: Plan, at: (typeof STEPS)[number], opts: { replace?: boolean; held?: Held } = {}) => {
     const p = writePlan(next);
     if (at !== 'services') p.set('step', at);
-    go({ pathname: '/book', search: `?${p}` }, { replace: opts.replace ?? false, preventScrollReset: opts.replace ?? false, state: opts.held ? { held: opts.held } : null });
+    go(
+      { pathname: '/book', search: `?${p}` },
+      {
+        replace: opts.replace ?? false,
+        preventScrollReset: opts.replace ?? false,
+        state: opts.held ? { held: opts.held } : null,
+        // The address holds the choices. Applied at once, a quick second choice builds on the first instead of undoing it.
+        flushSync: true,
+      },
+    );
   };
 
   const times = useQuery({
