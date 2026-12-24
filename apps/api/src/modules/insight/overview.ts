@@ -6,6 +6,11 @@ import { getBranch } from '../branches.ts';
 import { addUp, type Sums } from './ledger-groups.ts';
 import { before, type Range, rangeOf, rangeQuery, ratio } from './range.ts';
 
+/*
+ * Conditions such as "state <> 'void'" and the full list of open states repeat the wording of a partial
+ * index. The database only uses such an index when the condition is written the same way.
+ */
+
 /** Events whose result is part of these figures. While one waits, the figures are not final. */
 export const LATE = "('visit.completed','invoice.paid','refund.settled')";
 
@@ -51,13 +56,13 @@ export function overviewRoutes(app: App): void {
             FROM visits WHERE branch_id = ${b.id} AND starts > ${ctx.now} AND state = 'confirmed'`,
         sql`SELECT COUNT(*) AS n, COALESCE(SUM(i.total - i.prepaid - (SELECT COALESCE(SUM(amount),0) FROM tenders t WHERE t.invoice_id = i.id AND t.state IN ('verified','disputed'))
               - (SELECT COALESCE(SUM(amount),0) FROM deposit_events d WHERE d.invoice_id = i.id AND d.kind = 'applied')),0) AS amount
-            FROM invoices i WHERE i.branch_id = ${b.id} AND i.state IN ('issued','partially_paid')`,
+            FROM invoices i WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') AND i.state <> 'draft'`,
         sql`SELECT COALESCE(SUM(e.credit) - SUM(e.debit),0) AS amount FROM entries e JOIN journals j ON j.id = e.journal_id WHERE e.account = '2100' AND j.branch_id = ${b.id} AND j.posted = 1`,
         sql`SELECT
               (SELECT COUNT(*) FROM outbox WHERE branch_id = ${b.id} AND state IN ('pending','leased','dead') AND topic IN ('visit.completed','invoice.paid','refund.settled')) AS events,
               (SELECT MIN(created_at) FROM outbox WHERE branch_id = ${b.id} AND state IN ('pending','leased','dead') AND topic IN ('visit.completed','invoice.paid','refund.settled')) AS since,
-              (SELECT COUNT(*) FROM visits v WHERE v.branch_id = ${b.id} AND v.completed_at >= ${r.start} AND v.completed_at < ${r.end} AND v.source <> 'corrective' AND v.quote_total > 0
-                AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state NOT IN ('draft','void'))) AS unbilled,
+              (SELECT COUNT(*) FROM visits v WHERE v.branch_id = ${b.id} AND v.state = 'completed' AND v.billed = 0 AND v.completed_at >= ${r.start} AND v.completed_at < ${r.end}
+                AND v.source <> 'corrective' AND v.quote_total > 0) AS unbilled,
               (SELECT COUNT(*) FROM tenders WHERE branch_id = ${b.id} AND state = 'pending') AS unverified,
               (SELECT COUNT(*) FROM invoices i WHERE i.branch_id = ${b.id} AND i.business_date BETWEEN ${r.from} AND ${r.to} AND i.state IN ('issued','partially_paid','settled') AND i.total > 0
                 AND NOT EXISTS (SELECT 1 FROM journals j WHERE j.source_type = 'invoice' AND j.source_id = i.id AND j.posted = 1)) AS unposted,
@@ -138,10 +143,14 @@ export function overviewRoutes(app: App): void {
         [
           'unbilled',
           'reports.sales',
-          sql`SELECT COUNT(*) AS n, MIN(completed_at) AS since FROM visits v WHERE v.branch_id = ${b} AND v.completed_at > ${ctx.now - 60 * 86_400} AND v.completed_at < ${ctx.now - 3600} AND v.source <> 'corrective' AND v.quote_total > 0
-            AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state NOT IN ('draft','void'))`,
+          sql`SELECT COUNT(*) AS n, MIN(completed_at) AS since FROM visits v WHERE v.branch_id = ${b} AND v.state = 'completed' AND v.billed = 0
+            AND v.completed_at > ${ctx.now - 60 * 86_400} AND v.completed_at < ${ctx.now - 3600} AND v.source <> 'corrective' AND v.quote_total > 0`,
         ],
-        ['unpaid', 'reports.sales', sql`SELECT COUNT(*) AS n, MIN(issued_at) AS since FROM invoices WHERE branch_id = ${b} AND state IN ('issued','partially_paid')`],
+        [
+          'unpaid',
+          'reports.sales',
+          sql`SELECT COUNT(*) AS n, MIN(issued_at) AS since FROM invoices WHERE branch_id = ${b} AND state IN ('draft','issued','partially_paid') AND state <> 'draft'`,
+        ],
         ['unverified', 'tenders.verify', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM tenders WHERE branch_id = ${b} AND state = 'pending'`],
         ['reviews', 'reviews.moderate', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM reviews WHERE branch_id = ${b} AND state = 'pending' AND private = 0`],
         [

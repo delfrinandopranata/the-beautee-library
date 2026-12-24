@@ -20,7 +20,7 @@ const clock = (time: string) => {
 const b = (path: string) => url(w, path);
 const board = async () => ok(await w.manager.get(b(`day/${today}`)));
 const open = (list: { key: string; count: number }[]) => list.filter((c) => c.count > 0).map((c) => c.key);
-const seat = (id: string, c: Client, visit: { visitId: string; code: string }): Booked => ({
+const seat = (c: Client, visit: { visitId: string; code: string }): Booked => ({
   id: visit.visitId,
   code: visit.code,
   client: c,
@@ -29,8 +29,7 @@ const seat = (id: string, c: Client, visit: { visitId: string; code: string }): 
 });
 /** Clean every unit that waits for it, the way the floor does. */
 async function reset() {
-  for (const r of ok(await w.rani.get(b('resets'))).open)
-    ok(await w.rani.post(b(`resets/${r.id}`), { done: r.tasks.map((t: any) => t.id) }));
+  for (const r of ok(await w.rani.get(b('resets'))).open) ok(await w.rani.post(b(`resets/${r.id}`), { done: r.tasks.map((t: any) => t.id) }));
 }
 /** Bill a finished visit at the desk. */
 async function bill(visitId: string, change: object = {}) {
@@ -68,13 +67,13 @@ describe('TBL-098 a full day at the salon', () => {
       'confirmed',
     );
     expect(ok(await c.get('/v1/visit-link')).state).toBe('confirmed');
-    visits.colour = seat('colour', c, r);
+    visits.colour = seat(c, r);
   });
 
   it('books three more by phone', async () => {
     visits.cut = await booked(w, at(0, '09:00'), [pick(w.service.cut, w.staff.mira)]);
     visits.missed = await booked(w, at(0, '10:30'), [pick(w.service.cut, w.staff.mira)]);
-    visits.called = await booked(w, at(0, '16:00'), [pick(w.service.cut, w.staff.mira)]);
+    visits.called = await booked(w, at(0, '16:45'), [pick(w.service.cut, w.staff.mira)]);
   });
 
   it('09:00 serves the first guest, sells a serum and takes cash with a tip', async () => {
@@ -98,7 +97,7 @@ describe('TBL-098 a full day at the salon', () => {
     const c = await guest();
     const s = ok(await w.desk.post(b(`queue/${t.id}/start`), { selections: [pick(w.service.cut)], termsExplained: true }));
     c.visitToken = s.token;
-    const v = seat('walkIn', c, s);
+    const v = seat(c, s);
     visits.walkIn = v;
     const work = ok(await w.rani.get(v.care));
     ok(await w.rani.post(`${v.care}/start`, { version: work.version }));
@@ -115,14 +114,19 @@ describe('TBL-098 a full day at the salon', () => {
     expect(r.state).toBe('no_show');
   });
 
-  it('12:55 serves the deposit guest and only asks for the rest', async () => {
+  it('12:55 serves the deposit guest, who changes stylist halfway, and only asks for the rest', async () => {
     clock('12:55');
     await reset();
     const v = visits.colour as Booked;
     clock('13:00');
-    await begin(w, w.rani, v);
+    const s = await begin(w, w.rani, v);
+    clock('13:30');
+    ok(await w.rani.post(`${v.care}/handoff`, { itemId: s.items[0].id, fromStaffId: w.staff.rani, toStaffId: w.staff.mira, note: 'Bilas jam 14.00' }));
+    expect((await w.rani.get(v.care)).status).toBe(404);
+    const day = ok(await w.mira.get(b('my-day'))).visits.find((x: any) => x.id === v.id);
+    expect(day.handover).toEqual([{ from: 'Rani', note: 'Bilas jam 14.00' }]);
     clock('14:30');
-    await finish(w.rani, v);
+    await finish(w.mira, v);
     sales.colour = await bill(v.id);
     expect((await sale(w, sales.colour)).totals).toMatchObject({ total: 300_000, due: 150_000 });
     await payWith(w, sales.colour, 'card', 'APPR-9');
@@ -135,7 +139,7 @@ describe('TBL-098 a full day at the salon', () => {
     const seen = ok(await w.desk.get(b(`visits/${v.id}`)));
     ok(await w.desk.post(b(`visits/${v.id}/close`), { reason: 'client', version: seen.version, acceptFee: seen.outcomes.client.fee }));
     const free = ok(await (await guest()).ask('/v1/availability', { branchId: w.branch, selections: [pick(w.service.cut, w.staff.mira)], date: today }));
-    expect(free.slots.map((s: any) => s.start)).toContain(at(0, '16:00') >= now() + 7200 ? at(0, '16:00') : free.slots[0]?.start);
+    expect(free.slots.map((s: any) => s.start)).toContain(at(0, '16:45'));
   });
 
   it('18:00 names what is still open, and closes once it is settled', async () => {

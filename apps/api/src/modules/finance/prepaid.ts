@@ -120,7 +120,7 @@ export function prepaidRoutes(app: App): void {
         status: 201,
         body: { ok: true },
         write: [
-          guard('invoice_issued', sql`NOT EXISTS (SELECT 1 FROM invoices WHERE visit_id = ${v.id} AND state NOT IN ('draft','void'))`),
+          guard('invoice_issued', sql`NOT EXISTS (SELECT 1 FROM invoices WHERE visit_id = ${v.id} AND state <> 'void' AND state <> 'draft')`),
           guard('package_reserved', sql`NOT EXISTS (SELECT 1 FROM package_uses WHERE item_id = ${item.id} AND state <> 'released')`),
           ...reserveWrites(ctx, v.id, item.id, body.packageId),
         ],

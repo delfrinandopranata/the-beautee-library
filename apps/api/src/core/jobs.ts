@@ -3,7 +3,7 @@ import { newId } from './crypto.ts';
 import { Db, type Guard, json, type SqlValue, type Statement, sql } from './db.ts';
 import { databaseCode } from './errors.ts';
 import { log } from './log.ts';
-import { count, DAILY_LIMITS, takeUsage } from './usage.ts';
+import { count, countUse, DEFER_AT, pressure, storageUsed, takeUsage } from './usage.ts';
 
 export interface OutboxEvent {
   id: string;
@@ -99,21 +99,10 @@ export async function dispatch(ctx: Ctx, limit = BATCH): Promise<number> {
   return rows.length;
 }
 
-/** Share of the tightest daily allowance already used, from 0 to 1. */
-export async function pressure(ctx: Ctx): Promise<number> {
-  const day = new Date(ctx.now * 1000).toISOString().slice(0, 10);
-  const rows = await ctx.db.all<{ metric: string; value: number }>(sql`SELECT metric, value FROM usage_daily WHERE day = ${day}`);
-  let worst = 0;
-  for (const r of rows) {
-    const limit = DAILY_LIMITS[r.metric as keyof typeof DAILY_LIMITS];
-    if (limit) worst = Math.max(worst, r.value / limit);
-  }
-  return worst;
-}
+// Seconds between runs of a schedule such as "*/5 * * * *".
+const cadence = (cron: string): number => Number(/^\*\/(\d+) /.exec(cron)?.[1] ?? 5) * 60;
 
-export const DEFER_AT = 0.85;
-
-export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknown>): void }, at: number): Promise<void> {
+export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknown>): void }, at: number, cron = '*/5 * * * *'): Promise<void> {
   const ctx: Ctx = {
     env,
     db: new Db(env.DB),
@@ -128,10 +117,12 @@ export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknow
   };
   const tight = (await pressure(ctx)) >= DEFER_AT;
   if (tight) log('warn', 'allowance_low', { requestId: ctx.requestId });
+  if (storageUsed(ctx) >= DEFER_AT) log('warn', 'storage_low', { requestId: ctx.requestId, bytes: ctx.db.usage.size });
   await dispatch(ctx);
-  // One job per tick keeps each run inside the CPU allowance. All of them come round in turn.
+  // One job per tick keeps each run inside the CPU allowance. All of them come round in turn,
+  // whatever the schedule of this environment is.
   const eligible = jobs.filter((j) => j.essential || !tight);
-  const job = eligible[Math.floor(at / 300) % Math.max(1, eligible.length)];
+  const job = eligible[Math.floor(at / cadence(cron)) % Math.max(1, eligible.length)];
   if (job) {
     try {
       await job.run(ctx);
@@ -140,9 +131,7 @@ export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknow
     }
   }
   count(ctx, 'cron');
-  count(ctx, 'requests');
-  count(ctx, 'd1_read', ctx.db.usage.read);
-  count(ctx, 'd1_written', ctx.db.usage.written);
+  countUse(ctx);
   await ctx.db.write(takeUsage());
 }
 

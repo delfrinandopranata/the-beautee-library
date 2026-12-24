@@ -34,15 +34,15 @@ export function dayRoutes(app: App): void {
       const [rows, items, units, notes, roster] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.starts, v.ends, v.version, v.client_id, v.request_note, v.started_at, c.name AS client,
               (SELECT COUNT(*) FROM visit_changes g WHERE g.visit_id = v.id AND g.state = 'proposed') AS offers,
-              (SELECT s.name_id FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) AS stage_id,
-              (SELECT s.name_en FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) AS stage_en
+              CASE WHEN v.state = 'in_service' THEN (SELECT s.name_id FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) END AS stage_id,
+              CASE WHEN v.state = 'in_service' THEN (SELECT s.name_en FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) END AS stage_en
             FROM visits v LEFT JOIN clients c ON c.id = v.client_id
-            WHERE v.branch_id = ${b.id} AND v.starts >= ${start - 43_200} AND v.starts < ${end} AND v.ends > ${start} AND v.state IN ('confirmed','arrived','in_service','completed')
-              AND EXISTS (SELECT 1 FROM visit_items i WHERE i.visit_id = v.id AND i.staff_id = ${me}) ORDER BY v.starts LIMIT 60`,
+            WHERE v.id IN (SELECT i.visit_id FROM visit_items i WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end + 43_200})
+              AND +v.branch_id = ${b.id} AND +v.starts >= ${start - 43_200} AND +v.starts < ${end} AND v.ends > ${start} AND +v.state IN ('confirmed','arrived','in_service','completed') LIMIT 60`,
         sql`SELECT i.visit_id, i.title_id, i.title_en, i.starts, i.ends FROM visit_items i JOIN visits v ON v.id = i.visit_id
             WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} AND v.branch_id = ${b.id} AND v.state IN ('confirmed','arrived','in_service','completed') ORDER BY i.starts LIMIT 200`,
-        sql`SELECT DISTINCT c.visit_id, r.name, r.kind FROM visit_items i JOIN claims c ON c.visit_id = i.visit_id JOIN resources r ON r.id = c.resource_id AND r.kind <> 'person'
-            WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} ORDER BY r.kind, r.name LIMIT 300`,
+        sql`SELECT c.visit_id, r.name, r.kind FROM visit_items i JOIN visits v ON v.id = i.visit_id AND v.ends > ${start} CROSS JOIN claims c ON c.visit_id = v.id JOIN resources r ON r.id = c.resource_id AND r.kind <> 'person'
+            WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} LIMIT 300`,
         sql`SELECT h.visit_id, h.note, s.name FROM stage_handoffs h JOIN visit_items i ON i.id = h.item_id AND i.staff_id = ${me} LEFT JOIN staff s ON s.id = h.from_staff_id WHERE h.to_staff_id = ${me} AND h.at > ${start - 86_400 * 14} AND h.note <> '' ORDER BY h.at LIMIT 50`,
         sql`SELECT kind, starts, ends FROM roster_exceptions WHERE branch_id = ${b.id} AND staff_id = ${me} AND date = ${date}
             UNION ALL SELECT kind, starts, ends FROM roster_rules WHERE branch_id = ${b.id} AND staff_id = ${me} AND weekday = ${weekday(date)} AND valid_from <= ${date} AND (valid_to IS NULL OR valid_to >= ${date})
@@ -59,6 +59,9 @@ export function dayRoutes(app: App): void {
         { visit_id: string; note: string; name: string | null }[],
         { kind: string; starts: number; ends: number }[],
       ];
+      // Sorted here because the database counts every row it sorts as read once more.
+      rows.sort((a, z) => a.starts - z.starts);
+      units.sort((a, z) => a.kind.localeCompare(z.kind) || a.name.localeCompare(z.name));
       const active = rows.filter((v) => v.state !== 'completed');
       const ready = await readinessFor(ctx, active);
       const span = (r: { starts: number; ends: number }) => ({ start: toInstant(date, r.starts, b.time_zone), end: toInstant(date, r.ends, b.time_zone) });
@@ -78,7 +81,7 @@ export function dayRoutes(app: App): void {
             starts: own[0]?.starts ?? v.starts,
             ends: Math.max(...own.map((i) => i.ends), own[0]?.ends ?? v.ends),
             services: own.map((i) => ({ id: i.title_id, en: i.title_en })),
-            units: units.filter((u) => u.visit_id === v.id).map((u) => u.name),
+            units: [...new Set(units.filter((u) => u.visit_id === v.id).map((u) => u.name))],
             requestNote: v.request_note,
             handover: notes.filter((n) => n.visit_id === v.id).map((n) => ({ from: n.name, note: n.note })),
             stage: v.stage_id ? { id: v.stage_id, en: v.stage_en ?? '' } : null,
@@ -121,7 +124,7 @@ export function dayRoutes(app: App): void {
           sql`SELECT MIN(c.starts) AS at FROM visit_items i JOIN claims c ON c.resource_id = i.staff_id JOIN visits w ON w.id = c.visit_id AND w.state IN ('confirmed','arrived')
               WHERE i.visit_id = ${v.id} AND c.visit_id <> ${v.id} AND c.starts >= ${v.starts} AND c.ends > ${ctx.now}`,
           sql`SELECT o.reason, o.at, u.name AS person FROM start_overrides o LEFT JOIN users u ON o.actor = 'staff:' || u.id WHERE o.visit_id = ${v.id} ORDER BY o.at DESC LIMIT 5`,
-          sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId FROM staff_skills k JOIN staff s ON s.id = k.staff_id AND s.status = 'active' JOIN visit_items i ON i.service_id = k.service_id AND i.visit_id = ${v.id}
+          sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId FROM staff_skills k JOIN staff s ON s.id = k.staff_id AND s.status = 'active' JOIN visit_items i ON +i.service_id = k.service_id AND i.visit_id = ${v.id}
               WHERE k.branch_id = ${v.branch_id} AND k.valid_from <= date(${v.starts}, 'unixepoch') AND (k.valid_to IS NULL OR k.valid_to >= date(${v.starts}, 'unixepoch')) ORDER BY s.name LIMIT 100`,
         ]),
       ]);

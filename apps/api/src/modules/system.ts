@@ -10,8 +10,12 @@ export function systemRoutes(app: App): void {
     summary: 'Whether the API and its database answer. Contains no private data',
     access: 'public',
     handler: async (ctx) => {
-      const row = await ctx.db.one<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recovery_drills'`);
-      return { ok: row !== null, environment: ctx.env.ENVIRONMENT, release: ctx.env.RELEASE };
+      // Listing the schema would read hundreds of rows on every check. A missing table fails the query instead.
+      const ok = await ctx.db.all(sql`SELECT 1 FROM recovery_drills LIMIT 1`).then(
+        () => true,
+        () => false,
+      );
+      return { ok, environment: ctx.env.ENVIRONMENT, release: ctx.env.RELEASE };
     },
   });
 

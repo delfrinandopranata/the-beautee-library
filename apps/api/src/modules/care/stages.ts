@@ -120,10 +120,14 @@ export function stageRoutes(app: App): void {
           // Someone may still be in the chair, and an early start must not take time that belongs to another guest.
           guard(
             'unit_in_use',
-            sql`NOT EXISTS (SELECT 1 FROM claims c JOIN resources r ON r.id = c.resource_id AND r.kind IN ('chair','room','station')
-                JOIN claims o ON o.resource_id = c.resource_id AND o.visit_id <> c.visit_id AND o.starts <= ${Math.max(ctx.now, v.starts)}
-                JOIN visits w ON w.id = o.visit_id
-              WHERE c.visit_id = ${v.id} AND (w.state = 'in_service' OR (w.state IN ('confirmed','arrived') AND o.starts < ${v.starts} AND o.ends > ${ctx.now})))`,
+            // Two questions, because only the second has a time limit: guests in service first, then claims that are not over yet.
+            sql`NOT EXISTS (SELECT 1 FROM visits w CROSS JOIN claims o ON o.visit_id = w.id AND o.starts <= ${Math.max(ctx.now, v.starts)}
+                JOIN claims c ON c.visit_id = ${v.id} AND +c.resource_id = o.resource_id JOIN resources r ON r.id = o.resource_id AND r.kind IN ('chair','room','station')
+              WHERE w.state = 'in_service' AND w.id <> ${v.id})
+              AND NOT EXISTS (SELECT 1 FROM claims c JOIN resources r ON r.id = c.resource_id AND r.kind IN ('chair','room','station')
+                CROSS JOIN claims o ON o.resource_id = c.resource_id AND o.visit_id <> c.visit_id AND o.ends > ${ctx.now} AND o.starts < ${v.starts}
+                JOIN visits w ON w.id = o.visit_id AND w.state IN ('confirmed','arrived')
+              WHERE c.visit_id = ${v.id})`,
           ),
           sql`UPDATE visits SET state = 'in_service', started_at = ${ctx.now}, version = version + 1 WHERE id = ${v.id}`,
           carryOffers(v.id),
