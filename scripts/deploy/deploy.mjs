@@ -125,7 +125,7 @@ const failure = await smoke(url, sha);
 if (failure) {
   stop(
     `${failure}\nThe new version is live. To return to the previous code, run:\n` +
-      `  pnpm --filter ./apps/api exec wrangler rollback --env ${target}\n` +
+      `  pnpm --filter ./apps/api exec wrangler rollback ${worker.join(' ')}\n` +
       'This leaves the database as it is. Do not restore an older database over live sales.',
   );
 }
