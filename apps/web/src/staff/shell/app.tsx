@@ -1,0 +1,200 @@
+import { LogOut, Menu as MenuIcon, ShieldCheck } from 'lucide-react';
+import { Suspense, useEffect, useState } from 'react';
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
+import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
+import { Badge, Button, Empty, Failed, Loading, Menu, MenuItem, MenuLabel, Select, Sheet } from '@/components/ui';
+import { cn } from '@/lib/cn';
+import { useI18n } from '@/lib/i18n';
+import { useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { GROUPS, type StaffRoute, staffRoutes } from '../routes.tsx';
+import { Bell } from './bell.tsx';
+import { IdleLock } from './lock.tsx';
+
+type NavRoute = StaffRoute & { nav: NonNullable<StaffRoute['nav']> };
+
+export default function StaffApp() {
+  const { session, loading, failed, branch, can, refresh } = useSession();
+  const { t } = useI18n();
+  const { pathname } = useLocation();
+  if (loading)
+    return (
+      <div className="p-6">
+        <Loading />
+      </div>
+    );
+  if (!session)
+    return (
+      <div className="mx-auto max-w-xl p-6">
+        <Failed error={failed} onRetry={refresh} />
+      </div>
+    );
+  if (session.setupNeeded) return <Navigate to="/setup" replace />;
+  if (session.user?.kind !== 'staff') return <Navigate to={`/team/login?next=${encodeURIComponent(pathname)}`} replace />;
+  if (!branch)
+    return (
+      <Frame nav={[]}>
+        <Empty title={t('staff.no_access')}>{t('staff.no_access_hint')}</Empty>
+      </Frame>
+    );
+  const open = staffRoutes.filter((r) => r.permissions.some(can));
+  const nav = open.filter((r): r is NavRoute => Boolean(r.nav)).sort((a, b) => GROUPS.indexOf(a.nav.group) - GROUPS.indexOf(b.nav.group) || a.nav.order - b.nav.order);
+  return (
+    <IdleLock>
+      <Frame nav={nav}>
+        <Suspense fallback={<Loading />}>
+          {/* A new outlet starts every page afresh. */}
+          <Routes key={branch.id}>
+            <Route index element={nav[0] ? <Navigate to={nav[0].path} replace /> : <Empty title={t('staff.no_access')}>{t('staff.no_access_hint')}</Empty>} />
+            {open.map((r) => (
+              <Route key={r.path} path={r.path} element={<r.component />} />
+            ))}
+            <Route path="*" element={<Empty title={t('staff.not_here')}>{t('staff.not_here_hint')}</Empty>} />
+          </Routes>
+        </Suspense>
+      </Frame>
+    </IdleLock>
+  );
+}
+
+function Groups({ nav, onPick }: { nav: NavRoute[]; onPick?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t('common.menu')} className="grid gap-5">
+      {GROUPS.filter((g) => nav.some((r) => r.nav.group === g)).map((g) => (
+        <div key={g}>
+          <p className="mb-1 px-3 font-serif text-lg font-bold text-muted-foreground">{t(`staff.group.${g}`)}</p>
+          <ul>
+            {nav
+              .filter((r) => r.nav.group === g)
+              .map(({ path, nav: { icon: Icon, label } }) => (
+                <li key={path}>
+                  <NavLink
+                    to={`/team/${path}`}
+                    {...(onPick ? { onClick: onPick } : {})}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex min-h-11 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-secondary hover:text-foreground',
+                        isActive && 'bg-secondary font-bold text-foreground',
+                      )
+                    }
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden /> {t(label)}
+                  </NavLink>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function OutletPicker() {
+  const { session, branch, setBranch } = useSession();
+  const { t } = useI18n();
+  const all = session?.branches ?? [];
+  if (all.length < 2) return <p className="truncate font-bold">{branch?.name}</p>;
+  return (
+    <Select aria-label={t('common.outlet')} value={branch?.id ?? ''} onChange={(e) => setBranch(e.target.value)} className="max-w-56 font-bold">
+      {all.map((b) => (
+        <option key={b.id} value={b.id}>
+          {b.name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }) {
+  const { t } = useI18n();
+  const { session, refresh } = useSession();
+  const [more, setMore] = useState(false);
+  const { pathname } = useLocation();
+  const logout = useAction({ success: null, onDone: refresh });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts at the top
+  useEffect(() => scrollTo(0, 0), [pathname]);
+  const bar = nav.slice(0, 4);
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+      <SkipLink />
+      <aside className="no-print sticky top-0 hidden h-dvh overflow-y-auto border-r border-border bg-card px-3 py-5 lg:block">
+        <Link to="/team" className="mb-6 block px-3">
+          <Wordmark />
+        </Link>
+        <Groups nav={nav} />
+      </aside>
+      <div className="flex min-w-0 flex-col">
+        <StatusStrip />
+        <header className="no-print sticky top-0 z-20 border-b border-border bg-background pt-safe">
+          <div className="flex min-h-16 items-center justify-between gap-3 px-4 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <OutletPicker />
+              {session && session.environment !== 'production' && <Badge tone="attention">{session.environment}</Badge>}
+            </div>
+            <div className="flex items-center">
+              <Bell />
+              <Preferences />
+              <Menu
+                trigger={
+                  <Button variant="ghost" className="max-w-40">
+                    <span className="truncate">{session?.user?.name}</span>
+                  </Button>
+                }
+              >
+                <MenuLabel>{session?.user?.name}</MenuLabel>
+                <MenuItem asChild>
+                  <Link to="/team/security">
+                    <ShieldCheck aria-hidden /> {t('staff.security')}
+                  </Link>
+                </MenuItem>
+                <MenuItem onSelect={() => logout.run({ path: '/v1/auth/logout' })}>
+                  <LogOut aria-hidden /> {t('staff.sign_out')}
+                </MenuItem>
+              </Menu>
+            </div>
+          </div>
+        </header>
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 outline-none lg:px-8 lg:pb-12">
+          {children}
+        </main>
+        {nav.length > 0 && (
+          <nav
+            aria-label={t('staff.quick')}
+            className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden [body:has([data-dock])_&]:hidden"
+          >
+            <ul className="grid grid-flow-col auto-cols-fr">
+              {bar.map(({ path, nav: { icon: Icon, label } }) => (
+                <li key={path} className="min-w-0">
+                  <NavLink
+                    to={`/team/${path}`}
+                    className={({ isActive }) =>
+                      cn('flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm text-muted-foreground', isActive && 'font-bold text-foreground')
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span className={cn('rounded-full px-3 py-0.5', isActive && 'bg-secondary')}>
+                          <Icon className="size-5" aria-hidden />
+                        </span>
+                        <span className="max-w-full truncate px-1">{t(label)}</span>
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={() => setMore(true)} className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-sm text-muted-foreground">
+                  <MenuIcon className="size-6" aria-hidden /> {t('common.menu')}
+                </button>
+              </li>
+            </ul>
+          </nav>
+        )}
+      </div>
+      <Sheet open={more} onOpenChange={setMore} title={t('common.menu')}>
+        <Groups nav={nav} onPick={() => setMore(false)} />
+      </Sheet>
+    </div>
+  );
+}

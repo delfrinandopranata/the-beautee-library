@@ -1,0 +1,226 @@
+import type { Hono } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { z } from 'zod';
+import { assertSameOrigin, issueGuest, resolveActor, rotateSession } from './auth.ts';
+import { type Command, fingerprint, runCommand } from './command.ts';
+import type { Ctx, Locale } from './context.ts';
+import { newId, safeEqual } from './crypto.ts';
+import { Db } from './db.ts';
+import { ApiError, databaseCode } from './errors.ts';
+import { log } from './log.ts';
+import { recordUsage } from './usage.ts';
+
+export type App = Hono<{ Bindings: Env }>;
+export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+type Shape = z.ZodType;
+
+interface RouteBase<P extends Shape, Q extends Shape, B extends Shape> {
+  path: string;
+  summary: string;
+  tag: string;
+  params?: P;
+  query?: Q;
+  body?: B;
+  /** Who may call this. The handler still checks outlet, assignment and ownership. */
+  access: 'public' | 'guest' | 'client' | 'staff' | 'signed-in';
+}
+
+interface Input<P extends Shape, Q extends Shape, B extends Shape> {
+  params: z.output<P>;
+  query: z.output<Q>;
+  body: z.output<B>;
+}
+
+export interface ReadRoute<P extends Shape, Q extends Shape, B extends Shape> extends RouteBase<P, Q, B> {
+  /** Seconds a shared cache may keep this. Only for published content. */
+  cache?: number;
+  /** A read that takes a body, such as an availability search. */
+  post?: boolean;
+  handler: (ctx: Ctx, input: Input<P, Q, B>) => Promise<unknown>;
+}
+
+export interface WriteRoute<P extends Shape, Q extends Shape, B extends Shape> extends RouteBase<P, Q, B> {
+  method?: Exclude<Method, 'get'>;
+  handler: (ctx: Ctx, input: Input<P, Q, B>) => Promise<Command>;
+}
+
+export interface RouteDoc {
+  method: Method;
+  path: string;
+  summary: string;
+  tag: string;
+  access: string;
+  write: boolean;
+  params?: Shape;
+  query?: Shape;
+  body?: Shape;
+}
+
+export const routes: RouteDoc[] = [];
+const MAX_BODY = 256 * 1024;
+
+export async function makeContext(env: Env, req: Request, exec: { waitUntil(p: Promise<unknown>): void }, headers: [string, string][]): Promise<Ctx> {
+  const now = Math.floor(Date.now() / 1000);
+  const db = new Db(env.DB);
+  const requestId = newId('req');
+  const resolved = await resolveActor(db, env, req, now);
+  const wanted = req.headers.get('X-Locale') ?? req.headers.get('Accept-Language') ?? '';
+  const ctx: Ctx = {
+    env,
+    db,
+    actor: resolved.actor,
+    requestId,
+    locale: (/^en\b/i.test(wanted) ? 'en' : 'id') satisfies Locale,
+    now,
+    ip: req.headers.get('CF-Connecting-IP') ?? '0.0.0.0',
+    req,
+    setHeader: (n, v) => headers.push([n, v]),
+    defer: (p) => exec.waitUntil(p),
+  };
+  if (resolved.rotate) await rotateSession(ctx);
+  return ctx;
+}
+
+function respond(status: ContentfulStatusCode, body: unknown, ctxId: string, headers: [string, string][]): Response {
+  const h = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Request-Id': ctxId,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
+  for (const [n, v] of headers) n === 'Set-Cookie' ? h.append(n, v) : h.set(n, v);
+  return new Response(JSON.stringify(body), { status, headers: h });
+}
+
+async function readBody(req: Request): Promise<unknown> {
+  if (!req.headers.get('Content-Type')?.startsWith('application/json')) throw new ApiError(415, 'json_required');
+  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY) throw new ApiError(413, 'too_large');
+  const text = await req.text();
+  if (text.length > MAX_BODY) throw new ApiError(413, 'too_large');
+  try {
+    return JSON.parse(text || '{}');
+  } catch {
+    throw new ApiError(400, 'invalid_json');
+  }
+}
+
+function parse<T extends Shape>(schema: T | undefined, value: unknown): z.output<T> {
+  if (!schema) return {} as z.output<T>;
+  const r = schema.safeParse(value);
+  if (!r.success) {
+    throw new ApiError(422, 'invalid_input', {
+      fields: r.error.issues.slice(0, 20).map((i) => ({ path: i.path.join('.'), problem: i.message })),
+    });
+  }
+  return r.data;
+}
+
+function checkAccess(ctx: Ctx, access: RouteBase<Shape, Shape, Shape>['access']): void {
+  const kind = ctx.actor.kind;
+  if (access === 'public' || access === 'guest') return;
+  if (access === 'signed-in' ? kind === 'staff' || kind === 'client' : kind === access) return;
+  throw new ApiError(401, 'sign_in_required');
+}
+
+/** Failures answer with a stable code and a request id. Internal messages stay in the log. */
+export function failure(error: unknown, requestId: string, headers: [string, string][] = []): Response {
+  if (error instanceof ApiError) {
+    return respond(error.status, { code: error.code, requestId, ...(error.details ? { details: error.details } : {}) }, requestId, headers);
+  }
+  const text = error instanceof Error ? error.message : String(error);
+  const code = databaseCode(error);
+  if (code) return respond(409, { code, requestId }, requestId, headers);
+  const busy = /overloaded|too many requests|network connection lost|reset|storage operation|limit/i.test(text);
+  log('error', busy ? 'temporarily_unavailable' : 'internal_error', {
+    requestId,
+    name: error instanceof Error ? error.name : 'unknown',
+    // SQL text has placeholders only, but anything that might echo values is cut.
+    message: text.replace(/'[^']*'/g, "'…'").slice(0, 300),
+  });
+  return respond(busy ? 503 : 500, { code: busy ? 'temporarily_unavailable' : 'internal_error', requestId }, requestId, headers);
+}
+
+type AnyInput = Input<Shape, Shape, Shape>;
+
+function mount(
+  app: App,
+  method: Method,
+  spec: RouteBase<Shape, Shape, Shape>,
+  write: boolean,
+  run: (ctx: Ctx, input: AnyInput) => Promise<{ status: ContentfulStatusCode; body: unknown; replayed?: boolean }>,
+  cache?: number,
+): void {
+  routes.push({ method, path: spec.path, summary: spec.summary, tag: spec.tag, access: spec.access, write, params: spec.params, query: spec.query, body: spec.body });
+  app.on(method.toUpperCase(), spec.path, async (c) => {
+    const headers: [string, string][] = [];
+    let ctx: Ctx | null = null;
+    const started = Date.now();
+    let response: Response;
+    try {
+      ctx = await makeContext(c.env, c.req.raw, c.executionCtx, headers);
+      if (method !== 'get') {
+        assertSameOrigin(c.req.raw);
+        const sent = c.req.header('X-CSRF-Token') ?? '';
+        if (!ctx.actor.csrf || !(await safeEqual(sent, ctx.actor.csrf))) throw new ApiError(403, 'bad_csrf');
+      }
+      checkAccess(ctx, spec.access);
+      const input: AnyInput = {
+        params: parse(spec.params, c.req.param()),
+        query: parse(spec.query, c.req.query()),
+        body: method === 'get' ? {} : parse(spec.body, await readBody(c.req.raw)),
+      };
+      const out = await run(ctx, input);
+      if (cache !== undefined) headers.push(['Cache-Control', `public, max-age=${cache}`], ['Vary', 'X-Locale']);
+      if (out.replayed) headers.push(['Idempotent-Replay', 'true']);
+      // A handler may answer with a file or an image.
+      response = out.body instanceof Response ? out.body : respond(out.status, out.body, ctx.requestId, headers);
+    } catch (error) {
+      response = failure(error, ctx?.requestId ?? newId('req'), headers);
+    }
+    if (ctx) recordUsage(ctx, spec.path, response.status, Date.now() - started);
+    return response;
+  });
+}
+
+export function read<P extends Shape = z.ZodObject, Q extends Shape = z.ZodObject, B extends Shape = z.ZodObject>(app: App, spec: ReadRoute<P, Q, B>): void {
+  mount(
+    app,
+    spec.post ? 'post' : 'get',
+    spec,
+    false,
+    async (ctx, input) => ({
+      status: 200,
+      body: await spec.handler(ctx, input as Input<P, Q, B>),
+    }),
+    spec.cache,
+  );
+}
+
+export function write<P extends Shape = z.ZodObject, Q extends Shape = z.ZodObject, B extends Shape = z.ZodObject>(app: App, spec: WriteRoute<P, Q, B>): void {
+  const method = spec.method ?? 'post';
+  mount(app, method, spec, true, async (ctx, input) => {
+    const key = ctx.req.headers.get('Idempotency-Key') ?? '';
+    if (!/^[\w-]{8,100}$/.test(key)) throw new ApiError(400, 'idempotency_key_required');
+    const print = await fingerprint(method, new URL(ctx.req.url).pathname, input.body);
+    return runCommand(ctx, key, print, () => spec.handler(ctx, input as Input<P, Q, B>));
+  });
+}
+
+export { issueGuest };
+
+export const id = z
+  .string()
+  .min(3)
+  .max(80)
+  .regex(/^[\w-]+$/);
+export const text = (max: number) => z.string().trim().max(max);
+export const required = (max: number) => z.string().trim().min(1).max(max);
+export const money = z.number().int().min(0).max(1_000_000_000);
+export const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const instant = z.number().int().min(0).max(9_999_999_999);
+export const minuteOfDay = z.number().int().min(0).max(1440);
+export const version = z.number().int().min(1);
+export const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
+export const page = z.object({ cursor: z.string().max(200).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
+export const obj = z.strictObject;

@@ -1,0 +1,28 @@
+{
+  "name": "the-beautee-library",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm --filter @tbl/web build && pnpm --filter @tbl/api build",
+    "typecheck": "pnpm -r typecheck && tsc -p tests",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "pnpm lint && pnpm typecheck && node tools/progress.mjs --check",
+    "test": "pnpm test:reference && node --test scripts/*.test.mjs && pnpm -r test",
+    "test:reference": "node --test reference/tests/*.test.mjs",
+    "e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "guard:env": "node scripts/guard-env.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "otpauth": "9.6.0",
+    "typescript": "7.1.2"
+  }
+}

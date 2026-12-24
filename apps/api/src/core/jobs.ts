@@ -1,0 +1,152 @@
+import type { Ctx } from './context.ts';
+import { newId } from './crypto.ts';
+import { Db, type Guard, json, type SqlValue, type Statement, sql } from './db.ts';
+import { databaseCode } from './errors.ts';
+import { log } from './log.ts';
+import { count, DAILY_LIMITS, takeUsage } from './usage.ts';
+
+export interface OutboxEvent {
+  id: string;
+  topic: string;
+  branchId: string | null;
+  payload: Record<string, SqlValue>;
+  requestId: string;
+  attempts: number;
+}
+
+/** What to do with an event. Consent and state are checked again here, at the moment of delivery. */
+export type Delivery = { write: (Statement | Guard)[]; deliveryId?: string } | { suppress: string };
+
+export type Handler = (ctx: Ctx, event: OutboxEvent) => Promise<Delivery>;
+
+const handlers = new Map<string, Handler[]>();
+const jobs: { name: string; essential: boolean; run: (ctx: Ctx) => Promise<void> }[] = [];
+
+/** Several areas may react to one event. Their writes commit together, once. */
+export function onEvent(topic: string, handler: Handler): void {
+  handlers.set(topic, [...(handlers.get(topic) ?? []), handler]);
+}
+
+async function deliver(ctx: Ctx, event: OutboxEvent): Promise<Delivery> {
+  const results: Delivery[] = [];
+  for (const handler of handlers.get(event.topic) ?? []) results.push(await handler(ctx, event));
+  const done = results.filter((r) => 'write' in r);
+  if (done.length) return { write: done.flatMap((r) => r.write) };
+  return results.find((r) => 'suppress' in r) ?? { suppress: 'no_handler' };
+}
+
+/** A bounded periodic task. Nonessential ones pause when the daily allowance runs low. */
+export function every(name: string, essential: boolean, run: (ctx: Ctx) => Promise<void>): void {
+  jobs.push({ name, essential, run });
+}
+
+export const MAX_ATTEMPTS = 6;
+const LEASE = 120;
+const BATCH = 15;
+
+interface Row {
+  id: string;
+  topic: string;
+  branch_id: string | null;
+  payload: string;
+  request_id: string;
+  attempts: number;
+}
+
+/**
+ * Lease a short batch, deliver each event and record the result in the same transaction as the
+ * delivery itself. A crash leaves the lease to expire, after which the event is tried again.
+ */
+export async function dispatch(ctx: Ctx, limit = BATCH): Promise<number> {
+  const worker = newId('run');
+  const rows = await ctx.db.all<Row>(sql`
+    UPDATE outbox SET state = 'leased', lease_by = ${worker}, lease_until = ${ctx.now + LEASE}, attempts = attempts + 1
+    WHERE id IN (
+      SELECT id FROM outbox WHERE (state = 'pending' AND due_at <= ${ctx.now}) OR (state = 'leased' AND lease_until < ${ctx.now})
+      ORDER BY due_at LIMIT ${limit}
+    ) RETURNING id, topic, branch_id, payload, request_id, attempts`);
+  for (const row of rows) {
+    const mine = { code: 'lease_lost', check: sql`EXISTS (SELECT 1 FROM outbox WHERE id = ${row.id} AND lease_by = ${worker} AND state = 'leased')` };
+    try {
+      if (row.attempts > MAX_ATTEMPTS) throw new Error('attempts_exhausted');
+      const result = await deliver(ctx, {
+        id: row.id,
+        topic: row.topic,
+        branchId: row.branch_id,
+        payload: json(row.payload, {}),
+        requestId: row.request_id,
+        attempts: row.attempts,
+      });
+      if ('suppress' in result) {
+        await ctx.db.write([mine, sql`UPDATE outbox SET state = 'suppressed', last_error = ${result.suppress}, done_at = ${ctx.now}, lease_by = NULL WHERE id = ${row.id}`]);
+      } else {
+        await ctx.db.write([
+          mine,
+          ...result.write,
+          sql`UPDATE outbox SET state = 'sent', delivery_id = ${result.deliveryId ?? row.id}, done_at = ${ctx.now}, lease_by = NULL, last_error = NULL WHERE id = ${row.id}`,
+        ]);
+      }
+    } catch (error) {
+      const dead = row.attempts >= MAX_ATTEMPTS;
+      const reason = databaseCode(error) ?? (error instanceof Error ? error.name : 'unknown');
+      const delay = Math.min(3600, 60 * 2 ** row.attempts);
+      log(dead ? 'error' : 'warn', dead ? 'event_dead' : 'event_retry', { eventId: row.id, topic: row.topic, requestId: row.request_id, attempts: row.attempts, reason });
+      await ctx.db.write([
+        sql`UPDATE outbox SET state = ${dead ? 'dead' : 'pending'}, last_error = ${reason}, due_at = ${ctx.now + delay}, lease_by = NULL, done_at = ${dead ? ctx.now : null} WHERE id = ${row.id} AND lease_by = ${worker}`,
+      ]);
+    }
+  }
+  return rows.length;
+}
+
+/** Share of the tightest daily allowance already used, from 0 to 1. */
+export async function pressure(ctx: Ctx): Promise<number> {
+  const day = new Date(ctx.now * 1000).toISOString().slice(0, 10);
+  const rows = await ctx.db.all<{ metric: string; value: number }>(sql`SELECT metric, value FROM usage_daily WHERE day = ${day}`);
+  let worst = 0;
+  for (const r of rows) {
+    const limit = DAILY_LIMITS[r.metric as keyof typeof DAILY_LIMITS];
+    if (limit) worst = Math.max(worst, r.value / limit);
+  }
+  return worst;
+}
+
+export const DEFER_AT = 0.85;
+
+export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknown>): void }, at: number): Promise<void> {
+  const ctx: Ctx = {
+    env,
+    db: new Db(env.DB),
+    actor: { kind: 'system', id: 'system', csrf: '' },
+    requestId: newId('job'),
+    locale: 'id',
+    now: at,
+    ip: '',
+    req: new Request('https://internal/cron'),
+    setHeader: () => {},
+    defer: (p) => exec.waitUntil(p),
+  };
+  const tight = (await pressure(ctx)) >= DEFER_AT;
+  if (tight) log('warn', 'allowance_low', { requestId: ctx.requestId });
+  await dispatch(ctx);
+  // One job per tick keeps each run inside the CPU allowance. All of them come round in turn.
+  const eligible = jobs.filter((j) => j.essential || !tight);
+  const job = eligible[Math.floor(at / 300) % Math.max(1, eligible.length)];
+  if (job) {
+    try {
+      await job.run(ctx);
+    } catch (error) {
+      log('error', 'job_failed', { job: job.name, requestId: ctx.requestId, reason: databaseCode(error) ?? (error instanceof Error ? error.name : 'unknown') });
+    }
+  }
+  count(ctx, 'cron');
+  count(ctx, 'requests');
+  count(ctx, 'd1_read', ctx.db.usage.read);
+  count(ctx, 'd1_written', ctx.db.usage.written);
+  await ctx.db.write(takeUsage());
+}
+
+/** Run every job once. Used by tests and by the operator console. */
+export async function runAllJobs(ctx: Ctx): Promise<void> {
+  for (const j of jobs) await j.run(ctx);
+}
