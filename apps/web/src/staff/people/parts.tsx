@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Field, Input, Note } from '@/components/ui';
 import { type Bilingual, useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 
 export const ROLES = ['owner', 'manager', 'reception', 'practitioner', 'stock', 'finance'] as const;
 export type Role = (typeof ROLES)[number];
@@ -171,5 +171,21 @@ export function TimeInput({ label, value, onValue, end }: { label: string; value
         }}
       />
     </Field>
+  );
+}
+
+/** Roles in words, with the outlet they count for. */
+export function Roles({ grants }: { grants: Grant[] }) {
+  const { t } = useI18n();
+  const { session } = useSession();
+  if (grants.length === 0) return <>{t('people.no_roles')}</>;
+  return (
+    <>
+      {grants
+        .map((g) =>
+          g.branchId ? t('people.role_in', { role: t(`people.role.${g.role}`), outlet: session?.branches.find((b) => b.id === g.branchId)?.name ?? '' }) : t('people.role.owner'),
+        )
+        .join(', ')}
+    </>
   );
 }

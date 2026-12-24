@@ -1,7 +1,7 @@
 import { dayBounds, isLocalDate, place, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
-import { type Ctx, need, needAnywhere, staff } from '../../core/context.ts';
+import { type Ctx, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, databaseCode, forbidden, invalid, notFound } from '../../core/errors.ts';
@@ -48,17 +48,18 @@ function mayEnd(ctx: Ctx, grants: readonly Grant[], outlets: readonly string[]):
   if (!grants.length && outlets.some((o) => !permits(mine, 'staff.manage', o))) throw forbidden();
 }
 
-const lastOwner = () => guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`);
+export const lastOwner = () => guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`);
 
-/** Close an account now. Names, visits and everything they recorded stay as they are. */
-function endAccount(ctx: Ctx, userId: string): (Statement | Guard)[] {
+/** Close accounts now. Names, visits and everything they recorded stay as they are. */
+export function endAccounts(ctx: Ctx, userIds: readonly string[]): Statement[] {
+  const ids = JSON.stringify(userIds);
   return [
-    sql`UPDATE users SET status = 'ended' WHERE id = ${userId}`,
-    sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE user_id = ${userId} AND revoked_at IS NULL`,
-    sql`UPDATE invites SET revoked_at = ${ctx.now} WHERE (user_id = ${userId} OR handle = (SELECT handle FROM users WHERE id = ${userId})) AND used_at IS NULL AND revoked_at IS NULL`,
-    lastOwner(),
+    sql`UPDATE users SET status = 'ended' WHERE id IN (SELECT value FROM json_each(${ids}))`,
+    sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE user_id IN (SELECT value FROM json_each(${ids})) AND revoked_at IS NULL`,
+    sql`UPDATE invites SET revoked_at = ${ctx.now} WHERE (user_id IN (SELECT value FROM json_each(${ids})) OR handle IN (SELECT handle FROM users WHERE id IN (SELECT value FROM json_each(${ids})))) AND used_at IS NULL AND revoked_at IS NULL`,
   ];
 }
+const endAccount = (ctx: Ctx, userId: string): (Statement | Guard)[] => [...endAccounts(ctx, [userId]), lastOwner()];
 
 function endPerson(ctx: Ctx, staffId: string, userId: string | null): (Statement | Guard)[] {
   return [
@@ -322,22 +323,6 @@ export function lifecycleRoutes(app: App): void {
         events: [visitEvent('visit.staff_changed', v, v.version + 1)],
         replan: true,
         audit: { action: 'visit.reassign', target: v.id, branchId: v.branch_id, detail: { from: params.staffId, to: body.toStaffId } },
-      };
-    },
-  });
-
-  read(app, {
-    path: '/v1/access/review',
-    tag: 'access',
-    summary: 'Accounts worth a second look: unused for a month, or roles without a place on the team list',
-    access: 'staff',
-    handler: async (ctx) => {
-      needAnywhere(ctx, 'access.manage');
-      need(ctx, 'access.manage', null);
-      return {
-        unused: await ctx.db.all(sql`SELECT u.id, u.name, (SELECT MAX(seen_at) FROM sessions WHERE user_id = u.id) AS seenAt FROM users u
-          WHERE u.kind = 'staff' AND u.status = 'active' AND u.created_at < ${ctx.now - 30 * 86_400}
-            AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = u.id AND seen_at > ${ctx.now - 30 * 86_400}) ORDER BY u.name LIMIT 100`),
       };
     },
   });
