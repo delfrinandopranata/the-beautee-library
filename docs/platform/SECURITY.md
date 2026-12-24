@@ -17,3 +17,15 @@ Use a vetted identity library, staff MFA, secure cookies, CSRF defenses, bounded
 Test every write with the wrong branch and role. Test stale grants, duplicate callbacks, changed request keys, refund races, offboarded staff and opt-out during a queued send. Keep sensitive data out of screenshots and exported evidence.
 
 Consult [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) and [file upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html). Have the owner confirm local retention, data handling, consumer terms and financial practices before collecting live records.
+
+The [threat model](THREAT-MODEL.md) names each threat, its control and the test that proves it.
+
+Refused requests (401, 403, 423, 429) are logged as `request_refused` with the request id, code, route pattern and account id.
+The log never holds the address itself, a body or a name.
+
+## What an untrusted change can reach
+
+CI runs with read access to the code and no deploy secrets, so a pull request cannot read any. The connected Cloudflare build
+deploys only from one branch, to the test site and its own database. `scripts/deploy/deploy.mjs` refuses an
+environment that shares a database with another one. A migration that fails stops the deploy before any code is uploaded
+(`scripts/recovery.test.mjs`).

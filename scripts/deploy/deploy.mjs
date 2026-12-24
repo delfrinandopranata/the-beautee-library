@@ -107,7 +107,7 @@ try {
   console.error(listed.stderr);
   stop(error.message);
 }
-const { upload, problem } = planSecrets(existing, process.env.SETUP_TOKEN, () => randomBytes(32).toString('base64url'));
+const { upload, problem } = planSecrets(existing, process.env.SETUP_TOKEN, () => randomBytes(32).toString('base64url'), process.env.SESSION_PEPPER);
 if (problem) stop(problem);
 const secretsFile = join(scratch, 'secrets.json');
 writeFileSync(secretsFile, JSON.stringify(upload), { mode: 0o600 });

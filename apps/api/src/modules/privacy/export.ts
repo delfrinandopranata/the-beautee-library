@@ -3,7 +3,7 @@ import { json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { notFound } from '../../core/errors.ts';
 
 /** This client and every record that was merged into theirs. */
-export const mine = (clientId: string): Statement => sql`SELECT ${clientId} AS id UNION SELECT from_client_id FROM client_merges WHERE into_client_id = ${clientId}`;
+export const mine = (clientId: string): Statement => sql`SELECT ${clientId} AS id UNION SELECT id FROM clients WHERE merged_into = ${clientId}`;
 
 type Row = Record<string, SqlValue>;
 const LIMIT = 1000;

@@ -16,4 +16,4 @@ Record the commit, Worker version, migration IDs, outlet and release authority. 
 
 ## Rollback
 
-Pause intake on unauthorized access, lost confirmed visits, unexplained financial imbalance or recurring failed payments. Preserve orders and pending payment IDs. Restore compatible application code. Never overwrite newer live sales by blindly restoring an older database. Recover into a separate database, reconcile post-recovery events and record reviewer, start, end, data gap and action taken. Verify the same acceptance flow again. Assign the owner the final backup custody and recovery contacts.
+Pause intake on unauthorized access, lost confirmed visits, unexplained financial imbalance or recurring failed payments. Preserve orders and pending payment IDs. Restore compatible application code. Never overwrite newer live sales by blindly restoring an older database. Recover into a separate database, reconcile post-recovery events and record reviewer, start, end, data gap and action taken. Verify the same acceptance flow again. Assign the owner the final backup custody and recovery contacts. Follow [backup and recovery](RECOVERY.md) for the commands.

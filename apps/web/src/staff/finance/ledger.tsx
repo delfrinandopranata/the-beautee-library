@@ -213,7 +213,7 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
                   j.reversed ? (
                     <Badge>{t('fin.reversed')}</Badge>
                   ) : (
-                    j.sourceType === 'manual' &&
+                    ['manual', 'expense'].includes(j.sourceType) &&
                     can('ledger.manage') && (
                       <Button variant="link" onClick={() => setReverse(j)}>
                         {t('fin.reverse')}

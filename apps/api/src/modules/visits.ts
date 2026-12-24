@@ -85,6 +85,13 @@ export async function depositHeld(ctx: Ctx, visitId: string): Promise<number> {
   return row?.held ?? 0;
 }
 
+/** The balance above still holds when the batch commits. Money can arrive without a new version of the visit. */
+export const heldGuard = (visitId: string, held: number): Guard =>
+  guard(
+    'stale_version',
+    sql`(SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) FROM deposit_events WHERE visit_id = ${visitId}) = ${held}`,
+  );
+
 export async function newLink(ctx: Ctx, visit: { id: string; ends: number }, revokeOld: boolean): Promise<{ token: string; write: Statement[] }> {
   const token = randomToken();
   return {
@@ -222,6 +229,7 @@ export async function closeVisit(
     events: [visitEvent(to === 'no_show' ? 'visit.no_show' : 'visit.cancelled', v, v.version + 1, { by: how.reason, starts: v.starts })],
     write: [
       guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${how.version}`),
+      heldGuard(v.id, held),
       sql`UPDATE visits SET state = ${to}, closed_at = ${ctx.now}, close_reason = ${how.reason}, version = version + 1 WHERE id = ${v.id}`,
       ...deposit('released', outcome.refundable),
       ...deposit('withheld', outcome.withheld),

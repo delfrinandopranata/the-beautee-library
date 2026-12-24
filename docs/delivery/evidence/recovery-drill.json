@@ -1,16 +1,16 @@
 {
   "kind": "Local recovery drill with generated test data. Not a restore of a deployed database.",
-  "startedAt": "2026-12-24T20:14:00.197Z",
-  "finishedAt": "2026-12-24T20:14:12.552Z",
+  "startedAt": "2026-12-24T20:37:59.877Z",
+  "finishedAt": "2026-12-24T20:38:10.477Z",
   "passed": true,
   "elapsedSeconds": {
-    "export": 2.2,
-    "restore": 4.7,
+    "export": 1.6,
+    "restore": 4.1,
     "compare": 0,
-    "startAndTryApp": 5.4,
-    "recoveryTotal": 10.1
+    "startAndTryApp": 4.9,
+    "recoveryTotal": 9
   },
-  "exportBytes": 270668,
+  "exportBytes": 271706,
   "checks": {
     "bookings": true,
     "claims": true,
@@ -19,6 +19,13 @@
     "journals": true,
     "relations": true,
     "protections": true
+  },
+  "wrong": {
+    "bookings": [],
+    "claims": [],
+    "deposits": [],
+    "journals": [],
+    "relations": []
   },
   "source": {
     "visits": 5,
@@ -47,7 +54,7 @@
     "triggers": 66
   },
   "tables": 132,
-  "rows": 640,
+  "rows": 644,
   "different": [],
   "missing": [],
   "guards": {

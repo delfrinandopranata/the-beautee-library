@@ -25,22 +25,26 @@ interface Person {
   status: 'active' | 'ended';
   last_day: string | null;
   grants: string;
+  outlets: string;
 }
 
 async function getPerson(ctx: Ctx, branchId: string, staffId: string): Promise<Person> {
   const row = await ctx.db.one<Person>(sql`
     SELECT s.id, s.name, s.user_id, s.status, s.last_day,
-      (SELECT json_group_array(json_object('role', role, 'branchId', branch_id)) FROM grants WHERE user_id = s.user_id) AS grants
+      (SELECT json_group_array(json_object('role', role, 'branchId', branch_id)) FROM grants WHERE user_id = s.user_id) AS grants,
+      (SELECT json_group_array(branch_id) FROM assignments WHERE resource_id = s.id AND active = 1) AS outlets
     FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${branchId} WHERE s.id = ${staffId}`);
   if (!row) throw notFound();
   return row;
 }
 
 /** Managers may end front-line access in outlets they run. Anything wider is for the owner. */
-function mayEnd(ctx: Ctx, grants: readonly Grant[]): void {
+function mayEnd(ctx: Ctx, grants: readonly Grant[], outlets: readonly string[]): void {
   const mine = staff(ctx).grants;
   if (permits(mine, 'access.manage', null)) return;
   for (const g of grants) if (['owner', 'manager', 'finance'].includes(g.role) || !permits(mine, 'staff.manage', g.branchId)) throw forbidden();
+  // Without an account there are no roles to go by, so the outlets they work in decide.
+  if (!grants.length && outlets.some((o) => !permits(mine, 'staff.manage', o))) throw forbidden();
 }
 
 const lastOwner = () => guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`);
@@ -104,7 +108,7 @@ export function lifecycleRoutes(app: App): void {
       if (!isLocalDate(body.lastDay)) throw invalid('invalid_date');
       const [b, p] = await Promise.all([getBranch(ctx, params.branchId), getPerson(ctx, params.branchId, params.id)]);
       if (p.user_id === actor.userId) throw conflict('needs_other_person');
-      mayEnd(ctx, json<Grant[]>(p.grants, []));
+      mayEnd(ctx, json<Grant[]>(p.grants, []), json<string[]>(p.outlets, []));
       if (p.status !== 'active') throw conflict('already_ended');
       const today = toLocal(ctx.now, b.time_zone).date;
       const now = body.now || body.lastDay < today;
@@ -147,7 +151,7 @@ export function lifecycleRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'staff.manage', params.branchId);
       const p = await getPerson(ctx, params.branchId, params.id);
-      mayEnd(ctx, json<Grant[]>(p.grants, []));
+      mayEnd(ctx, json<Grant[]>(p.grants, []), json<string[]>(p.outlets, []));
       if (p.status === 'active' && !p.last_day) throw conflict('not_leaving');
       const back = p.status === 'ended';
       return {

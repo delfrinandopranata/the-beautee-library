@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Field, Input, Loaded, Note } from '@/components/ui';
-import { get } from '@/lib/api';
+import { Badge, Button, Failed, Field, Input, Loaded, Note } from '@/components/ui';
+import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { RecoveryCodes } from '../access/parts.tsx';
+import { Authenticator, RecoveryCodes, useTotpSecret } from '../access/parts.tsx';
 import { List, Row, Section } from '../stock/parts.tsx';
 
 interface Device {
@@ -102,6 +102,7 @@ export default function Security() {
         </Loaded>
       </Section>
       <NewCodes onCodes={setCodes} />
+      <NewAuthenticator onCodes={setCodes} />
       <Section title={t('people.password')}>
         <Note>{t('people.password_hint')}</Note>
       </Section>
@@ -137,5 +138,55 @@ function NewCodes({ onCodes }: { onCodes(codes: string[]): void }) {
         </Button>
       </form>
     </Section>
+  );
+}
+
+/** Moving to another phone. The old authenticator or a recovery code proves who is asking. */
+function NewAuthenticator({ onCodes }: { onCodes(codes: string[]): void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <Section title={t('staff.new_authenticator')} hint={t('people.authenticator_hint')}>
+      {open ? (
+        <ReplaceForm onCodes={onCodes} />
+      ) : (
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          {t('people.change_authenticator')}
+        </Button>
+      )}
+    </Section>
+  );
+}
+
+function ReplaceForm({ onCodes }: { onCodes(codes: string[]): void }) {
+  const { t } = useI18n();
+  const { session } = useSession();
+  const secret = useTotpSecret();
+  const [second, setSecond] = useState('');
+  const [totpCode, setCode] = useState('');
+  const save = useAction<{ recoveryCodes: string[] }>({ refresh: [['my-sessions']], success: null, quiet: true, onDone: (r) => onCodes(r.recoveryCodes) });
+  const failed = (code: string) => save.error instanceof ApiFailure && save.error.code === code;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.run({ path: '/v1/me/authenticator', body: { second: second.trim(), totpSecret: secret, totpCode } });
+  };
+  return (
+    <form onSubmit={submit} className="grid max-w-xl gap-5">
+      {save.error && !failed('bad_totp') && !failed('bad_second_factor') ? <Failed error={save.error} /> : null}
+      <Field label={t('people.old_code')} hint={t('staff.code_hint')} error={failed('bad_second_factor') ? t('error.bad_second_factor') : undefined}>
+        <Input autoComplete="off" required maxLength={20} value={second} onChange={(e) => setSecond(e.target.value)} />
+      </Field>
+      <Authenticator
+        handle={session?.user?.name ?? ''}
+        salon={session?.salon ?? ''}
+        secret={secret}
+        code={totpCode}
+        onCode={setCode}
+        error={failed('bad_totp') ? t('error.bad_totp') : undefined}
+      />
+      <Button type="submit" busy={save.busy}>
+        {t('staff.connect_authenticator')}
+      </Button>
+    </form>
   );
 }

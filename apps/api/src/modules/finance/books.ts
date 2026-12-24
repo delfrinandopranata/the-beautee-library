@@ -7,7 +7,7 @@ import { guard, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, lazy, localDate, money, obj, read, required, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { branchParams, itemParams, outlet } from './common.ts';
+import { branchParams, itemParams, outlet, periodGuard } from './common.ts';
 import { journalWrites, reverseWrites } from './ledger.ts';
 
 const month = lazy(() => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/));
@@ -158,7 +158,7 @@ export function bookRoutes(app: App): void {
       return {
         status: 201,
         body: { id: sourceId },
-        write: statements,
+        write: [periodGuard(params.branchId, body.date), ...statements],
         audit: { action: 'ledger.manual', target: sourceId, branchId: params.branchId, detail: { amount: debit, date: body.date } },
       };
     },
@@ -167,7 +167,7 @@ export function bookRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/journals/:id/reverse',
     tag: 'ledger',
-    summary: 'Undo a manual journal with an equal and opposite one. Sales and refunds are corrected where they were made',
+    summary: 'Undo a manual journal or an approved expense with an equal and opposite one. Sales and refunds are corrected where they were made',
     access: 'staff',
     params: itemParams,
     body: () => obj({ reason: required(300) }),
@@ -176,7 +176,7 @@ export function bookRoutes(app: App): void {
       const j = await ctx.db.one<{ source_type: string; source_id: string }>(
         sql`SELECT source_type, source_id FROM journals WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
       );
-      if (j?.source_type !== 'manual') throw conflict('reverse_at_source');
+      if (!j || !['manual', 'expense'].includes(j.source_type)) throw conflict('reverse_at_source');
       const { date } = await outlet(ctx, params.branchId);
       return {
         status: 201,

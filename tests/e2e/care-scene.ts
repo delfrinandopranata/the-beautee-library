@@ -18,6 +18,9 @@ export interface Colleague {
   staffId: string;
   name: string;
   api: Visitor;
+  /** The authenticator, and the code that accepting the invitation used up. */
+  secret: string;
+  used: string;
 }
 /** A practitioner of our own with every skill and a chair, so these tests never compete with others for time. */
 export async function colleague(name: string): Promise<Colleague> {
@@ -31,9 +34,10 @@ export async function colleague(name: string): Promise<Colleague> {
   const { token } = await owner.post('/v1/access/invites', { handle, name, roles: [{ role: 'practitioner', branchId: branch }], staffId });
   const api = await new Visitor(BASE).open();
   const secret = newSecret();
-  await api.post('/v1/auth/invite/accept', { token, name, proof: await proof(api, handle, PASSWORD), totpSecret: secret, totpCode: code(secret), locale: 'en' });
+  const used = code(secret);
+  await api.post('/v1/auth/invite/accept', { token, name, proof: await proof(api, handle, PASSWORD), totpSecret: secret, totpCode: used, locale: 'en' });
   await api.open();
-  return { staffId, name, api };
+  return { staffId, name, api, secret, used };
 }
 /** Use the app as this person, in English. */
 export async function enter(page: Page, who: Visitor) {

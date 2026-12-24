@@ -89,7 +89,13 @@ export function caseRoutes(app: App): void {
         today,
         timeZone: b.time_zone,
         manage,
-        cases: rows.map((r) => ({ ...r, redo: r.redo === 1, overdue: query.state === 'active' && r.dueOn !== null && r.dueOn < today })),
+        // Private feedback is for the people who moderate reviews. The desk learns that there is a complaint.
+        cases: rows.map((r) => ({
+          ...r,
+          summary: manage || r.origin !== 'review' ? r.summary : '',
+          redo: r.redo === 1,
+          overdue: query.state === 'active' && r.dueOn !== null && r.dueOn < today,
+        })),
         people: manage ? await resolvers(ctx, params.branchId) : [],
       };
     },

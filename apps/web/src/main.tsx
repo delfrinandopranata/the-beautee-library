@@ -16,8 +16,7 @@ const queries = new QueryClient({
       staleTime: 20_000,
       gcTime: 5 * 60_000,
       // Answers such as "not allowed" will not change by asking again.
-      // One 401 may only mean that a request beside this one just renewed the session.
-      retry: (n, e) => e instanceof ApiFailure && (e.status === 401 ? n < 1 : n < 2 && (e.status === 0 || e.status >= 500)),
+      retry: (n, e) => n < 2 && e instanceof ApiFailure && (e.status === 0 || e.status >= 500),
     },
     mutations: { networkMode: 'always' },
   },
