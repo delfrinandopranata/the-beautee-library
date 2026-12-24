@@ -114,6 +114,7 @@ export function VisitView({
             )}
           </Note>
         )}
+        {v.state === 'expired' && v.deposit.claimedAt && <Note tone="attention">{t('account.deposit_late')}</Note>}
         {fresh && <NewLink token={fresh} />}
         <section className={over ? 'grid gap-1 text-muted-foreground' : 'grid gap-1'}>
           <p className={over ? 'font-serif text-3xl font-bold line-through decoration-2' : 'font-serif text-3xl font-bold'}>{date(v.starts, z, 'full')}</p>

@@ -66,6 +66,7 @@ describe('TBL-062 a transfer the client says they sent', () => {
     expect(ended.map((x: any) => x.id)).not.toContain(silent.id);
     expect(ended.find((x: any) => x.id === v.id)).toMatchObject({ required: 150_000, received: 0, claimedAt: expect.any(Number) });
     expect((await say(silent.client, silent.id)).body.code).toBe('hold_ended');
+    expect(ok(await v.client.get(`/v1/visits/${v.id}`))).toMatchObject({ state: 'expired', deposit: { claimedAt: expect.any(Number) } });
     expect(ok(await verify(v.id, 'BCA-C3')).outcome).toBe('review');
     expect((await queue()).claimed.map((x: any) => x.id)).not.toContain(v.id);
   });

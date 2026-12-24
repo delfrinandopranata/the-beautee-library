@@ -76,6 +76,8 @@ export const account = define({
     'account.deposit_sent_done': 'Salon sudah diberi tahu.',
     'account.deposit_claimed':
       'Anda memberi tahu salon pukul {time} bahwa deposit sudah ditransfer. Salon masih memeriksanya di rekening. Kunjungan belum terkonfirmasi sampai uangnya terlihat.',
+    'account.deposit_late':
+      'Anda memberi tahu salon bahwa deposit sudah ditransfer, tetapi jadwal ini sudah tidak ditahan. Hubungi salon agar uangnya dicek, lalu dipakai untuk kunjungan lain atau dikembalikan.',
     'account.deposit_received': 'Deposit diterima: {amount}',
     'account.map': 'Buka peta',
     'account.whatsapp': 'WhatsApp salon',
@@ -283,6 +285,8 @@ export const account = define({
     'account.deposit_sent_done': 'The salon has been told.',
     'account.deposit_claimed':
       'You told the salon at {time} that the deposit was sent. The salon is still checking the bank account. The visit is not confirmed until the money is seen.',
+    'account.deposit_late':
+      'You told the salon the deposit was sent, but this time is no longer held. Contact the salon so they can find the money and use it for another visit or give it back.',
     'account.deposit_received': 'Deposit received: {amount}',
     'account.map': 'Open the map',
     'account.whatsapp': 'WhatsApp the salon',
