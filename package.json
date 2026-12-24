@@ -16,7 +16,7 @@
     "test:reference": "node --test reference/tests/*.test.mjs",
     "e2e": "playwright test --config tests/e2e/playwright.config.ts",
     "gallery": "pnpm --filter @tbl/web exec vite --open /gallery/index.html",
-    "baselines": "pnpm e2e layout --project=desktop && pnpm e2e gallery --project=desktop --update-snapshots changed",
+    "baselines": "pnpm e2e layout --project=desktop && pnpm e2e gallery --project=desktop --update-snapshots all",
     "guard:env": "node scripts/guard-env.mjs"
   },
   "devDependencies": {
