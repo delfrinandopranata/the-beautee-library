@@ -107,8 +107,12 @@ export function currencyRoutes(app: App): void {
         ...done,
         write: [
           guard('currency_in_use', plain(RECORDED.map((t) => `NOT EXISTS (SELECT 1 FROM ${t})`).join(' AND '))),
-          // Someone may be saving a price at this moment.
-          guard('stale_version', sql`(SELECT COUNT(*) FROM service_versions) = ${versions.length} AND (SELECT currency FROM branches LIMIT 1) = ${now}`),
+          // Someone may be saving or publishing a price at this moment. A draft that was published in between would keep its old unit.
+          guard(
+            'stale_version',
+            sql`(SELECT COUNT(*) FROM service_versions) = ${versions.length} AND (SELECT COUNT(*) FROM service_versions WHERE state = 'published') = ${published.length}
+              AND (SELECT currency FROM branches LIMIT 1) = ${now}`,
+          ),
           plain(`UPDATE service_options SET price_delta = ${scaled('price_delta')} WHERE service_version_id IN (SELECT id FROM service_versions WHERE state = 'draft')`),
           plain(`UPDATE service_versions SET price_min = ${scaled('price_min')}, price_max = ${scaled('price_max')} WHERE state = 'draft'`),
           {

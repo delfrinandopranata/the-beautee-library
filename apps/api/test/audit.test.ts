@@ -45,6 +45,14 @@ describe('TBL-009 the change history', () => {
     expect(wide.map((e: any) => e.action)).not.toContain('visit.create');
   });
 
+  it('leaves the amount of earnings and manual entries to those who keep the books', async () => {
+    const add = await w.owner.post(`/v1/branches/${w.branch}/earnings/adjust`, { staffId: w.staff.rani, amount: 75_000, note: 'Training day' });
+    expect(add.status, JSON.stringify(add.body)).toBe(201);
+    const seen = async (c: Client) => (await list(c, '&subject=money')).body.entries.find((e: any) => e.action === 'payout.adjust');
+    expect(await seen(w.manager)).toMatchObject({ who: 'owner', amount: null });
+    expect(await seen(w.owner)).toMatchObject({ amount: 75_000 });
+  });
+
   it('does not link to a visit or client of another outlet', async () => {
     const far = await member('far', [{ role: 'manager', branchId: w.other }]);
     await sql(
