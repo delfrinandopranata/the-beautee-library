@@ -15,3 +15,4 @@ private-exports/
 # kept outside the public repository
 assets/images/salon.png
 *.tsbuildinfo
+worker-configuration.d.ts

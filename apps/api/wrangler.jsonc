@@ -1,0 +1,59 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "beautee-library-local",
+  "main": "src/index.ts",
+  "send_metrics": false,
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } },
+  // Static files are served without invoking the Worker. Only the API and server-rendered SEO routes run code.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/s/*", "/sitemap.xml", "/robots.txt"]
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "ENVIRONMENT": "local", "RELEASE": "dev" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "beautee-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/data/migrations"
+    }
+  ],
+  // Private photos stay off until an owner approves protected storage. Only local development binds a bucket.
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "beautee-local-photos" }],
+  "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
+  "env": {
+    "preview": {
+      "name": "beautee-library-preview",
+      "vars": { "ENVIRONMENT": "preview", "RELEASE": "preview" },
+      "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
+      "triggers": { "crons": ["*/30 * * * *"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "beautee-preview",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "../../packages/data/migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "beautee-library",
+      "vars": { "ENVIRONMENT": "production", "RELEASE": "production" },
+      "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
+      "triggers": { "crons": ["*/5 * * * *"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "beautee-production",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "../../packages/data/migrations"
+        }
+      ]
+    }
+  }
+}

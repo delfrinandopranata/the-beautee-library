@@ -1,0 +1,22 @@
+import { Hono } from 'hono';
+import { newId } from './core/crypto.ts';
+import { ApiError } from './core/errors.ts';
+import { type App, failure } from './core/router.ts';
+import { authRoutes } from './modules/auth.ts';
+import { bookingRoutes } from './modules/booking.ts';
+import { branchRoutes } from './modules/branches.ts';
+import { catalogRoutes } from './modules/catalog.ts';
+import { systemRoutes } from './modules/system.ts';
+import { teamRoutes } from './modules/team.ts';
+
+export function buildApp(): App {
+  const app: App = new Hono();
+  systemRoutes(app);
+  authRoutes(app);
+  branchRoutes(app);
+  catalogRoutes(app);
+  teamRoutes(app);
+  bookingRoutes(app);
+  app.all('/v1/*', () => failure(new ApiError(404, 'not_found'), newId('req')));
+  return app;
+}

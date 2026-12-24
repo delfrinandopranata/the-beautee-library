@@ -1,0 +1,236 @@
+import { type BookingPolicy, cancelOutcome, canMarkNoShow, toLocal } from '@tbl/domain';
+import type { Command, EventSpec } from '../core/command.ts';
+import type { Ctx } from '../core/context.ts';
+import { newId, randomToken, sha256 } from '../core/crypto.ts';
+import { type Guard, guard, insert, json, type Statement, sql } from '../core/db.ts';
+import { ApiError, conflict, notFound } from '../core/errors.ts';
+import { getBranch } from './branches.ts';
+import { versionsById } from './catalog.ts';
+import { SUGGESTED_POLICY } from './defaults.ts';
+import { claimWrites, history, type PricedItem, placeAt, priceItem, revisionGuard } from './engine.ts';
+
+export interface VisitRow {
+  id: string;
+  branch_id: string;
+  code: string;
+  client_id: string | null;
+  party_id: string | null;
+  series_id: string | null;
+  source: string;
+  state: 'held' | 'confirmed' | 'arrived' | 'in_service' | 'completed' | 'cancelled' | 'expired' | 'no_show';
+  starts: number;
+  ends: number;
+  hold_expires: number;
+  holder: string;
+  quote_total: number;
+  quote_max: number;
+  price_state: 'agreed' | 'estimate';
+  policy_id: string | null;
+  deposit_required: number;
+  locale: 'id' | 'en';
+  request_note: string;
+  version: number;
+  created_at: number;
+  confirmed_at: number | null;
+  arrived_at: number | null;
+  started_at: number | null;
+  completed_at: number | null;
+  closed_at: number | null;
+  close_reason: string | null;
+  corrective_of: string | null;
+}
+
+export interface ItemRow {
+  id: string;
+  seq: number;
+  service_id: string;
+  service_version_id: string;
+  options: string;
+  staff_id: string | null;
+  preferred_staff_id: string | null;
+  starts: number;
+  ends: number;
+  price: number;
+  price_max: number;
+  price_type: string;
+  title_id: string;
+  title_en: string;
+  staff_name: string | null;
+}
+
+export async function getVisit(ctx: Ctx, visitId: string, branchId?: string): Promise<VisitRow> {
+  const row = await ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${visitId} AND (${branchId ?? null} IS NULL OR branch_id = ${branchId ?? null})`);
+  if (!row) throw notFound();
+  return row;
+}
+
+export function getItems(ctx: Ctx, visitId: string): Promise<ItemRow[]> {
+  return ctx.db.all<ItemRow>(sql`SELECT i.*, s.name AS staff_name FROM visit_items i LEFT JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = ${visitId} ORDER BY i.seq`);
+}
+
+/** Rules accepted at confirmation. A later policy never applies to an existing visit. */
+export async function acceptedPolicy(ctx: Ctx, visit: VisitRow): Promise<{ rules: BookingPolicy; termsId: string; termsEn: string }> {
+  const row = visit.policy_id
+    ? await ctx.db.one<{ rules: string; terms_id: string; terms_en: string }>(sql`SELECT rules, terms_id, terms_en FROM policies WHERE id = ${visit.policy_id}`)
+    : null;
+  return { rules: json<BookingPolicy>(row?.rules, SUGGESTED_POLICY), termsId: row?.terms_id ?? '', termsEn: row?.terms_en ?? '' };
+}
+
+/** Verified deposit money still attached to the visit. */
+export async function depositHeld(ctx: Ctx, visitId: string): Promise<number> {
+  const row = await ctx.db.one<{ held: number }>(sql`
+    SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) AS held
+    FROM deposit_events WHERE visit_id = ${visitId}`);
+  return row?.held ?? 0;
+}
+
+export async function newLink(ctx: Ctx, visit: { id: string; ends: number }, revokeOld: boolean): Promise<{ token: string; write: Statement[] }> {
+  const token = randomToken();
+  return {
+    token,
+    write: [
+      ...(revokeOld ? [sql`UPDATE guest_links SET revoked_at = ${ctx.now} WHERE visit_id = ${visit.id} AND purpose = 'manage' AND revoked_at IS NULL`] : []),
+      insert('guest_links', { id: newId('lnk'), token_hash: await sha256(token), purpose: 'manage', visit_id: visit.id, expires_at: visit.ends + 30 * 86_400 }),
+    ],
+  };
+}
+
+/** The visit a client may act on: through their account, or through the private link in X-Visit-Token. */
+export async function clientVisit(ctx: Ctx, visitId: string): Promise<VisitRow> {
+  const token = ctx.req.headers.get('X-Visit-Token') ?? '';
+  if (/^[\w-]{43}$/.test(token)) {
+    const link = await ctx.db.one(
+      sql`SELECT 1 FROM guest_links WHERE token_hash = ${await sha256(token)} AND purpose = 'manage' AND visit_id = ${visitId} AND revoked_at IS NULL AND expires_at > ${ctx.now}`,
+    );
+    if (link) return getVisit(ctx, visitId);
+  }
+  if (ctx.actor.kind === 'client') {
+    const row = await ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${visitId} AND client_id = ${ctx.actor.clientId}`);
+    if (row) return row;
+  }
+  // Wrong, expired and unknown links look the same.
+  throw new ApiError(404, 'link_invalid');
+}
+
+/** What a client sees about their own visit. No staff notes, other guests or internal states. */
+export async function clientView(ctx: Ctx, v: VisitRow) {
+  const [b, items, policy, deposit] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id), acceptedPolicy(ctx, v), depositHeld(ctx, v.id)]);
+  const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
+  const outcome = cancelOutcome({ policy: policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: deposit, reason: 'client' });
+  return {
+    id: v.id,
+    code: v.code,
+    state,
+    version: v.version,
+    starts: v.starts,
+    ends: v.ends,
+    holdExpires: v.state === 'held' ? v.hold_expires : null,
+    branch: { id: b.id, slug: b.slug, name: b.name, timeZone: b.time_zone, address: b.address, mapUrl: b.map_url, phone: b.phone, whatsapp: b.whatsapp },
+    items: items.map((i) => ({
+      id: i.id,
+      serviceId: i.service_id,
+      title: { id: i.title_id, en: i.title_en },
+      staff: i.staff_name,
+      starts: i.starts,
+      ends: i.ends,
+      price: i.price,
+      priceMax: i.price_max,
+      priceType: i.price_type,
+    })),
+    total: v.quote_total,
+    totalMax: v.quote_max,
+    priceState: v.price_state,
+    deposit: { required: v.deposit_required, verified: deposit },
+    policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
+    canChange: state === 'confirmed' && !outcome.late,
+    canCancel: state === 'confirmed' && v.starts > ctx.now,
+    cancellation: { late: outcome.late, fee: outcome.fee, refundable: outcome.refundable, withheld: outcome.withheld },
+  };
+}
+
+/** Rebuild the priced items of an existing visit from the versions the client agreed to. */
+export async function agreedItems(ctx: Ctx, items: readonly ItemRow[], staffIds?: readonly (string | null)[]): Promise<PricedItem[]> {
+  const versions = await versionsById(ctx, [...new Set(items.map((i) => i.service_version_id))]);
+  return items.map((i, n) => {
+    const v = versions.find((x) => x.id === i.service_version_id);
+    if (!v) throw notFound();
+    return priceItem(v, { serviceId: i.service_id, optionIds: json<string[]>(i.options, []), staffId: staffIds ? (staffIds[n] ?? null) : i.preferred_staff_id });
+  });
+}
+
+export function visitEvent(topic: string, v: { id: string; branch_id: string }, version: number, extra: Record<string, string | number | null> = {}): EventSpec {
+  return { topic, branchId: v.branch_id, payload: { visitId: v.id, version, ...extra }, dedupe: `${topic}:${v.id}:${version}` };
+}
+
+/**
+ * Move a confirmed visit. Old claims go and new ones arrive in one batch: if anything collides,
+ * the original visit keeps every reservation it had.
+ */
+export async function moveVisit(
+  ctx: Ctx,
+  v: VisitRow,
+  to: { start: number; version: number; staffIds?: (string | null)[]; pins?: string[]; ignoreLead: boolean; reason: string },
+): Promise<{ write: (Statement | Guard)[]; starts: number; ends: number; events: EventSpec[] }> {
+  if (v.state !== 'confirmed') throw conflict('invalid_transition');
+  if (v.version !== to.version) throw conflict('stale_version', { version: v.version });
+  const [b, items] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id)]);
+  const priced = await agreedItems(ctx, items, to.staffIds);
+  const { placement, rev } = await placeAt(ctx, b, priced, to.start, { ignoreLead: to.ignoreLead, ignoreVisits: [v.id], ...(to.pins ? { pins: to.pins } : {}) });
+  return {
+    starts: placement.start,
+    ends: placement.end,
+    events: [visitEvent('visit.moved', v, v.version + 1, { from: v.starts, to: placement.start })],
+    write: [
+      revisionGuard(rev),
+      guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id} AND state = 'confirmed') = ${v.version}`),
+      sql`DELETE FROM claims WHERE visit_id = ${v.id}`,
+      sql`UPDATE visits SET starts = ${placement.start}, ends = ${placement.end}, version = version + 1 WHERE id = ${v.id}`,
+      ...items.map((i, n) => {
+        const p = placement.items[n];
+        return sql`UPDATE visit_items SET staff_id = ${p?.person ?? null}, preferred_staff_id = ${priced[n]?.selection.staffId ?? null}, starts = ${p?.start ?? placement.start}, ends = ${p?.end ?? placement.end} WHERE id = ${i.id}`;
+      }),
+      ...claimWrites(
+        b.id,
+        v.id,
+        items.map((i) => i.id),
+        placement,
+      ),
+      history(ctx, v.id, 'moved', { fromStarts: v.starts, toStarts: placement.start, reason: to.reason }),
+      sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = 'moved' WHERE visit_id = ${v.id} AND state = 'open'`,
+    ],
+  };
+}
+
+/** Cancel or mark as a no-show. Money kept from a deposit always goes to a review queue first. */
+export async function closeVisit(
+  ctx: Ctx,
+  v: VisitRow,
+  how: { reason: 'client' | 'salon' | 'no_show'; exempt: boolean; note: string; version: number },
+): Promise<Pick<Command, 'write' | 'events'> & { outcome: ReturnType<typeof cancelOutcome> }> {
+  const { rules } = await acceptedPolicy(ctx, v);
+  const to = how.reason === 'no_show' ? 'no_show' : 'cancelled';
+  if (to === 'no_show' && !canMarkNoShow(rules, v.starts, ctx.now)) throw conflict('grace_period');
+  if (!['confirmed', 'arrived', 'held'].includes(v.state) || (to === 'no_show' && v.state !== 'confirmed')) throw conflict('invalid_transition');
+  const held = await depositHeld(ctx, v.id);
+  const outcome = cancelOutcome({ policy: rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: held, reason: how.reason, exempt: how.exempt });
+  const deposit = (kind: 'released' | 'withheld', amount: number) =>
+    amount > 0 ? [insert('deposit_events', { id: newId('dep'), visit_id: v.id, kind, amount, actor: ctx.actor.id })] : [];
+  return {
+    outcome,
+    events: [visitEvent(to === 'no_show' ? 'visit.no_show' : 'visit.cancelled', v, v.version + 1, { by: how.reason, starts: v.starts })],
+    write: [
+      guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${how.version}`),
+      sql`UPDATE visits SET state = ${to}, closed_at = ${ctx.now}, close_reason = ${how.reason}, version = version + 1 WHERE id = ${v.id}`,
+      ...deposit('released', outcome.refundable),
+      ...deposit('withheld', outcome.withheld),
+      // A prepaid visit goes back to the package unless it was a late or missed one with a fee.
+      sql`UPDATE package_uses SET state = ${outcome.fee > 0 ? 'used' : 'released'}, decided_at = ${ctx.now} WHERE visit_id = ${v.id} AND state = 'reserved'`,
+      sql`UPDATE interventions SET state = 'resolved', resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, note = ${to} WHERE visit_id = ${v.id} AND state = 'open'`,
+      history(ctx, v.id, to, { reason: how.reason, fee: outcome.fee, exempt: how.exempt ? 1 : 0, note: how.note }),
+    ],
+  };
+}
+
+export function localDay(v: { starts: number }, zone: string): string {
+  return toLocal(v.starts, zone).date;
+}
