@@ -75,14 +75,15 @@ export function accessReviewRoutes(app: App): void {
     tag: 'access',
     summary: 'Record a finished access review with a decision for every account. Accounts marked to close are closed at once',
     access: 'staff',
-    body: () => obj({
-      stamp: z.string().min(20).max(64),
-      note: text(500),
-      accounts: z
-        .array(obj({ id, decision: z.enum(DECISIONS) }))
-        .min(1)
-        .max(1000),
-    }),
+    body: () =>
+      obj({
+        stamp: z.string().min(20).max(64),
+        note: text(500),
+        accounts: z
+          .array(obj({ id, decision: z.enum(DECISIONS) }))
+          .min(1)
+          .max(1000),
+      }),
     handler: async (ctx, { body }) => {
       const actor = need(ctx, 'access.manage', null);
       const [states, accounts] = (await ctx.db.many([stateRead, accountsRead(ctx)])) as [{ state: string }[], AccountRow[]];
