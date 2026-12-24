@@ -119,6 +119,7 @@ Before a real payment provider is connected, add a signature check over the raw 
 - Limits for each address rely on `CF-Connecting-IP`. Cloudflare sets this header itself in production. A salon's shared Wi-Fi counts as one address.
 - Someone who knows a team member's sign-in name can use up its attempts and delay a sign-in for up to 15 minutes.
 - Attack traffic that never reaches the application, such as a flood of requests, is left to Cloudflare's own protection. The free plan has a daily request limit, which such a flood could use up.
+- Reception can move a late visit, make the client's own link and cancel through it. No waiver is asked for then, because a client who cancels online is held to the time and fee they see. The move and the cancellation both stay in the visit's history.
 
 ## Open findings
 
