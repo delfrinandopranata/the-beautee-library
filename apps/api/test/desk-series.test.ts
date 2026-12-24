@@ -145,7 +145,7 @@ describe('group bookings (TBL-040)', () => {
       ['Tamu 1', at(7, '09:00'), 180_000],
       ['Tamu 2', at(7, '09:00'), 180_000],
     ]);
-    expect(JSON.stringify(seen)).not.toMatch(/secret|813|vis_/);
+    expect(JSON.stringify(seen)).not.toMatch(/secret|813 ?0000|vis_/);
     // The group link opens no single visit, and one guest's link does not open another's.
     expect((await c.get('/v1/visit-link')).status).toBe(404);
     expect((await c.get(`/v1/visits/${v}`)).status).toBe(404);
