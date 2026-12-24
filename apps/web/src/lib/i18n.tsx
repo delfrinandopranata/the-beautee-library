@@ -36,9 +36,36 @@ type Dictionary = Record<string, string>;
 const dictionaries: Partial<Record<Locale, Dictionary>> = {};
 const tags = { id: 'id-ID', en: 'en-ID' } as const;
 
-/** Only the language in use is downloaded. */
+const site = { id: () => import('virtual:messages/id/site'), en: () => import('virtual:messages/en/site') };
+const team = { id: () => import('virtual:messages/id/team'), en: () => import('virtual:messages/en/team') };
+/** Set once a screen of the team opens. From then on each language comes with the team's texts too. */
+let withTeam = false;
+const complete = new Set<Locale>();
+let changed = () => {};
+
+/** Only the language in use is downloaded, and guests do not download the texts of the team's screens. */
 export async function loadLocale(locale: Locale): Promise<void> {
-  dictionaries[locale] ??= (locale === 'en' ? await import('virtual:messages/en') : await import('virtual:messages/id')).default;
+  dictionaries[locale] ??= (await site[locale]()).default;
+  if (!withTeam || complete.has(locale)) return;
+  dictionaries[locale] = { ...dictionaries[locale], ...(await team[locale]()).default };
+  complete.add(locale);
+}
+
+/** Load the texts of the team's screens, for every language already in use. */
+export async function loadTeamTexts(): Promise<void> {
+  withTeam = true;
+  await Promise.all((Object.keys(dictionaries) as Locale[]).map(loadLocale));
+}
+
+/** A text that was wrongly left out for guests is fetched and shown, rather than its key. */
+function lookUp(locale: Locale, key: string): string | undefined {
+  const text = dictionaries[locale]?.[key];
+  if (text === undefined && !withTeam)
+    void loadTeamTexts().then(
+      () => changed(),
+      () => {},
+    );
+  return text;
 }
 
 export const isKey = (key: string): key is MessageKey => Object.hasOwn(dictionaries.id ?? dictionaries.en ?? {}, key);
@@ -52,7 +79,7 @@ export function useBothLanguages(): boolean {
   return ready;
 }
 
-export const translate = (locale: Locale, key: string, params?: Record<string, string | number>) => format(dictionaries[locale]?.[key] ?? key, params);
+export const translate = (locale: Locale, key: string, params?: Record<string, string | number>) => format(lookUp(locale, key) ?? key, params);
 
 function errorText(locale: Locale, code: string, requestId: string): string {
   const key = `error.${code}`;
@@ -79,6 +106,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setApiLocale(l);
     return l;
   });
+  const [texts, more] = useState(0);
+  useEffect(() => {
+    changed = () => more((n) => n + 1);
+    return () => {
+      changed = () => {};
+    };
+  }, []);
   const setLocale = useCallback(async (l: Locale) => {
     try {
       await loadLocale(l);
@@ -91,6 +125,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setApiLocale(l);
     set(l);
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new texts must reach every screen that already asked for one.
   const value = useMemo<I18n>(() => {
     const tag = tags[locale];
     const t: T = (key, params) => translate(locale, key, params);
@@ -112,7 +147,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       localDate: (date, style = 'medium') => onDay(date, style),
       problem: (e) => (e instanceof ApiFailure ? errorText(locale, e.code, e.requestId) : translate(locale, 'error.internal_error')),
     };
-  }, [locale, setLocale]);
+  }, [locale, setLocale, texts]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

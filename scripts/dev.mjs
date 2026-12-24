@@ -4,7 +4,7 @@
 //   add --fresh to start from an empty database
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,7 +31,14 @@ const once = (command, args, cwd) => {
   const r = spawnSync(command, args, { cwd, stdio: 'inherit', env });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
-if (!existsSync(resolve(root, 'apps/web/dist/index.html'))) once('pnpm', ['--filter', '@tbl/web', 'build'], root);
+// A build older than its sources would be tested and shown as if it were the current one.
+const changed = (path) => {
+  const s = statSync(path);
+  return s.isDirectory() ? Math.max(0, ...readdirSync(path).map((f) => changed(resolve(path, f)))) : s.mtimeMs;
+};
+const built = resolve(root, 'apps/web/dist/index.html');
+const sources = ['src', 'public', 'index.html', 'sw.js', 'vite.config.ts', 'site-texts.ts'].map((f) => `apps/web/${f}`).concat('packages/i18n/src', 'packages/domain/src');
+if (!existsSync(built) || (alone && sources.some((f) => changed(resolve(root, f)) > statSync(built).mtimeMs))) once('pnpm', ['--filter', '@tbl/web', 'build'], root);
 once('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state], api);
 
 const children = [

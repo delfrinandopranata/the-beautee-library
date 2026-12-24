@@ -1,7 +1,7 @@
 import { type ComponentType, lazy, Suspense } from 'react';
 import { createBrowserRouter, isRouteErrorResponse, type RouteObject, useRouteError } from 'react-router';
 import { Button, Loading, Note } from '@/components/ui';
-import { useI18n } from '@/lib/i18n';
+import { loadTeamTexts, useI18n } from '@/lib/i18n';
 import { accountRoutes } from './site/account-routes.tsx';
 import { publicRoutes } from './site/public-routes.tsx';
 import { SiteShell } from './site/shell.tsx';
@@ -20,6 +20,9 @@ const page = (load: () => Promise<{ default: ComponentType }>) => {
     </Suspense>
   );
 };
+
+/** A screen of the team, together with the texts that guests do not download. */
+const teamPage = (load: () => Promise<{ default: ComponentType }>) => page(async () => (await Promise.all([load(), loadTeamTexts()]))[0]);
 
 /** A failed page keeps the rest of the app usable. A stale download after an update is fixed by reloading. */
 function RouteFailed() {
@@ -52,11 +55,11 @@ const routes: RouteObject[] = [
   {
     errorElement: <RouteFailed />,
     children: [
-      { path: '/setup', element: page(() => import('./staff/access/setup.tsx')) },
-      { path: '/team/login', element: page(() => import('./staff/access/login.tsx')) },
-      { path: '/team/invite', element: page(() => import('./staff/access/invite.tsx')) },
-      { path: '/team/reset', element: page(() => import('./staff/access/reset.tsx')) },
-      { path: '/team/*', element: page(() => import('./staff/shell/app.tsx')) },
+      { path: '/setup', element: teamPage(() => import('./staff/access/setup.tsx')) },
+      { path: '/team/login', element: teamPage(() => import('./staff/access/login.tsx')) },
+      { path: '/team/invite', element: teamPage(() => import('./staff/access/invite.tsx')) },
+      { path: '/team/reset', element: teamPage(() => import('./staff/access/reset.tsx')) },
+      { path: '/team/*', element: teamPage(() => import('./staff/shell/app.tsx')) },
       { element: <SiteShell />, children: [...publicRoutes, ...accountRoutes, { path: '*', element: <NotFound /> }] },
     ],
   },
