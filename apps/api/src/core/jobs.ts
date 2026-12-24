@@ -19,11 +19,20 @@ export type Delivery = { write: (Statement | Guard)[]; deliveryId?: string } | {
 
 export type Handler = (ctx: Ctx, event: OutboxEvent) => Promise<Delivery>;
 
-const handlers = new Map<string, Handler>();
+const handlers = new Map<string, Handler[]>();
 const jobs: { name: string; essential: boolean; run: (ctx: Ctx) => Promise<void> }[] = [];
 
+/** Several areas may react to one event. Their writes commit together, once. */
 export function onEvent(topic: string, handler: Handler): void {
-  handlers.set(topic, handler);
+  handlers.set(topic, [...(handlers.get(topic) ?? []), handler]);
+}
+
+async function deliver(ctx: Ctx, event: OutboxEvent): Promise<Delivery> {
+  const results: Delivery[] = [];
+  for (const handler of handlers.get(event.topic) ?? []) results.push(await handler(ctx, event));
+  const done = results.filter((r) => 'write' in r);
+  if (done.length) return { write: done.flatMap((r) => r.write) };
+  return results.find((r) => 'suppress' in r) ?? { suppress: 'no_handler' };
 }
 
 /** A bounded periodic task. Nonessential ones pause when the daily allowance runs low. */
@@ -60,17 +69,14 @@ export async function dispatch(ctx: Ctx, limit = BATCH): Promise<number> {
     const mine = { code: 'lease_lost', check: sql`EXISTS (SELECT 1 FROM outbox WHERE id = ${row.id} AND lease_by = ${worker} AND state = 'leased')` };
     try {
       if (row.attempts > MAX_ATTEMPTS) throw new Error('attempts_exhausted');
-      const handler = handlers.get(row.topic);
-      const result: Delivery = handler
-        ? await handler(ctx, {
-            id: row.id,
-            topic: row.topic,
-            branchId: row.branch_id,
-            payload: json(row.payload, {}),
-            requestId: row.request_id,
-            attempts: row.attempts,
-          })
-        : { suppress: 'no_handler' };
+      const result = await deliver(ctx, {
+        id: row.id,
+        topic: row.topic,
+        branchId: row.branch_id,
+        payload: json(row.payload, {}),
+        requestId: row.request_id,
+        attempts: row.attempts,
+      });
       if ('suppress' in result) {
         await ctx.db.write([mine, sql`UPDATE outbox SET state = 'suppressed', last_error = ${result.suppress}, done_at = ${ctx.now}, lease_by = NULL WHERE id = ${row.id}`]);
       } else {
