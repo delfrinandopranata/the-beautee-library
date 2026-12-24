@@ -447,7 +447,6 @@ export function bookingRoutes(app: App): void {
       const v = await getVisit(ctx, params.id, params.branchId);
       const [items, rest, view, ready] = await Promise.all([
         getItems(ctx, v.id),
-        readiness(ctx, v),
         ctx.db.many([
           sql`SELECT id, name, phone, email, contact, locale, user_id IS NOT NULL AS account FROM clients WHERE id = ${v.client_id}`,
           sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,

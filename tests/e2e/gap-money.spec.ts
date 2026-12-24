@@ -1,5 +1,5 @@
 import { as } from './env.ts';
-import { bill, doneVisit, ensureDrawer, findClient, plan as line, outlet, pay, person, storedValue } from './finance-scene.ts';
+import { bill, colleague, doneVisit, ensureDrawer, findClient, plan as line, outlet, pay, person, storedValue } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
 test.describe('the owner', () => {
@@ -29,7 +29,7 @@ test.describe('reception', () => {
       termsEn: 'Valid for 30 days.',
     });
     await manager.post(`/v1/plans/${planId}/state`, { kind: 'membership', state: 'active' });
-    const v = await doneVisit('Nita Paused');
+    const v = await doneVisit(await colleague('Jeda Kasir'), 'Nita Paused');
     const clientId = await findClient('Nita Paused');
     await pay((await bill([], { visitId: v.id })).id, 'cash');
     await pay((await bill([line('membership', planId)], { clientId })).id, 'cash');

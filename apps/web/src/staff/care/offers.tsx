@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Badge, Button, Choices, Field, Input, Loading, MoneyInput, Select, Sheet, Textarea, type Tone } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -12,6 +12,7 @@ import { Lines, Section } from './parts.tsx';
 
 interface Extras {
   discounts: boolean;
+  products: { id: string; name: string; unit: 'ml' | 'g' | 'pc' }[];
   services: {
     id: string;
     name: Bilingual;
@@ -97,6 +98,7 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
   const [itemId, setItem] = useState(first?.id ?? '');
   const [price, setPrice] = useState<number | null>(first?.price ?? null);
   const [minutes, setMinutes] = useState('0');
+  const [materials, setMaterials] = useState<{ productId: string; qty: string }[]>([]);
   const [note, setNote] = useState('');
   const extras = useQuery({ queryKey: [...workKey(b.id), 'extras'], queryFn: () => get<Extras>(`/v1/branches/${b.id}/care/services`), staleTime: 300_000 });
   const act = useCareAction({ success: 'care.offer.sent', onDone: onClose });
@@ -109,14 +111,14 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
       ? Boolean(extra)
       : kind === 'service'
         ? Boolean(service) && (!open || price !== null) && groups.every((g) => service?.options.some((o) => o.groupKey === g && chosen.includes(o.id)))
-        : Boolean(itemId) && price !== null && note.trim().length > 0;
+        : Boolean(itemId) && price !== null && note.trim().length > 0 && materials.every((m) => Number(m.qty) > 0);
   const common = { version: w.version, note: note.trim() };
   const body =
     kind === 'option'
       ? { type: kind, itemId: extra?.item.id, optionId: extra?.id, ...common }
       : kind === 'service'
         ? { type: kind, selection: { serviceId, optionIds: chosen, staffId: null }, price: open ? price : null, ...common }
-        : { type: kind, itemId, price, minutes: Number(minutes) || 0, ...common };
+        : { type: kind, itemId, price, minutes: Number(minutes) || 0, materials: materials.map((m) => ({ productId: m.productId, qty: Number(m.qty) })), ...common };
   const toggle = (o: { id: string; groupKey: string | null }) =>
     setChosen((now) => {
       if (now.includes(o.id)) return now.filter((x) => x !== o.id);
@@ -224,6 +226,54 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
             <Field label={t('care.offer.minutes')} hint={t('care.offer.minutes_hint')}>
               <Input inputMode="numeric" className="tabular max-w-28" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/\D/g, '').slice(0, 3))} />
             </Field>
+            {extras.data && extras.data.products.length > 0 && (
+              <fieldset className="grid gap-3">
+                <legend className="font-bold">{t('care.offer.materials')}</legend>
+                <p className="text-sm text-muted-foreground">{t('care.offer.materials_hint')}</p>
+                {materials.map((m) => {
+                  const p = extras.data.products.find((x) => x.id === m.productId);
+                  const name = p?.name ?? '';
+                  return (
+                    <div key={m.productId} className="flex items-end gap-2">
+                      <Field label={t('care.offer.material_amount', { name })} className="min-w-0 flex-1">
+                        <Input
+                          inputMode="numeric"
+                          autoComplete="off"
+                          className="tabular max-w-28"
+                          value={m.qty}
+                          onChange={(e) => setMaterials((all) => all.map((x) => (x.productId === m.productId ? { ...x, qty: e.target.value.replace(/\D/g, '').slice(0, 5) } : x)))}
+                        />
+                      </Field>
+                      <span className="flex min-h-11 items-center">{p && t(`stock.unit.${p.unit}`)}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('care.offer.material_remove', { name })}
+                        onClick={() => setMaterials((all) => all.filter((x) => x.productId !== m.productId))}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </div>
+                  );
+                })}
+                {materials.length < 5 && (
+                  <Select
+                    aria-label={t('care.offer.material_add')}
+                    value=""
+                    onChange={(e) => e.target.value && setMaterials((all) => [...all, { productId: e.target.value, qty: '' }])}
+                  >
+                    <option value="">{t('care.offer.material_add')}</option>
+                    {extras.data.products
+                      .filter((p) => !materials.some((m) => m.productId === p.id))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </fieldset>
+            )}
           </>
         )}
         <Field label={t('care.offer.note')} hint={t('care.offer.note_hint')} optional={kind !== 'price'}>

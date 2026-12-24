@@ -10,12 +10,19 @@ import { getBranch } from '../branches.ts';
 import { publicService, publishedServices, versionsById } from '../catalog.ts';
 import { claimWrites, history, loadSnapshot, type PricedItem, plans, priceItem, priceSelections, revisionGuard, selection } from '../engine.ts';
 import { notice } from '../notices.ts';
+import { chosenLines, type RecipeLine, recipesAt } from '../operations/recipes.ts';
 import { getItems, type ItemRow, localDay, type VisitRow } from '../visits.ts';
 import { workVisit } from './access.ts';
 import { bumpVisit, carryOffers, claimsOf, insertClaims, stretch } from './extend.ts';
 import { practitionerNotices } from './intake.ts';
 import { stageWrites } from './stages.ts';
 
+interface Material {
+  productId: string;
+  name: string;
+  unit: string;
+  qty: number;
+}
 /** What an offer adds, kept exactly as it was quoted. */
 interface Offer {
   type: 'service' | 'option' | 'price';
@@ -25,6 +32,8 @@ interface Offer {
   /** New price of the service, or the price of the added one. */
   price: number;
   note: string;
+  /** Extra product. Offers made before this was quoted have none. */
+  materials?: Material[];
 }
 export interface ChangeRow {
   id: string;
@@ -42,13 +51,15 @@ export interface ChangeRow {
   created_at: number;
   decided_at: number | null;
 }
+const offerOf = (c: ChangeRow) => json<Offer>(c.selection, { type: 'price', price: 0, note: '' });
 export const changeView = (c: ChangeRow) => ({
   id: c.id,
   kind: c.kind,
   title: { id: c.title_id, en: c.title_en },
   priceDelta: c.price_delta,
   minutesDelta: c.minutes_delta,
-  note: json<Offer>(c.selection, { type: 'price', price: 0, note: '' }).note,
+  materials: (offerOf(c).materials ?? []).map((m) => ({ name: m.name, unit: m.unit, qty: m.qty })),
+  note: offerOf(c).note,
   state: c.state,
   at: c.created_at,
   decidedAt: c.decided_at,
@@ -61,7 +72,18 @@ const proposal = lazy(() =>
   z.discriminatedUnion('type', [
     obj({ type: z.literal('service'), selection: selection(), price: money.nullable().default(null), note: text(300).default(''), version }),
     obj({ type: z.literal('option'), itemId: id, optionId: id, note: text(300).default(''), version }),
-    obj({ type: z.literal('price'), itemId: id, price: money, minutes: z.number().int().min(0).max(240), note: required(300), version }),
+    obj({
+      type: z.literal('price'),
+      itemId: id,
+      price: money,
+      minutes: z.number().int().min(0).max(240),
+      note: required(300),
+      version,
+      materials: z
+        .array(obj({ productId: id, qty: z.number().int().min(1).max(100_000) }))
+        .max(5)
+        .default([]),
+    }),
   ]),
 );
 
@@ -69,12 +91,16 @@ export function changeRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/care/services',
     tag: 'care',
-    summary: 'Services with options that can be offered to a client who is already here',
+    summary: 'Services with options, and products, that can be offered to a client who is already here',
     access: 'staff',
     params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'changes.propose', params.branchId);
-      return { discounts: can(ctx, 'pos.adjust', params.branchId), services: (await publishedServices(ctx, params.branchId)).map(publicService) };
+      const [services, products] = await Promise.all([
+        publishedServices(ctx, params.branchId),
+        ctx.db.all(sql`SELECT id, name, base_unit AS unit FROM products WHERE status = 'active' AND kind <> 'retail' ORDER BY name COLLATE NOCASE LIMIT 500`),
+      ]);
+      return { discounts: can(ctx, 'pos.adjust', params.branchId), services: services.map(publicService), products };
     },
   });
 
@@ -159,7 +185,21 @@ export function changeRoutes(app: App): void {
   });
 }
 
-/** Price and time come from the catalog. Going below the listed price needs someone who may give a discount. */
+/** Names and units of the products, as the client will read them. A recipe may still name a retired product. A hand-picked one has to be in use. */
+async function materials(ctx: Ctx, lines: readonly Pick<RecipeLine, 'productId' | 'qty'>[], picked = false): Promise<Material[]> {
+  if (!lines.length) return [];
+  const ids = [...new Set(lines.map((l) => l.productId))];
+  const rows = await ctx.db.all<{ id: string; name: string; unit: string; usable: number }>(
+    sql`SELECT id, name, base_unit AS unit, status = 'active' AND kind <> 'retail' AS usable FROM products WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+  );
+  return ids.map((productId) => {
+    const p = rows.find((r) => r.id === productId);
+    if (!p || (picked && !p.usable)) throw conflict('product_retired');
+    return { productId, name: p.name, unit: p.unit, qty: lines.filter((l) => l.productId === productId).reduce((a, l) => a + l.qty, 0) };
+  });
+}
+
+/** Price and time come from the catalog, material from the recipe the visit follows. Going below the listed price needs someone who may give a discount. */
 async function quote(
   ctx: Ctx,
   v: VisitRow,
@@ -174,20 +214,33 @@ async function quote(
     if (priced.version.price_type !== 'fixed' && p.price === null) throw invalid('price_needed');
     const price = p.price ?? priced.price;
     discount(price < priced.price);
+    const chosen = priced.version.options.filter((o) => p.selection.optionIds.includes(o.id));
+    const recipe = (await recipesAt(ctx, [priced.version.service_id], v.started_at ?? ctx.now)).get(priced.version.service_id);
+    const lines = chosenLines(
+      recipe?.lines ?? [],
+      p.selection.optionIds,
+      chosen.map((o) => o.nameId),
+    );
     return {
       item: null,
       title: { id: priced.version.name_id, en: priced.version.name_en },
       priceDelta: price,
       minutes: priced.minutes,
-      offer: { type: 'service', selection: p.selection, versionId: priced.version.id, price, note: p.note },
+      offer: { type: 'service', selection: p.selection, versionId: priced.version.id, price, note: p.note, materials: await materials(ctx, lines) },
     };
   }
   const item = (await getItems(ctx, v.id)).find((i) => i.id === p.itemId);
   if (!item) throw notFound();
   if (p.type === 'price') {
     discount(p.price < item.price);
-    if (item.price_type === 'fixed' && p.price === item.price && p.minutes === 0) throw invalid('nothing_changed');
-    return { item, title: { id: item.title_id, en: item.title_en }, priceDelta: p.price - item.price, minutes: p.minutes, offer: { type: 'price', price: p.price, note: p.note } };
+    if (item.price_type === 'fixed' && p.price === item.price && p.minutes === 0 && !p.materials.length) throw invalid('nothing_changed');
+    return {
+      item,
+      title: { id: item.title_id, en: item.title_en },
+      priceDelta: p.price - item.price,
+      minutes: p.minutes,
+      offer: { type: 'price', price: p.price, note: p.note, materials: await materials(ctx, p.materials, true) },
+    };
   }
   const [ver] = await versionsById(ctx, [item.service_version_id]);
   const option = ver?.options.find((o) => o.id === p.optionId);
@@ -197,18 +250,20 @@ async function quote(
   // Rejects combinations the catalog does not allow.
   priceItem(ver, { serviceId: item.service_id, optionIds: [...have, option.id], staffId: null });
   discount(option.priceDelta < 0);
+  const recipe = (await recipesAt(ctx, [item.service_id], v.started_at ?? ctx.now)).get(item.service_id);
+  const lines = chosenLines(recipe?.lines ?? [], [option.id], [option.nameId]).filter((l) => l.optionName);
   return {
     item,
     title: { id: option.nameId, en: option.nameEn },
     priceDelta: option.priceDelta,
     minutes: option.minutesDelta,
-    offer: { type: 'option', optionId: option.id, price: item.price + option.priceDelta, note: p.note },
+    offer: { type: 'option', optionId: option.id, price: item.price + option.priceDelta, note: p.note, materials: await materials(ctx, lines) },
   };
 }
 
 /** Everything that changes when an offer is accepted. Throws when time, place or people are no longer free. */
 async function applied(ctx: Ctx, v: VisitRow, c: ChangeRow): Promise<Command['write']> {
-  const offer = json<Offer>(c.selection, { type: 'price', price: 0, note: '' });
+  const offer = offerOf(c);
   const items = await getItems(ctx, v.id);
   const totals: Statement[] = [
     sql`UPDATE visits SET quote_total = (SELECT SUM(price) FROM visit_items WHERE visit_id = ${v.id}), quote_max = (SELECT SUM(price_max) FROM visit_items WHERE visit_id = ${v.id}),
