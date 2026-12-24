@@ -84,8 +84,9 @@ const gone: Delivery = { suppress: 'visit_gone' };
 onEvent('visit.confirmed', async (ctx, event) => {
   const v = await theVisit(ctx, event);
   if (v?.state !== 'confirmed') return { suppress: 'not_confirmed' };
-  // For a series the first message covers them all.
-  const byHand = v.source === 'reception' && !v.series_index;
+  // A guest has no inbox, so the desk passes the link on. For a series the first message covers them all.
+  const c = await ctx.db.one<{ user_id: string | null }>(sql`SELECT user_id FROM clients WHERE id = ${v.client_id}`);
+  const byHand = (v.source === 'reception' && !v.series_index) || (['online', 'waitlist'].includes(v.source) && !c?.user_id);
   return {
     write: [
       ...(await tellClient(ctx, v.client_id, { kind: 'visit_confirmed', key: event.id, branchId: v.branch_id, visitId: v.id, params: { starts: v.starts }, byHand })),

@@ -1,4 +1,4 @@
-import { CalendarPlus, MapPin, Phone } from 'lucide-react';
+import { CalendarPlus, Copy, MapPin, Phone, Share2 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -62,14 +62,16 @@ export function VisitView({
   onToken,
   byLink,
   fresh,
+  moved = true,
 }: {
   visit: ClientVisit;
   token?: string;
   onChanged(): void;
   onToken(token: string): void;
   byLink: boolean;
-  /** The link that replaced the old one, shown after a move. The page keeps it, because a new link reloads the visit. */
+  /** A link the client still has to keep, after booking or after a move. The page holds it, because a new link reloads the visit. */
   fresh: string;
+  moved?: boolean;
 }) {
   const { t, pick, date, time, zone, priceRange, money, problem } = useI18n();
   const [dialog, setDialog] = useState<'move' | 'cancel' | null>(null);
@@ -115,7 +117,7 @@ export function VisitView({
           </Note>
         )}
         {v.state === 'expired' && v.deposit.claimedAt && <Note tone="attention">{t('account.deposit_late')}</Note>}
-        {fresh && <NewLink token={fresh} />}
+        {fresh && <KeepLink token={fresh} moved={moved} />}
         <section className={over ? 'grid gap-1 text-muted-foreground' : 'grid gap-1'}>
           <p className={over ? 'font-serif text-3xl font-bold line-through decoration-2' : 'font-serif text-3xl font-bold'}>{date(v.starts, z, 'full')}</p>
           <p className="tabular text-xl">
@@ -236,32 +238,34 @@ function ContactLink({ branch }: { branch: ClientVisit['branch'] }) {
   );
 }
 
-/** Moving a visit ends the old link, so the new one has to be kept. */
-function NewLink({ token }: { token: string }) {
+/** The only place a guest can take the link along: right after booking, and after a move, which ends the old one. */
+function KeepLink({ token, moved }: { token: string; moved: boolean }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const url = `${location.origin}/visit#${token}`;
+  const copy = () =>
+    navigator.clipboard.writeText(url).then(
+      () => setCopied('yes'),
+      () => setCopied('no'),
+    );
   return (
-    <Note
-      tone="success"
-      live
-      title={t('account.moved')}
-      action={
-        <Button
-          variant="outline"
-          onClick={() =>
-            navigator.clipboard.writeText(url).then(
-              () => setCopied('yes'),
-              () => setCopied('no'),
-            )
-          }
-        >
-          {t(copied === 'yes' ? 'account.link_copied' : 'account.link_copy')}
+    <Note tone="success" title={t(moved ? 'account.moved' : 'account.keep_link')} live>
+      <p>{t(moved ? 'account.new_link' : 'account.keep_link_hint')}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="outline" onClick={copy}>
+          <Copy aria-hidden /> {t(copied === 'yes' ? 'account.link_copied' : moved ? 'account.link_copy' : 'account.link_copy_own')}
         </Button>
-      }
-    >
-      <p>{t('account.new_link')}</p>
-      {copied === 'no' && <p className="mt-1 select-all break-all text-sm">{url}</p>}
+        {typeof navigator.share === 'function' && (
+          <Button variant="outline" onClick={() => navigator.share({ url }).catch(() => undefined)}>
+            <Share2 aria-hidden /> {t('account.link_share')}
+          </Button>
+        )}
+      </div>
+      {copied === 'no' && (
+        <p className="mt-3 text-sm">
+          {t('account.link_copy_failed')} <span className="select-all break-all">{url}</span>
+        </p>
+      )}
     </Note>
   );
 }

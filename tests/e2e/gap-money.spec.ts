@@ -7,7 +7,7 @@ test.describe('the owner', () => {
   test('TBL-063: till settings say that a person checks every payment', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/team/till-settings');
-    await expect(page.getByText('Automatic payment checks are off')).toBeVisible();
+    await expect(page.getByText('Automatic confirmation is off')).toBeVisible();
     await checkPage(page);
   });
 });
