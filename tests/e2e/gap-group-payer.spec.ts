@@ -10,7 +10,10 @@ test('TBL-040 the till names who pays for a group, from the list to the paid bil
   await ensureDrawer();
   const [one, two] = [await colleague('Payu Rombongan'), await colleague('Wayan Rombongan')];
   const desk = await person('desk');
-  const guests = ['Ratna Pembayar', 'Wulan Tamu'];
+  // Names of their own, so that a repeated run does not find the guests of the run before.
+  const run = String(Date.now()).slice(-6);
+  const [payer, guest] = [`Ratna Pembayar ${run}`, `Wulan Tamu ${run}`];
+  const guests = [payer, guest];
   const made = await desk.post(`${outlet()}/parties`, {
     name: 'Pesta Ratna',
     members: [one, two].map((c, i) => ({
@@ -25,13 +28,13 @@ test('TBL-040 the till names who pays for a group, from the list to the paid bil
   await startVisit(two.api, made.visits[1]);
   await finishVisit(two.api, made.visits[1]);
 
-  const paidBy = page.getByText('Group visit, paid by Ratna Pembayar');
+  const paidBy = page.getByText(`Group visit, paid by ${payer}`);
   await page.goto('/team/till');
-  const row = page.getByRole('listitem').filter({ hasText: 'Wulan Tamu' });
-  await expect(row).toContainText('Group visit, paid by Ratna Pembayar');
+  const row = page.getByRole('listitem').filter({ hasText: guest });
+  await expect(row).toContainText(`Group visit, paid by ${payer}`);
   await checkPage(page);
   await row.getByRole('button', { name: 'Check out' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Wulan Tamu' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: guest })).toBeVisible();
   await expect(paidBy).toBeVisible();
   await checkPage(page);
   await page.locator('[data-dock]').getByRole('button', { name: 'Issue the bill' }).click();
@@ -48,11 +51,11 @@ test('TBL-040 the till names who pays for a group, from the list to the paid bil
   // The paper the guest takes home does not name the person who paid for them.
   await page.getByRole('link', { name: 'Receipt' }).click();
   await expect(page.getByText(/^INV-/).first()).toBeVisible();
-  await expect(page.getByText('Ratna Pembayar')).toHaveCount(0);
+  await expect(page.getByText(payer)).toHaveCount(0);
 
   await page.goto('/team/till');
   await page.evaluate(() => localStorage.setItem('tbl.locale', 'id'));
   await page.reload();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Wulan Tamu' })).toContainText('Kunjungan rombongan, dibayar oleh Ratna Pembayar');
+  await expect(page.getByRole('listitem').filter({ hasText: guest })).toContainText(`Kunjungan rombongan, dibayar oleh ${payer}`);
   await checkPage(page);
 });

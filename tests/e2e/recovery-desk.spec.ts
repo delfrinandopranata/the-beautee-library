@@ -31,12 +31,14 @@ test('TBL-093 a check-in whose answer was lost is one arrival, also when pressed
   const row = page.getByRole('listitem').filter({ hasText: 'Tiara Tiba' });
   const sent = await loseAnswers(page, /\/arrive$/, 4);
   await row.getByRole('button', { name: 'Check in' }).click();
+  const known = page.getByRole('dialog', { name: 'Make sure this is Tiara Tiba' }).getByRole('button', { name: 'I know this client' });
+  await known.click();
   await expect(page.getByText('The connection was lost before the result arrived.')).toBeVisible({ timeout: 20_000 });
   const seen = async () => (await member('desk')).get(`${outlet()}/visits/${v.id}`);
   const before = await seen();
   expect(before.state).toBe('arrived');
-  const press = row.getByRole('button', { name: 'Check in' });
-  if (await press.isVisible()) await press.click();
+  // The list may already show the arrival. While the question is still open, the same answer is given again.
+  if (await known.isVisible()) await known.click();
   await expect(row.getByText('Arrived')).toBeVisible();
   expect(new Set(sent.keys).size).toBe(1);
   const after = await seen();
