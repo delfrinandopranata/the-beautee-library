@@ -1,4 +1,19 @@
-import { arriveVisit, ask, bookVisit, type Colleague, checkScreen, colleague, enter, finishVisit, outlet, person, publishForm, startVisit, work } from './care-scene.ts';
+import {
+  arriveVisit,
+  ask,
+  bookVisit,
+  type Colleague,
+  checkScreen,
+  colleague,
+  enter,
+  finishVisit,
+  outlet,
+  person,
+  publishForm,
+  requireNoForms,
+  startVisit,
+  work,
+} from './care-scene.ts';
 import { expect, test } from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -7,6 +22,8 @@ test.beforeAll(async () => {
   me = await colleague('Laras Ayuningtyas');
 });
 test.beforeEach(({ page }) => enter(page, me.api));
+// Other files start brow visits too, and must not be asked for the form of TBL-052.
+test.afterAll(() => requireNoForms('brows'));
 
 test('TBL-053 a practitioner works through a visit, a reload keeps the time, and the chair waits to be cleaned', async ({ page }) => {
   const v = await bookVisit('cut', me.staffId, 'Sekar Arum');

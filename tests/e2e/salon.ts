@@ -6,7 +6,7 @@
  *
  * Writes <out>/<role>.json (Playwright storage state), <out>/salon.json (ids) and <out>/logins.json.
  */
-import { webcrypto } from 'node:crypto';
+import { randomInt, webcrypto } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ export class Visitor {
   cookies = new Map<string, string>();
   csrf = '';
   readonly base: string;
+  /** People come from their own addresses, so a full run does not use up the limits for one of them. */
+  readonly address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   constructor(base: string) {
     this.base = base;
   }
@@ -30,6 +32,7 @@ export class Visitor {
       method,
       headers: {
         Origin: this.base,
+        'CF-Connecting-IP': this.address,
         Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '),
         ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf, 'Idempotency-Key': crypto.randomUUID() }),
       },

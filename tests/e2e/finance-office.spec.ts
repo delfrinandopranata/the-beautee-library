@@ -1,5 +1,5 @@
 import { as, BASE, salon } from './env.ts';
-import { bill, doneVisit, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
+import { bill, colleague, doneVisit, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { PASSWORD, proof, Visitor } from './salon.ts';
 
@@ -151,7 +151,7 @@ test.describe('prepaid value', () => {
 
     const { packages } = await (await person('manager')).get('/v1/plans');
     const client = `Wulan ${Date.now()}`;
-    await doneVisit(client, 'brows');
+    await doneVisit(client, 'brows', await colleague('Laras Paket'));
     const b = await bill([plan('package', packages.find((p: { nameEn: string }) => p.nameEn === name).id)], { clientId: await findClient(client) });
     await pay(b.id, 'card');
     await page.goto('/team/prepaid');

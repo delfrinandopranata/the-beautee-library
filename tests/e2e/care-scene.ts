@@ -101,6 +101,8 @@ export async function publishForm(key: string, titleId: string, titleEn: string,
   for (const s of services) await manager.put(`/v1/services/${salon().service[s]}/requirements`, { requirements: [{ formKey: key, validDays: 365 }] });
 }
 
+export const requireNoForms = async (service: Service) => (await person('manager')).put(`/v1/services/${salon().service[service]}/requirements`, { requirements: [] });
+
 /** Check a screen at rest: a message that is still fading has no fixed colours. */
 export async function checkScreen(page: Page) {
   await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'), undefined, { timeout: 12_000 });

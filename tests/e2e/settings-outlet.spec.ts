@@ -68,9 +68,10 @@ test('TBL-005 a holiday lists the visits that need a decision and closes only th
   const times = async (branchId: string) =>
     (await v.post('/v1/availability', { branchId, selections: [{ serviceId: s.service.cut, staffId: null, optionIds: [] }], date: day(45) })).slots.length;
   expect(await times(s.branch)).toBe(0);
-  await page.getByRole('button', { name: 'Reopen' }).click();
+  const closure = page.getByRole('list', { name: 'Holidays and closures' }).getByRole('listitem').filter({ hasText: 'Libur Lebaran' });
+  await closure.getByRole('button', { name: 'Reopen' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).click();
-  await expect(page.getByText('No closures planned')).toBeVisible();
+  await expect(closure).toHaveCount(0);
   expect(await times(s.branch)).toBeGreaterThan(0);
 });
 
