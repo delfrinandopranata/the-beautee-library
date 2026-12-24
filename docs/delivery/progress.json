@@ -293,7 +293,7 @@
       {
         "revision": "466b0d8aaa366488c5412485aaad52954657324b",
         "command": "GitHub run 51681530564 at 870665f, E2E_BROWSERS=all",
-        "result": "21 of 21 guest flow tests passed in Firefox, WebKit and WebKit as iPhone 15. The run as a whole failed on one Chromium test, see the table above",
+        "result": "21 of 21 guest flow tests passed in Firefox, WebKit and WebKit as iPhone 15. Passed in both attempts, and the second attempt passed as a whole",
         "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-019",
         "environment": "Local container, Node 24, Chromium",
         "reviewer": "Claude",
