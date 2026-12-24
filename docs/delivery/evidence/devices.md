@@ -7,12 +7,12 @@ What has run where, kept apart from what only looks ready. Update a row only aft
 | Browser | How it is tested | Result |
 | --- | --- | --- |
 | Chromium, desktop and Pixel 7 emulation | `pnpm e2e`, all specs that match each project | Runs locally and in CI. See the evidence review for results |
-| Firefox | `E2E_BROWSERS=all pnpm e2e`, guest flow in `site.spec.ts`. CI installs and runs it | **Not run yet** (24 December 2026). Only Chromium is installed where the change was made |
-| WebKit, desktop and iPhone 15 emulation | The same | **Not run yet** (24 December 2026) |
+| Firefox | `E2E_BROWSERS=all pnpm e2e`, guest flow in `site.spec.ts`. CI installs and runs it | **Passed**, 7 of 7, 24 December 2026 at 870665f, [GitHub run 51681530564](https://github.com/delfrinandopranata/the-beautee-library/actions/runs/51681530564) |
+| WebKit, desktop and iPhone 15 emulation | The same | **Passed**, 14 of 14, in the same run |
 | Edge | Same engine as Chromium. No separate project | **Not run** |
 | Safari on a Mac | By hand. Playwright's WebKit is close to Safari but is not Safari | **Not run** |
 
-The first CI run of the Firefox and WebKit projects decides their result. A failure there is a finding, not a reason to remove a project. Offline use and updates are tested in Chromium only, because Playwright drives service workers only there.
+That run failed as a whole on one Chromium test (TBL-070), not in these engines. A failure in Firefox or WebKit is a finding, not a reason to remove a project. Offline use and updates are tested in Chromium only, because Playwright drives service workers only there.
 
 ## Real devices
 
