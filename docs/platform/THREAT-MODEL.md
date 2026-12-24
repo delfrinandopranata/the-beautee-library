@@ -122,4 +122,6 @@ Before a real payment provider is connected, add a signature check over the raw 
 
 ## Open findings
 
-None at the moment. Add what a review finds here, with who could use it, and remove the line together with the change that settles it.
+Add what a review finds here, with who could use it, and remove the line together with the change that settles it.
+
+- Reception can move a visit that is already inside the late cancellation window to a later date and then cancel it without a fee. No waiver is asked for. The history of the visit and the audit show the move and who made it. Reproduced on `ebdd07c`.
