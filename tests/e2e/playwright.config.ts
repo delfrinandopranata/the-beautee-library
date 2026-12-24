@@ -26,6 +26,8 @@ export default defineConfig({
       url: GALLERY,
       timeout: 60_000,
       reuseExistingServer: false,
+      // Vite notes that it is running and removes the note only when it is asked to stop.
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     },
     {
       command: `node scripts/dev.mjs --port ${PORT} --state "${STATE}/db" --fresh`,
