@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, write } from '../../core/router.ts';
 import { affectedVisits, bumpSchedule, flag } from '../scheduling-writes.ts';
 import type { VisitRow } from '../visits.ts';
 import { deskNotices } from './notify.ts';
@@ -47,8 +47,8 @@ export async function resetWrites(ctx: Ctx, v: VisitRow): Promise<Statement[]> {
   );
 }
 
-const branch = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const branch = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 const isOpen = (branchId: string, resetId: string): Guard => guard('reset_done', sql`(SELECT state FROM resets WHERE id = ${resetId} AND branch_id = ${branchId}) = 'open'`);
 
 export function resetRoutes(app: App): void {
@@ -93,7 +93,7 @@ export function resetRoutes(app: App): void {
     summary: 'Hold a unit back until it has been cleaned, for example after a spill',
     access: 'staff',
     params: branch,
-    body: obj({ resourceId: id }),
+    body: () => obj({ resourceId: id }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'resets.work', params.branchId);
       const unit = await ctx.db.one<{ kind: string }>(
@@ -127,7 +127,7 @@ export function resetRoutes(app: App): void {
     summary: 'Tick off tasks. The unit becomes available when all of them are done',
     access: 'staff',
     params: one,
-    body: obj({ done: z.array(z.string().max(40)).max(20) }),
+    body: () => obj({ done: z.array(z.string().max(40)).max(20) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'resets.work', params.branchId);
       const row = await ctx.db.one<{ tasks: string; state: string }>(sql`SELECT tasks, state FROM resets WHERE id = ${params.id} AND branch_id = ${params.branchId}`);
@@ -154,7 +154,7 @@ export function resetRoutes(app: App): void {
     summary: 'Report that a unit is broken. It leaves the calendar and later visits are flagged for a decision',
     access: 'staff',
     params: one,
-    body: obj({ note: required(300) }),
+    body: () => obj({ note: required(300) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'resets.work', params.branchId);
       const row = await ctx.db.one<{ resource_id: string; condition: string; name: string }>(
@@ -195,14 +195,15 @@ export function resetRoutes(app: App): void {
     tag: 'resets',
     summary: 'Write the cleaning list for a kind of unit',
     access: 'staff',
-    params: z.object({ branchId: id, kind: z.enum(UNIT_KINDS) }),
-    body: obj({
-      mandatory: z.boolean(),
-      tasks: z
-        .array(obj({ labelId: required(160), labelEn: required(160) }))
-        .min(1)
-        .max(12),
-    }),
+    params: () => z.object({ branchId: id, kind: z.enum(UNIT_KINDS) }),
+    body: () =>
+      obj({
+        mandatory: z.boolean(),
+        tasks: z
+          .array(obj({ labelId: required(160), labelEn: required(160) }))
+          .min(1)
+          .max(12),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'equipment.manage', params.branchId);
       const tasks = JSON.stringify(body.tasks.map((t, i): Task => ({ id: `t${i + 1}`, label_id: t.labelId, label_en: t.labelEn })));

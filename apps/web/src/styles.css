@@ -94,6 +94,15 @@
     --muted-foreground: #fcf8f3;
   }
 }
+/* The same values when the component gallery shows high contrast. */
+[data-contrast="more"] {
+  --border: #69515a;
+  --muted-foreground: #4a363e;
+}
+[data-theme="dark"][data-contrast="more"] {
+  --border: #e8d3db;
+  --muted-foreground: #fcf8f3;
+}
 
 @theme inline {
   --color-background: var(--background);

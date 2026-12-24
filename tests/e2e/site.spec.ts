@@ -6,6 +6,14 @@ import { Visitor } from './salon.ts';
 /** The choice list hides its input inside the label, so times are pressed by name. */
 const firstTime = (page: Page) => page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first();
 
+/** The date changes a moment after the press, so nothing is read before that. */
+async function nextWeek(page: Page) {
+  const date = page.getByLabel('Another date');
+  const before = await date.inputValue();
+  await page.getByRole('button', { name: 'Next week' }).click();
+  await expect(date).not.toHaveValue(before);
+}
+
 const total = (page: Page) => page.locator('[data-dock], aside').filter({ visible: true }).last();
 
 test('TBL-041 a first-time guest books on a phone and gets a private link', async ({ page }) => {
@@ -21,7 +29,7 @@ test('TBL-041 a first-time guest books on a phone and gets a private link', asyn
   await checkPage(page);
   await page.getByRole('button', { name: 'Find a time' }).filter({ visible: true }).click();
   await expect(page.getByRole('heading', { name: 'Choose a day and time' })).toBeFocused();
-  await page.getByRole('button', { name: 'Next week' }).click();
+  await nextWeek(page);
   await firstTime(page).click();
   await checkPage(page);
   await page.getByRole('button', { name: /^Take / }).click();
@@ -55,7 +63,7 @@ test('TBL-013 opening a profile and coming back keeps the date, options and tota
   await expect(page.getByLabel('With whom')).toHaveValue(s.staff.rani);
   await expect(total(page)).toContainText('920.000');
   await page.getByRole('button', { name: 'Find a time' }).filter({ visible: true }).click();
-  await page.getByRole('button', { name: 'Next week' }).click();
+  await nextWeek(page);
   const date = await page.getByLabel('Another date').inputValue();
   await page.reload();
   await expect(page.getByLabel('Another date')).toHaveValue(date);
@@ -65,7 +73,7 @@ test('TBL-013 opening a profile and coming back keeps the date, options and tota
 test('TBL-017 changing language midway keeps the time and price, in the outlet time zone', async ({ page }) => {
   const s = salon();
   await page.goto(`/book?pick=${s.service.brows}..&step=time`);
-  await page.getByRole('button', { name: 'Next week' }).click();
+  await nextWeek(page);
   await firstTime(page).click();
   // The device is in New York. The page speaks of Jakarta time.
   await expect(page.getByText('WIB time, as at the Kemang outlet.')).toBeVisible();
@@ -85,7 +93,7 @@ test('TBL-017 changing language midway keeps the time and price, in the outlet t
 test('TBL-016 a time that was just taken is announced and the next one works', async ({ page }) => {
   const s = salon();
   await page.goto(`/book?pick=${s.service.manicure}.${s.staff.mira}&step=time`);
-  await page.getByRole('button', { name: 'Next week' }).click();
+  await nextWeek(page);
   await expect(page.getByRole('status').filter({ hasText: /times available on/ })).toHaveCount(1);
   // Keyboard only, holding the key as a finger does: into the times, then along with the arrows.
   await page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first().focus();
@@ -109,7 +117,7 @@ test('TBL-028 a price range is an estimate everywhere, and a large one asks for 
   await page.goto(`/book?pick=${s.service.balayage}..`);
   await expect(total(page)).toContainText('1.500.000–');
   await page.getByRole('button', { name: 'Find a time' }).filter({ visible: true }).click();
-  await page.getByRole('button', { name: 'Next week' }).click();
+  await nextWeek(page);
   await firstTime(page).click();
   await expect(page.getByText('A deposit of Rp750.000 is required.')).toBeVisible();
   await page.getByRole('button', { name: /^Take / }).click();

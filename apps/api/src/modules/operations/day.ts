@@ -1,5 +1,5 @@
 import { addDays, dayBounds, isLocalDate, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
@@ -119,7 +119,7 @@ export function dayRoutes(app: App): void {
     tag: 'day',
     summary: 'Opening and closing of one day: what is still open, who signed, and the handover from the day before',
     access: 'staff',
-    params: z.object({ branchId: id, date: localDate }),
+    params: () => z.object({ branchId: id, date: localDate }),
     handler: async (ctx, { params }) => {
       need(ctx, 'day.run', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -159,15 +159,16 @@ export function dayRoutes(app: App): void {
     tag: 'day',
     summary: 'Sign the opening or closing. Anything still open needs a written reason',
     access: 'staff',
-    params: z.object({ branchId: id, date: localDate }),
-    body: obj({
-      kind: z.enum(['opening', 'closing']),
-      exceptions: z
-        .array(obj({ key: z.enum([...new Set([...OPENING, ...CLOSING])] as [CheckKey, ...CheckKey[]]), reason: required(300) }))
-        .max(20)
-        .default([]),
-      handover: text(2000).default(''),
-    }),
+    params: () => z.object({ branchId: id, date: localDate }),
+    body: () =>
+      obj({
+        kind: z.enum(['opening', 'closing']),
+        exceptions: z
+          .array(obj({ key: z.enum([...new Set([...OPENING, ...CLOSING])] as [CheckKey, ...CheckKey[]]), reason: required(300) }))
+          .max(20)
+          .default([]),
+        handover: text(2000).default(''),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, body.kind === 'closing' ? 'day.close' : 'day.run', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -207,7 +208,7 @@ export function dayRoutes(app: App): void {
     tag: 'day',
     summary: 'Confirm that the handover of an earlier day was read',
     access: 'staff',
-    params: branchParam.extend({ id }),
+    params: () => branchParam().extend({ id }),
     handler: async (ctx, { params }) => {
       const actor = need(ctx, 'day.run', params.branchId);
       return {

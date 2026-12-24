@@ -1,5 +1,5 @@
 import { addDays } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
@@ -58,7 +58,8 @@ export function payoutRoutes(app: App): void {
     summary: 'Set a rate from a date on. Earlier rates and finished sales stay as they were',
     access: 'staff',
     params: branchParams,
-    body: obj({ applies: z.enum(['service', 'product']), refId: id.nullable(), staffId: id.nullable(), rateBps: z.number().int().min(0).max(10_000), effectiveFrom: localDate }),
+    body: () =>
+      obj({ applies: z.enum(['service', 'product']), refId: id.nullable(), staffId: id.nullable(), rateBps: z.number().int().min(0).max(10_000), effectiveFrom: localDate }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'payouts.manage', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
@@ -123,7 +124,7 @@ export function payoutRoutes(app: App): void {
     summary: 'Open a payout period',
     access: 'staff',
     params: branchParams,
-    body: obj({ dateFrom: localDate, dateTo: localDate }),
+    body: () => obj({ dateFrom: localDate, dateTo: localDate }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'payouts.manage', params.branchId);
       if (body.dateFrom > body.dateTo) throw invalid('date_order');
@@ -177,7 +178,7 @@ export function payoutRoutes(app: App): void {
     summary: 'Lock a period and write its statements. Later refunds go to the next open period',
     access: 'staff',
     params: itemParams,
-    body: obj({}),
+    body: () => obj({}),
     handler: async (ctx, { params }) => {
       const actor = need(ctx, 'payouts.manage', params.branchId);
       const p = await getPeriod(ctx, params.id, params.branchId);
@@ -211,7 +212,7 @@ export function payoutRoutes(app: App): void {
     summary: 'Record that a locked period was paid from the bank',
     access: 'staff',
     params: itemParams,
-    body: obj({}),
+    body: () => obj({}),
     handler: async (ctx, { params }) => {
       need(ctx, 'payouts.manage', params.branchId);
       const p = await getPeriod(ctx, params.id, params.branchId);
@@ -248,7 +249,7 @@ export function payoutRoutes(app: App): void {
     summary: 'Add or take back an agreed amount for one person, with the reason they will see',
     access: 'staff',
     params: branchParams,
-    body: obj({ staffId: id, amount: z.number().int().min(-1_000_000_000).max(1_000_000_000), note: required(200) }),
+    body: () => obj({ staffId: id, amount: z.number().int().min(-1_000_000_000).max(1_000_000_000), note: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'payouts.manage', params.branchId);
       if (body.amount === 0) throw invalid('invalid_value');
@@ -315,7 +316,7 @@ export function payoutRoutes(app: App): void {
     tag: 'payouts',
     summary: 'One stored statement, for finance or for the person it belongs to',
     access: 'staff',
-    params: z.object({ branchId: id, id, statementId: id }),
+    params: () => z.object({ branchId: id, id, statementId: id }),
     handler: async (ctx, { params }) => {
       const mine = ctx.actor.kind === 'staff' ? ctx.actor.staffId : null;
       const row = await ctx.db.one<{ staff_id: string; detail: string; date_from: string }>(sql`

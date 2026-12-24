@@ -1,10 +1,10 @@
 import { place, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { every } from '../../core/jobs.ts';
-import { type App, id, obj, read, version, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { history, loadSnapshot, plans, type Snapshot, startsOn } from '../engine.ts';
 import { flag } from '../scheduling-writes.ts';
@@ -129,7 +129,7 @@ every('overruns', true, async (ctx) => {
   await ctx.db.write(flags.flat());
 });
 
-const params = z.object({ branchId: id, id });
+const params = lazy(() => z.object({ branchId: id, id }));
 
 /** The day as the engine sees it while the delayed visit keeps its units until it is really done. */
 async function dayWith(ctx: Ctx, later: VisitRow, delay: Delay): Promise<Snapshot> {
@@ -146,7 +146,7 @@ export function overrunRoutes(app: App): void {
     tag: 'desk',
     summary: 'Visits running late and the reservations they are about to reach',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params: p }) => {
       need(ctx, 'visits.read', p.branchId);
       return { asOf: ctx.now, delays: await findDelays(ctx, p.branchId) };
@@ -159,7 +159,7 @@ export function overrunRoutes(app: App): void {
     summary: 'Ways to look after a later guest: the same time with someone or somewhere else, a new time, or a message',
     access: 'staff',
     params,
-    query: z.object({ later: id }),
+    query: () => z.object({ later: id }),
     handler: async (ctx, { params: p, query }) => {
       need(ctx, 'visits.write', p.branchId);
       const delay = (await findDelays(ctx, p.branchId)).find((d) => d.visitId === p.id);
@@ -213,7 +213,7 @@ export function overrunRoutes(app: App): void {
     summary: 'Reserve more time for a running visit. When a later guest is in the way nothing moves: they are flagged for a decision',
     access: 'staff',
     params,
-    body: obj({ minutes: z.number().int().min(5).max(240), version }),
+    body: () => obj({ minutes: z.number().int().min(5).max(240), version }),
     handler: async (ctx, { params: p, body }) => {
       const v = can(ctx, 'visits.write', p.branchId) ? await getVisit(ctx, p.id, p.branchId) : (await workVisit(ctx, p.branchId, p.id)).visit;
       if (v.state !== 'in_service') throw conflict('invalid_transition');

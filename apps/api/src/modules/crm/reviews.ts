@@ -1,15 +1,15 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Ctx } from '../../core/context.ts';
 import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, text, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, text, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
 import { clientVisit } from '../visits.ts';
 import { compose } from './shared.ts';
 
-const visitParams = z.object({ id });
+const visitParams = lazy(() => z.object({ id }));
 export const HIDE_REASONS = ['personal_data', 'abusive', 'not_about_visit', 'client_asked'] as const;
 /** Reviews can be written for this long after the visit. */
 const OPEN_DAYS = 60;
@@ -70,7 +70,7 @@ export function reviewRoutes(app: App): void {
     summary: 'Review a completed visit, privately or for the public page. One review per visit',
     access: 'guest',
     params: visitParams,
-    body: obj({ rating: z.number().int().min(1).max(5), body: text(1500).default(''), publish: z.boolean(), displayName: text(40).default('') }),
+    body: () => obj({ rating: z.number().int().min(1).max(5), body: text(1500).default(''), publish: z.boolean(), displayName: text(40).default('') }),
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
       if (v.state !== 'completed' || !v.client_id) throw conflict('visit_not_completed');
@@ -134,7 +134,7 @@ export function reviewRoutes(app: App): void {
     summary: 'Published reviews of an outlet, with how many are waiting or hidden and why. Private feedback is never mentioned',
     access: 'public',
     cache: 300,
-    query: z.object({ branch: z.string().max(60), limit: z.coerce.number().int().min(1).max(50).default(20) }),
+    query: () => z.object({ branch: z.string().max(60), limit: z.coerce.number().int().min(1).max(50).default(20) }),
     handler: (ctx, { query }) => publicReviews(ctx, query.branch, query.limit),
   });
 
@@ -143,8 +143,8 @@ export function reviewRoutes(app: App): void {
     tag: 'reviews',
     summary: 'Reviews to answer, publish or hide',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    query: z.object({ show: z.enum(['waiting', 'published', 'hidden', 'private']).default('waiting') }),
+    params: () => z.object({ branchId: id }),
+    query: () => z.object({ show: z.enum(['waiting', 'published', 'hidden', 'private']).default('waiting') }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'reviews.moderate', params.branchId);
       const where = {
@@ -179,8 +179,8 @@ export function reviewRoutes(app: App): void {
     tag: 'reviews',
     summary: 'Publish a review, or hide its words for a stated reason. The rating still counts when words are hidden',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
-    body: z.discriminatedUnion('to', [obj({ to: z.literal('approved') }), obj({ to: z.literal('hidden'), reason: z.enum(HIDE_REASONS), note: required(300).min(5) })]),
+    params: () => z.object({ branchId: id, id }),
+    body: () => z.discriminatedUnion('to', [obj({ to: z.literal('approved') }), obj({ to: z.literal('hidden'), reason: z.enum(HIDE_REASONS), note: required(300).min(5) })]),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'reviews.moderate', params.branchId);
       const mine = sql`FROM reviews r WHERE r.id = ${params.id} AND r.branch_id = ${params.branchId}`;

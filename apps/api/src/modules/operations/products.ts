@@ -1,34 +1,36 @@
 import { addDays, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { can, need, needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { forbidden, notFound } from '../../core/errors.ts';
-import { type App, id, localDate, money, obj, page, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, localDate, money, obj, page, read, required, text, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { ACCOUNT } from '../finance/ledger.ts';
 import { postMoves } from './posting.ts';
 import { costOf, type Move, moveWrites } from './stock.ts';
 
-export const branchParam = z.object({ branchId: id });
-export const oneParam = z.object({ branchId: id, id });
+export const branchParam = lazy(() => z.object({ branchId: id }));
+export const oneParam = lazy(() => z.object({ branchId: id, id }));
 /** Whole base units: ml, g or pieces. */
-export const quantity = z.number().int().min(1).max(10_000_000);
+export const quantity = lazy(() => z.number().int().min(1).max(10_000_000));
 const EXPIRING_DAYS = 60;
 
-const product = obj({
-  sku: required(40),
-  barcode: z
-    .string()
-    .trim()
-    .regex(/^[\w-]{0,40}$/),
-  name: required(120),
-  kind: z.enum(['retail', 'backbar', 'sample', 'supply']),
-  baseUnit: z.enum(['ml', 'g', 'pc']),
-  packSize: z.number().int().min(1).max(1_000_000),
-  price: money.nullable(),
-  lotTracked: z.boolean().default(true),
-}).refine((p) => p.kind !== 'retail' || p.price !== null, { path: ['price'], message: 'required' });
+const product = lazy(() =>
+  obj({
+    sku: required(40),
+    barcode: z
+      .string()
+      .trim()
+      .regex(/^[\w-]{0,40}$/),
+    name: required(120),
+    kind: z.enum(['retail', 'backbar', 'sample', 'supply']),
+    baseUnit: z.enum(['ml', 'g', 'pc']),
+    packSize: z.number().int().min(1).max(1_000_000),
+    price: money.nullable(),
+    lotTracked: z.boolean().default(true),
+  }).refine((p) => p.kind !== 'retail' || p.price !== null, { path: ['price'], message: 'required' }),
+);
 
 export function productRoutes(app: App): void {
   read(app, {
@@ -150,8 +152,8 @@ export function productRoutes(app: App): void {
     tag: 'stock',
     summary: 'Change a product. Unit and pack size are fixed once stock has been received',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({ product, status: z.enum(['active', 'retired']), version }),
+    params: () => z.object({ id }),
+    body: () => obj({ product: product(), status: z.enum(['active', 'retired']), version }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'stock.manage');
       const b = body.product;
@@ -181,7 +183,7 @@ export function productRoutes(app: App): void {
     summary: 'Set the quantity at which this outlet should order more, or stop watching it',
     access: 'staff',
     params: oneParam,
-    body: obj({ qty: z.number().int().min(0).max(10_000_000).nullable() }),
+    body: () => obj({ qty: z.number().int().min(0).max(10_000_000).nullable() }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
       return {
@@ -203,7 +205,7 @@ export function productRoutes(app: App): void {
     summary: 'Enter stock that was already on the shelf before the app was used',
     access: 'staff',
     params: oneParam,
-    body: obj({ lotCode: text(60).default(''), expiresOn: localDate.nullable().default(null), qty: quantity, cost: money.nullable().default(null) }),
+    body: () => obj({ lotCode: text(60).default(''), expiresOn: localDate.nullable().default(null), qty: quantity(), cost: money.nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.approve', params.branchId);
       const lotId = newId('lot');
@@ -231,7 +233,7 @@ export function productRoutes(app: App): void {
     summary: 'Take stock off the shelf because it broke, expired, was given as a sample or went back to the supplier',
     access: 'staff',
     params: oneParam,
-    body: obj({ kind: z.enum(['waste', 'sample', 'supplier_return']), qty: quantity, reason: required(200) }),
+    body: () => obj({ kind: z.enum(['waste', 'sample', 'supplier_return']), qty: quantity(), reason: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
       const lot = await ctx.db.one<{ product_id: string; cost_per_1000: number | null }>(
@@ -265,7 +267,7 @@ export function productRoutes(app: App): void {
     summary: 'Hold a lot back or recall it in every outlet at once. Releasing it needs a manager',
     access: 'staff',
     params: oneParam,
-    body: obj({ state: z.enum(['ok', 'quarantine', 'recalled']), note: required(200) }),
+    body: () => obj({ state: z.enum(['ok', 'quarantine', 'recalled']), note: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
       if (body.state === 'ok' && !can(ctx, 'stock.approve', params.branchId)) throw forbidden();

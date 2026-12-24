@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need, needAnywhere, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { type Move, moveWrites } from './stock.ts';
@@ -36,15 +36,17 @@ async function getOrder(ctx: Ctx, branchId: string, orderId: string): Promise<Or
   return row;
 }
 
-const orderBody = obj({
-  supplierId: id,
-  expectedOn: localDate.nullable().default(null),
-  note: text(300).default(''),
-  lines: z
-    .array(obj({ productId: id, qty: quantity, cost: money }))
-    .min(1)
-    .max(60),
-});
+const orderBody = lazy(() =>
+  obj({
+    supplierId: id,
+    expectedOn: localDate.nullable().default(null),
+    note: text(300).default(''),
+    lines: z
+      .array(obj({ productId: id, qty: quantity(), cost: money }))
+      .min(1)
+      .max(60),
+  }),
+);
 
 function checkLines(lines: readonly OrderLine[]): number {
   if (new Set(lines.map((l) => l.productId)).size !== lines.length) throw invalid('product_repeated');
@@ -69,7 +71,7 @@ export function purchaseRoutes(app: App): void {
     },
   });
 
-  const supplier = obj({ name: required(120), contact: text(200).default(''), terms: text(300).default('') });
+  const supplier = lazy(() => obj({ name: required(120), contact: text(200).default(''), terms: text(300).default('') }));
   write(app, {
     path: '/v1/stock/suppliers',
     tag: 'stock',
@@ -88,8 +90,8 @@ export function purchaseRoutes(app: App): void {
     tag: 'stock',
     summary: 'Change a supplier or stop using it',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({ supplier, status: z.enum(['active', 'retired']) }),
+    params: () => z.object({ id }),
+    body: () => obj({ supplier: supplier(), status: z.enum(['active', 'retired']) }),
     handler: async (ctx, { params, body }) => {
       needAnywhere(ctx, 'stock.manage');
       const s = body.supplier;
@@ -193,7 +195,7 @@ export function purchaseRoutes(app: App): void {
     summary: 'Change a draft order',
     access: 'staff',
     params: oneParam,
-    body: obj({ order: orderBody, version }),
+    body: () => obj({ order: orderBody(), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'stock.manage', params.branchId);
       const o = await getOrder(ctx, params.branchId, params.id);
@@ -220,7 +222,7 @@ export function purchaseRoutes(app: App): void {
     summary: 'Approve an order written by someone else. Owners may approve their own',
     access: 'staff',
     params: oneParam,
-    body: obj({ version }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'stock.approve', params.branchId);
       const o = await getOrder(ctx, params.branchId, params.id);
@@ -243,7 +245,7 @@ export function purchaseRoutes(app: App): void {
     summary: 'Cancel an order nothing arrived for, or close a partly delivered one without waiting for the rest',
     access: 'staff',
     params: oneParam,
-    body: obj({ version, reason: required(200) }),
+    body: () => obj({ version, reason: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
       const o = await getOrder(ctx, params.branchId, params.id);
@@ -266,16 +268,17 @@ export function purchaseRoutes(app: App): void {
     summary: 'Record a delivery with its lots. The same delivery note counts once and never more than was ordered',
     access: 'staff',
     params: oneParam,
-    body: obj({
-      reference: required(60),
-      invoiceReference: text(60).default(''),
-      discrepancy: text(300).default(''),
-      version,
-      lines: z
-        .array(obj({ productId: id, qty: quantity, cost: money, lotCode: text(60).default(''), expiresOn: localDate.nullable().default(null) }))
-        .min(1)
-        .max(80),
-    }),
+    body: () =>
+      obj({
+        reference: required(60),
+        invoiceReference: text(60).default(''),
+        discrepancy: text(300).default(''),
+        version,
+        lines: z
+          .array(obj({ productId: id, qty: quantity(), cost: money, lotCode: text(60).default(''), expiresOn: localDate.nullable().default(null) }))
+          .min(1)
+          .max(80),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
       const o = await getOrder(ctx, params.branchId, params.id);

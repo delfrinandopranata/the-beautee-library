@@ -41,8 +41,23 @@ export async function sha256(text: string): Promise<string> {
   return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))));
 }
 
-export async function hmac(secret: string, text: string): Promise<string> {
+const signingKeys = new Map<string, CryptoKey>();
+
+/**
+ * Several signatures are made per request with the one pepper, so its key object is kept for the isolate.
+ * The key is kept, not its promise: a Worker must not wait for work that another request started.
+ */
+async function signingKey(secret: string): Promise<CryptoKey> {
+  const kept = signingKeys.get(secret);
+  if (kept) return kept;
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  if (signingKeys.size >= 4) signingKeys.clear();
+  signingKeys.set(secret, key);
+  return key;
+}
+
+export async function hmac(secret: string, text: string): Promise<string> {
+  const key = await signingKey(secret);
   return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(text))));
 }
 

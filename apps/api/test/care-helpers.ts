@@ -11,7 +11,8 @@ export function openDay(): void {
   const today = toLocal(real, ZONE).date;
   const ten = toInstant(today, 600, ZONE);
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime((ten > real ? ten : ten + 86_400) * 1000);
+  // The database keeps real time. Staying well ahead of it keeps a one-minute hold alive however long the file runs.
+  vi.setSystemTime((ten > real + 3600 ? ten : ten + 86_400) * 1000);
 }
 export const pass = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
 

@@ -2,7 +2,7 @@ import { formatIdr } from '@tbl/domain';
 import type { Context } from 'hono';
 import type { Ctx, Locale } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
-import { type App, failure, makeContext } from '../core/router.ts';
+import { type App, failure, makeContext, SAFE_HEADERS } from '../core/router.ts';
 import { recordUsage } from '../core/usage.ts';
 import { publicCatalog } from './catalog.ts';
 
@@ -72,6 +72,7 @@ const COPY = {
   },
 } as const;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -129,7 +130,7 @@ function salonData(origin: string, salon: string, b: Branch) {
 
 function branchPage(origin: string, cat: Catalog, b: Branch, locale: Locale): Page {
   const c = COPY[locale];
-  const day = (d: number) => new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 7 + d)));
+  const day = (d: number) => (locale === 'id' ? HARI : DAYS)[d] ?? '';
   const hours = b.hours as { weekday: number; opens: number; closes: number }[];
   return {
     title: `${cat.salon}, ${b.name}`,
@@ -211,15 +212,14 @@ export function pageRoutes(app: App): void {
       headers: {
         'Content-Type': `${type}; charset=utf-8`,
         'Cache-Control': 'public, max-age=300',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
+        ...SAFE_HEADERS,
         'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       },
     });
   const serve = async (c: Context<{ Bindings: Env }>, name: string, run: (ctx: Ctx, origin: string, live: boolean) => Promise<Response>) => {
     const started = Date.now();
     try {
-      const ctx = await makeContext(c.env, c.req.raw, c.executionCtx, []);
+      const ctx = await makeContext(c.env, c.req.raw, c.executionCtx, [], true);
       // Only the live site belongs in search results.
       const res = await run(ctx, new URL(c.req.url).origin, c.env.ENVIRONMENT === 'production');
       recordUsage(ctx, name, res.status, Date.now() - started);

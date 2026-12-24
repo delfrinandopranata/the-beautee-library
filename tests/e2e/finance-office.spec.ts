@@ -1,7 +1,12 @@
-import { as, BASE, salon } from './env.ts';
-import { bill, doneVisit, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
+import { as, BASE } from './env.ts';
+import { bill, type Colleague, colleague, doneVisit, enter, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { PASSWORD, proof, Visitor } from './salon.ts';
+
+let who: Colleague;
+test.beforeAll(async () => {
+  who = await colleague('Intan Honor');
+});
 
 test.describe('finance office', () => {
   test.use(as('finance'));
@@ -70,34 +75,35 @@ test.describe('finance office', () => {
     await checkPage(page);
     await page.getByRole('button', { name: 'Save rate' }).click();
     await expect(page.getByRole('listitem').filter({ hasText: 'All services' })).toContainText('40%');
-    const v = await doneVisit('Ratna Commission');
-    await bill([], { visitId: v.id, tips: [{ staffId: salon().staff.mira, amount: 15_000 }] });
+    const v = await doneVisit(who, 'Ratna Commission');
+    await bill([], { visitId: v.id, tips: [{ staffId: who.staffId, amount: 15_000 }] });
     await page.goto('/team/payouts');
-    await expect(page.getByRole('listitem').filter({ hasText: 'Mira' })).toContainText('tips Rp15.000');
+    await expect(page.getByRole('listitem').filter({ hasText: who.name })).toContainText('tips Rp15.000');
     await page.getByRole('button', { name: 'New period' }).click();
     await page.getByLabel('From').fill(today());
     await page.getByLabel('To', { exact: true }).fill(today());
     await page.getByRole('dialog').getByRole('button', { name: 'New period' }).click();
     await page.getByRole('main').getByRole('link').filter({ hasText: 'Open' }).first().click();
     await expect(page.getByRole('button', { name: 'Lock period' })).toBeDisabled();
-    await expect(page.getByRole('row', { name: /Mira/ })).toContainText('15.000');
+    await expect(page.getByRole('row', { name: new RegExp(who.name) })).toContainText('15.000');
     await checkPage(page);
   });
 });
 
 test('TBL-078: a practitioner sees only their own earnings', async ({ browser }) => {
-  const mira = await (await browser.newContext(as('mira'))).newPage();
-  await mira.setViewportSize({ width: 390, height: 844 });
-  await mira.goto('/team/my-earnings');
-  await expect(mira.getByRole('heading', { name: 'My earnings' })).toBeVisible();
-  await expect(mira.getByRole('listitem').filter({ hasText: 'Haircut' }).first()).toBeVisible();
-  await checkPage(mira);
+  const own = await (await browser.newContext()).newPage();
+  await enter(own, who.api);
+  await own.setViewportSize({ width: 390, height: 844 });
+  await own.goto('/team/my-earnings');
+  await expect(own.getByRole('heading', { name: 'My earnings' })).toBeVisible();
+  await expect(own.getByRole('listitem').filter({ hasText: 'Haircut' }).first()).toBeVisible();
+  await checkPage(own);
   const rani = await (await browser.newContext(as('practitioner'))).newPage();
   await rani.goto('/team/my-earnings');
   await expect(rani.getByText('New commission and tips will appear here.')).toBeVisible();
-  await mira.context().close();
+  await own.context().close();
   await rani.context().close();
-  await expect((await person('mira')).get(`${outlet()}/payouts`)).rejects.toThrow('403');
+  await expect(who.api.get(`${outlet()}/payouts`)).rejects.toThrow('403');
 });
 
 test('TBL-079: an expense waits for a different person and posts once', async ({ browser }) => {
@@ -151,7 +157,7 @@ test.describe('prepaid value', () => {
 
     const { packages } = await (await person('manager')).get('/v1/plans');
     const client = `Wulan ${Date.now()}`;
-    await doneVisit(client, 'brows');
+    await doneVisit(who, client, 'brows');
     const b = await bill([plan('package', packages.find((p: { nameEn: string }) => p.nameEn === name).id)], { clientId: await findClient(client) });
     await pay(b.id, 'card');
     await page.goto('/team/prepaid');

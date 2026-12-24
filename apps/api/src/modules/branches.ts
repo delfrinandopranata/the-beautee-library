@@ -1,10 +1,10 @@
 import { type BookingPolicy, dayBounds, isTimeZone } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, sql } from '../core/db.ts';
 import { invalid, notFound } from '../core/errors.ts';
-import { type App, id, instant, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
+import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
 import { FEATURES, type Feature, SUGGESTED_POLICY, seedBranch } from './defaults.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
@@ -64,40 +64,44 @@ export async function currentPolicy(ctx: Ctx, branchId: string): Promise<PolicyR
   return row && { ...row, rules: json<BookingPolicy>(row.rules, SUGGESTED_POLICY) };
 }
 
-const slug = z
-  .string()
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-  .max(60);
-const httpsUrl = z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(500)]);
-const settings = obj({
-  name: required(80),
-  address: text(300),
-  city: text(80),
-  mapUrl: httpsUrl,
-  phone: text(30),
-  whatsapp: z
+const slug = lazy(() =>
+  z
     .string()
-    .trim()
-    .regex(/^(\+?\d{8,15})?$/),
-  email: z.union([z.literal(''), z.email().max(120)]),
-  directionsId: text(1000),
-  directionsEn: text(1000),
-  accessId: text(1000),
-  accessEn: text(1000),
-  slotMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]),
-  leadMinutes: z.number().int().min(0).max(20160),
-  horizonDays: z.number().int().min(1).max(365),
-  transitionMinutes: z.number().int().min(0).max(120),
-  holdSeconds: z.number().int().min(60).max(1800),
-  taxBps: z.number().int().min(0).max(5000),
-  taxInclusive: z.boolean(),
-  receiptFooterId: text(300),
-  receiptFooterEn: text(300),
-  status: z.enum(['draft', 'open', 'closed']),
-  version,
-});
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .max(60),
+);
+const httpsUrl = lazy(() => z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(500)]));
+const settings = lazy(() =>
+  obj({
+    name: required(80),
+    address: text(300),
+    city: text(80),
+    mapUrl: httpsUrl(),
+    phone: text(30),
+    whatsapp: z
+      .string()
+      .trim()
+      .regex(/^(\+?\d{8,15})?$/),
+    email: z.union([z.literal(''), z.email().max(120)]),
+    directionsId: text(1000),
+    directionsEn: text(1000),
+    accessId: text(1000),
+    accessEn: text(1000),
+    slotMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]),
+    leadMinutes: z.number().int().min(0).max(20160),
+    horizonDays: z.number().int().min(1).max(365),
+    transitionMinutes: z.number().int().min(0).max(120),
+    holdSeconds: z.number().int().min(60).max(1800),
+    taxBps: z.number().int().min(0).max(5000),
+    taxInclusive: z.boolean(),
+    receiptFooterId: text(300),
+    receiptFooterEn: text(300),
+    status: z.enum(['draft', 'open', 'closed']),
+    version,
+  }),
+);
 
-const params = z.object({ branchId: id });
+const params = lazy(() => z.object({ branchId: id }));
 
 export function branchRoutes(app: App): void {
   read(app, {
@@ -165,7 +169,7 @@ export function branchRoutes(app: App): void {
     tag: 'outlets',
     summary: 'Add an outlet. It starts as a draft and is not visible to clients',
     access: 'staff',
-    body: obj({ name: required(80), slug, timeZone: z.string().max(60).refine(isTimeZone) }),
+    body: () => obj({ name: required(80), slug: slug(), timeZone: z.string().max(60).refine(isTimeZone) }),
     handler: async (ctx, { body }) => {
       need(ctx, 'access.manage', null);
       const branchId = newId('br');
@@ -221,7 +225,7 @@ export function branchRoutes(app: App): void {
     summary: 'Replace weekly opening hours',
     access: 'staff',
     params,
-    body: obj({ hours: z.array(obj({ weekday: z.number().int().min(0).max(6), opens: minuteOfDay, closes: minuteOfDay })).max(28) }),
+    body: () => obj({ hours: z.array(obj({ weekday: z.number().int().min(0).max(6), opens: minuteOfDay, closes: minuteOfDay })).max(28) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'branch.manage', p.branchId);
       for (const h of body.hours) {
@@ -250,7 +254,7 @@ export function branchRoutes(app: App): void {
     summary: 'Close the outlet on given dates and list visits that need a decision',
     access: 'staff',
     params,
-    body: obj({ dateFrom: localDate, dateTo: localDate, reasonId: text(120), reasonEn: text(120) }),
+    body: () => obj({ dateFrom: localDate, dateTo: localDate, reasonId: text(120), reasonEn: text(120) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'branch.manage', p.branchId);
       if (body.dateFrom > body.dateTo) throw invalid('date_order');
@@ -276,7 +280,7 @@ export function branchRoutes(app: App): void {
     tag: 'outlets',
     summary: 'Reopen dates that were closed',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: async (ctx, { params: p }) => {
       need(ctx, 'branch.manage', p.branchId);
       return {
@@ -299,7 +303,7 @@ export function branchRoutes(app: App): void {
     summary: 'Turn outlet features on or off. Existing visits can always be finished',
     access: 'staff',
     params,
-    body: obj({ feature: z.enum(FEATURES), enabled: z.boolean() }),
+    body: () => obj({ feature: z.enum(FEATURES), enabled: z.boolean() }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'features.manage', p.branchId);
       if (body.feature === 'photos' && body.enabled && !ctx.env.PHOTOS) throw invalid('storage_unavailable');
@@ -321,19 +325,20 @@ export function branchRoutes(app: App): void {
     summary: 'Publish booking terms from a given time. Accepted visits keep the version they agreed to',
     access: 'staff',
     params,
-    body: obj({
-      rules: obj({
-        freeCancelMinutes: z.number().int().min(0).max(43_200),
-        lateCancelFeeBps: z.number().int().min(0).max(10_000),
-        noShowFeeBps: z.number().int().min(0).max(10_000),
-        graceMinutes: z.number().int().min(0).max(240),
-        depositBps: z.number().int().min(0).max(10_000),
-        depositThreshold: z.number().int().min(0).max(1_000_000_000),
+    body: () =>
+      obj({
+        rules: obj({
+          freeCancelMinutes: z.number().int().min(0).max(43_200),
+          lateCancelFeeBps: z.number().int().min(0).max(10_000),
+          noShowFeeBps: z.number().int().min(0).max(10_000),
+          graceMinutes: z.number().int().min(0).max(240),
+          depositBps: z.number().int().min(0).max(10_000),
+          depositThreshold: z.number().int().min(0).max(1_000_000_000),
+        }),
+        termsId: required(5000),
+        termsEn: required(5000),
+        effectiveAt: instant.nullable().default(null),
       }),
-      termsId: required(5000),
-      termsEn: required(5000),
-      effectiveAt: instant.nullable().default(null),
-    }),
     handler: async (ctx, { params: p, body }) => {
       const actor = need(ctx, 'policy.publish', p.branchId);
       const policyId = newId('pol');
@@ -347,32 +352,6 @@ export function branchRoutes(app: App): void {
             FROM policies WHERE branch_id = ${p.branchId}`,
         ],
         audit: { action: 'policy.publish', target: policyId, branchId: p.branchId, detail: { rules: body.rules, effectiveAt: at } },
-      };
-    },
-  });
-
-  read(app, {
-    path: '/v1/audit',
-    tag: 'outlets',
-    summary: 'Who changed what, newest first',
-    access: 'staff',
-    query: z.object({ branchId: id, before: z.coerce.number().int().positive().optional(), target: id.optional() }),
-    handler: async (ctx, { query: q }) => {
-      need(ctx, 'audit.read', q.branchId);
-      const rows = await ctx.db.all<{ id: number; at: number; actor: string; action: string; target: string; detail: string; request_id: string; name: string | null }>(sql`
-        SELECT a.id, a.at, a.actor, a.action, a.target, a.detail, a.request_id, u.name FROM audit a LEFT JOIN users u ON a.actor = 'staff:' || u.id
-        WHERE a.branch_id = ${q.branchId} AND a.id < ${q.before ?? Number.MAX_SAFE_INTEGER} AND (${q.target ?? null} IS NULL OR a.target = ${q.target ?? null}) ORDER BY a.id DESC LIMIT 50`);
-      return {
-        entries: rows.map((r) => ({
-          id: r.id,
-          at: r.at,
-          actor: r.name ?? r.actor.split(':')[0],
-          action: r.action,
-          target: r.target,
-          detail: json(r.detail, {}),
-          requestId: r.request_id,
-        })),
-        next: rows.length === 50 ? rows.at(-1)?.id : null,
       };
     },
   });

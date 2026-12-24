@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Empty, Loaded, Note } from '@/components/ui';
-import { ApiFailure, ask, send } from '@/lib/api';
+import { ApiFailure, ask, send, unanswered } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { type Catalog, type Outlet, useCatalog } from '../public/catalog.ts';
@@ -103,6 +103,8 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
   const [taken, setTaken] = useState<string | null>(null);
   const [holding, setHolding] = useState<number | null>(null);
   const latest = useRef<string | null>(held?.holdId ?? null);
+  /** The last hold that got no answer. Asking for it again returns that hold instead of finding the time taken by it. */
+  const asking = useRef<{ print: string; key: string } | null>(null);
 
   const to = (next: Plan, at: (typeof STEPS)[number], opts: { replace?: boolean; held?: Held } = {}) => {
     const p = writePlan(next);
@@ -144,18 +146,18 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
     setHolding(start);
     setNotice(null);
     setTaken(null);
+    const body = { branchId: b.id, quoteId: a.quote.id, offerId: slot.offerId, replaces: latest.current };
+    const print = JSON.stringify(body);
+    if (asking.current?.print !== print) asking.current = { print, key: crypto.randomUUID() };
     try {
-      const h = await send<{ holdId: string; expiresAt: string; start: number; end: number }>('POST', '/v1/holds', {
-        branchId: b.id,
-        quoteId: a.quote.id,
-        offerId: slot.offerId,
-        replaces: latest.current,
-      });
+      const h = await send<{ holdId: string; expiresAt: string; start: number; end: number }>('POST', '/v1/holds', body, asking.current.key);
+      asking.current = null;
       latest.current = h.holdId;
       to({ ...plan, date }, 'details', { held: { ...h, quote: a.quote, staff: slot.staff.map((s) => s.name) } });
     } catch (e) {
       // The page keeps every choice. Only the times are read again.
       setTaken(problem(e));
+      if (!unanswered(e)) asking.current = null;
       if (e instanceof ApiFailure && e.status === 409) await times.refetch();
       // The button that was pressed is gone, so the keyboard continues at the times that are left.
       const hours = document.getElementById('hour');

@@ -1,12 +1,12 @@
 import { addDays, toInstant, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId, seal, unseal } from '../../core/crypto.ts';
 import { guard, type Statement, sql } from '../../core/db.ts';
 import { ApiError } from '../../core/errors.ts';
 import { every, onEvent } from '../../core/jobs.ts';
-import { type App, id, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, lazy, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
 import { compose, DAY, marketingOk } from './shared.ts';
 
@@ -75,8 +75,8 @@ async function optOutClient(ctx: Ctx, token: string): Promise<{ id: string; gran
   return row;
 }
 
-const at = z.object({ branchId: id });
-const token = z.string().min(20).max(400);
+const at = lazy(() => z.object({ branchId: id }));
+const token = lazy(() => z.string().min(20).max(400));
 
 export function outreachRoutes(app: App): void {
   read(app, {
@@ -85,7 +85,7 @@ export function outreachRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Whether an opt-out link is valid and messages are still on',
     access: 'guest',
-    body: obj({ token }),
+    body: () => obj({ token: token() }),
     handler: async (ctx, { body }) => {
       await throttle(ctx, 'optout', ctx.ip, 60, 900);
       return { on: (await optOutClient(ctx, body.token)).granted === 1 };
@@ -97,7 +97,7 @@ export function outreachRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Stop optional messages with a private link, without signing in. Booking messages are not affected',
     access: 'guest',
-    body: obj({ token }),
+    body: () => obj({ token: token() }),
     handler: async (ctx, { body }) => {
       const c = await optOutClient(ctx, body.token);
       return {
@@ -147,16 +147,17 @@ export function outreachRoutes(app: App): void {
     summary: 'Save quiet hours, spacing, follow-up rules and referral rewards',
     access: 'staff',
     params: at,
-    body: obj({
-      version: z.number().int().min(0),
-      quietFrom: minuteOfDay.max(1439),
-      quietTo: minuteOfDay.max(1439),
-      gapDays: z.number().int().min(1).max(365),
-      referral: obj({ reward: money.max(10_000_000), minSale: money, perYear: z.number().int().min(1).max(100) }),
-      rules: z
-        .array(obj({ kind: z.enum(KINDS), enabled: z.boolean(), days: z.number().int().min(0).max(60), messageId: required(400), messageEn: required(400) }))
-        .max(KINDS.length),
-    }),
+    body: () =>
+      obj({
+        version: z.number().int().min(0),
+        quietFrom: minuteOfDay.max(1439),
+        quietTo: minuteOfDay.max(1439),
+        gapDays: z.number().int().min(1).max(365),
+        referral: obj({ reward: money.max(10_000_000), minSale: money, perYear: z.number().int().min(1).max(100) }),
+        rules: z
+          .array(obj({ kind: z.enum(KINDS), enabled: z.boolean(), days: z.number().int().min(0).max(60), messageId: required(400), messageEn: required(400) }))
+          .max(KINDS.length),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       const b = params.branchId;
@@ -235,8 +236,8 @@ export function outreachRoutes(app: App): void {
     tag: 'marketing',
     summary: 'Record that a message was passed on, or that it will not be',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
-    body: obj({ sent: z.boolean() }),
+    params: () => z.object({ branchId: id, id }),
+    body: () => obj({ sent: z.boolean() }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const mine = sql`SELECT 1 FROM outreach WHERE id = ${params.id} AND branch_id = ${params.branchId}`;

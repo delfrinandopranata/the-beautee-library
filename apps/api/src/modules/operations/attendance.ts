@@ -1,10 +1,10 @@
 import { addDays, dayBounds, daysBetween, isLocalDate, toCsv, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need, type StaffActor } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, instant, localDate, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, instant, lazy, localDate, obj, read, required, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { notice } from '../notices.ts';
 import { loadRosters } from './cover.ts';
@@ -105,7 +105,7 @@ async function sheets(ctx: Ctx, branchId: string, zone: string, staffIds: readon
   );
 }
 
-const range = z.object({ from: localDate, to: localDate });
+const range = lazy(() => z.object({ from: localDate, to: localDate }));
 function checkRange(q: { from: string; to: string }): void {
   if (!isLocalDate(q.from) || !isLocalDate(q.to)) throw invalid('invalid_date');
   if (q.from > q.to) throw invalid('date_order');
@@ -155,7 +155,7 @@ export function attendanceRoutes(app: App): void {
     summary: 'Clock in, out, or start and end a break, from your own account',
     access: 'staff',
     params: branchParam,
-    body: obj({ kind: z.enum(['in', 'out', 'break_start', 'break_end']) }),
+    body: () => obj({ kind: z.enum(['in', 'out', 'break_start', 'break_end']) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.own', params.branchId);
       const staffId = selfStaff(actor);
@@ -194,15 +194,16 @@ export function attendanceRoutes(app: App): void {
     summary: 'Ask to add, change or remove a clock entry. Someone else has to agree',
     access: 'staff',
     params: branchParam,
-    body: obj({
-      action: z.enum(['add', 'change', 'remove']),
-      eventId: id.nullable().default(null),
-      kind: z.enum(['in', 'out', 'break_start', 'break_end']),
-      at: instant,
-      reason: required(200),
-      /** Managers may correct the hours of someone else at once. */
-      staffId: id.nullable().default(null),
-    }),
+    body: () =>
+      obj({
+        action: z.enum(['add', 'change', 'remove']),
+        eventId: id.nullable().default(null),
+        kind: z.enum(['in', 'out', 'break_start', 'break_end']),
+        at: instant,
+        reason: required(200),
+        /** Managers may correct the hours of someone else at once. */
+        staffId: id.nullable().default(null),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = can(ctx, 'time.own', params.branchId) ? need(ctx, 'time.own', params.branchId) : need(ctx, 'time.manage', params.branchId);
       const staffId = body.staffId ?? selfStaff(actor);
@@ -263,7 +264,7 @@ export function attendanceRoutes(app: App): void {
     summary: 'Agree to or decline a correction asked for by someone else',
     access: 'staff',
     params: oneParam,
-    body: obj({ approve: z.boolean() }),
+    body: () => obj({ approve: z.boolean() }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.manage', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -358,7 +359,7 @@ export function attendanceRoutes(app: App): void {
     summary: 'Approve the hours of someone else for a period. Overtime is approved separately',
     access: 'staff',
     params: branchParam,
-    body: obj({ staffId: id, from: localDate, to: localDate, overtime: z.boolean(), expected: z.number().int().min(0) }),
+    body: () => obj({ staffId: id, from: localDate, to: localDate, overtime: z.boolean(), expected: z.number().int().min(0) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'time.manage', params.branchId);
       checkRange(body);

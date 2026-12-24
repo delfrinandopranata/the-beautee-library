@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { can, need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
@@ -15,7 +15,7 @@ export function overviewRoutes(app: App): void {
     tag: 'reports',
     summary: 'Bookings, sales from the ledger, money received and owed, next to the previous period of equal length',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     query: rangeQuery,
     handler: async (ctx, { params, query }) => {
       need(ctx, 'reports.sales', params.branchId);
@@ -128,7 +128,7 @@ export function overviewRoutes(app: App): void {
     tag: 'reports',
     summary: 'Open work that needs a person, limited to what the caller may handle',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'reports.sales', params.branchId);
       const b = params.branchId;

@@ -1,10 +1,10 @@
 import { addDays, type BookingPolicy, cancelOutcome, daysBetween, isLocalDate, toInstant, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { conflict, invalid, notFound } from '../core/errors.ts';
-import { type App, id, instant, localDate, obj, read, text, write } from '../core/router.ts';
+import { type App, id, instant, lazy, localDate, obj, read, text, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
 import { consentWrites, contact, newClient, quoteView } from './booking.ts';
 import { type BranchRow, currentPolicy, getBranch } from './branches.ts';
@@ -81,21 +81,25 @@ async function plan(
   return { rows, snaps };
 }
 
-const branch = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
-const occurrence = obj({
-  index: z
-    .number()
-    .int()
-    .min(0)
-    .max(MAX_OCCURRENCES - 1),
-  start: instant,
-});
-const occurrences = z
-  .array(occurrence)
-  .min(1)
-  .max(MAX_OCCURRENCES)
-  .refine((l) => new Set(l.map((x) => x.index)).size === l.length);
+const branch = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
+const occurrence = lazy(() =>
+  obj({
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_OCCURRENCES - 1),
+    start: instant,
+  }),
+);
+const occurrences = lazy(() =>
+  z
+    .array(occurrence())
+    .min(1)
+    .max(MAX_OCCURRENCES)
+    .refine((l) => new Set(l.map((x) => x.index)).size === l.length),
+);
 
 interface SeriesVisit extends VisitRow {
   rules: string | null;
@@ -121,13 +125,14 @@ export function seriesRoutes(app: App): void {
     summary: 'Every date of a repeating visit at the same local time, with holidays and clashes shown before anything is saved',
     access: 'staff',
     params: branch,
-    body: obj({
-      selections,
-      date: localDate,
-      minute: z.number().int().min(0).max(1439),
-      everyDays: z.number().int().min(1).max(180),
-      occurrences: z.number().int().min(2).max(MAX_OCCURRENCES),
-    }),
+    body: () =>
+      obj({
+        selections: selections(),
+        date: localDate,
+        minute: z.number().int().min(0).max(1439),
+        everyDays: z.number().int().min(1).max(180),
+        occurrences: z.number().int().min(2).max(MAX_OCCURRENCES),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       if (!isLocalDate(body.date)) throw invalid('invalid_date');
@@ -145,16 +150,17 @@ export function seriesRoutes(app: App): void {
     summary: 'Book the agreed dates of a repeating visit. Dates left out are skipped. If one of the agreed dates is gone, nothing is booked',
     access: 'staff',
     params: branch,
-    body: obj({
-      selections,
-      everyDays: z.number().int().min(1).max(180),
-      occurrences,
-      clientId: id.nullable().default(null),
-      contact: contact.nullable().default(null),
-      note: text(500).default(''),
-      termsExplained: z.literal(true),
-      locale: z.enum(['id', 'en']).optional(),
-    }),
+    body: () =>
+      obj({
+        selections: selections(),
+        everyDays: z.number().int().min(1).max(180),
+        occurrences: occurrences(),
+        clientId: id.nullable().default(null),
+        contact: contact().nullable().default(null),
+        note: text(500).default(''),
+        termsExplained: z.literal(true),
+        locale: z.enum(['id', 'en']).optional(),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       if (body.occurrences.length < 2) throw invalid('series_too_short');
@@ -261,7 +267,7 @@ export function seriesRoutes(app: App): void {
     summary: 'What happens when this and the following visits move to another time or a number of days',
     access: 'staff',
     params: one,
-    body: obj({ from: z.number().int().min(0), minute: z.number().int().min(0).max(1439), days: z.number().int().min(-60).max(60) }),
+    body: () => obj({ from: z.number().int().min(0), minute: z.number().int().min(0).max(1439), days: z.number().int().min(-60).max(60) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -285,7 +291,7 @@ export function seriesRoutes(app: App): void {
     summary: 'Move the agreed visits of a series together. Visits left out keep their time',
     access: 'staff',
     params: one,
-    body: obj({ from: z.number().int().min(0), occurrences, reason: z.string().trim().min(1).max(200) }),
+    body: () => obj({ from: z.number().int().min(0), occurrences: occurrences(), reason: z.string().trim().min(1).max(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -350,7 +356,7 @@ export function seriesRoutes(app: App): void {
     summary: 'Cancel this and the following visits of a series under the terms each was booked with',
     access: 'staff',
     params: one,
-    body: obj({ from: z.number().int().min(0), reason: z.enum(['client', 'salon']), acceptFee: z.number().int().min(0) }),
+    body: () => obj({ from: z.number().int().min(0), reason: z.enum(['client', 'salon']), acceptFee: z.number().int().min(0) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const list = await following(ctx, params.branchId, params.id, body.from);

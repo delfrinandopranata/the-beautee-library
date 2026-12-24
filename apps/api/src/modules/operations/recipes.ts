@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
@@ -40,7 +40,7 @@ export function recipeRoutes(app: App): void {
     summary: 'Services of an outlet with their recipe, the expected cost and what recent visits really used',
     access: 'staff',
     params: branchParam,
-    query: z.object({ days: z.coerce.number().int().min(1).max(366).default(90) }),
+    query: () => z.object({ days: z.coerce.number().int().min(1).max(366).default(90) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'stock.manage', params.branchId);
       const since = ctx.now - query.days * 86_400;
@@ -107,14 +107,15 @@ export function recipeRoutes(app: App): void {
     tag: 'stock',
     summary: 'Save a new recipe for a service. Visits already started keep the recipe they began with',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({
-      /** The recipe number this change is based on, or 0 for the first. */
-      basedOn: z.number().int().min(0),
-      lines: z
-        .array(obj({ productId: id, qty: quantity, stageKind: z.enum(['prep', 'hands_on', 'processing', 'rinse', 'cleanup']), optionId: id.nullable().default(null) }))
-        .max(40),
-    }),
+    params: () => z.object({ id }),
+    body: () =>
+      obj({
+        /** The recipe number this change is based on, or 0 for the first. */
+        basedOn: z.number().int().min(0),
+        lines: z
+          .array(obj({ productId: id, qty: quantity(), stageKind: z.enum(['prep', 'hands_on', 'processing', 'rinse', 'cleanup']), optionId: id.nullable().default(null) }))
+          .max(40),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = needAnywhere(ctx, 'stock.manage');
       if (new Set(body.lines.map((l) => `${l.productId}:${l.stageKind}:${l.optionId}`)).size !== body.lines.length) throw invalid('product_repeated');

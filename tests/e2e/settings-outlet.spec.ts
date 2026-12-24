@@ -68,20 +68,26 @@ test('TBL-005 a holiday lists the visits that need a decision and closes only th
   const times = async (branchId: string) =>
     (await v.post('/v1/availability', { branchId, selections: [{ serviceId: s.service.cut, staffId: null, optionIds: [] }], date: day(45) })).slots.length;
   expect(await times(s.branch)).toBe(0);
-  await page.getByRole('button', { name: 'Reopen' }).click();
+  // Other tests plan closures of their own.
+  const closure = page.getByRole('listitem').filter({ hasText: 'Libur Lebaran' });
+  await closure.getByRole('button', { name: 'Reopen' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).click();
-  await expect(page.getByText('No closures planned')).toBeVisible();
+  await expect(closure).toHaveCount(0);
   expect(await times(s.branch)).toBeGreaterThan(0);
 });
 
 test('TBL-010 switching online booking off stops new bookings and nothing else', async ({ page }) => {
+  // At the second outlet, because other tests book at the first one all the time.
+  await page.addInitScript((id) => localStorage.setItem('tbl.branch', id), salon().second);
   await page.goto('/team/outlet?tab=features');
+  await expect(page.getByText('Ubud').filter({ visible: true }).first()).toBeVisible();
   await checkPage(page);
   const online = page.getByRole('switch', { name: 'Online booking' });
   await online.click();
   await expect(online).not.toBeChecked();
   await expect(page.getByRole('switch', { name: 'Outside services' })).toBeDisabled();
-  await page.goto('/');
+  await page.goto('/?branch=ubud');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: /Haircut/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Book a visit' })).toHaveCount(0);
   await page.goto('/team/outlet?tab=features');

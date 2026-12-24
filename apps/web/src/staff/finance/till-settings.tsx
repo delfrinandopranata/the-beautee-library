@@ -14,6 +14,8 @@ interface Settings {
   version: number;
   taxBps: number;
   taxInclusive: boolean;
+  /** Always off today: a person checks every payment. */
+  automaticPayments: boolean;
 }
 
 export default function TillSettings() {
@@ -50,6 +52,7 @@ function Form({ settings: s }: { settings: Settings }) {
       )}
     >
       <Note>{t(s.taxBps === 0 ? 'fin.tax_none' : s.taxInclusive ? 'fin.tax_inclusive' : 'fin.tax_exclusive', { rate: percent(s.taxBps, number) })}</Note>
+      {!s.automaticPayments && <Note title={t('system.payments_off')}>{t('system.payments_off_hint')}</Note>}
       <Field
         label={t('fin.service_charge')}
         hint={t(s.taxInclusive ? 'fin.service_charge_inside' : 'fin.service_charge_hint')}

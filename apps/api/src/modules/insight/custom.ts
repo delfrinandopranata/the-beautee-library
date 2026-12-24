@@ -1,12 +1,12 @@
 import { toCsv, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { type Ctx, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, json, type Statement, sql } from '../../core/db.ts';
 import { invalid, notFound } from '../../core/errors.ts';
 import type { Permission } from '../../core/permissions.ts';
-import { type App, id, localDate, obj, read, required, version, write } from '../../core/router.ts';
+import { type App, id, lazy, localDate, obj, read, required, version, write } from '../../core/router.ts';
 import { type BranchRow, getBranch } from '../branches.ts';
 import { compose } from '../crm/shared.ts';
 import { type Range, rangeOf, shift } from './range.ts';
@@ -98,15 +98,17 @@ export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
   },
 };
 
-const definition = obj({
-  dataset: z.enum(['sales', 'visits', 'products']),
-  dimensions: z.array(z.string().max(20)).min(1).max(2),
-  measures: z.array(z.string().max(20)).min(1).max(4),
-  from: localDate,
-  to: localDate,
-  branchIds: z.array(id).min(1).max(5),
-});
-export type Definition = z.output<typeof definition>;
+const definition = lazy(() =>
+  obj({
+    dataset: z.enum(['sales', 'visits', 'products']),
+    dimensions: z.array(z.string().max(20)).min(1).max(2),
+    measures: z.array(z.string().max(20)).min(1).max(4),
+    from: localDate,
+    to: localDate,
+    branchIds: z.array(id).min(1).max(5),
+  }),
+);
+export type Definition = z.output<ReturnType<typeof definition>>;
 
 /** Every outlet and measure is checked again on every run, so a saved view never carries access with it. */
 async function plan(ctx: Ctx, d: Definition) {
@@ -234,7 +236,7 @@ export function customRoutes(app: App): void {
     tag: 'reports',
     summary: 'Save a view',
     access: 'staff',
-    body: obj({ name: required(60), definition }),
+    body: () => obj({ name: required(60), definition: definition() }),
     handler: async (ctx, { body }) => {
       const me = staff(ctx);
       await plan(ctx, body.definition);
@@ -261,8 +263,8 @@ export function customRoutes(app: App): void {
     tag: 'reports',
     summary: 'Change a saved view',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({ name: required(60), definition, version }),
+    params: () => z.object({ id }),
+    body: () => obj({ name: required(60), definition: definition(), version }),
     handler: async (ctx, { params, body }) => {
       await own(ctx, params.id);
       await plan(ctx, body.definition);
@@ -282,7 +284,7 @@ export function customRoutes(app: App): void {
     tag: 'reports',
     summary: 'Delete a saved view',
     access: 'staff',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       await own(ctx, params.id);
       return { body: { id: params.id }, write: [sql`DELETE FROM saved_reports WHERE id = ${params.id}`], audit: { action: 'report.delete', target: params.id } };

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../../core/auth.ts';
 import { auditStatements, type Command } from '../../core/command.ts';
 import { type Ctx, client } from '../../core/context.ts';
@@ -93,7 +93,7 @@ export function privacyCenterRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Give or withdraw one permission. Visit reminders are not affected',
     access: 'client',
-    body: obj({ purpose: z.enum([...OPTIONAL_PURPOSES, 'testimonial']), granted: z.boolean(), document: z.string().max(60).default('') }),
+    body: () => obj({ purpose: z.enum([...OPTIONAL_PURPOSES, 'testimonial']), granted: z.boolean(), document: z.string().max(60).default('') }),
     handler: async (ctx, { body }): Promise<Command> => {
       const me = client(ctx).clientId;
       if (body.purpose === 'testimonial') {
@@ -118,7 +118,7 @@ export function privacyCenterRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Give the day and month for a birthday greeting, or take them back',
     access: 'client',
-    body: obj({ birthday: z.object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) }).nullable(), document: z.string().max(60).default('') }),
+    body: () => obj({ birthday: z.object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) }).nullable(), document: z.string().max(60).default('') }),
     handler: async (ctx, { body }) => {
       const me = client(ctx).clientId;
       const b = body.birthday;
@@ -151,7 +151,7 @@ export function privacyCenterRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Ask the salon to correct or delete data, or to go through it together',
     access: 'client',
-    body: obj({ kind: z.enum(KINDS), detail: text(1000) }),
+    body: () => obj({ kind: z.enum(KINDS), detail: text(1000) }),
     handler: async (ctx, { body }) => {
       const me = client(ctx).clientId;
       if (body.kind === 'correction' && body.detail.length < 5) throw invalid('detail_required');
@@ -170,8 +170,8 @@ export function privacyCenterRoutes(app: App): void {
     tag: 'privacy',
     summary: 'Take back an open request',
     access: 'client',
-    params: z.object({ id }),
-    body: obj({ version }),
+    params: () => z.object({ id }),
+    body: () => obj({ version }),
     handler: async (ctx, { params, body }) => {
       const me = client(ctx).clientId;
       const row = await ctx.db.one<{ id: string }>(sql`SELECT id FROM privacy_requests WHERE id = ${params.id} AND client_id = ${me}`);

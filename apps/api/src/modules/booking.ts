@@ -1,11 +1,11 @@
 import { cancelOutcome, depositRequired, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, need } from '../core/context.ts';
 import { newId, seal, sha256, unseal } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid } from '../core/errors.ts';
-import { type App, id, instant, localDate, obj, read, required, text, version, write } from '../core/router.ts';
+import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
 import { currentPolicy, featureOn, getBranch } from './branches.ts';
 import { confirmWrites, holdWrites, nextDates, type PricedItem, placeAt, priceSelections, type Selection, searchDay, selections } from './engine.ts';
 import { agreedItems, clientView, clientVisit, closeVisit, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
@@ -43,18 +43,20 @@ export function quoteView(items: readonly PricedItem[]) {
   };
 }
 
-export const contact = obj({
-  name: required(80),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[\d\s-]{8,20}$/),
-  email: z.union([z.literal(''), z.email().max(120)]).default(''),
-  preference: z.enum(['whatsapp', 'phone', 'email', 'inbox', 'none']).default('whatsapp'),
-});
+export const contact = lazy(() =>
+  obj({
+    name: required(80),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[\d\s-]{8,20}$/),
+    email: z.union([z.literal(''), z.email().max(120)]).default(''),
+    preference: z.enum(['whatsapp', 'phone', 'email', 'inbox', 'none']).default('whatsapp'),
+  }),
+);
 
 /** Guests always get a fresh record. A matching phone or name is never treated as proof of identity. */
-export function newClient(c: z.output<typeof contact>, source: string, locale: 'id' | 'en'): { id: string; write: Statement } {
+export function newClient(c: z.output<ReturnType<typeof contact>>, source: string, locale: 'id' | 'en'): { id: string; write: Statement } {
   const clientId = newId('cli');
   return { id: clientId, write: insert('clients', { id: clientId, name: c.name, phone: c.phone, email: c.email, contact: c.preference, locale, source }) };
 }
@@ -67,14 +69,16 @@ export function consentWrites(ctx: Ctx, clientId: string, visitId: string | null
   );
 }
 
-const visitParams = z.object({ id });
-const deskParams = z.object({ branchId: id, id });
+const visitParams = lazy(() => z.object({ id }));
+const deskParams = lazy(() => z.object({ branchId: id, id }));
 /** Ids separated by commas. An empty place means anyone suitable. */
-const idList = z
-  .string()
-  .regex(/^[\w,-]{0,500}$/)
-  .transform((v) => v.split(',').map((x) => x || null))
-  .optional();
+const idList = lazy(() =>
+  z
+    .string()
+    .regex(/^[\w,-]{0,500}$/)
+    .transform((v) => v.split(',').map((x) => x || null))
+    .optional(),
+);
 
 const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
 
@@ -85,7 +89,7 @@ export function bookingRoutes(app: App): void {
     tag: 'booking',
     summary: 'Quote a selection and list feasible start times on a date, with nearby dates when it is full',
     access: 'guest',
-    body: obj({ branchId: id, selections, date: localDate }),
+    body: () => obj({ branchId: id, selections: selections(), date: localDate }),
     handler: async (ctx, { body }) => {
       const b = await getBranch(ctx, body.branchId);
       const desk = ctx.actor.kind === 'staff';
@@ -137,7 +141,7 @@ export function bookingRoutes(app: App): void {
     tag: 'booking',
     summary: 'Hold a start time for a few minutes while the client finishes',
     access: 'guest',
-    body: obj({ branchId: id, quoteId: z.string().min(20).max(6000), offerId: z.string().regex(/^at_\d{9,10}$/), replaces: id.nullable().default(null) }),
+    body: () => obj({ branchId: id, quoteId: z.string().min(20).max(6000), offerId: z.string().regex(/^at_\d{9,10}$/), replaces: id.nullable().default(null) }),
     handler: async (ctx, { body }) => {
       if (ctx.actor.kind === 'staff') throw invalid('use_desk_booking');
       if (!ctx.actor.id) throw new ApiError(401, 'session_required');
@@ -202,18 +206,21 @@ export function bookingRoutes(app: App): void {
     tag: 'booking',
     summary: 'Turn a live hold into a booking after the client accepts price and terms',
     access: 'guest',
-    body: obj({
-      holdId: id,
-      contact: contact.nullable().default(null),
-      policyId: id.nullable(),
-      acceptTotal: z.number().int().min(0),
-      note: text(500).default(''),
-      marketing: z.boolean().default(false),
-      locale: z.enum(['id', 'en']).default('id'),
-    }),
+    body: () =>
+      obj({
+        holdId: id,
+        contact: contact().nullable().default(null),
+        policyId: id.nullable(),
+        acceptTotal: z.number().int().min(0),
+        note: text(500).default(''),
+        marketing: z.boolean().default(false),
+        locale: z.enum(['id', 'en']).default('id'),
+      }),
     handler: async (ctx, { body }) => {
       const v = await ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${body.holdId} AND holder = ${ctx.actor.id}`);
       if (!v) throw new ApiError(404, 'hold_not_found');
+      // Someone who lost the answer and starts over is told that the visit exists, not that the time is gone.
+      if (v.state === 'confirmed') throw conflict('already_submitted');
       if (v.state !== 'held' || v.hold_expires <= ctx.now) throw conflict('hold_expired');
       if (v.quote_total !== body.acceptTotal || v.policy_id !== body.policyId) throw conflict('quote_changed');
       const policy = v.policy_id ? await ctx.db.one<{ terms_id: string; terms_en: string }>(sql`SELECT terms_id, terms_en FROM policies WHERE id = ${v.policy_id}`) : null;
@@ -287,7 +294,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Times this visit could move to, at the price already agreed',
     access: 'guest',
     params: visitParams,
-    query: z.object({ date: localDate }),
+    query: () => z.object({ date: localDate }),
     handler: async (ctx, { params, query }) => {
       const v = await clientVisit(ctx, params.id);
       return alternatives(ctx, v, query.date, false);
@@ -300,7 +307,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Client moves their own visit. The old private link stops working and a new one is returned',
     access: 'guest',
     params: visitParams,
-    body: obj({ start: instant, version }),
+    body: () => obj({ start: instant, version }),
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
       if (!(await clientView(ctx, v)).canChange) throw conflict('change_window_closed');
@@ -322,7 +329,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Client cancels their own visit under the terms they accepted',
     access: 'guest',
     params: visitParams,
-    body: obj({ version, acceptFee: z.number().int().min(0) }),
+    body: () => obj({ version, acceptFee: z.number().int().min(0) }),
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
       if (v.starts <= ctx.now) throw conflict('visit_started');
@@ -344,8 +351,8 @@ export function bookingRoutes(app: App): void {
     tag: 'desk',
     summary: 'Visits, lanes and downtime for up to 14 days',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    query: z.object({ from: instant.or(z.coerce.number().int()), to: z.coerce.number().int() }),
+    params: () => z.object({ branchId: id }),
+    query: () => z.object({ from: instant.or(z.coerce.number().int()), to: z.coerce.number().int() }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'visits.read', params.branchId);
       const from = Number(query.from);
@@ -434,20 +441,21 @@ export function bookingRoutes(app: App): void {
     tag: 'desk',
     summary: 'Book for a client at the desk or by phone, including walk-ins. Uses the same claims as online booking',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    body: obj({
-      selections,
-      start: instant,
-      clientId: id.nullable().default(null),
-      contact: contact.nullable().default(null),
-      source: z.enum(['reception', 'walk_in']),
-      pins: z.array(id).max(10).default([]),
-      note: text(500).default(''),
-      channel: text(40).default('direct'),
-      termsExplained: z.literal(true),
-      /** The client's language, for messages. */
-      locale: z.enum(['id', 'en']).optional(),
-    }),
+    params: () => z.object({ branchId: id }),
+    body: () =>
+      obj({
+        selections: selections(),
+        start: instant,
+        clientId: id.nullable().default(null),
+        contact: contact().nullable().default(null),
+        source: z.enum(['reception', 'walk_in']),
+        pins: z.array(id).max(10).default([]),
+        note: text(500).default(''),
+        channel: text(40).default('direct'),
+        termsExplained: z.literal(true),
+        /** The client's language, for messages. */
+        locale: z.enum(['id', 'en']).optional(),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -496,7 +504,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Free times for moving a visit',
     access: 'staff',
     params: deskParams,
-    query: z.object({ date: localDate, staffIds: idList, pins: idList }),
+    query: () => z.object({ date: localDate, staffIds: idList(), pins: idList() }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'visits.write', params.branchId);
       return alternatives(ctx, await getVisit(ctx, params.id, params.branchId), query.date, true, query);
@@ -509,7 +517,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Move a visit to another time, person or unit, with a reason',
     access: 'staff',
     params: deskParams,
-    body: obj({ start: instant, version, staffIds: z.array(id.nullable()).max(5).optional(), pins: z.array(id).max(10).optional(), reason: required(200) }),
+    body: () => obj({ start: instant, version, staffIds: z.array(id.nullable()).max(5).optional(), pins: z.array(id).max(10).optional(), reason: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
@@ -536,13 +544,14 @@ export function bookingRoutes(app: App): void {
     summary: 'Cancel a visit or record a no-show. Waiving the fee needs a manager',
     access: 'staff',
     params: deskParams,
-    body: obj({
-      reason: z.enum(['client', 'salon', 'no_show']),
-      exempt: z.boolean().default(false),
-      note: text(300).default(''),
-      version,
-      acceptFee: z.number().int().min(0).optional(),
-    }),
+    body: () =>
+      obj({
+        reason: z.enum(['client', 'salon', 'no_show']),
+        exempt: z.boolean().default(false),
+        note: text(300).default(''),
+        version,
+        acceptFee: z.number().int().min(0).optional(),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, body.exempt ? 'visits.override' : 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
@@ -564,7 +573,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Check a client in. Checking in twice changes nothing',
     access: 'staff',
     params: deskParams,
-    body: obj({ verified: z.literal(true) }),
+    body: () => obj({ verified: z.literal(true) }),
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
@@ -593,7 +602,7 @@ export function bookingRoutes(app: App): void {
     tag: 'desk',
     summary: 'Visits that need a decision after a closure, leave, downtime or overrun',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.read', params.branchId);
       return {
@@ -610,7 +619,7 @@ export function bookingRoutes(app: App): void {
     summary: 'Keep a flagged visit as it is, with a note',
     access: 'staff',
     params: deskParams,
-    body: obj({ note: required(300) }),
+    body: () => obj({ note: required(300) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.override', params.branchId);
       return {

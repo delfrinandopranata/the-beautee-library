@@ -1,7 +1,7 @@
 import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { toast } from 'sonner';
-import { send, type Verb } from './api.ts';
+import { send, unanswered, type Verb } from './api.ts';
 import { type MessageKey, useI18n } from './i18n.tsx';
 
 export interface Change {
@@ -32,7 +32,7 @@ export function useAction<T = unknown>(opts: { refresh?: QueryKey[]; success?: M
     },
     onError: (e) => {
       // An answered request is finished. Only an unanswered one may be repeated with its key.
-      if (!(e instanceof Error && 'status' in e && (e.status === 0 || e.status === 503))) last.current = null;
+      if (!unanswered(e)) last.current = null;
       if (!opts.quiet) toast.error(problem(e));
     },
   });

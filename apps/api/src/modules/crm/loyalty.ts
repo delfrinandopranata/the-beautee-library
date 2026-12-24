@@ -1,5 +1,5 @@
 import { bps, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, client, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
@@ -84,12 +84,13 @@ export function loyaltyRoutes(app: App): void {
     tag: 'loyalty',
     summary: 'Publish new points rules. Points already earned keep the rules they were earned under',
     access: 'staff',
-    body: obj({
-      earnPer: z.number().int().min(100).max(10_000_000),
-      pointValue: z.number().int().min(1).max(1_000_000),
-      validDays: z.number().int().min(30).max(1825),
-      maxShareBps: z.number().int().min(1).max(10_000),
-    }),
+    body: () =>
+      obj({
+        earnPer: z.number().int().min(100).max(10_000_000),
+        pointValue: z.number().int().min(1).max(1_000_000),
+        validDays: z.number().int().min(30).max(1825),
+        maxShareBps: z.number().int().min(1).max(10_000),
+      }),
     handler: async (ctx, { body }) => {
       need(ctx, 'plans.manage', null);
       // A point worth as much as the spending that earned it would make every visit free.
@@ -119,7 +120,7 @@ export function loyaltyRoutes(app: App): void {
     tag: 'loyalty',
     summary: 'Points of a client and what they can be used for now',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'clients.read', params.branchId);
       const c = await branchClient(ctx, params.branchId, params.id);
@@ -145,8 +146,8 @@ export function loyaltyRoutes(app: App): void {
     tag: 'loyalty',
     summary: 'Turn points into credit for one visit, up to the share the rules allow',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
-    body: obj({ visitId: id, points: z.number().int().min(1).max(10_000_000) }),
+    params: () => z.object({ branchId: id, id }),
+    body: () => obj({ visitId: id, points: z.number().int().min(1).max(10_000_000) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.sell', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));

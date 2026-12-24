@@ -1,43 +1,45 @@
 import { bps, priceSale, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, json, type SqlValue, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, instant, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, id, instant, lazy, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { DAY } from './shared.ts';
 
-const at = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const at = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 
-const terms = {
+const terms = lazy(() => ({
   type: z.enum(['fixed', 'percent']),
   value: z.number().int().min(1).max(100_000_000),
   cap: money.min(1).nullable(),
   serviceIds: z.array(id).max(40).nullable(),
-};
-const content = obj({
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z0-9]{3,20}$/),
-  nameId: required(80),
-  nameEn: required(80),
-  ...terms,
-  minSpend: money.default(0),
-  priority: z.number().int().min(1).max(999).default(100),
-  stackable: z.boolean().default(false),
-  weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).nullable(),
-  minuteFrom: minuteOfDay.nullable(),
-  minuteTo: minuteOfDay.nullable(),
-  startsAt: instant,
-  endsAt: instant,
-  maxUses: z.number().int().min(1).max(100_000).nullable(),
-  perClient: z.number().int().min(1).max(1000).nullable(),
-});
-type Content = z.output<typeof content>;
+}));
+const content = lazy(() =>
+  obj({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{3,20}$/),
+    nameId: required(80),
+    nameEn: required(80),
+    ...terms(),
+    minSpend: money.default(0),
+    priority: z.number().int().min(1).max(999).default(100),
+    stackable: z.boolean().default(false),
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).nullable(),
+    minuteFrom: minuteOfDay.nullable(),
+    minuteTo: minuteOfDay.nullable(),
+    startsAt: instant,
+    endsAt: instant,
+    maxUses: z.number().int().min(1).max(100_000).nullable(),
+    perClient: z.number().int().min(1).max(1000).nullable(),
+  }),
+);
+type Content = z.output<ReturnType<typeof content>>;
 
 function check(c: Content): void {
   if (c.startsAt >= c.endsAt) throw invalid('promo_dates');
@@ -190,7 +192,7 @@ export function promotionRoutes(app: App): void {
     summary: 'Switch a promotion code on or end it for good',
     access: 'staff',
     params: one,
-    body: obj({ to: z.enum(['active', 'ended']) }),
+    body: () => obj({ to: z.enum(['active', 'ended']) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       return {
@@ -217,7 +219,7 @@ export function promotionRoutes(app: App): void {
     summary: 'What a discount leaves for each service after product and commission',
     access: 'staff',
     params: at,
-    body: obj(terms),
+    body: () => obj(terms()),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
       if (body.type === 'percent' && body.value > 10_000) throw invalid('promo_percent');
