@@ -1,0 +1,65 @@
+{
+  "kind": "Local recovery drill with generated test data. Not a restore of a deployed database.",
+  "startedAt": "2026-12-24T20:14:00.197Z",
+  "finishedAt": "2026-12-24T20:14:12.552Z",
+  "passed": true,
+  "elapsedSeconds": {
+    "export": 2.2,
+    "restore": 4.7,
+    "compare": 0,
+    "startAndTryApp": 5.4,
+    "recoveryTotal": 10.1
+  },
+  "exportBytes": 270668,
+  "checks": {
+    "bookings": true,
+    "claims": true,
+    "consents": true,
+    "deposits": true,
+    "journals": true,
+    "relations": true,
+    "protections": true
+  },
+  "source": {
+    "visits": 5,
+    "confirmed": 2,
+    "activeClaims": 7,
+    "consentsGiven": 7,
+    "consentsRefused": 3,
+    "openDeposits": 1,
+    "openDepositRupiah": 750000,
+    "postedJournals": 8,
+    "debit": 1930000,
+    "credit": 1930000,
+    "triggers": 66
+  },
+  "restored": {
+    "visits": 5,
+    "confirmed": 2,
+    "activeClaims": 7,
+    "consentsGiven": 7,
+    "consentsRefused": 3,
+    "openDeposits": 1,
+    "openDepositRupiah": 750000,
+    "postedJournals": 8,
+    "debit": 1930000,
+    "credit": 1930000,
+    "triggers": 66
+  },
+  "tables": 132,
+  "rows": 640,
+  "different": [],
+  "missing": [],
+  "guards": {
+    "doubleBooking": true,
+    "consentHistory": true,
+    "postedBooks": true
+  },
+  "app": {
+    "signedIn": true,
+    "visitFound": true,
+    "depositStillCounts": true,
+    "waitingDepositListed": true,
+    "clashRefused": true
+  }
+}

@@ -1,12 +1,12 @@
 import { addDays, dayBounds, depositRequired, isLocalDate, toInstant, toLocal, weekday } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, client, need } from '../core/context.ts';
 import { newId, sha256 } from '../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid, notFound } from '../core/errors.ts';
 import { type OutboxEvent, onEvent } from '../core/jobs.ts';
-import { type App, id, instant, localDate, minuteOfDay, obj, read, version, write } from '../core/router.ts';
+import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, version, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
 import { consentWrites, contact, DEPOSIT_HOLD_SECONDS, newClient, quoteView } from './booking.ts';
 import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
@@ -153,14 +153,14 @@ onEvent('waitlist.expiry', async (ctx, event) => {
   };
 });
 
-const wish = {
-  selections,
+const wish = lazy(() => ({
+  selections: selections(),
   dateFrom: localDate,
   dateTo: localDate,
   minuteFrom: minuteOfDay.default(0),
   minuteTo: minuteOfDay.default(1440),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).default([0, 1, 2, 3, 4, 5, 6]),
-};
+}));
 
 function checkWish(ctx: Ctx, b: BranchRow, w: { dateFrom: string; dateTo: string; minuteFrom: number; minuteTo: number }): void {
   if (!isLocalDate(w.dateFrom) || !isLocalDate(w.dateTo)) throw invalid('invalid_date');
@@ -195,8 +195,8 @@ function entryInsert(
   };
 }
 
-const desk = z.object({ branchId: id });
-const deskOne = z.object({ branchId: id, id });
+const desk = lazy(() => z.object({ branchId: id }));
+const deskOne = lazy(() => z.object({ branchId: id, id }));
 
 export function waitlistRoutes(app: App): void {
   write(app, {
@@ -204,7 +204,7 @@ export function waitlistRoutes(app: App): void {
     tag: 'waitlist',
     summary: 'Join the waiting list. It asks for permission to be contacted, because an offer needs an answer in time',
     access: 'guest',
-    body: obj({ branchId: id, ...wish, contact: contact.nullable().default(null), contactOk: z.literal(true), locale: z.enum(['id', 'en']).default('id') }),
+    body: () => obj({ branchId: id, ...wish(), contact: contact().nullable().default(null), contactOk: z.literal(true), locale: z.enum(['id', 'en']).default('id') }),
     handler: async (ctx, { body }) => {
       if (ctx.actor.kind === 'staff') throw invalid('use_desk_booking');
       if (!ctx.actor.id) throw new ApiError(401, 'session_required');
@@ -267,7 +267,7 @@ export function waitlistRoutes(app: App): void {
     tag: 'waitlist',
     summary: 'Leave the waiting list',
     access: 'client',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       const e = await ctx.db.one<EntryRow>(sql`SELECT * FROM waitlist WHERE id = ${params.id} AND client_id = ${client(ctx).clientId}`);
       if (!e) throw notFound();
@@ -354,7 +354,7 @@ export function waitlistRoutes(app: App): void {
     tag: 'waitlist',
     summary: 'One offer, for the person it was made to',
     access: 'client',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: (ctx, { params }) => viewed(ctx, params.id),
   });
 
@@ -363,8 +363,8 @@ export function waitlistRoutes(app: App): void {
     tag: 'waitlist',
     summary: 'Take an offered time. The time is only reserved now, so it can turn out to be gone',
     access: 'guest',
-    params: z.object({ id }),
-    body: obj({ acceptTotal: z.number().int().min(0), policyId: id.nullable() }),
+    params: () => z.object({ id }),
+    body: () => obj({ acceptTotal: z.number().int().min(0), policyId: id.nullable() }),
     handler: async (ctx, { params, body }) => {
       const { o, e } = await findOffer(ctx, params.id);
       if (o.state !== 'open' || o.expires_at <= ctx.now) throw conflict('offer_over');
@@ -438,7 +438,7 @@ export function waitlistRoutes(app: App): void {
     tag: 'waitlist',
     summary: 'Turn an offer down. The place in line stays for other times',
     access: 'guest',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => decline(ctx, (await findOffer(ctx, params.id)).o),
   });
 
@@ -461,7 +461,8 @@ export function waitlistRoutes(app: App): void {
     summary: 'Put a client on the waiting list after they agree to be contacted',
     access: 'staff',
     params: desk,
-    body: obj({ ...wish, clientId: id.nullable().default(null), contact: contact.nullable().default(null), contactOk: z.literal(true), locale: z.enum(['id', 'en']).optional() }),
+    body: () =>
+      obj({ ...wish(), clientId: id.nullable().default(null), contact: contact().nullable().default(null), contactOk: z.literal(true), locale: z.enum(['id', 'en']).optional() }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -505,7 +506,7 @@ export function waitlistRoutes(app: App): void {
     summary: 'Free times that match what this person asked for',
     access: 'staff',
     params: deskOne,
-    query: z.object({ date: localDate }),
+    query: () => z.object({ date: localDate }),
     handler: async (ctx, { params, query }) => {
       const e = await entryAt(ctx, params.branchId, params.id);
       const b = await getBranch(ctx, e.branch_id);
@@ -527,7 +528,7 @@ export function waitlistRoutes(app: App): void {
     summary: 'Offer a free time by hand. Choosing someone out of order needs a reason',
     access: 'staff',
     params: deskOne,
-    body: obj({ start: instant, version, skipReason: z.enum(['', 'unreachable', 'does_not_fit', 'agreed_by_phone']).default('') }),
+    body: () => obj({ start: instant, version, skipReason: z.enum(['', 'unreachable', 'does_not_fit', 'agreed_by_phone']).default('') }),
     handler: async (ctx, { params, body }) => {
       const e = await entryAt(ctx, params.branchId, params.id);
       if (e.version !== body.version) throw conflict('stale_version');

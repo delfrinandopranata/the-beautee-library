@@ -1,10 +1,10 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, insertMany, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { onEvent } from '../../core/jobs.ts';
-import { type App, id, obj, read, text, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, text, write } from '../../core/router.ts';
 import { postMoves } from './posting.ts';
 import { type RecipeLine, recipesAt } from './recipes.ts';
 import { costOf, type LotLevel, type Move, moveWrites, takeFrom, usableLots } from './stock.ts';
@@ -178,7 +178,7 @@ onEvent('visit.completed', async (ctx, event) => {
   };
 });
 
-const visitParams = z.object({ branchId: id, visitId: id });
+const visitParams = lazy(() => z.object({ branchId: id, visitId: id }));
 
 /** Stock keepers see every sheet. Practitioners see the visits they work on. */
 function mayRecord(ctx: Ctx, d: Loaded, itemId?: string): boolean {
@@ -262,23 +262,24 @@ export function usageRoutes(app: App): void {
     tag: 'stock',
     summary: 'Write down what a service really used and what was thrown away. Saving again corrects it',
     access: 'staff',
-    params: visitParams.extend({ itemId: id }),
-    body: obj({
-      version: z.number().int().min(0),
-      lines: z
-        .array(
-          obj({
-            stageId: id,
-            productId: id,
-            /** Leave empty to take the lot that expires first. */
-            lotId: id.nullable().default(null),
-            actual: z.number().int().min(0).max(1_000_000),
-            waste: z.number().int().min(0).max(1_000_000).default(0),
-            wasteReason: text(200).default(''),
-          }),
-        )
-        .max(60),
-    }),
+    params: () => visitParams().extend({ itemId: id }),
+    body: () =>
+      obj({
+        version: z.number().int().min(0),
+        lines: z
+          .array(
+            obj({
+              stageId: id,
+              productId: id,
+              /** Leave empty to take the lot that expires first. */
+              lotId: id.nullable().default(null),
+              actual: z.number().int().min(0).max(1_000_000),
+              waste: z.number().int().min(0).max(1_000_000).default(0),
+              wasteReason: text(200).default(''),
+            }),
+          )
+          .max(60),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.read', params.branchId);
       const d = await loadVisit(ctx, params.visitId, params.branchId);
@@ -417,7 +418,7 @@ export function usageRoutes(app: App): void {
     tag: 'stock',
     summary: 'Recent services where the shelf held less than the recipe asked for',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'stock.manage', params.branchId);
       const rows = await ctx.db.all<{ shortages: string }>(sql`

@@ -190,9 +190,8 @@ export function expectedCash(d: { opening: number; cashSales: number; cashRefund
   return d.opening + d.cashSales + d.cashIn - d.cashRefunds - d.cashOut;
 }
 
-export function formatIdr(amount: number, locale: 'id' | 'en' = 'id'): string {
-  const digits = new Intl.NumberFormat(locale === 'id' ? 'id-ID' : 'en-ID', {
-    maximumFractionDigits: 0,
-  }).format(Math.abs(amount));
+/** Rupiah is written with dots in both languages. The number formatter of the runtime gives the same text but is slow to start. */
+export function formatIdr(amount: number, _locale: 'id' | 'en' = 'id'): string {
+  const digits = String(Math.round(Math.abs(amount))).replace(/\B(?=(\d{3})+$)/g, '.');
   return `${amount < 0 ? '−' : ''}Rp${digits}`;
 }

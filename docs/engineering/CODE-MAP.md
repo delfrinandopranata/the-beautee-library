@@ -19,6 +19,7 @@ How the application is laid out and the rules that keep it consistent. Read this
 ## API rules
 
 - Register routes only with `read()` and `write()` from `core/router.ts`. A write returns `{ body, write, events, audit }`; response, data, outbox and audit commit in one D1 batch.
+- Schemas are built by the first request that needs them, because building all of them at startup costs most of the free plan's CPU: pass `body: () => obj({ ... })`, and wrap shared ones in `lazy(() => ...)` and call them inside other schemas. Import zod as `import * as z from 'zod'`. `node scripts/perf/startup.mjs` and `routes.mjs` measure the effect.
 - Every rule that must hold under concurrency is a `guard('code', sql\`condition\`)` in that batch, a unique index or a trigger. A check before the batch is only for a friendlier error.
 - Check the permission first with `need(ctx, 'permission', branchId)`, then that the object belongs to that outlet, client or assignment. Unknown and foreign ids both answer 404.
 - `sql` binds values. Never build SQL from input. At most 100 bound values per statement: use `insertMany`, `json_each` or several statements.

@@ -6,7 +6,7 @@
  *
  * Writes <out>/<role>.json (Playwright storage state), <out>/salon.json (ids) and <out>/logins.json.
  */
-import { randomInt, webcrypto } from 'node:crypto';
+import { webcrypto } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,13 +16,16 @@ const { subtle } = webcrypto;
 
 type Json = any;
 
+/** A random private address. A local Worker believes this header. Cloudflare replaces it with the real address. */
+export const address = () => `10.${[...webcrypto.getRandomValues(new Uint8Array(3))].join('.')}`;
+
 /** One browser: cookies, CSRF token and idempotency keys. */
 export class Visitor {
   cookies = new Map<string, string>();
   csrf = '';
+  /** Every visitor has an address of their own, as in real life, so a limit per address only ever counts one of them. */
+  ip = address();
   readonly base: string;
-  /** People come from their own addresses, so a full run does not use up the limits for one of them. */
-  readonly address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   constructor(base: string) {
     this.base = base;
   }
@@ -32,7 +35,7 @@ export class Visitor {
       method,
       headers: {
         Origin: this.base,
-        'CF-Connecting-IP': this.address,
+        'CF-Connecting-IP': this.ip,
         Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '),
         ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf, 'Idempotency-Key': crypto.randomUUID() }),
       },

@@ -1,11 +1,11 @@
 import { toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, need } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
 import { insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid, notFound } from '../core/errors.ts';
-import { type App, id, instant, obj, read, required, write } from '../core/router.ts';
+import { type App, id, instant, lazy, obj, read, required, write } from '../core/router.ts';
 import { contact } from './booking.ts';
 import { type BranchRow, currentPolicy, getBranch } from './branches.ts';
 import { publishedServices } from './catalog.ts';
@@ -26,7 +26,7 @@ import {
 import { newLink, visitEvent } from './visits.ts';
 
 const MAX_MEMBERS = 8;
-const member = { selections, start: instant };
+const member = lazy(() => ({ selections: selections(), start: instant }));
 
 interface Planned {
   ok: boolean;
@@ -88,7 +88,7 @@ async function planParty(ctx: Ctx, b: BranchRow, members: readonly { selections:
   return { rows, priced, visits, rev: snap.rev };
 }
 
-const branch = z.object({ branchId: id });
+const branch = lazy(() => z.object({ branchId: id }));
 
 export function partyRoutes(app: App): void {
   read(app, {
@@ -98,7 +98,7 @@ export function partyRoutes(app: App): void {
     summary: 'Plan a group: who fits at which time, and what each visit costs',
     access: 'staff',
     params: branch,
-    body: obj({ members: z.array(obj(member)).min(2).max(MAX_MEMBERS) }),
+    body: () => obj({ members: z.array(obj(member())).min(2).max(MAX_MEMBERS) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const b = await getBranch(ctx, params.branchId);
@@ -120,17 +120,18 @@ export function partyRoutes(app: App): void {
     summary: 'Book a group. Everyone is booked or nobody is, unless a smaller group was agreed first',
     access: 'staff',
     params: branch,
-    body: obj({
-      name: required(80),
-      members: z
-        .array(obj({ ...member, clientId: id.nullable().default(null), contact: contact.nullable().default(null) }))
-        .min(2)
-        .max(MAX_MEMBERS),
-      /** Position of the member who pays for everyone. Null means each pays their own. */
-      payer: z.number().int().min(0).nullable(),
-      allowPartial: z.boolean(),
-      termsExplained: z.literal(true),
-    }),
+    body: () =>
+      obj({
+        name: required(80),
+        members: z
+          .array(obj({ ...member(), clientId: id.nullable().default(null), contact: contact().nullable().default(null) }))
+          .min(2)
+          .max(MAX_MEMBERS),
+        /** Position of the member who pays for everyone. Null means each pays their own. */
+        payer: z.number().int().min(0).nullable(),
+        allowPartial: z.boolean(),
+        termsExplained: z.literal(true),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       if (body.members.some((m) => !m.clientId && !m.contact)) throw invalid('contact_required');
@@ -244,7 +245,7 @@ export function partyRoutes(app: App): void {
     tag: 'parties',
     summary: 'A group with each guest’s time and charge',
     access: 'staff',
-    params: z.object({ branchId: id, id }),
+    params: () => z.object({ branchId: id, id }),
     handler: (ctx, { params }) => {
       need(ctx, 'visits.read', params.branchId);
       return partyView(ctx, params.id, params.branchId);

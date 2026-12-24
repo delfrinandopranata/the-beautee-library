@@ -1,12 +1,16 @@
 import { isTimeZone, toLocal } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../core/context.ts';
 import { guard, type Statement, sql } from '../core/db.ts';
-import { type App, id, obj, read, write } from '../core/router.ts';
+import { type App, id, lazy, obj, read, required, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
 import { bumpSchedule } from './scheduling-writes.ts';
 
-const params = z.object({ branchId: id });
+/** Steps that a person confirms, because the app has no way to see them. */
+const CONFIRMED = ['wording', 'recovery'] as const;
+type ConfirmedStep = (typeof CONFIRMED)[number];
+
+const params = lazy(() => z.object({ branchId: id }));
 
 /** Runs a query against `offered`: the services of an outlet with the version that applies now. */
 function onOffered(branchId: string, now: number, query: Statement): Statement {
@@ -27,7 +31,7 @@ export function launchRoutes(app: App): void {
       need(ctx, 'branch.manage', p.branchId);
       const b = await getBranch(ctx, p.branchId);
       const today = toLocal(ctx.now, b.time_zone).date;
-      const [facts, missing] = (await ctx.db.many([
+      const [facts, missing, said] = (await ctx.db.many([
         onOffered(
           b.id,
           ctx.now,
@@ -51,7 +55,8 @@ export function launchRoutes(app: App): void {
             SELECT 1 FROM resources r JOIN assignments a ON a.resource_id = r.id AND a.branch_id = ${b.id} AND a.active = 1
             WHERE r.kind = json_extract(n.value, '$.kind') AND r.condition <> 'retired')`,
         ),
-      ])) as [{ hours: number; terms: number; services: number; people: number; online: number }[], { kind: string }[]];
+        sql`SELECT step, who, at FROM launch_confirmations WHERE branch_id = ${b.id}`,
+      ])) as [{ hours: number; terms: number; services: number; people: number; online: number }[], { kind: string }[], { step: ConfirmedStep; who: string; at: number }[]];
       const f = facts[0] ?? { hours: 0, terms: 0, services: 0, people: 0, online: 0 };
       return {
         status: b.status,
@@ -65,7 +70,31 @@ export function launchRoutes(app: App): void {
           places: f.services > 0 && missing.length === 0,
           people: f.people > 0,
           online: f.online === 1,
+          wording: said.some((x) => x.step === 'wording'),
+          recovery: said.some((x) => x.step === 'recovery'),
         },
+        confirmed: said,
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/launch/:step',
+    method: 'put',
+    tag: 'outlets',
+    summary: 'Say who checked the wording, or whom to call when something breaks. The app cannot check either',
+    access: 'staff',
+    params: () => z.object({ branchId: id, step: z.enum(CONFIRMED) }),
+    body: () => obj({ who: required(200).min(2) }),
+    handler: async (ctx, { params: p, body }) => {
+      need(ctx, 'branch.manage', p.branchId);
+      return {
+        body: { ok: true },
+        write: [
+          sql`INSERT INTO launch_confirmations (branch_id, step, who, actor, at) VALUES (${p.branchId}, ${p.step}, ${body.who}, ${ctx.actor.id}, ${ctx.now})
+            ON CONFLICT (branch_id, step) DO UPDATE SET who = excluded.who, actor = excluded.actor, at = excluded.at`,
+        ],
+        audit: { action: 'branch.launch_confirm', target: p.branchId, branchId: p.branchId, detail: { step: p.step } },
       };
     },
   });
@@ -77,7 +106,7 @@ export function launchRoutes(app: App): void {
     summary: 'Correct the time zone of an outlet. Refused while upcoming visits were agreed in the current one',
     access: 'staff',
     params,
-    body: obj({ timeZone: z.string().max(60).refine(isTimeZone) }),
+    body: () => obj({ timeZone: z.string().max(60).refine(isTimeZone) }),
     handler: async (ctx, { params: p, body }) => {
       need(ctx, 'branch.manage', p.branchId);
       return {

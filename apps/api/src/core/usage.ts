@@ -36,6 +36,9 @@ export function countUse(ctx: Ctx): void {
   if (ctx.db.usage.size > (pending.get(key) ?? 0)) pending.set(key, ctx.db.usage.size);
 }
 
+/** The part of the account's allowances that this environment may use, from 0 to 1. */
+export const ownShare = (ctx: Ctx): number => Number(ctx.env.ALLOWANCE_SHARE) || 1;
+
 /**
  * Share of the tightest daily allowance already used. 1 means nothing is left. The allowances belong to
  * the account, so each environment may only use its own part of them.
@@ -43,7 +46,7 @@ export function countUse(ctx: Ctx): void {
 export async function pressure(ctx: Ctx): Promise<number> {
   const day = new Date(ctx.now * 1000).toISOString().slice(0, 10);
   const rows = await ctx.db.all<{ metric: string; value: number }>(sql`SELECT metric, value FROM usage_daily WHERE day = ${day}`);
-  const part = Number(ctx.env.ALLOWANCE_SHARE) || 1;
+  const part = ownShare(ctx);
   let worst = 0;
   for (const r of rows) {
     const limit = DAILY_LIMITS[r.metric as keyof typeof DAILY_LIMITS];

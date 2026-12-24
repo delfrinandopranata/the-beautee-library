@@ -1,10 +1,10 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, client, need } from '../core/context.ts';
 import { newId, randomCode, safeEqual, sha256 } from '../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, notFound } from '../core/errors.ts';
-import { type App, id, obj, page, read, required, version, write } from '../core/router.ts';
+import { type App, id, lazy, obj, page, read, required, version, write } from '../core/router.ts';
 import { passwordHash } from './auth.ts';
 import { consentWrites } from './booking.ts';
 import { adoptRelations } from './crm/shared.ts';
@@ -12,20 +12,24 @@ import { notice } from './notices.ts';
 
 const CODE_SECONDS = 1800;
 const RESET_SECONDS = 3600;
-const deskCode = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .transform((v) => v.replace(/[\s-]/g, ''))
-  .pipe(z.string().regex(/^[A-Z2-9]{8}$/));
-const proof = z.string().regex(/^[\w-]{43}$/);
-const phone = z.union([
-  z.literal(''),
+const deskCode = lazy(() =>
   z
     .string()
     .trim()
-    .regex(/^\+?[\d\s-]{8,20}$/),
-]);
+    .toUpperCase()
+    .transform((v) => v.replace(/[\s-]/g, ''))
+    .pipe(z.string().regex(/^[A-Z2-9]{8}$/)),
+);
+const proof = lazy(() => z.string().regex(/^[\w-]{43}$/));
+const phone = lazy(() =>
+  z.union([
+    z.literal(''),
+    z
+      .string()
+      .trim()
+      .regex(/^\+?[\d\s-]{8,20}$/),
+  ]),
+);
 
 /** The same shape the browser derives, so a short code read out at the desk works with the normal reset route. */
 export const resetToken = (handle: string, code: string) => sha256(`reset:${handle.trim().toLowerCase()}:${code}`);
@@ -113,7 +117,8 @@ export function accountRoutes(app: App): void {
     tag: 'account',
     summary: 'Update contact details and message choices',
     access: 'client',
-    body: obj({ name: required(80), phone, locale: z.enum(['id', 'en']), contact: z.enum(['whatsapp', 'phone', 'email', 'inbox', 'none']), marketing: z.boolean(), version }),
+    body: () =>
+      obj({ name: required(80), phone: phone(), locale: z.enum(['id', 'en']), contact: z.enum(['whatsapp', 'phone', 'email', 'inbox', 'none']), marketing: z.boolean(), version }),
     handler: async (ctx, { body }) => {
       const me = client(ctx);
       if (['whatsapp', 'phone'].includes(body.contact) && !body.phone) throw new ApiError(422, 'contact_required');
@@ -161,7 +166,7 @@ export function accountRoutes(app: App): void {
     tag: 'account',
     summary: 'Add earlier visits to this account with a private visit link or a one-time code from the desk. Names and phone numbers prove nothing',
     access: 'client',
-    body: z.union([obj({ token: z.string().regex(/^[\w-]{43}$/) }), obj({ code: deskCode })]),
+    body: () => z.union([obj({ token: z.string().regex(/^[\w-]{43}$/) }), obj({ code: deskCode() })]),
     handler: async (ctx, { body }) => {
       const me = client(ctx);
       await throttle(ctx, 'link-visit', me.id, 10, 3600);
@@ -212,7 +217,7 @@ export function accountRoutes(app: App): void {
     tag: 'account',
     summary: 'Change the password with the current one. Other devices are signed out',
     access: 'client',
-    body: obj({ current: proof, proof }),
+    body: () => obj({ current: proof(), proof: proof() }),
     handler: async (ctx, { body }) => {
       const me = client(ctx);
       await throttle(ctx, 'reset', me.userId, 8, 900);
@@ -231,7 +236,7 @@ export function accountRoutes(app: App): void {
   });
 
   // ---- At the desk, after checking who the person is ----
-  const params = z.object({ branchId: id, id });
+  const params = lazy(() => z.object({ branchId: id, id }));
 
   write(app, {
     path: '/v1/branches/:branchId/clients/:id/link-code',
@@ -239,7 +244,7 @@ export function accountRoutes(app: App): void {
     summary: 'A one-time code that adds this client’s earlier visits to an account. Only after checking identity in person',
     access: 'staff',
     params,
-    body: obj({ verified: z.literal(true) }),
+    body: () => obj({ verified: z.literal(true) }),
     handler: async (ctx, { params: p }) => {
       need(ctx, 'clients.write', p.branchId);
       const c = await clientHere(ctx, p.branchId, p.id);
@@ -264,7 +269,7 @@ export function accountRoutes(app: App): void {
     summary: 'A one-hour code for a client who forgot the password. Only after checking identity in person',
     access: 'staff',
     params,
-    body: obj({ verified: z.literal(true) }),
+    body: () => obj({ verified: z.literal(true) }),
     handler: async (ctx, { params: p }) => {
       const actor = need(ctx, 'clients.write', p.branchId);
       const c = await clientHere(ctx, p.branchId, p.id);

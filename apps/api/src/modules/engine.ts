@@ -16,23 +16,25 @@ import {
   toLocal,
   weekday,
 } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Ctx } from '../core/context.ts';
 import { newId, randomCode } from '../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../core/db.ts';
 import { conflict, invalid } from '../core/errors.ts';
-import { id, obj } from '../core/router.ts';
+import { id, lazy, obj } from '../core/router.ts';
 import type { BranchRow } from './branches.ts';
 import { publishedServices, type VersionRow } from './catalog.ts';
 
 /** One requested service with its options and, optionally, a chosen professional. */
-export const selection = obj({
-  serviceId: id,
-  optionIds: z.array(id).max(12).default([]),
-  staffId: id.nullable().default(null),
-});
-export const selections = z.array(selection).min(1).max(5);
-export type Selection = z.output<typeof selection>;
+export const selection = lazy(() =>
+  obj({
+    serviceId: id,
+    optionIds: z.array(id).max(12).default([]),
+    staffId: id.nullable().default(null),
+  }),
+);
+export const selections = lazy(() => z.array(selection()).min(1).max(5));
+export type Selection = z.output<ReturnType<typeof selection>>;
 
 export interface PricedItem {
   selection: Selection;

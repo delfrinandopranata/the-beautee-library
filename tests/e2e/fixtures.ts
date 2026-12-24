@@ -1,8 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect, type Page } from '@playwright/test';
+import { address } from './salon.ts';
 
-/** Every test fails on an uncaught error in the page. */
+/** Every test fails on an uncaught error in the page, and comes from a network address of its own. */
 export const test = base.extend({
+  extraHTTPHeaders: async ({ baseURL: _ }, use) => use({ 'CF-Connecting-IP': address() }),
   page: async ({ page }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

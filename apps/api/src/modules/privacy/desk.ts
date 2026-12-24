@@ -1,17 +1,17 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { auditStatements, type Command } from '../../core/command.ts';
 import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
 import { branchClient, compose, DAY, live, seenAt } from '../crm/shared.ts';
 import { ANSWER_DAYS, KINDS, requestWrites } from './center.ts';
 import { erasable, eraseWrites } from './erase.ts';
 import { exportOf } from './export.ts';
 
-const branch = z.object({ branchId: id });
-const one = z.object({ branchId: id, id });
+const branch = lazy(() => z.object({ branchId: id }));
+const one = lazy(() => z.object({ branchId: id, id }));
 const HOW = ['document', 'signed_in', 'call_back'] as const;
 const HOLDS = ['dispute', 'payment', 'authority', 'safety'] as const;
 /** Reads of private details and changes to privacy that an owner can look back on. */
@@ -99,7 +99,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Requests about personal data, the most urgent first',
     access: 'staff',
     params: branch,
-    query: z.object({ show: z.enum(['open', 'closed']).default('open') }),
+    query: () => z.object({ show: z.enum(['open', 'closed']).default('open') }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'privacy.manage', params.branchId);
       const rows = await ctx.db.all<RequestRow>(
@@ -137,7 +137,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Write down a request a client made at the desk',
     access: 'staff',
     params: one,
-    body: obj({ kind: z.enum(KINDS), detail: text(1000) }),
+    body: () => obj({ kind: z.enum(KINDS), detail: text(1000) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));
@@ -157,7 +157,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Record how the person’s identity was checked. No copy of a document is kept',
     access: 'staff',
     params: one,
-    body: obj({ how: z.enum(HOW), version }),
+    body: () => obj({ how: z.enum(HOW), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'privacy.manage', params.branchId);
       const q = await getRequest(ctx, params.branchId, params.id);
@@ -179,7 +179,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Take a request on, or hand it back to the queue',
     access: 'staff',
     params: one,
-    body: obj({ mine: z.boolean(), version }),
+    body: () => obj({ mine: z.boolean(), version }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'privacy.manage', params.branchId);
       const q = await getRequest(ctx, params.branchId, params.id);
@@ -217,7 +217,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Decline a request with a reason the client can read',
     access: 'staff',
     params: one,
-    body: obj({ reason: required(500).pipe(z.string().min(5)), version }),
+    body: () => obj({ reason: required(500).pipe(z.string().min(5)), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'privacy.manage', params.branchId);
       const q = await getRequest(ctx, params.branchId, params.id);
@@ -238,7 +238,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Finish a request. A deletion takes the person out of the records and keeps the bills',
     access: 'staff',
     params: one,
-    body: obj({ outcome: text(500), forfeits: z.boolean().default(false), version }),
+    body: () => obj({ outcome: text(500), forfeits: z.boolean().default(false), version }),
     handler: async (ctx, { params, body }): Promise<Command> => {
       need(ctx, 'privacy.manage', params.branchId);
       const q = await getRequest(ctx, params.branchId, params.id);
@@ -264,7 +264,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Keep a client’s records for a stated reason. Nothing is deleted while a hold is open',
     access: 'staff',
     params: one,
-    body: obj({ reason: z.enum(HOLDS), note: required(500).pipe(z.string().min(5)) }),
+    body: () => obj({ reason: z.enum(HOLDS), note: required(500).pipe(z.string().min(5)) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'privacy.manage', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));
@@ -307,7 +307,7 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Who opened private details, downloaded data or changed privacy settings',
     access: 'staff',
     params: branch,
-    query: z.object({ before: z.coerce.number().int().positive().optional() }),
+    query: () => z.object({ before: z.coerce.number().int().positive().optional() }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'audit.read', params.branchId);
       const rows = await ctx.db.all<{ id: number; at: number; action: string; actor: string | null; client: string | null; target: string; detail: string }>(sql`

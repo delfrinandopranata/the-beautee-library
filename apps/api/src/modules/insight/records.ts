@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, need } from '../../core/context.ts';
 import { type Statement, sql } from '../../core/db.ts';
 import type { Permission } from '../../core/permissions.ts';
@@ -132,8 +132,8 @@ export function recordRoutes(app: App): void {
     tag: 'reports',
     summary: 'The records behind one figure of the overview, with their own total',
     access: 'staff',
-    params: z.object({ branchId: id }),
-    query: rangeQuery.extend({ kind: z.enum(KINDS) }),
+    params: () => z.object({ branchId: id }),
+    query: () => rangeQuery().extend({ kind: z.enum(KINDS) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, permission(query.kind), params.branchId);
       const b = await getBranch(ctx, params.branchId);

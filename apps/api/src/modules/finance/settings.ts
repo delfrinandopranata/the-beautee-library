@@ -1,10 +1,11 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { guard, sql } from '../../core/db.ts';
 import { invalid } from '../../core/errors.ts';
 import { type App, obj, read, text, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { branchParams, financeSettings, needAny } from './common.ts';
+import { paymentProvider } from './provider.ts';
 
 /** CRC-16/CCITT-FALSE, which closes every QRIS text. */
 export function qrisChecksum(value: string): string {
@@ -31,7 +32,7 @@ export function financeSettingRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       needAny(ctx, ['branch.manage', 'ledger.read'], params.branchId);
       const [b, s] = await Promise.all([getBranch(ctx, params.branchId), financeSettings(ctx, params.branchId)]);
-      return { ...s, taxBps: b.tax_bps, taxInclusive: b.tax_inclusive === 1 };
+      return { ...s, taxBps: b.tax_bps, taxInclusive: b.tax_inclusive === 1, automaticPayments: paymentProvider().automatic };
     },
   });
 
@@ -42,13 +43,14 @@ export function financeSettingRoutes(app: App): void {
     summary: 'Change service charge and payment details. Issued invoices keep the rates they had',
     access: 'staff',
     params: branchParams,
-    body: obj({
-      serviceBps: z.number().int().min(0).max(3000),
-      qrisPayload: text(600),
-      qrisName: text(80),
-      bankDetails: text(300),
-      version: z.number().int().min(0),
-    }),
+    body: () =>
+      obj({
+        serviceBps: z.number().int().min(0).max(3000),
+        qrisPayload: text(600),
+        qrisName: text(80),
+        bankDetails: text(300),
+        version: z.number().int().min(0),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'branch.manage', params.branchId);
       if (body.qrisPayload && !isStaticQris(body.qrisPayload)) throw invalid('qris_invalid');

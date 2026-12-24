@@ -1,14 +1,17 @@
 import { CircleCheck, CircleDashed } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Confirm, Loaded, Note } from '@/components/ui';
+import { Button, Confirm, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
 import type { MessageKey } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { type Launch, type OutletValues, STEPS, type Step, useLaunch, useOutlet, useOutletKeys } from './data.ts';
 
-const WHERE: Record<Step, string> = {
+/** The app cannot see these two, so a person confirms them here. */
+type Confirmed = 'wording' | 'recovery';
+const isConfirmed = (s: Step): s is Confirmed => s === 'wording' || s === 'recovery';
+const WHERE: Record<Exclude<Step, Confirmed>, string> = {
   contact: '/team/outlet?tab=details',
   hours: '/team/outlet?tab=hours',
   terms: '/team/outlet?tab=terms',
@@ -26,7 +29,9 @@ export function LaunchList() {
 }
 
 function List({ launch: d }: { launch: Launch }) {
-  const { t } = useI18n();
+  const { t, date } = useI18n();
+  const { timeZone } = useBranch();
+  const [saying, setSaying] = useState<Confirmed | null>(null);
   const [asking, setAsking] = useState<'open' | 'closed' | null>(null);
   const missing = STEPS.filter((s) => !d.steps[s]);
   return (
@@ -54,6 +59,7 @@ function List({ launch: d }: { launch: Launch }) {
         {STEPS.map((s) => {
           const done = d.steps[s];
           const Icon = done ? CircleCheck : CircleDashed;
+          const said = d.confirmed.find((x) => x.step === s);
           const detail: MessageKey = done ? 'settings.done' : `settings.step.${s}_hint`;
           return (
             <li key={s} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
@@ -63,10 +69,20 @@ function List({ launch: d }: { launch: Launch }) {
                 <p className="text-muted-foreground">
                   {s === 'places' && !done && d.missingPlaces.length > 0
                     ? t('settings.places_missing', { list: d.missingPlaces.map((k) => t(`settings.place.${k}` as MessageKey)).join(', ') })
-                    : t(detail)}
+                    : said
+                      ? t('settings.confirmed_by', { who: said.who, date: date(said.at, timeZone) })
+                      : t(detail)}
                 </p>
               </div>
-              {s !== 'services' && (
+              {isConfirmed(s) ? (
+                <Button
+                  variant={done ? 'ghost' : 'outline'}
+                  aria-label={`${t(done ? 'common.edit' : 'settings.confirm')}: ${t(`settings.step.${s}`)}`}
+                  onClick={() => setSaying(s)}
+                >
+                  {t(done ? 'common.edit' : 'settings.confirm')}
+                </Button>
+              ) : (
                 <Button asChild variant={done ? 'ghost' : 'outline'}>
                   <Link to={WHERE[s]} aria-label={`${t(done ? 'settings.view' : 'settings.set_up')}: ${t(`settings.step.${s}`)}`}>
                     {t(done ? 'settings.view' : 'settings.set_up')}
@@ -86,8 +102,41 @@ function List({ launch: d }: { launch: Launch }) {
           {t('settings.open_outlet')}
         </Button>
       )}
+      {saying && <Confirmation step={saying} was={d.confirmed.find((x) => x.step === saying)?.who ?? ''} onClose={() => setSaying(null)} />}
       {asking && <StatusChange to={asking} missing={missing} onClose={() => setAsking(null)} />}
     </div>
+  );
+}
+
+function Confirmation({ step, was, onClose }: { step: Confirmed; was: string; onClose(): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const [who, setWho] = useState(was);
+  const save = useAction({ refresh: useOutletKeys(), success: 'common.saved', onDone: onClose });
+  return (
+    <Sheet
+      open
+      onOpenChange={onClose}
+      title={t(`settings.step.${step}`)}
+      description={t(`settings.step.${step}_body`)}
+      footer={
+        <Button type="submit" form="launch-confirm" busy={save.busy}>
+          {t('settings.confirm')}
+        </Button>
+      }
+    >
+      <form
+        id="launch-confirm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.run({ method: 'PUT', path: `/v1/branches/${b.id}/launch/${step}`, body: { who: who.trim() } });
+        }}
+      >
+        <Field label={t(`settings.step.${step}_who`)}>
+          <Input required minLength={2} maxLength={200} autoComplete="off" value={who} onChange={(e) => setWho(e.target.value)} />
+        </Field>
+      </form>
+    </Sheet>
   );
 }
 

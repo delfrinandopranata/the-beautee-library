@@ -64,6 +64,8 @@ const HEAVY: Record<string, number> = {
   '/v1/branches/:branchId/privacy/access-log': 15_000,
   '/v1/branches/:branchId/ledger.csv': 15_000,
   '/v1/privacy/retention': 10_000,
+  // Compares a fixed number of recent records with the books, so it stops growing there.
+  '/v1/ops': 25_000,
 };
 const EVERYDAY = 1000;
 

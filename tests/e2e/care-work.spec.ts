@@ -8,9 +8,9 @@ import {
   enter,
   finishVisit,
   outlet,
+  ownService,
   person,
   publishForm,
-  requireNoForms,
   startVisit,
   work,
 } from './care-scene.ts';
@@ -22,8 +22,6 @@ test.beforeAll(async () => {
   me = await colleague('Laras Ayuningtyas');
 });
 test.beforeEach(({ page }) => enter(page, me.api));
-// Other files start brow visits too, and must not be asked for the form of TBL-052.
-test.afterAll(() => requireNoForms('brows'));
 
 test('TBL-053 a practitioner works through a visit, a reload keeps the time, and the chair waits to be cleaned', async ({ page }) => {
   const v = await bookVisit('cut', me.staffId, 'Sekar Arum');
@@ -65,8 +63,9 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
 });
 
 test('TBL-052 the start waits for a review by the practitioner', async ({ page }) => {
-  await publishForm('cek-kulit', 'Cek kulit kepala', 'Scalp check', [ask('sore', 'Apakah kulit kepala sedang luka?', 'Is your scalp sore today?', { flag: ['yes'] })], ['brows']);
-  const v = await bookVisit('brows', me.staffId, 'Maya Anggraini');
+  const service = await ownService(me, 'Scalp care', 20);
+  await publishForm('cek-kulit', 'Cek kulit kepala', 'Scalp check', [ask('sore', 'Apakah kulit kepala sedang luka?', 'Is your scalp sore today?', { flag: ['yes'] })], [service]);
+  const v = await bookVisit(service, me.staffId, 'Maya Anggraini');
   await arriveVisit(v);
   await page.goto(`/team/care/${v.id}`);
   const start = page.getByRole('button', { name: 'Start the treatment' });

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
@@ -81,14 +81,15 @@ export function transferRoutes(app: App): void {
     summary: 'Send stock to another outlet. It counts for neither shelf until it is received',
     access: 'staff',
     params: branchParam,
-    body: obj({
-      toBranchId: id,
-      note: text(200).default(''),
-      lines: z
-        .array(obj({ lotId: id, qty: quantity }))
-        .min(1)
-        .max(60),
-    }),
+    body: () =>
+      obj({
+        toBranchId: id,
+        note: text(200).default(''),
+        lines: z
+          .array(obj({ lotId: id, qty: quantity() }))
+          .min(1)
+          .max(60),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'stock.manage', params.branchId);
       if (body.toBranchId === params.branchId) throw invalid('same_outlet');
@@ -133,13 +134,14 @@ export function transferRoutes(app: App): void {
     summary: 'Confirm what arrived. Anything missing is written off here with its reason, so both outlets add up',
     access: 'staff',
     params: oneParam,
-    body: obj({
-      reason: text(200).default(''),
-      lines: z
-        .array(obj({ lotId: id, received: z.number().int().min(0).max(10_000_000) }))
-        .min(1)
-        .max(60),
-    }),
+    body: () =>
+      obj({
+        reason: text(200).default(''),
+        lines: z
+          .array(obj({ lotId: id, received: z.number().int().min(0).max(10_000_000) }))
+          .min(1)
+          .max(60),
+      }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
       const t = await ctx.db.one<{ lines: string; state: string }>(sql`SELECT lines, state FROM transfers WHERE id = ${params.id} AND to_branch = ${params.branchId}`);
@@ -232,13 +234,14 @@ export function transferRoutes(app: App): void {
     summary: 'Hand in a count. Differences wait for approval by someone else',
     access: 'staff',
     params: branchParam,
-    body: obj({
-      reason: text(300).default(''),
-      lines: z
-        .array(obj({ lotId: id, counted: z.number().int().min(0).max(10_000_000) }))
-        .min(1)
-        .max(600),
-    }),
+    body: () =>
+      obj({
+        reason: text(300).default(''),
+        lines: z
+          .array(obj({ lotId: id, counted: z.number().int().min(0).max(10_000_000) }))
+          .min(1)
+          .max(600),
+      }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'stock.manage', params.branchId);
       const wanted = JSON.stringify(body.lines.map((l) => l.lotId));
@@ -280,7 +283,7 @@ export function transferRoutes(app: App): void {
     summary: 'Accept the differences of a count made by someone else, or ask for a new count',
     access: 'staff',
     params: oneParam,
-    body: obj({ approve: z.boolean(), reason: required(300) }),
+    body: () => obj({ approve: z.boolean(), reason: required(300) }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'stock.approve', params.branchId);
       const c = await ctx.db.one<{ lines: string; state: string; counted_by: string }>(

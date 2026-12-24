@@ -28,6 +28,33 @@ interface Piece {
   lane: string;
   starts: number;
   ends: number;
+  /** Place next to other work in the lane at the same time: a visit that ended early and the guest who came after it. */
+  column: number;
+  columns: number;
+}
+
+/** Cards that overlap share the width of the lane, so none covers another. */
+function sideBySide(list: Piece[]): Piece[] {
+  const lanes = new Map<string, Piece[]>();
+  for (const p of list) lanes.set(p.lane, [...(lanes.get(p.lane) ?? []), p]);
+  for (const lane of lanes.values()) {
+    let group: Piece[] = [];
+    let until = 0;
+    const close = () => {
+      const columns = Math.max(0, ...group.map((p) => p.column + 1));
+      for (const p of group) p.columns = columns;
+      group = [];
+    };
+    for (const p of lane) {
+      if (p.starts >= until) close();
+      const taken = new Set(group.filter((o) => o.ends > p.starts).map((o) => o.column));
+      while (taken.has(p.column)) p.column++;
+      group.push(p);
+      until = Math.max(until, p.ends);
+    }
+    close();
+  }
+  return list;
 }
 
 /** Stages that follow on without a gap are one block of work in a lane. */
@@ -40,10 +67,10 @@ function pieces(c: Calendar, visits: readonly CalendarVisit[]): Piece[] {
     if (!visit) continue;
     const last = out.at(-1);
     if (last && last.visit === visit && last.lane === x.resourceId && x.starts <= last.ends) last.ends = Math.max(last.ends, x.ends);
-    else out.push({ key: `${x.visitId}:${x.resourceId}:${x.starts}`, visit, lane: x.resourceId, starts: x.starts, ends: x.ends });
+    else out.push({ key: `${x.visitId}:${x.resourceId}:${x.starts}`, visit, lane: x.resourceId, starts: x.starts, ends: x.ends, column: 0, columns: 1 });
   }
   // Reading and Tab order follow the clock.
-  return out.sort((a, b) => a.starts - b.starts);
+  return sideBySide(out.sort((a, b) => a.starts - b.starts));
 }
 
 interface Drag {
@@ -218,7 +245,12 @@ export function DayGrid({
                     if (!moved.current) onVisit(p.visit.id);
                     moved.current = false;
                   }}
-                  style={{ left: GUTTER + n * LANE + 3, width: LANE - 7, top: y(p.starts) + 1, height: Math.max(26, y(p.ends) - y(p.starts) - 2) }}
+                  style={{
+                    left: GUTTER + n * LANE + 3 + (p.column * (LANE - 4)) / p.columns,
+                    width: (LANE - 4) / p.columns - 3,
+                    top: y(p.starts) + 1,
+                    height: Math.max(26, y(p.ends) - y(p.starts) - 2),
+                  }}
                   className={cn(
                     'absolute flex flex-col overflow-hidden rounded-md border-l-4 border-y border-r px-2 py-0.5 text-left text-sm leading-snug select-none',
                     TONE[p.visit.state],

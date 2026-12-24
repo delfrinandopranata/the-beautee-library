@@ -1,8 +1,12 @@
 import { as } from './env.ts';
-import { bill, colleague, doneVisit, ensureDrawer, heldBooking, outlet, pay, person, product, retail } from './finance-scene.ts';
+import { bill, type Colleague, colleague, doneVisit, ensureDrawer, heldBooking, outlet, pay, person, product, retail } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
 const phone = { width: 390, height: 844 };
+let who: Colleague;
+test.beforeAll(async () => {
+  who = await colleague('Gita Kasir');
+});
 
 test.describe('reception at the till', () => {
   test.use(as('desk'));
@@ -11,7 +15,7 @@ test.describe('reception at the till', () => {
     await page.setViewportSize(phone);
     await ensureDrawer();
     await retail('Hair mist 100 ml', 85_000);
-    await doneVisit('Sekar Till', 'cut', await colleague('Laras Kasir'));
+    await doneVisit(who, 'Sekar Till');
     await page.goto('/team/till');
     await page.getByRole('listitem').filter({ hasText: 'Sekar Till' }).getByRole('button', { name: 'Check out' }).click();
     await expect(page.getByRole('heading', { name: 'Sekar Till' })).toBeVisible();
@@ -110,7 +114,7 @@ test.describe('reception at the till', () => {
 });
 
 test('TBL-064: the client opens the receipt of a finished visit without staff names', async ({ browser }) => {
-  const v = await doneVisit('Tari Receipt', 'brows', await colleague('Laras Struk'));
+  const v = await doneVisit(who, 'Tari Receipt', 'brows');
   const b = await bill([], { visitId: v.id });
   await pay(b.id, 'qris');
   const context = await browser.newContext({ viewport: phone });
@@ -119,7 +123,7 @@ test('TBL-064: the client opens the receipt of a finished visit without staff na
   await page.goto(`/visit#${v.token}`);
   await page.getByRole('link', { name: 'See receipt' }).click();
   await expect(page.locator('article.receipt')).toContainText(b.number);
-  await expect(page.locator('article.receipt')).not.toContainText(/Laras|Nadia/);
+  await expect(page.locator('article.receipt')).not.toContainText(/Gita|Nadia/);
   await checkPage(page);
   await context.close();
 });

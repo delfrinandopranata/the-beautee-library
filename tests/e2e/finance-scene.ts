@@ -1,9 +1,9 @@
-import { bookVisit, type Colleague, colleague, finishVisit, outlet, person, startVisit } from './care-scene.ts';
+import { bookVisit, type Colleague, colleague, enter, finishVisit, outlet, person, startVisit } from './care-scene.ts';
 import { BASE, salon } from './env.ts';
 import { Visitor } from './salon.ts';
 
 /** Arrange what checkout and finance screens start from, through the same API that the app uses. */
-export { colleague, outlet, person };
+export { bookVisit, type Colleague, colleague, enter, outlet, person };
 export const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 let n = 0;
 const unique = () => `${Date.now().toString(36)}${++n}`.toUpperCase();
@@ -27,12 +27,11 @@ export const product = (refId: string, qty = 1) => ({ key: unique(), kind: 'prod
 export const plan = (kind: 'package' | 'membership', refId: string) => ({ key: unique(), kind, refId, qty: 1, amount: null, staff: [] });
 export const gift = (amount: number) => ({ key: unique(), kind: 'gift', refId: null, qty: 1, amount, staff: [] });
 
-/** Mira does it unless a colleague is given. Files run side by side, so only one of them can count on Mira's time. */
-export async function doneVisit(name: string, service: 'cut' | 'manicure' | 'brows' = 'cut', by?: Colleague) {
-  const who = by?.api ?? (await person('mira'));
-  const v = await bookVisit(service, by?.staffId ?? salon().staff.mira ?? '', name);
-  await startVisit(who, v);
-  await finishVisit(who, v);
+/** Work that `who` just finished. Each file has a colleague of its own, so two files never want the same person at once. */
+export async function doneVisit(who: Colleague, name: string, service: 'cut' | 'manicure' | 'brows' = 'cut') {
+  const v = await bookVisit(service, who.staffId, name);
+  await startVisit(who.api, v);
+  await finishVisit(who.api, v);
   return v;
 }
 /** An issued bill for products or prepaid value, or for a finished visit. */

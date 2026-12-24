@@ -56,13 +56,14 @@ export interface Outlet {
   policies: Terms[];
   suggestedPolicy: Rules;
 }
-export const STEPS = ['contact', 'hours', 'terms', 'services', 'places', 'people', 'online'] as const;
+export const STEPS = ['contact', 'hours', 'terms', 'services', 'places', 'people', 'online', 'wording', 'recovery'] as const;
 export type Step = (typeof STEPS)[number];
 export interface Launch {
   status: OutletValues['status'];
   slug: string;
   missingPlaces: string[];
   steps: Record<Step, boolean>;
+  confirmed: { step: Step; who: string; at: number }[];
 }
 
 export function useOutlet() {

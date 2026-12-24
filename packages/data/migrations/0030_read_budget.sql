@@ -3,7 +3,6 @@
 
 -- Units waiting to be cleaned. Read on every availability search, for every unit.
 CREATE INDEX reset_unit ON resets(resource_id) WHERE state = 'open';
-CREATE INDEX reset_finished ON resets(branch_id, done_at) WHERE state = 'done';
 
 -- Payments by state in the order they are listed. Replaces the shorter index on the same columns.
 DROP INDEX tender_state;
@@ -19,6 +18,9 @@ CREATE INDEX stage_item ON visit_stages(item_id, seq);
 -- narrow side, so its index is created last.
 DROP INDEX item_visit;
 CREATE INDEX item_visit ON visit_items(visit_id, seq);
+-- With that, the two wider copies from 0014 are never needed, and each cost a write for every booked service.
+DROP INDEX item_visit_staff;
+DROP INDEX item_visit_service;
 
 -- Handover notes for one person. Every phone asks for them once a minute.
 CREATE INDEX handoff_to ON stage_handoffs(to_staff_id, at);

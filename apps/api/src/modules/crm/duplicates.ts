@@ -1,12 +1,12 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, type Statement, sql } from '../../core/db.ts';
 import { invalid } from '../../core/errors.ts';
-import { type App, id, obj, read, required, version, write } from '../../core/router.ts';
+import { type App, id, lazy, obj, read, required, version, write } from '../../core/router.ts';
 import { branchClient, type ClientRow, compose, live, phoneKey, seenAt } from './shared.ts';
 
-const at = z.object({ branchId: id });
+const at = lazy(() => z.object({ branchId: id }));
 
 /**
  * Tables whose rows move as they are. Table and column names are fixed here.
@@ -153,7 +153,7 @@ export function duplicateRoutes(app: App): void {
     summary: 'Record that two similar records are different people',
     access: 'staff',
     params: at,
-    body: obj({ a: id, b: id }),
+    body: () => obj({ a: id, b: id }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.merge', params.branchId);
       if (body.a === body.b) throw invalid();
@@ -173,7 +173,7 @@ export function duplicateRoutes(app: App): void {
     summary: 'What a merge would move, and anything that stands in the way',
     access: 'staff',
     params: at,
-    query: z.object({ from: id, into: id }),
+    query: () => z.object({ from: id, into: id }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'clients.merge', params.branchId);
       if (query.from === query.into) throw invalid();
@@ -199,7 +199,7 @@ export function duplicateRoutes(app: App): void {
     summary: 'Merge one client record into another after a review. Consent records keep where they came from',
     access: 'staff',
     params: at,
-    body: obj({ from: id, into: id, fromVersion: version, intoVersion: version, reason: required(200) }),
+    body: () => obj({ from: id, into: id, fromVersion: version, intoVersion: version, reason: required(200) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.merge', params.branchId);
       if (body.from === body.into) throw invalid();

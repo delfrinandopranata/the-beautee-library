@@ -1,13 +1,13 @@
 import { isTimeZone } from '@tbl/domain';
 import { Secret, TOTP } from 'otpauth';
-import { z } from 'zod';
+import * as z from 'zod';
 import { CLIENT_SESSION, cookie, issueGuest, newSession, STAFF_SESSION, throttle } from '../core/auth.ts';
 import { type Ctx, need, needAnywhere, staff } from '../core/context.ts';
 import { decrypt, encrypt, hmac, newId, randomCode, randomToken, safeEqual, sha256 } from '../core/crypto.ts';
 import { guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, forbidden, invalid, notFound } from '../core/errors.ts';
 import { type Grant, permissionsFor, permits, ROLES } from '../core/permissions.ts';
-import { type App, id, obj, read, required, text, write } from '../core/router.ts';
+import { type App, id, lazy, obj, read, required, text, write } from '../core/router.ts';
 import { seedBranch } from './defaults.ts';
 
 /**
@@ -15,17 +15,19 @@ import { seedBranch } from './defaults.ts';
  * allowance cannot run a slow hash. The server stores HMAC(pepper, stretched value), so a copy of
  * the database alone cannot be used to test guesses, and the plain password never leaves the device.
  */
-const proof = z.string().regex(/^[\w-]{43}$/);
-const handle = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(5)
-  .max(120)
-  .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'email');
-const totpSecret = z.string().regex(/^[A-Z2-7]{32}$/);
-const totpCode = z.string().regex(/^\d{6}$/);
-const second = z.string().trim().max(20);
+const proof = lazy(() => z.string().regex(/^[\w-]{43}$/));
+const handle = lazy(() =>
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(5)
+    .max(120)
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'email'),
+);
+const totpSecret = lazy(() => z.string().regex(/^[A-Z2-7]{32}$/));
+const totpCode = lazy(() => z.string().regex(/^\d{6}$/));
+const second = lazy(() => z.string().trim().max(20));
 export const ITERATIONS = 600_000;
 
 export function passwordHash(ctx: Ctx, userId: string, value: string): Promise<string> {
@@ -123,7 +125,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Key stretching parameters. The answer is the same whether or not the account exists',
     access: 'guest',
-    body: obj({ handle, kind: z.enum(['staff', 'client']) }),
+    body: () => obj({ handle: handle(), kind: z.enum(['staff', 'client']) }),
     handler: async (ctx, { body }) => ({
       salt: await hmac(ctx.env.SESSION_PEPPER, `salt:${body.kind}:${body.handle}`),
       iterations: ITERATIONS,
@@ -135,24 +137,25 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Create the salon, its first owner and first outlet. Works once per installation',
     access: 'guest',
-    body: obj({
-      setupToken: z.string().min(16).max(200),
-      salon: required(80),
-      name: required(80),
-      handle,
-      proof,
-      totpSecret,
-      totpCode,
-      branch: obj({
+    body: () =>
+      obj({
+        setupToken: z.string().min(16).max(200),
+        salon: required(80),
         name: required(80),
-        slug: z
-          .string()
-          .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-          .max(40),
-        timeZone: z.string().max(60).refine(isTimeZone),
+        handle: handle(),
+        proof: proof(),
+        totpSecret: totpSecret(),
+        totpCode: totpCode(),
+        branch: obj({
+          name: required(80),
+          slug: z
+            .string()
+            .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+            .max(40),
+          timeZone: z.string().max(60).refine(isTimeZone),
+        }),
+        locale: z.enum(['id', 'en']).default('id'),
       }),
-      locale: z.enum(['id', 'en']).default('id'),
-    }),
     handler: async (ctx, { body }) => {
       await throttle(ctx, 'setup', ctx.ip, 10, 900);
       if (!(await safeEqual(body.setupToken, ctx.env.SETUP_TOKEN))) throw forbidden();
@@ -195,7 +198,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Sign in. Staff must also supply an authenticator or recovery code',
     access: 'guest',
-    body: obj({ kind: z.enum(['staff', 'client']), handle, proof, second: second.default(''), device: text(120).default('') }),
+    body: () => obj({ kind: z.enum(['staff', 'client']), handle: handle(), proof: proof(), second: second().default(''), device: text(120).default('') }),
     handler: async (ctx, { body }) => {
       await throttle(ctx, 'login-ip', ctx.ip, 40, 900);
       await throttle(ctx, 'login', `${body.kind}:${body.handle}`, 8, 900);
@@ -237,7 +240,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Create a client account. It starts empty: earlier visits are linked only with proof of control',
     access: 'guest',
-    body: obj({ handle, name: required(80), phone: text(30).default(''), locale: z.enum(['id', 'en']).default('id'), proof }),
+    body: () => obj({ handle: handle(), name: required(80), phone: text(30).default(''), locale: z.enum(['id', 'en']).default('id'), proof: proof() }),
     handler: async (ctx, { body }) => {
       await throttle(ctx, 'register', ctx.ip, 10, 3600);
       const userId = newId('usr');
@@ -285,7 +288,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Sign another device out',
     access: 'signed-in',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       const actor = ctx.actor as Extract<typeof ctx.actor, { sessionId: string }>;
       return {
@@ -334,10 +337,12 @@ export function authRoutes(app: App): void {
     },
   });
 
-  const grantSchema = z
-    .array(obj({ role: z.enum(ROLES), branchId: id.nullable() }))
-    .min(1)
-    .max(20);
+  const grantSchema = lazy(() =>
+    z
+      .array(obj({ role: z.enum(ROLES), branchId: id.nullable() }))
+      .min(1)
+      .max(20),
+  );
   const checkGrants = (grants: Grant[]) => {
     for (const g of grants) if ((g.role === 'owner') !== (g.branchId === null)) throw invalid('owner_covers_all_outlets');
   };
@@ -347,7 +352,7 @@ export function authRoutes(app: App): void {
     tag: 'access',
     summary: 'Invite someone to the team. The link is shown once and expires in 72 hours',
     access: 'staff',
-    body: obj({ handle, name: required(80), roles: grantSchema, staffId: id.nullable().default(null) }),
+    body: () => obj({ handle: handle(), name: required(80), roles: grantSchema(), staffId: id.nullable().default(null) }),
     handler: async (ctx, { body }) => {
       const actor = needAnywhere(ctx, 'staff.manage');
       checkGrants(body.roles);
@@ -388,7 +393,7 @@ export function authRoutes(app: App): void {
     tag: 'access',
     summary: 'Cancel an invitation',
     access: 'staff',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'access.manage', null);
       return {
@@ -419,7 +424,7 @@ export function authRoutes(app: App): void {
     if (!row) throw new ApiError(404, 'invite_expired');
     return row;
   };
-  const token = z.string().regex(/^[\w-]{43}$/);
+  const token = lazy(() => z.string().regex(/^[\w-]{43}$/));
 
   read(app, {
     path: '/v1/auth/invite',
@@ -427,7 +432,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Look up an invitation or reset link before accepting it',
     access: 'guest',
-    body: obj({ token }),
+    body: () => obj({ token: token() }),
     handler: async (ctx, { body }) => {
       const i = await findInvite(ctx, body.token);
       return { kind: i.kind, handle: i.handle, name: i.name };
@@ -439,7 +444,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Create a team account with a password and an authenticator',
     access: 'guest',
-    body: obj({ token, name: required(80), proof, totpSecret, totpCode, locale: z.enum(['id', 'en']).default('id') }),
+    body: () => obj({ token: token(), name: required(80), proof: proof(), totpSecret: totpSecret(), totpCode: totpCode(), locale: z.enum(['id', 'en']).default('id') }),
     handler: async (ctx, { body }) => {
       const invite = await findInvite(ctx, body.token);
       if (invite.kind !== 'staff') throw notFound();
@@ -507,7 +512,7 @@ export function authRoutes(app: App): void {
     tag: 'access',
     summary: 'Issue a one-hour password reset link. The person still needs their authenticator or a recovery code',
     access: 'staff',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       const actor = need(ctx, 'access.manage', null);
       const user = await ctx.db.one<{ handle: string }>(sql`SELECT handle FROM users WHERE id = ${params.id} AND kind = 'staff'`);
@@ -522,7 +527,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Owner recovery with the operator setup token. It only issues a reset link, which still demands the second factor',
     access: 'guest',
-    body: obj({ setupToken: z.string().min(16).max(200), handle }),
+    body: () => obj({ setupToken: z.string().min(16).max(200), handle: handle() }),
     handler: async (ctx, { body }) => {
       await throttle(ctx, 'setup', ctx.ip, 10, 900);
       if (!(await safeEqual(body.setupToken, ctx.env.SETUP_TOKEN))) throw forbidden();
@@ -542,7 +547,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Set a new password with a reset link and the existing second factor. All sessions end',
     access: 'guest',
-    body: obj({ token, proof, second: second.default('') }),
+    body: () => obj({ token: token(), proof: proof(), second: second().default('') }),
     handler: async (ctx, { body }) => {
       const invite = await findInvite(ctx, body.token);
       if (invite.kind !== 'reset' || !invite.user_id) throw notFound();
@@ -570,7 +575,7 @@ export function authRoutes(app: App): void {
     tag: 'identity',
     summary: 'Replace recovery codes. Requires a fresh authenticator code',
     access: 'staff',
-    body: obj({ totpCode }),
+    body: () => obj({ totpCode: totpCode() }),
     handler: async (ctx, { body }) => {
       const actor = staff(ctx);
       await throttle(ctx, 'reset', actor.userId, 8, 900);
@@ -588,8 +593,8 @@ export function authRoutes(app: App): void {
     tag: 'access',
     summary: 'Replace roles and outlet scope. Takes effect on the next request',
     access: 'staff',
-    params: z.object({ id }),
-    body: obj({ grants: grantSchema }),
+    params: () => z.object({ id }),
+    body: () => obj({ grants: grantSchema() }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'access.manage', null);
       checkGrants(body.grants);
@@ -615,7 +620,7 @@ export function authRoutes(app: App): void {
     tag: 'access',
     summary: 'Sign a team member out everywhere',
     access: 'staff',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'access.manage', null);
       if (params.id === staff(ctx).userId) throw conflict('use_logout');

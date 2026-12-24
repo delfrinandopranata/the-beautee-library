@@ -1,8 +1,8 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, client, need, staff } from '../core/context.ts';
 import { insertMany, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, forbidden, notFound } from '../core/errors.ts';
-import { type App, id, obj, read, text, write } from '../core/router.ts';
+import { type App, id, lazy, obj, read, text, write } from '../core/router.ts';
 import { getVisit, type VisitRow } from './visits.ts';
 
 export const PREFERENCE_KEYS = ['products', 'communication', 'accessibility', 'quiet', 'other'] as const;
@@ -10,13 +10,15 @@ export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 /** What reception needs to greet and seat someone. The rest is for the person giving the treatment. */
 export const DESK_KEYS: readonly PreferenceKey[] = ['communication', 'accessibility', 'quiet'];
 
-const values = obj({
-  products: text(300).optional(),
-  communication: text(300).optional(),
-  accessibility: text(300).optional(),
-  quiet: z.enum(['', 'yes']).optional(),
-  other: text(300).optional(),
-});
+const values = lazy(() =>
+  obj({
+    products: text(300).optional(),
+    communication: text(300).optional(),
+    accessibility: text(300).optional(),
+    quiet: z.enum(['', 'yes']).optional(),
+    other: text(300).optional(),
+  }),
+);
 
 async function preferencesOf(ctx: Ctx, clientId: string | null, keys: readonly PreferenceKey[] = PREFERENCE_KEYS) {
   const rows = clientId
@@ -30,7 +32,7 @@ async function preferencesOf(ctx: Ctx, clientId: string | null, keys: readonly P
 }
 
 /** An empty answer removes the preference. Keys left out stay as they are. */
-function savePreferences(ctx: Ctx, clientId: string, input: z.output<typeof values>, allowed: readonly PreferenceKey[] = PREFERENCE_KEYS): Statement[] {
+function savePreferences(ctx: Ctx, clientId: string, input: z.output<ReturnType<typeof values>>, allowed: readonly PreferenceKey[] = PREFERENCE_KEYS): Statement[] {
   const given = allowed.filter((k) => input[k] !== undefined);
   return [
     sql`DELETE FROM client_preferences WHERE client_id = ${clientId} AND key IN (SELECT value FROM json_each(${JSON.stringify(given)}))`,
@@ -55,7 +57,7 @@ async function visible(ctx: Ctx, v: VisitRow): Promise<readonly PreferenceKey[]>
   throw forbidden();
 }
 
-const params = z.object({ branchId: id, id });
+const params = lazy(() => z.object({ branchId: id, id }));
 
 export function preferenceRoutes(app: App): void {
   read(app, {

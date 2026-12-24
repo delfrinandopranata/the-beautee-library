@@ -1,9 +1,9 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { type Ctx, can, client, need, staff } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
 import { guard, insert, json, type SqlValue, type Statement, sql } from '../core/db.ts';
 import { conflict, notFound } from '../core/errors.ts';
-import { type App, id, obj, page, read, write } from '../core/router.ts';
+import { type App, id, lazy, obj, page, read, write } from '../core/router.ts';
 import { getVisit, newLink } from './visits.ts';
 
 interface NoticeRow {
@@ -58,7 +58,7 @@ const STILL_TRUE = `(CASE
   WHEN n.kind = 'waitlist_offer' THEN EXISTS (SELECT 1 FROM waitlist_offers o WHERE o.id = json_extract(n.params, '$.offerId') AND o.state = 'open' AND o.expires_at > unixepoch())
   ELSE n.created_at > unixepoch() - 14 * 86400 END)`;
 
-const deskParams = z.object({ branchId: id, id });
+const deskParams = lazy(() => z.object({ branchId: id, id }));
 
 /** Who the notices belong to. */
 function mine(ctx: Ctx): { where: string; arg: string } {
@@ -93,7 +93,7 @@ export function inboxRoutes(app: App): void {
     tag: 'notices',
     summary: 'Mark everything up to this notice as read',
     access: 'signed-in',
-    body: obj({ upTo: id }),
+    body: () => obj({ upTo: id }),
     handler: async (ctx, { body }) => {
       const who = mine(ctx);
       return {
@@ -110,7 +110,7 @@ export function inboxRoutes(app: App): void {
     tag: 'desk',
     summary: 'Messages waiting to be passed on to clients. Outdated ones are left out',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.write', params.branchId);
       const rows = await ctx.db.all<NoticeRow & { contact: string }>({
@@ -172,7 +172,7 @@ export function inboxRoutes(app: App): void {
     summary: 'Record that a message was passed on, or that it is not needed',
     access: 'staff',
     params: deskParams,
-    body: obj({ sent: z.boolean() }),
+    body: () => obj({ sent: z.boolean() }),
     handler: async (ctx, { params, body }) => {
       const n = await pending(ctx, params.branchId, params.id);
       if (n.handled_at) return { body: { ok: true }, write: [], audit: { action: 'handoff.repeat', target: n.id, branchId: params.branchId } };
@@ -192,7 +192,7 @@ export function inboxRoutes(app: App): void {
     tag: 'desk',
     summary: 'How many messages wait at the desk',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     handler: async (ctx, { params }) => {
       if (!can(ctx, 'visits.write', params.branchId)) return { waiting: 0 };
       const row = await ctx.db.one<{ n: number }>({

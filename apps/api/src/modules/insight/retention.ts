@@ -1,5 +1,5 @@
 import { dayBounds, zoneOffset } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
@@ -15,7 +15,7 @@ export function retentionRoutes(app: App): void {
     tag: 'reports',
     summary: 'Returning clients by month of first completed visit, rebooking, repeat services and where clients came from',
     access: 'staff',
-    params: z.object({ branchId: id }),
+    params: () => z.object({ branchId: id }),
     query: rangeQuery,
     handler: async (ctx, { params, query }) => {
       need(ctx, 'reports.capacity', params.branchId);

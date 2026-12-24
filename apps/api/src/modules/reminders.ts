@@ -1,5 +1,5 @@
 import { toLocal, zoneOffset } from '@tbl/domain';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { Ctx } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { insertMany, type SqlValue, type Statement, sql } from '../core/db.ts';
@@ -280,7 +280,7 @@ export function reminderRoutes(app: App): void {
     tag: 'visits',
     summary: 'Calendar file for the client. It holds the time, place and booking code only',
     access: 'guest',
-    params: z.object({ id }),
+    params: () => z.object({ id }),
     handler: async (ctx, { params }) => {
       const v = await clientVisit(ctx, params.id);
       const b = await getBranch(ctx, v.branch_id);

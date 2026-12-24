@@ -1,7 +1,7 @@
 import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck, UserRound } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
-import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
+import { PageHeader, Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { Badge, Button, Empty, Failed, Loading, Menu, MenuItem, MenuLabel, Select, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
@@ -49,7 +49,7 @@ export default function StaffApp() {
             {open.map((r) => (
               <Route key={r.path} path={r.path} element={<r.component />} />
             ))}
-            <Route path="*" element={<Empty title={t('staff.not_here')}>{t('staff.not_here_hint')}</Empty>} />
+            <Route path="*" element={<PageHeader title={t('staff.not_here')} description={t('staff.not_here_hint')} />} />
           </Routes>
         </Suspense>
       </Frame>
