@@ -16,8 +16,16 @@ until it is merged, runs these commands. They are set in the Worker under Settin
 | Deploy command | `node scripts/deploy/deploy.mjs preview` |
 
 Cloudflare deploys to the connected Worker, whatever name `wrangler.jsonc` gives the
-environment. The test site uses the database `beautee-preview`. Production has its own empty
-database, `beautee-production`, and nothing deploys to it yet.
+environment. The test site uses the database `beautee-preview`.
+
+Production is the Worker `beautee-library` with the database `beautee-production`. Its deploy
+command is `node scripts/deploy/deploy.mjs production`. No push starts it: its build trigger
+listens to `production-release`, a branch name that is not used. Each release is started for one
+exact commit that has passed its checks and runs on the test site, after the owner says so.
+
+The Free plan allows five cron schedules for the whole account, shared with every other Worker in
+it. A deploy fails at its last step when no schedule is free, after the migrations have run.
+Count them before the first deploy of a new Worker.
 
 ## One-time account setup
 
@@ -26,9 +34,11 @@ database, `beautee-production`, and nothing deploys to it yet.
 2. In the Worker under Settings, Build, Variables and secrets, add the secret `SETUP_TOKEN`.
    Use a random value of 20 characters or more and keep a copy. It claims the owner account.
 
-The first deploy creates `SESSION_PEPPER` itself and later deploys never replace it. Cloudflare never shows it again, and
-without it nobody can sign in. For production, set your own value of 32 characters or more as the build secret
-`SESSION_PEPPER` before the first deploy and keep a copy. See `docs/operations/RECOVERY.md`.
+The first deploy uses the build variable `SESSION_PEPPER`, or creates a value if there is none, and
+later deploys never replace it. Cloudflare never shows the stored secret again, and without it
+nobody can sign in. For production the value is already set as a build variable of
+`beautee-library`. Copy it to a safe place outside Cloudflare, then delete the variable. See
+`docs/operations/RECOVERY.md`.
 Set the build variable `SMOKE_URL` when a custom domain is in use.
 
 ## What a deploy does
