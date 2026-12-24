@@ -7,7 +7,21 @@
 3. Claude should follow [CLAUDE.md](CLAUDE.md), [the plan](MASTER-PLAN.md) and [bootstrap steps](docs/delivery/BOOTSTRAP.md). The target is https://github.com/delfrinandopranata/the-beautee-library. The owner described an empty repo. This distribution makes no remote changes.
 4. Inspect [all documentation](docs/INDEX.md), [the 100-item backlog](docs/delivery/DELIVERY-BACKLOG.md), [progress](docs/delivery/STATUS.md) and [verification scope](qa/REVIEW.md).
 
-## Run locally
+## Develop the app
+
+The app is in `apps/api` (Cloudflare Worker and D1), `apps/web` (React) and `packages`. The [code map](docs/engineering/CODE-MAP.md) says where things are. Use Node 24 and pnpm 10. No Cloudflare account or production secret is needed.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev      # http://localhost:5173, with its own local database
+pnpm check    # lint, secret scan, types and the requirement tracker
+pnpm test     # rules, API and wording
+pnpm exec playwright install chromium && pnpm e2e   # browser tests
+```
+
+The first `pnpm dev` writes `apps/api/.dev.vars` with random local secrets. Open `/setup` with its `SETUP_TOKEN` to create the salon and the owner. [`.dev.vars.example`](apps/api/.dev.vars.example) explains each value. Publishing is described in [scripts/deploy](scripts/deploy/README.md).
+
+## Run the starting kit
 
 From this directory with Node 24, run the following without installing packages.
 

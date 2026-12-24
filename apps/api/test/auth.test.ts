@@ -36,6 +36,19 @@ describe('first run', () => {
     expect(s.body.branches[0].status).toBe('draft');
     expect((await (await guest()).get('/v1/catalog')).body.branch).toBeNull();
   });
+  it('lets a fresh owner set the outlet up without getting any client, service or price nobody entered (TBL-001)', async () => {
+    const { id } = (await owner.get('/v1/session')).body.branches[0];
+    const u = `/v1/branches/${id}`;
+    const hours = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, opens: 540, closes: 1080 }));
+    const rules = { freeCancelMinutes: 1440, lateCancelFeeBps: 0, noShowFeeBps: 0, graceMinutes: 15, depositBps: 0, depositThreshold: 0 };
+    expect((await owner.get(`${u}/launch`)).body.steps).toMatchObject({ hours: false, terms: false, services: false, people: false });
+    expect((await owner.put(`${u}/hours`, { hours })).status).toBe(200);
+    expect((await owner.post(`${u}/policies`, { rules, termsId: 'Ketentuan.', termsEn: 'Terms.' })).status).toBeLessThan(300);
+    expect((await owner.post(`${u}/units`, { kind: 'chair', name: 'Kursi 1' })).status).toBeLessThan(300);
+    expect((await owner.get(`${u}/launch`)).body.steps).toMatchObject({ hours: true, terms: true, services: false, people: false });
+    for (const t of ['clients', 'services', 'service_versions', 'categories', 'visits', 'products', 'invoices', 'staff', 'promotions'])
+      expect((await sql(`SELECT COUNT(*) AS n FROM ${t}`))[0].n, t).toBe(0);
+  });
   it('works only once', async () => {
     expect((await (await guest()).post('/v1/setup', setup())).body.code).toBe('setup_done');
   });

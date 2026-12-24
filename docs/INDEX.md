@@ -22,6 +22,7 @@
 - [Data design](platform/DATABASE.md)
 - [Access, privacy and recovery](platform/SECURITY.md)
 - [Threat model](platform/THREAT-MODEL.md)
+- [Launch scope](product/SCOPE.md)
 - [Booking engine](product/BOOKING.md)
 - [Client care and consent](product/CLIENT-CARE.md)
 - [Salon checkout and reconciliation](product/FINANCE.md)

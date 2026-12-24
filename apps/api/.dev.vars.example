@@ -1,0 +1,7 @@
+# Local settings of the Worker. `pnpm dev` writes apps/api/.dev.vars with random values when it is missing,
+# so copying this file is only needed to choose your own. Never put values of a deployed environment here.
+
+# Checks passwords, sessions and private links. At least 32 random characters. Changing it locks every account out.
+SESSION_PEPPER=replace-with-32-or-more-random-characters
+# Opens /setup once, to create the salon and its owner.
+SETUP_TOKEN=replace-with-20-or-more-random-characters
