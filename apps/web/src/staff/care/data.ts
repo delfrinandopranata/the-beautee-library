@@ -99,6 +99,8 @@ export interface DayVisit {
   units: string[];
   requestNote: string;
   handover: { from: string | null; note: string }[];
+  /** Clean-up of the place after the service. */
+  buffer: { start: number; end: number } | null;
   stage: Bilingual | null;
   offers: number;
   ready: boolean;

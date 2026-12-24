@@ -116,19 +116,31 @@ function Next({ visit: v, zone }: { visit: DayVisit; zone: string }) {
         <p className="tabular text-lg">
           {time(v.starts, zone)}–{time(v.ends, zone)}, {v.services.map(pick).join(', ')}
         </p>
-        {v.units.length > 0 && <p className="text-muted-foreground">{v.units.join(', ')}</p>}
         {v.stage && <p>{t('care.day.stage', { stage: pick(v.stage) })}</p>}
-        {v.requestNote && <p className="max-w-prose">{t('care.request', { note: v.requestNote })}</p>}
-        {v.handover.map((h) => (
-          <p key={h.note} className="max-w-prose">
-            {t('care.handover_from', { name: h.from ?? '', note: h.note })}
-          </p>
-        ))}
+        <Preparation visit={v} zone={zone} />
       </div>
       <Button asChild size="lg" className="w-full md:w-auto">
         <Link to={`/team/care/${v.id}`}>{t(v.state === 'in_service' ? 'care.day.continue' : v.state === 'arrived' ? 'care.day.begin' : 'care.day.open')}</Link>
       </Button>
     </section>
+  );
+}
+
+/** What to know before the client sits down: the place, the clean-up after it, and what was asked or handed over. */
+function Preparation({ visit: v, zone }: { visit: DayVisit; zone: string }) {
+  const { t, time } = useI18n();
+  const clean = v.buffer && v.state !== 'completed' ? t('care.day.buffer', { from: time(v.buffer.start, zone), to: time(v.buffer.end, zone) }) : '';
+  return (
+    <>
+      {v.units.length > 0 && <p className="text-muted-foreground">{v.units.join(', ')}</p>}
+      {clean && <p className="tabular text-muted-foreground">{clean}</p>}
+      {v.requestNote && <p className="max-w-prose break-words">{t('care.request', { note: v.requestNote })}</p>}
+      {v.handover.map((h) => (
+        <p key={h.note} className="max-w-prose break-words">
+          {t('care.handover_from', { name: h.from ?? '', note: h.note })}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -167,6 +179,11 @@ function Row({ visit: v, zone }: { visit: DayVisit; zone: string }) {
           <StateBadge state={v.state} />
         </span>
       </Link>
+      {(v.units.length > 0 || v.requestNote || v.handover.length > 0) && (
+        <div className="grid gap-1 px-4 pb-3 sm:pl-36">
+          <Preparation visit={v} zone={zone} />
+        </div>
+      )}
     </li>
   );
 }
