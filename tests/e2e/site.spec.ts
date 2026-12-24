@@ -70,11 +70,12 @@ test('TBL-013 opening a profile and coming back keeps the date, options and tota
   await expect(total(page)).toContainText('920.000');
 });
 
-test('TBL-013 choices made in quick succession on a slow phone all count', async ({ page }) => {
+test('TBL-013 choices made in quick succession on a slow phone all count', async ({ page, browserName }) => {
   await page.goto(`/book?pick=${salon().service.colour}..`);
   await expect(page.getByRole('checkbox', { name: 'Gloss' })).toBeVisible();
-  const slow = await page.context().newCDPSession(page);
-  await slow.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  // Only Chromium can be slowed down. The other engines get the same quick taps at full speed.
+  const slow = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  await slow?.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   // Faster than the screen can follow.
   const long = await page.getByRole('radio', { name: /^Long/ }).elementHandle();
   const gloss = await page.getByRole('checkbox', { name: 'Gloss' }).elementHandle();
@@ -87,7 +88,7 @@ test('TBL-013 choices made in quick succession on a slow phone all count', async
     },
     [long, gloss],
   );
-  await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await slow?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await expect(total(page)).toContainText('920.000');
   await expect(page.getByRole('radio', { name: /^Long/ })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Gloss' })).toBeChecked();

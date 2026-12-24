@@ -43,6 +43,8 @@ function Notices() {
   const unread = inbox.data?.unread ?? 0;
   const waiting = desk.data?.waiting ?? 0;
   const count = unread + waiting;
+  // Said and shown alike, so that voice control finds the button by what is on it.
+  const shown = count > 99 ? '99+' : String(count);
   const close = () => {
     setOpen(false);
     const newest = inbox.data?.items[0];
@@ -56,14 +58,14 @@ function Notices() {
     n.visitId ? (can('visits.read') ? `/team/calendar?visit=${n.visitId}` : can('care.read') || can('stages.work') ? `/team/care/${n.visitId}` : null) : null;
   return (
     <>
-      <Button variant="ghost" size="icon" className="relative" aria-label={count ? t('desk.bell_count', { count }) : t('desk.bell')} onClick={() => setOpen(true)}>
+      <Button variant="ghost" size="icon" className="relative" aria-label={count ? t('desk.bell_count', { count: shown }) : t('desk.bell')} onClick={() => setOpen(true)}>
         <BellIcon aria-hidden />
         {count > 0 && (
           <span
             aria-hidden
             className="tabular absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground"
           >
-            {count > 99 ? '99+' : count}
+            {shown}
           </span>
         )}
       </Button>

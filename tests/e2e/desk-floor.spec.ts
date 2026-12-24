@@ -205,3 +205,12 @@ test('the bell counts messages to pass on, and never leaves the outlet (TBL-044)
   await expect(page.getByRole('listitem').filter({ hasText: 'Lia Lonceng' })).toBeVisible();
   expect(salon().branch).toBeTruthy();
 });
+
+test('with more than 99 messages the bell says what it shows', async ({ browser }) => {
+  const page = await (await browser.newContext(as('desk'))).newPage();
+  await page.route('**/handoffs/count', (r) => r.fulfill({ json: { waiting: 120 } }));
+  await page.goto('/team/arrivals');
+  await expect(page.getByRole('button', { name: /99\+/ })).toBeVisible();
+  await checkPage(page);
+  await page.context().close();
+});
