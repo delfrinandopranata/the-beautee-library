@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button, Field, Input } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
+import { saveFile } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 
@@ -56,12 +57,7 @@ export function DownloadButton({ path, name }: { path: string; name: string }) {
         const e = (await res.json().catch(() => ({}))) as { code?: string; requestId?: string };
         throw new ApiFailure(res.status, e.code ?? 'internal_error', e.requestId ?? '');
       }
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${name}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(`${name}.csv`, await res.blob());
     } catch (e) {
       toast.error(problem(e instanceof ApiFailure ? e : new ApiFailure(0, 'network', '')));
     } finally {

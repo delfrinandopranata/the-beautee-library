@@ -6,6 +6,7 @@ import { notFound } from '../core/errors.ts';
 import { type App, id, lazy, obj, read, required, write } from '../core/router.ts';
 import { knownClients } from './accounts.ts';
 import { getBranch } from './branches.ts';
+import { deskReadiness, readinessFor } from './care/readiness.ts';
 import { publicService, publishedServices } from './catalog.ts';
 import { getVisit, newLink } from './visits.ts';
 
@@ -165,13 +166,14 @@ export function frontDeskRoutes(app: App): void {
       need(ctx, 'visits.read', p.branchId);
       const b = await getBranch(ctx, p.branchId);
       const today = dayBounds(toLocal(ctx.now, b.time_zone).date, b.time_zone);
-      const visits = await ctx.db.all(sql`
-        SELECT v.id, v.code, v.state, v.starts, v.ends, v.arrived_at AS arrivedAt, v.version, c.name AS client,
+      const rows = await ctx.db.all<{ id: string; client_id: string | null }>(sql`
+        SELECT v.id, v.client_id, v.code, v.state, v.starts, v.ends, v.arrived_at AS arrivedAt, v.version, c.name AS client,
           (SELECT title_id FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS titleId, (SELECT title_en FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS titleEn,
           (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff
         FROM visits v LEFT JOIN clients c ON c.id = v.client_id
         WHERE v.branch_id = ${b.id} AND v.starts >= ${today.start} AND v.starts < ${today.end} AND v.state IN ('confirmed','arrived','in_service') ORDER BY v.starts LIMIT 200`);
-      return { asOf: ctx.now, visits };
+      const ready = rows.length ? await readinessFor(ctx, rows) : new Map();
+      return { asOf: ctx.now, visits: rows.map(({ client_id: _, ...v }) => ({ ...v, readiness: deskReadiness(ready.get(v.id)) })) };
     },
   });
 }

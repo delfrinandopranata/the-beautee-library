@@ -253,19 +253,26 @@ describe('pausing prepaid value', () => {
     const set = (action: string, version: number, by = w.manager) => by.post(url(w, `memberships/${before.id}/state`), { action, reason: 'Cuti', version });
     const d = await draft(w, {}, v.id);
     expect(d.totals.total).toBe(162_000);
-    expect((await set('freeze', before.version, w.desk)).status).toBe(403);
-    ok(await set('freeze', before.version));
-    expect((await sale(w, d.id)).totals.total).toBe(180_000);
+    // A renewal billed before the pause cannot be paid during it, and a new one is not even issued.
     const renewal = await draft(w, { clientId, lines: [prepaid('membership', plan)] });
     const bill = { version: renewal.version, total: renewal.totals.total };
     ok(await w.desk.post(url(w, `sales/${renewal.id}/issue`), bill));
+    expect((await set('freeze', before.version, w.desk)).status).toBe(403);
+    ok(await set('freeze', before.version));
+    expect((await sale(w, d.id)).totals.total).toBe(180_000);
     const version = (await sale(w, renewal.id)).version;
     expect((await w.desk.post(url(w, `sales/${renewal.id}/tenders`), { method: 'cash', amount: 300_000, given: 300_000, version })).body.code).toBe('membership_frozen');
+    const later = await draft(w, { clientId, lines: [prepaid('membership', plan)] });
+    expect(later.blockers).toEqual(['membership_frozen']);
+    const refused = await w.desk.post(url(w, `sales/${later.id}/issue`), { version: later.version, total: later.totals.total });
+    expect([refused.status, refused.body.code]).toEqual([409, 'membership_frozen']);
+    expect(await sale(w, later.id)).toMatchObject({ state: 'draft' });
     pass(90);
     expect((await set('unfreeze', before.version)).body.code).toBe('stale_version');
     ok(await set('unfreeze', before.version + 1));
     expect(await live()).toMatchObject({ state: 'active', ends_at: before.ends_at + 5400 });
     expect((await sale(w, d.id)).totals.total).toBe(162_000);
+    ok(await w.desk.post(url(w, `sales/${later.id}/issue`), { version: later.version, total: later.totals.total }));
   });
 
   it('refuses a frozen gift balance, keeps its value and takes it again once released (TBL-070)', async () => {

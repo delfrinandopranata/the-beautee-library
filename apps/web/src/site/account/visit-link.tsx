@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
 import { Button, Note } from '@/components/ui';
@@ -15,6 +16,9 @@ export default function VisitLinkPage() {
   const link = useLinkToken();
   const { client } = useClient();
   const [fresh, setFresh] = useState('');
+  // Set by the booking page. Someone who opens a link they were sent already has it.
+  const { state } = useLocation();
+  const [booked] = useState(Boolean((state as { booked?: boolean } | null)?.booked));
   const q = useQuery({
     queryKey: ['client-visit', 'link', link.token],
     queryFn: () => get<ClientVisit>('/v1/visit-link'),
@@ -42,7 +46,8 @@ export default function VisitLinkPage() {
               token={link.token}
               byLink
               onChanged={() => void q.refetch()}
-              fresh={fresh}
+              fresh={fresh || (booked ? link.token : '')}
+              moved={Boolean(fresh)}
               onToken={(token) => {
                 setFresh(token);
                 link.replace(token);

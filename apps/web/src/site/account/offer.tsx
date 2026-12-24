@@ -57,6 +57,7 @@ export default function OfferPage() {
 }
 
 function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
+  const { client } = useClient();
   const { t, pick, date, time, zone, priceRange, money } = useI18n();
   const navigate = useNavigate();
   const [agreed, setAgreed] = useState(false);
@@ -66,7 +67,7 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
     success: null,
     quiet: true,
     refresh: [['my-waitlist'], ['my-visits']],
-    onDone: (r) => (r.taken ? setGone(true) : navigate(`/visit#${r.token}`, { replace: true })),
+    onDone: (r) => (r.taken ? setGone(true) : navigate(`/visit#${r.token}`, { replace: true, state: { booked: !client } })),
   });
   const decline = useAction({ success: null, quiet: true, refresh: [['my-waitlist']], onDone: onReload });
   if (gone || o.state !== 'open') {

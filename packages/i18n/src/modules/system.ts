@@ -22,7 +22,7 @@ export const system = define({
     'system.do.allowance_paused': 'Pemesanan dan kasir tetap berjalan. Ajakan, poin, dan pembersihan data dilanjutkan besok. Tunda laporan besar sampai jatah kembali penuh.',
     'system.warn.allowance_critical': '{n}% jatah hari ini sudah terpakai',
     'system.do.allowance_critical':
-      'Pemesanan online berhenti sendiri sampai besok. Cetak lembar hari ini sekarang. Bila aplikasi berhenti, lanjutkan dengan lembar itu sampai jatah kembali penuh.',
+      'Pemesanan online berhenti sendiri sampai jatah kembali penuh. Kalender dan kasir tetap berjalan. Cetak lembar hari ini sekarang. Bila aplikasi berhenti, lanjutkan dengan lembar itu sampai jatah kembali penuh.',
     'system.warn.storage': '{n}% ruang penyimpanan sudah terpakai',
     'system.do.storage': 'Periksa lama penyimpanan data di halaman Privasi klien, lalu bicarakan arsip lama dengan orang yang mengurus aplikasi.',
     'system.warn.failed_tasks': '{n} tugas gagal setelah dicoba beberapa kali',
@@ -101,6 +101,7 @@ export const system = define({
     'system.task.visit.no_show': 'Menindaklanjuti klien yang tidak datang',
     'system.task.visit.arrived': 'Memberi tahu bahwa klien sudah tiba',
     'system.task.visit.completed': 'Menindaklanjuti kunjungan yang selesai',
+    'system.task.visit.feedback': 'Meminta ulasan klien setelah kunjungan',
     'system.task.visit.reminder': 'Mengingatkan klien akan kunjungannya',
     'system.task.visit.staff_changed': 'Memberi tahu bahwa penata berganti',
     'system.task.invoice.paid': 'Mengirim struk dan mencatat poin',
@@ -270,7 +271,7 @@ export const system = define({
       'Bookings and the till keep working. Follow-up messages, points and data clean-up continue tomorrow. Leave large reports until the allowance starts again.',
     'system.warn.allowance_critical': '{n}% of today’s allowance is used',
     'system.do.allowance_critical':
-      'Online booking pauses by itself until tomorrow. Print today’s sheet now. If the app stops, carry on with that sheet until the allowance starts again.',
+      'Online booking pauses by itself until the allowance starts again. The calendar and the till keep working. Print today’s sheet now. If the app stops, carry on with that sheet until the allowance starts again.',
     'system.warn.storage': '{n}% of the storage is used',
     'system.do.storage': 'Check how long data is kept on the Client privacy page, then talk to the person who maintains the app about old records.',
     'system.warn.failed_tasks': '{n} {n|task|tasks} failed after several tries',
@@ -350,6 +351,7 @@ export const system = define({
     'system.task.visit.no_show': 'Follow up on a no-show',
     'system.task.visit.arrived': 'Tell the stylist that a client arrived',
     'system.task.visit.completed': 'Follow up on a completed visit',
+    'system.task.visit.feedback': 'Ask the client for feedback after a visit',
     'system.task.visit.reminder': 'Remind a client of a visit',
     'system.task.visit.staff_changed': 'Tell people that the stylist changed',
     'system.task.invoice.paid': 'Send a receipt and record points',

@@ -11,13 +11,14 @@ A half day in which the team runs the salon with pretend clients, before the fir
 - [ ] Chairs, basins and rooms
 - [ ] Opening hours, and the cancellation and deposit terms in both languages
 - [ ] Tax and service charge, or the decision that there are none
-- [ ] The wording of the client forms and permissions, read by whoever advises the salon on privacy
+- [ ] The wording of the client forms and permissions, read by whoever advises the salon on privacy. Confirm it under Outlet, Getting ready
 - [ ] The static QRIS code and bank account, and who may confirm payments
-- [ ] Names and phone numbers of the people to call when something breaks, see [RECOVERY.md](RECOVERY.md)
+- [ ] Names and phone numbers of the people to call when something breaks, see [RECOVERY.md](RECOVERY.md). Confirm them under Outlet, Getting ready
 - [ ] A receipt printer and a paper size, if receipts are printed
 
 Before starting:
 
+- [ ] Everyone has passed their part of the [training guide](TRAINING.md)
 - [ ] The badge at the top of the team app says that this is the test site or this computer. **Stop if it shows no badge.**
 - [ ] Every person signs in with their own account. Nobody shares one.
 - [ ] Pretend clients are called "Latihan 1" to "Latihan 5". Their phone numbers are +62 812 0000 0001 to 0005. No message is sent to them.

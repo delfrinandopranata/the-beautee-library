@@ -29,5 +29,7 @@ If the approved commission rate is 30% on net service sales only, the commission
 - Cash that settles a ringgit bill is rounded to the nearest 5 sen. The difference has its own account and shows on the receipt.
 - Money that arrives after a bill was settled or voided is kept apart for the client until it is given back.
 - Manual journals and changes to one's own earnings are posted only after a second person approves them. Someone without a colleague who may approve does both, and the record says so.
+- Automatic checks through a payment provider are off. `apps/api/src/modules/finance/provider.ts` holds the interface and the one place to connect a provider. Its answer may inform the person who checks, but only the verify action settles money. There is no public callback address.
+- A client can say that a deposit was sent. That is stored as a pending deposit event for finance to check. It is not money: it confirms nothing, does not extend the hold and is left out of every total.
 - Protect prepaid and gift value with a liability ledger. Review local policy before enabling issuance. An entitlement booked for a future appointment remains reserved until use or eligible cancellation.
 - Expected cash equals opening float plus cash received less change, cash refunds and paid-outs plus cash-ins. Exclude digital tenders. Store counted balance, discrepancy, explanation and approval.

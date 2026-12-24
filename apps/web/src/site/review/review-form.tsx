@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Star } from 'lucide-react';
 import { RadioGroup as R } from 'radix-ui';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useCallback, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Badge, Button, Choices, Confirm, Field, Input, Note, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -22,6 +23,25 @@ interface Mine {
   } | null;
 }
 const RATINGS = [1, 2, 3, 4, 5] as const;
+
+/** The heading takes the focus when the page was opened to write a review, for example from a message. */
+function Heading() {
+  const { t } = useI18n();
+  const asked = useSearchParams()[0].has('review');
+  const reach = useCallback(
+    (h: HTMLHeadingElement | null) => {
+      if (!h || !asked) return;
+      h.focus({ preventScroll: true });
+      h.scrollIntoView({ block: 'start' });
+    },
+    [asked],
+  );
+  return (
+    <h2 ref={reach} tabIndex={-1} className="outline-none">
+      {t('crm.my_review')}
+    </h2>
+  );
+}
 
 /** Review of one completed visit. Shows nothing while there is nothing to review. */
 export function ReviewForm({ visitId }: { visitId: string }) {
@@ -50,7 +70,7 @@ function Write({ visitId }: { visitId: string }) {
   };
   return (
     <section className="mt-2">
-      <h2>{t('crm.my_review')}</h2>
+      <Heading />
       <p className="mb-4 text-muted-foreground">{t('crm.my_review_hint')}</p>
       <form onSubmit={submit} className="grid gap-5">
         <div>
@@ -113,7 +133,7 @@ function Written({ visitId, r }: { visitId: string; r: NonNullable<Mine['review'
   const state = !r.public ? 'private' : r.state;
   return (
     <section className="grid justify-items-start gap-2">
-      <h2>{t('crm.my_review')}</h2>
+      <Heading />
       <Stars rating={r.rating} />
       {r.body && <p className="max-w-prose whitespace-pre-line break-words">{r.body}</p>}
       <Badge tone={state === 'approved' ? 'success' : 'neutral'}>{t(`crm.my_review_state.${state}`)}</Badge>

@@ -196,7 +196,7 @@ describe('groups', () => {
     ok(await client.post(`${v.own}/consents`, { purpose: 'private_photo', granted: true, document: 'private_photo:1' }));
     const intakes = ok(await w.rani.get(`${v.care}/intakes`)).intakes;
     expect(JSON.stringify(intakes)).toContain('Lateks rahasia');
-    ok(await w.desk.post(url(w, `visits/${id}/arrive`), { verified: true }));
+    ok(await w.desk.post(url(w, `visits/${id}/arrive`), { verified: 'code' }));
     const photo = ok(await w.rani.post(`${v.care}/photos`, { kind: 'before', data: JPEG })).id;
     const [stored] = await sql('SELECT id, storage_key FROM photos WHERE visit_id = ?', id);
     expect(stored.id).toBe(photo);

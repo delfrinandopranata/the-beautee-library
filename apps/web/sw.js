@@ -49,3 +49,14 @@ async function publicData(request) {
     return (await cache.match(request.url)) ?? Response.error();
   }
 }
+
+// Pressing an alert returns to the app where the person left it, or opens the page of the notice.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const [open] = await self.clients.matchAll({ type: 'window' });
+      await (open ? open.focus() : self.clients.openWindow(event.notification.data ?? '/'));
+    })(),
+  );
+});

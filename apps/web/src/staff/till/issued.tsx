@@ -68,6 +68,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
           </div>
           <EndRequest sale={s} />
           <Ended sale={s} />
+          {s.payer && <Note className="mb-6">{t('pos.group_payer', { payer: s.payer.name })}</Note>}
           {owes && sells && !s.voidRequest && (
             <Section title={t('pos.take_payment', { amount: money(s.totals.due) })}>
               <div className="flex flex-wrap gap-2">

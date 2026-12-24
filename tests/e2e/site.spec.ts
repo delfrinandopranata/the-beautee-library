@@ -70,6 +70,29 @@ test('TBL-013 opening a profile and coming back keeps the date, options and tota
   await expect(total(page)).toContainText('920.000');
 });
 
+test('TBL-013 choices made in quick succession on a slow phone all count', async ({ page }) => {
+  await page.goto(`/book?pick=${salon().service.colour}..`);
+  await expect(page.getByRole('checkbox', { name: 'Gloss' })).toBeVisible();
+  const slow = await page.context().newCDPSession(page);
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  // Faster than the screen can follow.
+  const long = await page.getByRole('radio', { name: /^Long/ }).elementHandle();
+  const gloss = await page.getByRole('checkbox', { name: 'Gloss' }).elementHandle();
+  await page.evaluate(
+    async (taps) => {
+      for (const tap of taps) {
+        (tap as HTMLElement).click();
+        await new Promise((r) => setTimeout(r));
+      }
+    },
+    [long, gloss],
+  );
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await expect(total(page)).toContainText('920.000');
+  await expect(page.getByRole('radio', { name: /^Long/ })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Gloss' })).toBeChecked();
+});
+
 test('TBL-017 changing language midway keeps the time and price, in the outlet time zone', async ({ page }) => {
   const s = salon();
   await page.goto(`/book?pick=${s.service.brows}..&step=time`);

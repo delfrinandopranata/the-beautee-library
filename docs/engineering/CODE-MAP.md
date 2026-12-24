@@ -39,7 +39,8 @@ How the application is laid out and the rules that keep it consistent. Read this
 - Dates and times are always formatted with the outlet's zone.
 - Controls are at least 44 px. Status is never shown by color alone. Focus returns to where it was.
 - Phone first. The page never scrolls sideways. Wide tables use `<Table>`.
-- Nothing about clients, visits or money is stored on the device.
+- Nothing about clients, visits or money is stored on the device. Client pages sit under `<Private>`, which hides them offline.
+- Sharing, the clipboard, calendar files, downloads and alerts go through `lib/device.ts`, and each needs another way when refused.
 
 ## Commands
 
@@ -49,6 +50,7 @@ pnpm dev                 # API on 8787, web with live reload on 5173
 pnpm check               # lint, types, tracker
 pnpm test                # unit and Worker integration tests
 pnpm e2e                 # browser tests against a fresh local salon
+E2E_BROWSERS=all pnpm e2e  # also the guest flow in Firefox and WebKit, when installed
 ```
 
 To look at a populated salon: `node scripts/dev.mjs --port 8801 --state /tmp/salon --fresh`, then `node tests/e2e/salon.ts http://localhost:8801 /tmp/salon/auth`. Sign-in details are written to `/tmp/salon/auth/logins.json`. Never run `salon.ts` against a deployed environment.

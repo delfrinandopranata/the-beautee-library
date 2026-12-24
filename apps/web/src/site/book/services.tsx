@@ -6,10 +6,20 @@ import { useI18n } from '@/lib/i18n';
 import { type Catalog, duration, type Service, usePrice } from '../public/catalog.ts';
 import { missingGroups, type Pick, type Plan, toggleOption, writePlan } from './plan.ts';
 
-export function ChooseServices({ catalog: c, plan, onPlan }: { catalog: Catalog; plan: Plan; onPlan(p: Plan): void }) {
+/** Changes one chosen service. It works on the newest choices, which may be ahead of what is on the screen. */
+type Change = (now: Pick) => Pick | null;
+
+export function ChooseServices({ catalog: c, plan, onPlan }: { catalog: Catalog; plan: Plan; onPlan(change: (p: Plan) => Plan): void }) {
   const { t } = useI18n();
   const [adding, setAdding] = useState(false);
-  const set = (n: number, p: Pick | null) => onPlan({ ...plan, picks: plan.picks.flatMap((x, i) => (i === n ? (p ? [p] : []) : [x])) });
+  const set = (n: number, change: Change) =>
+    onPlan((now) => ({
+      ...now,
+      picks: now.picks.flatMap((x, i) => {
+        const next = i === n ? change(x) : x;
+        return next ? [next] : [];
+      }),
+    }));
   const open = adding || plan.picks.length === 0;
   return (
     <div className="grid gap-8">
@@ -18,7 +28,7 @@ export function ChooseServices({ catalog: c, plan, onPlan }: { catalog: Catalog;
           {plan.picks.map((p, n) => {
             const s = c.services.find((x) => x.id === p.serviceId);
             // biome-ignore lint/suspicious/noArrayIndexKey: the same service can be chosen twice, so its place is its identity
-            return s && <Chosen key={`${p.serviceId}-${n}`} catalog={c} plan={plan} service={s} pick={p} onPick={(x) => set(n, x)} />;
+            return s && <Chosen key={`${p.serviceId}-${n}`} catalog={c} plan={plan} service={s} pick={p} onPick={(change) => set(n, change)} />;
           })}
         </ol>
       )}
@@ -28,7 +38,7 @@ export function ChooseServices({ catalog: c, plan, onPlan }: { catalog: Catalog;
           title={plan.picks.length ? t('booking.add_another') : ''}
           onChoose={(id) => {
             setAdding(false);
-            onPlan({ ...plan, picks: [...plan.picks, { serviceId: id, staffId: null, optionIds: [] }] });
+            onPlan((now) => ({ ...now, picks: [...now.picks, { serviceId: id, staffId: null, optionIds: [] }] }));
           }}
         />
       ) : (
@@ -77,14 +87,14 @@ function Menu({ catalog: c, title, onChoose }: { catalog: Catalog; title: string
   );
 }
 
-function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Catalog; plan: Plan; service: Service; pick: Pick; onPick(p: Pick | null): void }) {
+function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Catalog; plan: Plan; service: Service; pick: Pick; onPick(change: Change): void }) {
   const { t, pick, money } = useI18n();
   const price = usePrice();
   const people = c.specialists.filter((x) => x.serviceIds.includes(s.id));
   const groups = [...new Set(s.options.flatMap((o) => (o.groupKey ? [o.groupKey] : [])))];
   const extras = s.options.filter((o) => !o.groupKey);
   const missing = missingGroups(s, p.optionIds);
-  const change = (id: string, on: boolean) => onPick({ ...p, optionIds: toggleOption(s, p.optionIds, id, on) });
+  const change = (id: string, on: boolean) => onPick((now) => ({ ...now, optionIds: toggleOption(s, now.optionIds, id, on) }));
   const effect = (o: { priceDelta: number; minutesDelta: number }) =>
     [o.priceDelta !== 0 && `${o.priceDelta > 0 ? '+' : '−'}${money(Math.abs(o.priceDelta))}`, o.minutesDelta > 0 && `+${duration(t, o.minutesDelta)}`].filter(Boolean).join(', ') ||
     t('site.no_extra');
@@ -98,7 +108,7 @@ function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Ca
             {price(s)}, {duration(t, s.minutes)}
           </p>
         </div>
-        <Button variant="ghost" size="icon" className="-mr-2 -mt-1" aria-label={t('booking.remove', { service: pick(s.name) })} onClick={() => onPick(null)}>
+        <Button variant="ghost" size="icon" className="-mr-2 -mt-1" aria-label={t('booking.remove', { service: pick(s.name) })} onClick={() => onPick(() => null)}>
           <X aria-hidden />
         </Button>
       </div>
@@ -150,7 +160,13 @@ function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Ca
       {people.length > 0 && (
         <div>
           <Field label={t('booking.person')} className="sm:max-w-sm">
-            <Select value={p.staffId ?? ''} onChange={(e) => onPick({ ...p, staffId: e.target.value || null })}>
+            <Select
+              value={p.staffId ?? ''}
+              onChange={(e) => {
+                const staffId = e.target.value || null;
+                onPick((now) => ({ ...now, staffId }));
+              }}
+            >
               <option value="">{t('booking.anyone')}</option>
               {people.map((x) => (
                 <option key={x.id} value={x.id}>

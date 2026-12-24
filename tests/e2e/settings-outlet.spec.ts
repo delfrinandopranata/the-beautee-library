@@ -43,7 +43,15 @@ test('TBL-005 a new outlet is prepared step by step and then opened', async ({ p
   await checkPage(page);
   await page.getByRole('button', { name: 'Save contact details' }).click();
   await page.getByRole('tab', { name: 'Getting ready' }).click();
-  await expect(page.getByText('Steps left before clients can book: 4.')).toBeVisible();
+  await expect(page.getByText('Steps left before clients can book: 6.')).toBeVisible();
+  // The app cannot see these two, so a person says who did it (TBL-099).
+  await page.getByRole('button', { name: 'Confirm: Form and privacy wording checked' }).click();
+  await page.getByRole('dialog').getByLabel('Who checked it?').fill('Ibu Ratna');
+  await checkPage(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/^Ibu Ratna, noted /)).toBeVisible();
+  await expect(page.getByText('Steps left before clients can book: 5.')).toBeVisible();
+  await checkPage(page);
   await page.getByRole('button', { name: 'Open outlet' }).click();
   const open = page.getByRole('alertdialog', { name: 'Open Kota Damansara?' });
   await expect(open.getByText(/Not finished: Services and prices/)).toBeVisible();

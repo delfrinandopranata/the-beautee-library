@@ -9,6 +9,7 @@ export interface Offer {
   title: Bilingual;
   priceDelta: number;
   minutesDelta: number;
+  materials: { name: string; unit: 'ml' | 'g' | 'pc'; qty: number }[];
   note: string;
   state: 'proposed' | 'accepted' | 'declined' | 'superseded';
   at: number;

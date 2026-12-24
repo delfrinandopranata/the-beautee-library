@@ -4,9 +4,10 @@ import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
+import { log } from '../../core/log.ts';
 import { type App, id, money, obj, read, required, write } from '../../core/router.ts';
 import { confirmWrites } from '../engine.ts';
-import { depositHeld, getVisit, heldGuard, type VisitRow, visitEvent, waiverOpen } from '../visits.ts';
+import { closeClaim, depositClaim, depositHeld, getVisit, heldGuard, type VisitRow, visitEvent, waiverOpen } from '../visits.ts';
 import { depositEvents } from './collect.ts';
 import { branchParams, itemParams, needAny, outlet, reference } from './common.ts';
 import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites } from './ledger.ts';
@@ -19,16 +20,17 @@ export function depositRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/deposits',
     tag: 'deposits',
-    summary: 'Deposits that need someone: waiting for a transfer, arrived too late, to give back, to review or disputed',
+    summary: 'Deposits that need someone: waiting for a transfer, said to be sent, arrived too late, to give back, to review or disputed',
     access: 'staff',
     params: branchParams,
     handler: async (ctx, { params }) => {
       needAny(ctx, ['tenders.verify', 'ledger.read'], params.branchId);
       const b = params.branchId;
       const since = ctx.now - 180 * 86_400;
-      const [awaiting, unmatched, disputed, closed, waivers] = (await ctx.db.many([
+      const [awaiting, unmatched, disputed, claimed, closed, waivers] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.starts, v.version, v.deposit_required AS required, v.hold_expires AS holdExpires, c.name AS client,
-              (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'verified') AS received
+              (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'verified') AS received,
+              (SELECT p.at FROM deposit_events p WHERE p.visit_id = v.id AND p.kind = 'pending' AND p.closed_at IS NULL) AS claimedAt
             FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.state = 'held' AND v.hold_expires > ${ctx.now} AND v.branch_id = ${b} AND v.deposit_required > 0
               AND EXISTS (SELECT 1 FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'requested') ORDER BY v.hold_expires LIMIT 100`,
         sql`SELECT * FROM (SELECT t.id, t.channel, t.reference, t.verified_at AS at, v.id AS visitId, v.code, v.state AS visitState, c.name AS client, t.invoice_id AS invoiceId, i.number AS invoice,
@@ -36,6 +38,10 @@ export function depositRoutes(app: App): void {
             FROM tenders t LEFT JOIN invoices i ON i.id = t.invoice_id LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = COALESCE(v.client_id, i.client_id) WHERE t.branch_id = ${b} AND t.state = 'unmatched') WHERE amount > 0 ORDER BY at LIMIT 100`,
         sql`SELECT t.id, t.channel, t.reference, t.amount, t.note, t.verified_at AS at, t.invoice_id AS invoiceId, v.id AS visitId, v.code, c.name AS client
             FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'disputed' ORDER BY t.verified_at LIMIT 100`,
+        // The hold is over, but the client said the money was sent. It may be in the bank record.
+        sql`SELECT v.id, v.code, v.starts, v.state, v.deposit_required AS required, v.hold_expires AS holdExpires, c.name AS client, p.at AS claimedAt, v.deposit_required - p.amount AS received
+            FROM deposit_events p INDEXED BY deposit_claim_open CROSS JOIN visits v ON v.id = p.visit_id LEFT JOIN clients c ON c.id = v.client_id
+            WHERE p.kind = 'pending' AND p.closed_at IS NULL AND v.branch_id = ${b} AND NOT (v.state = 'held' AND v.hold_expires > ${ctx.now}) ORDER BY p.at LIMIT 100`,
         {
           sql: `WITH d AS (SELECT DISTINCT visit_id FROM tenders WHERE branch_id = ? AND state IN ('verified','disputed') AND purpose = 'deposit' AND visit_id IS NOT NULL AND created_at > ?)
             SELECT v.id, v.code, v.state, v.starts, v.billed, c.name AS client, ${HELD} AS held,
@@ -51,6 +57,7 @@ export function depositRoutes(app: App): void {
         unknown[],
         unknown[],
         unknown[],
+        unknown[],
         { id: string; state: string; billed: number; held: number; withheld: number; released: number; decision: string | null; refunded: number }[],
         { id: string }[],
       ];
@@ -60,6 +67,7 @@ export function depositRoutes(app: App): void {
         awaiting,
         unmatched,
         disputed,
+        claimed,
         toReturn: closed.map((v) => ({ ...v, amount: v.released + (v.decision === 'return' ? v.withheld : 0) - v.refunded })).filter((v) => v.amount > 0),
         toReview: closed.filter((v) => v.withheld > 0 && !v.decision).map((v) => ({ ...v, amount: v.withheld })),
         // Money of a visit that ended without a decision, for example a part payment before the hold ran out,
@@ -132,6 +140,7 @@ export function depositRoutes(app: App): void {
             ...fields,
           }),
           ...(outcome === 'review' ? [] : depositEvents(ctx, v.id, [{ tenderId, kind: 'verified', amount }])),
+          closeClaim(ctx, v.id),
           ...(outcome === 'confirmed' && target === 'hold' ? confirmWrites(ctx, v.id, v.version) : []),
           ...journalWrites(ctx, {
             branchId: params.branchId,
@@ -142,6 +151,33 @@ export function depositRoutes(app: App): void {
         ],
         events,
         audit: { action: 'deposit.verify', target: v.id, branchId: params.branchId, detail: { tenderId, amount, outcome } },
+        ...(outcome === 'review' ? { after: () => log('warn', 'deposit_late', { requestId: ctx.requestId, tenderId, visitId: v.id }) } : {}),
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/deposits/:id/claim',
+    tag: 'deposits',
+    summary: 'Note that the client says the transfer was sent, or that nothing arrived after checking. Neither counts as money received',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({ open: z.boolean() }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'tenders.verify', params.branchId);
+      const v = await getVisit(ctx, params.id, params.branchId);
+      if (body.open) {
+        const claim = await depositClaim(ctx, v);
+        return {
+          body: { open: true, amount: claim.amount },
+          write: claim.write,
+          audit: { action: 'deposit.claim', target: v.id, branchId: params.branchId, detail: { by: 'staff', amount: claim.amount } },
+        };
+      }
+      return {
+        body: { open: false, amount: 0 },
+        write: [guard('invalid_transition', sql`EXISTS (SELECT 1 FROM deposit_events WHERE visit_id = ${v.id} AND kind = 'pending' AND closed_at IS NULL)`), closeClaim(ctx, v.id)],
+        audit: { action: 'deposit.claim_closed', target: v.id, branchId: params.branchId },
       };
     },
   });
@@ -173,6 +209,7 @@ export function depositRoutes(app: App): void {
           heldGuard(v.id, held),
           sql`UPDATE tenders SET state = 'verified', visit_id = ${v.id}, version = version + 1 WHERE id = ${t.id}`,
           ...depositEvents(ctx, v.id, [{ tenderId: t.id, kind: 'verified', amount: t.amount }]),
+          closeClaim(ctx, v.id),
           ...(confirms ? confirmWrites(ctx, v.id, v.version) : []),
           ...journalWrites(ctx, {
             branchId: params.branchId,

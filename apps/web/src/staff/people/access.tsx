@@ -7,8 +7,9 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
+import { AccessReview } from './access-review.tsx';
 import { InviteForm, RolePicker } from './invite-form.tsx';
-import { type Grant, OneTimeLink } from './parts.tsx';
+import { type Grant, OneTimeLink, Roles } from './parts.tsx';
 import { teamQuery } from './team.tsx';
 
 type Lost = 'password' | 'authenticator';
@@ -36,22 +37,16 @@ export default function AccessPage() {
   const [open, setOpen] = useState<Open>(null);
   const [link, setLink] = useState<{ name: string; token: string; lost: Lost } | null>(null);
   const query = useQuery({ queryKey: ['access'], queryFn: () => get<Access>('/v1/access') });
-  const review = useQuery({ queryKey: ['access', 'review'], queryFn: () => get<{ unused: { id: string; name: string; seenAt: number | null }[] }>('/v1/access/review') });
   const team = useQuery(teamQuery(branch.id));
   const close = () => setOpen(null);
   const sessions = useAction({ refresh, success: 'people.signed_out', onDone: close });
   const end = useAction({ refresh, onDone: close });
   const revoke = useAction({ refresh });
-  const unused = review.data?.unused ?? [];
   const user = open && 'user' in open ? open.user : null;
   return (
     <>
       <PageHeader title={t('people.access')} description={t('people.access_hint')} actions={<Button onClick={() => setOpen({ what: 'invite' })}>{t('people.invite')}</Button>} />
-      {unused.length > 0 && (
-        <Note tone="attention" className="mb-6" title={t('people.unused', { n: unused.length })}>
-          {t('people.unused_hint', { names: unused.map((u) => u.name).join(', ') })}
-        </Note>
-      )}
+      <AccessReview />
       <Loaded query={query}>
         {(d) => {
           const active = d.users.filter((u) => u.status === 'active');
@@ -139,21 +134,6 @@ export default function AccessPage() {
           />
         </Sheet>
       )}
-    </>
-  );
-}
-
-function Roles({ grants }: { grants: Grant[] }) {
-  const { t } = useI18n();
-  const { session } = useSession();
-  if (grants.length === 0) return <>{t('people.no_roles')}</>;
-  return (
-    <>
-      {grants
-        .map((g) =>
-          g.branchId ? t('people.role_in', { role: t(`people.role.${g.role}`), outlet: session?.branches.find((b) => b.id === g.branchId)?.name ?? '' }) : t('people.role.owner'),
-        )
-        .join(', ')}
     </>
   );
 }

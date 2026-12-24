@@ -50,12 +50,14 @@ function noticeView(n: NoticeRow, withClient: boolean) {
 
 /**
  * A message is only worth passing on while it is still true: the visit has not moved, been cancelled
- * or started, and an offer is still open. The same rule filters the list and is checked again on sending.
+ * or started, an offer is still open, and feedback has not been given yet. The same rule filters the list and is checked again on sending.
  */
 const STILL_TRUE = `(CASE
   WHEN n.kind IN ('visit_confirmed','visit_moved','reminder_day') THEN v.state = 'confirmed' AND v.starts = json_extract(n.params, '$.starts') AND v.starts > unixepoch()
   WHEN n.kind = 'visit_cancelled' THEN v.state = 'cancelled' AND v.starts > unixepoch() - 86400
   WHEN n.kind = 'waitlist_offer' THEN EXISTS (SELECT 1 FROM waitlist_offers o WHERE o.id = json_extract(n.params, '$.offerId') AND o.state = 'open' AND o.expires_at > unixepoch())
+  WHEN n.kind = 'visit_feedback' THEN n.created_at > unixepoch() - 14 * 86400 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.visit_id = n.visit_id)
+    AND NOT EXISTS (SELECT 1 FROM cases k WHERE k.visit_id IN (n.visit_id, v.corrective_of) AND k.state <> 'resolved')
   ELSE n.created_at > unixepoch() - 14 * 86400 END)`;
 
 const deskParams = lazy(() => z.object({ branchId: id, id }));
@@ -155,7 +157,7 @@ export function inboxRoutes(app: App): void {
         };
       } else if (n.visit_id && n.kind !== 'visit_cancelled') {
         const made = await newLink(ctx, await getVisit(ctx, n.visit_id, params.branchId), false);
-        link = { path: `/visit#${made.token}`, write: made.write };
+        link = { path: `/visit${n.kind === 'visit_feedback' ? '?review' : ''}#${made.token}`, write: made.write };
       }
       return {
         secret: true,

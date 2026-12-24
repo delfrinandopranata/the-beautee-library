@@ -70,6 +70,8 @@ export interface DraftSale {
   timeZone: string;
   visit: { id: string; code: string; starts: number; state: string } | null;
   client: Person | null;
+  /** Who pays for the whole group, when that was chosen at booking. */
+  payer: Person | null;
   cart: Cart;
   lines: DraftLine[];
   totals: TotalsBase & { deposit: number };
@@ -128,6 +130,8 @@ export interface Receipt {
 export type Ending = 'void' | 'write_off';
 export interface IssuedSale extends Receipt {
   client: Person | null;
+  /** Who pays for the whole group, when that was chosen at booking. */
+  payer: Person | null;
   visitId: string | null;
   /** Someone asked to cancel the sale or to give up the rest. `alone` when nobody else could approve that. */
   voidRequest: { kind: Ending; reason: string; mine: boolean; alone: boolean } | null;
@@ -150,7 +154,7 @@ export type Sale = DraftSale | IssuedSale;
 export interface Till {
   asOf: number;
   date: string;
-  ready: { id: string; code: string; starts: number; completedAt: number | null; total: number; client: string | null }[];
+  ready: { id: string; code: string; starts: number; completedAt: number | null; total: number; client: string | null; payer: string | null }[];
   open: {
     id: string;
     number: string | null;
@@ -158,12 +162,23 @@ export interface Till {
     at: number;
     total: number;
     client: string | null;
+    payer: string | null;
     code: string | null;
     paid: number;
     waiting: boolean;
     closing: Ending | null;
   }[];
-  recent: { id: string; number: string; state: 'settled' | 'void'; total: number; writtenOff: number; at: number; client: string | null; code: string | null }[];
+  recent: {
+    id: string;
+    number: string;
+    state: 'settled' | 'void';
+    total: number;
+    writtenOff: number;
+    at: number;
+    client: string | null;
+    payer: string | null;
+    code: string | null;
+  }[];
   refundRequests: number;
   drawer: { id: string; state: 'open' | 'counted'; opening: number; openedAt: number } | null;
   storedValue: boolean;

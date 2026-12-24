@@ -80,18 +80,23 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
   const [params] = useSearchParams();
   const location = useLocation();
   const go = useNavigate();
-  const raw = readPlan(params);
-  // A retired service or option in an old link is left out instead of failing later.
-  const plan: Plan = {
-    branch: b.slug,
-    date: raw.date,
-    picks: raw.picks.flatMap((p) => {
-      const s = c.services.find((x) => x.id === p.serviceId);
-      if (!s) return [];
-      const able = c.specialists.some((x) => x.id === p.staffId && x.serviceIds.includes(s.id));
-      return [{ ...p, staffId: able ? p.staffId : null, optionIds: p.optionIds.filter((o) => s.options.some((x) => x.id === o)) }];
-    }),
+  const read = (from: URLSearchParams): Plan => {
+    const raw = readPlan(from);
+    // A retired service or option in an old link is left out instead of failing later.
+    return {
+      branch: b.slug,
+      date: raw.date,
+      picks: raw.picks.flatMap((p) => {
+        const s = c.services.find((x) => x.id === p.serviceId);
+        if (!s) return [];
+        const able = c.specialists.some((x) => x.id === p.staffId && x.serviceIds.includes(s.id));
+        return [{ ...p, staffId: able ? p.staffId : null, optionIds: p.optionIds.filter((o) => s.options.some((x) => x.id === o)) }];
+      }),
+    };
   };
+  const plan = read(params);
+  // The screen follows the address a moment later. Two quick taps on a slow phone both start from the address, so neither undoes the other.
+  const newest = () => read(new URLSearchParams(window.location.search));
   const today = toLocal(Math.floor(Date.now() / 1000), b.timeZone).date;
   const date = plan.date >= today && plan.date <= addDays(today, b.horizonDays) ? plan.date : today;
   const ready =
@@ -115,8 +120,6 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
         replace: opts.replace ?? false,
         preventScrollReset: opts.replace ?? false,
         state: opts.held ? { held: opts.held } : null,
-        // The address holds the choices. Applied at once, a quick second choice builds on the first instead of undoing it.
-        flushSync: true,
       },
     );
   };
@@ -186,7 +189,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
             {notice}
           </Note>
         )}
-        {step === 'services' && <ChooseServices catalog={c} plan={plan} onPlan={(p) => to(p, 'services', { replace: true })} />}
+        {step === 'services' && <ChooseServices catalog={c} plan={plan} onPlan={(change) => to(change(newest()), 'services', { replace: true })} />}
         {step === 'time' && (
           <ChooseTime
             outlet={b}
@@ -218,7 +221,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
               disabled={!ready}
               onClick={() => {
                 setNotice(null);
-                to(plan, 'time');
+                to(newest(), 'time');
               }}
             >
               {t('booking.find_time')}

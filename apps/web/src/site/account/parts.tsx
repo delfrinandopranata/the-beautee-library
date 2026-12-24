@@ -20,7 +20,7 @@ export function useClient() {
  * the memory of this page only, so a shared screen or a copied address does not give it away.
  */
 export function useLinkToken(): { token: string; ready: boolean; replace(t: string): void } {
-  const { hash, pathname } = useLocation();
+  const { hash, pathname, search } = useLocation();
   const navigate = useNavigate();
   const given = /^#([\w-]{43})$/.exec(hash)?.[1] ?? '';
   const [token, setToken] = useState(given);
@@ -28,8 +28,8 @@ export function useLinkToken(): { token: string; ready: boolean; replace(t: stri
   useLayoutEffect(() => {
     if (!given) return;
     setToken(given);
-    navigate(pathname, { replace: true });
-  }, [given, navigate, pathname]);
+    navigate(pathname + search, { replace: true });
+  }, [given, navigate, pathname, search]);
   useLayoutEffect(() => {
     setVisitToken(current);
     return () => setVisitToken('');
@@ -76,15 +76,6 @@ export function SignInNeeded({ title, next }: { title: string; next: string }) {
       </Empty>
     </Page>
   );
-}
-
-export function openCalendarFile(file: { name: string; ics: string }): void {
-  const url = URL.createObjectURL(new Blob([file.ics], { type: 'text/calendar;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export const bookAgain = (items: readonly { serviceId: string; staffId: string | null }[]) => {

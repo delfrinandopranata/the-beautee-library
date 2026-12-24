@@ -1,7 +1,7 @@
 import type { Ctx } from './context.ts';
 import { newId } from './crypto.ts';
 import { Db, type Guard, json, type SqlValue, type Statement, sql } from './db.ts';
-import { databaseCode } from './errors.ts';
+import { ApiError, databaseCode } from './errors.ts';
 import { log } from './log.ts';
 import { count, countUse, DEFER_AT, pressure, storageUsed, takeUsage } from './usage.ts';
 
@@ -78,9 +78,11 @@ export async function dispatch(ctx: Ctx, limit = BATCH): Promise<number> {
     ) RETURNING id, topic, branch_id, payload, request_id, attempts`);
   for (const row of rows) {
     const mine = { code: 'lease_lost', check: sql`EXISTS (SELECT 1 FROM outbox WHERE id = ${row.id} AND lease_by = ${worker} AND state = 'leased')` };
+    // Whatever a delivery starts stays under the request that caused it.
+    const cause: Ctx = { ...ctx, requestId: row.request_id || ctx.requestId };
     try {
-      if (row.attempts > MAX_ATTEMPTS) throw new Error('attempts_exhausted');
-      const result = await deliver(ctx, {
+      if (row.attempts > MAX_ATTEMPTS) throw new ApiError(500, 'attempts_exhausted');
+      const result = await deliver(cause, {
         id: row.id,
         topic: row.topic,
         branchId: row.branch_id,
@@ -97,9 +99,10 @@ export async function dispatch(ctx: Ctx, limit = BATCH): Promise<number> {
           sql`UPDATE outbox SET state = 'sent', delivery_id = ${result.deliveryId ?? row.id}, done_at = ${ctx.now}, lease_by = NULL, last_error = NULL WHERE id = ${row.id}`,
         ]);
       }
+      if (row.attempts > 1) log('info', 'event_recovered', { eventId: row.id, topic: row.topic, requestId: row.request_id, attempts: row.attempts });
     } catch (error) {
       const dead = row.attempts >= MAX_ATTEMPTS;
-      const reason = databaseCode(error) ?? (error instanceof Error ? error.name : 'unknown');
+      const reason = databaseCode(error) ?? (error instanceof ApiError ? error.code : error instanceof Error ? error.name : 'unknown');
       const delay = Math.min(3600, 60 * 2 ** row.attempts);
       log(dead ? 'error' : 'warn', dead ? 'event_dead' : 'event_retry', { eventId: row.id, topic: row.topic, requestId: row.request_id, attempts: row.attempts, reason });
       await ctx.db.write([

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell as BellIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { AlertChoice, useAlerts, useNoticeAlert } from '@/components/alerts';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Button, Loaded, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -28,8 +29,10 @@ function Notices() {
   const navigate = useNavigate();
   const text = useNoticeText();
   const [open, setOpen] = useState(false);
+  const alerts = useAlerts();
   const write = can('visits.write');
-  const inbox = useQuery({ queryKey: ['notices'], queryFn: () => get<Inbox>('/v1/me/notices?limit=30'), refetchInterval: 120_000 });
+  const inbox = useQuery({ queryKey: ['notices'], queryFn: () => get<Inbox>('/v1/me/notices?limit=30'), refetchInterval: 120_000, refetchIntervalInBackground: alerts });
+  useNoticeAlert(inbox.data?.items, '/team');
   const desk = useQuery({
     queryKey: ['handoffs', b.id, 'count'],
     queryFn: () => get<{ waiting: number }>(`/v1/branches/${b.id}/handoffs/count`),
@@ -113,6 +116,7 @@ function Notices() {
             )
           }
         </Loaded>
+        <AlertChoice className="mt-6 border-t border-border pt-4" />
       </Sheet>
     </>
   );

@@ -13,7 +13,9 @@ export const GONE = '(dihapus / deleted)';
 const CHECKS = {
   visits:
     "SELECT COUNT(*) FROM visits WHERE client_id IN (SELECT id FROM m) AND (state IN ('confirmed','arrived','in_service') OR (state = 'held' AND hold_expires > unixepoch()))",
-  bills: "SELECT COUNT(*) FROM invoices WHERE client_id IN (SELECT id FROM m) AND state IN ('draft','issued','partially_paid')",
+  // Also the bills of a group that this person pays for.
+  bills: `SELECT COUNT(*) FROM invoices i WHERE state IN ('draft','issued','partially_paid') AND (client_id IN (SELECT id FROM m)
+    OR EXISTS (SELECT 1 FROM parties p WHERE p.id = COALESCE(i.party_id, (SELECT party_id FROM visits WHERE id = i.visit_id)) AND p.payer_client_id IN (SELECT id FROM m)))`,
   refunds: "SELECT COUNT(*) FROM refunds f JOIN invoices i ON i.id = f.invoice_id WHERE i.client_id IN (SELECT id FROM m) AND f.state = 'pending'",
   // Money of a client that was neither used, kept under the terms nor given back.
   deposits: `SELECT COUNT(*) FROM visits v WHERE v.client_id IN (SELECT id FROM m) AND EXISTS (SELECT 1 FROM deposit_events WHERE visit_id = v.id AND kind = 'verified')

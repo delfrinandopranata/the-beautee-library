@@ -33,6 +33,10 @@ export async function recipesAt(ctx: Ctx, serviceIds: readonly string[], at: num
   return new Map(rows.map((r) => [r.service_id, { id: r.id, lines: json<RecipeLine[]>(r.lines, []) }]));
 }
 
+/** The lines that apply to a service with these variations. A republished variation is still found by its name. */
+export const chosenLines = (lines: readonly RecipeLine[], ids: readonly string[], names: readonly string[]): RecipeLine[] =>
+  lines.filter((l) => !l.optionName || (l.optionId && ids.includes(l.optionId)) || names.includes(l.optionName));
+
 export function recipeRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/stock/recipes',

@@ -23,9 +23,26 @@ export interface Snapshot {
 
 const clientName = (ctx: Ctx, clientId: string | null) => (clientId ? ctx.db.one<{ id: string; name: string }>(sql`SELECT id, name FROM clients WHERE id = ${clientId}`) : null);
 
-export async function draftView(ctx: Ctx, b: BranchRow, serviceBps: number, inv: Pick<InvoiceRow, 'id' | 'version' | 'client_id'>, cart: Cart, q: Quoted) {
+/**
+ * Who pays for everyone, chosen when a group was booked. A bill keeps its group, whose payer never changes.
+ * Bills from before that was kept are found through their visit. Only the name is shown.
+ */
+const groupPayer = (ctx: Ctx, inv: Pick<InvoiceRow, 'party_id' | 'visit_id'>) =>
+  inv.party_id || inv.visit_id
+    ? ctx.db.one<{ id: string; name: string }>(sql`SELECT c.id, c.name FROM parties p JOIN clients c ON c.id = p.payer_client_id
+        WHERE p.id = COALESCE(${inv.party_id}, (SELECT party_id FROM visits WHERE id = ${inv.visit_id}))`)
+    : null;
+
+export async function draftView(
+  ctx: Ctx,
+  b: BranchRow,
+  serviceBps: number,
+  inv: Pick<InvoiceRow, 'id' | 'version' | 'client_id' | 'party_id' | 'visit_id'>,
+  cart: Cart,
+  q: Quoted,
+) {
   const total = q.sale.total + q.tip;
-  const [client, deposit] = await Promise.all([clientName(ctx, inv.client_id), q.visit ? depositPlan(ctx, q.visit.id, total - q.sale.prepaid) : null]);
+  const [client, payer, deposit] = await Promise.all([clientName(ctx, inv.client_id), groupPayer(ctx, inv), q.visit ? depositPlan(ctx, q.visit.id, total - q.sale.prepaid) : null]);
   return {
     id: inv.id,
     state: 'draft' as const,
@@ -33,6 +50,7 @@ export async function draftView(ctx: Ctx, b: BranchRow, serviceBps: number, inv:
     timeZone: b.time_zone,
     visit: q.visit && { id: q.visit.id, code: q.visit.code, starts: q.visit.starts, state: q.visit.state },
     client,
+    payer,
     cart,
     lines: q.lines.map((l, i) => {
       const p = q.sale.lines[i];
@@ -171,9 +189,10 @@ export type Receipt = Awaited<ReturnType<typeof receiptView>>;
 /** The same invoice for the desk, with what can still be done to it. */
 export async function issuedView(ctx: Ctx, inv: InvoiceRow) {
   const asked = inv.void_by !== null && (inv.state === 'issued' || inv.state === 'partially_paid');
-  const [receipt, client, payments, open, alone] = await Promise.all([
+  const [receipt, client, payer, payments, open, alone] = await Promise.all([
     receiptView(ctx, inv),
     clientName(ctx, inv.client_id),
+    groupPayer(ctx, inv),
     paymentsOf(ctx, inv.id),
     ctx.db.all(sql`SELECT r.id, r.number, r.amount, r.reason, r.state, r.approved_by <> '' AS approved, r.created_by = ${ctx.actor.id} AS mine, r.created_at AS at, u.name AS requestedBy
       FROM refunds r LEFT JOIN users u ON r.created_by = 'staff:' || u.id WHERE r.invoice_id = ${inv.id} ORDER BY r.created_at, r.id`),
@@ -182,6 +201,7 @@ export async function issuedView(ctx: Ctx, inv: InvoiceRow) {
   return {
     ...receipt,
     client,
+    payer,
     visitId: inv.visit_id,
     voidRequest: asked ? { kind: inv.close_as, reason: inv.void_reason, mine: inv.void_by === ctx.actor.id, alone } : null,
     /** How it ended without being paid in full, and whether one person did both halves. */

@@ -42,7 +42,8 @@ export function dayRoutes(app: App): void {
               AND +v.branch_id = ${b.id} AND +v.starts >= ${start - 43_200} AND +v.starts < ${end} AND v.ends > ${start} AND +v.state IN ('confirmed','arrived','in_service','completed') LIMIT 60`,
         sql`SELECT i.visit_id, i.title_id, i.title_en, i.starts, i.ends FROM visit_items i JOIN visits v ON v.id = i.visit_id
             WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} AND v.branch_id = ${b.id} AND v.state IN ('confirmed','arrived','in_service','completed') ORDER BY i.starts LIMIT 200`,
-        sql`SELECT c.visit_id, r.name, r.kind FROM visit_items i JOIN visits v ON v.id = i.visit_id AND v.ends > ${start} CROSS JOIN claims c ON c.visit_id = v.id JOIN resources r ON r.id = c.resource_id AND r.kind <> 'person'
+        // Places of this person's own services stay reserved until `until`. What lies past the service is the clean-up.
+        sql`SELECT c.visit_id, r.name, r.kind, CASE WHEN c.item_id = i.id THEN c.ends END AS until FROM visit_items i JOIN visits v ON v.id = i.visit_id AND v.ends > ${start} CROSS JOIN claims c ON c.visit_id = v.id JOIN resources r ON r.id = c.resource_id AND r.kind <> 'person'
             WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end} LIMIT 300`,
         sql`SELECT h.visit_id, h.note, s.name FROM stage_handoffs h JOIN visit_items i ON i.id = h.item_id AND i.staff_id = ${me} LEFT JOIN staff s ON s.id = h.from_staff_id WHERE h.to_staff_id = ${me} AND h.at > ${start - 86_400 * 14} AND h.note <> '' ORDER BY h.at LIMIT 50`,
         sql`SELECT kind, starts, ends FROM roster_exceptions WHERE branch_id = ${b.id} AND staff_id = ${me} AND date = ${date}
@@ -56,7 +57,7 @@ export function dayRoutes(app: App): void {
           stage_en: string | null;
         })[],
         { visit_id: string; title_id: string; title_en: string; starts: number; ends: number }[],
-        { visit_id: string; name: string; kind: string }[],
+        { visit_id: string; name: string; kind: string; until: number | null }[],
         { visit_id: string; note: string; name: string | null }[],
         { kind: string; starts: number; ends: number }[],
       ];
@@ -74,13 +75,16 @@ export function dayRoutes(app: App): void {
         visits: rows.map((v) => {
           const own = items.filter((i) => i.visit_id === v.id);
           const checks = ready.get(v.id)?.checks ?? [];
+          const ends = Math.max(...own.map((i) => i.ends), own[0]?.ends ?? v.ends);
+          const until = Math.max(ends, ...units.filter((u) => u.visit_id === v.id).map((u) => u.until ?? 0));
           return {
             id: v.id,
             code: v.code,
             state: v.state,
             client: v.client,
             starts: own[0]?.starts ?? v.starts,
-            ends: Math.max(...own.map((i) => i.ends), own[0]?.ends ?? v.ends),
+            ends,
+            buffer: until > ends ? { start: ends, end: until } : null,
             services: own.map((i) => ({ id: i.title_id, en: i.title_en })),
             units: [...new Set(units.filter((u) => u.visit_id === v.id).map((u) => u.name))],
             requestNote: v.request_note,
@@ -125,8 +129,8 @@ export function dayRoutes(app: App): void {
           sql`SELECT MIN(c.starts) AS at FROM visit_items i JOIN claims c ON c.resource_id = i.staff_id JOIN visits w ON w.id = c.visit_id AND w.state IN ('confirmed','arrived')
               WHERE i.visit_id = ${v.id} AND c.visit_id <> ${v.id} AND c.starts >= ${v.starts} AND c.ends > ${ctx.now}`,
           sql`SELECT o.reason, o.at, u.name AS person FROM start_overrides o LEFT JOIN users u ON o.actor = 'staff:' || u.id WHERE o.visit_id = ${v.id} ORDER BY o.at DESC LIMIT 5`,
-          sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId, k.valid_from AS validFrom, k.valid_to AS validTo FROM staff_skills k JOIN staff s ON s.id = k.staff_id AND s.status = 'active' JOIN visit_items i ON +i.service_id = k.service_id AND i.visit_id = ${v.id}
-              WHERE k.branch_id = ${v.branch_id} ORDER BY s.name LIMIT 100`,
+          sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId, k.valid_from AS validFrom, k.valid_to AS validTo FROM visit_items i CROSS JOIN staff_skills k ON k.service_id = i.service_id JOIN staff s ON s.id = k.staff_id AND s.status = 'active'
+              WHERE i.visit_id = ${v.id} AND k.branch_id = ${v.branch_id} ORDER BY s.name LIMIT 100`,
         ]),
       ]);
       const [client, preferences, units, handoffs, next, overrides, colleagues] = rest as [

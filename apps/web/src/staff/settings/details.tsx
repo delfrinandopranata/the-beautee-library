@@ -205,13 +205,15 @@ function Zone({ outlet: o }: { outlet: Outlet }) {
 function Money() {
   const { t, currency } = useI18n();
   const { session } = useSession();
-  const [picked, setPicked] = useState<Currency>(currency);
+  // Only a choice that differs is kept here. The form is built again while a save is read back, and must then follow the stored currency.
+  const [choice, setChoice] = useState<Currency | null>(null);
+  const picked = choice ?? currency;
   const save = useAction({ refresh: [...useOutletKeys(), ['session'], ['menu'], ['catalog']] });
   const owner = session?.user?.kind === 'staff' && session.user.owner;
   return (
     <form className="grid gap-4 border-t border-border pt-8" onSubmit={onSubmit(() => save.run({ method: 'PUT', path: '/v1/currency', body: { currency: picked } }))}>
       <Field label={t('settings.currency')} hint={owner ? t('settings.currency_hint') : t('settings.currency_owner')}>
-        <Select className="max-w-xs" value={picked} disabled={!owner} onChange={(e) => setPicked(e.target.value as Currency)}>
+        <Select className="max-w-xs" value={picked} disabled={!owner} onChange={(e) => setChoice(e.target.value as Currency)}>
           {(Object.keys(CURRENCIES) as Currency[]).map((c) => (
             <option key={c} value={c}>
               {t(`settings.currency_${c}`)}

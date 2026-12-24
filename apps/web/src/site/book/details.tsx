@@ -53,7 +53,7 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
           locale,
         },
       });
-      go(`/visit#${r.token}`, { replace: true });
+      go(`/visit#${r.token}`, { replace: true, state: { booked: !client } });
     } catch (err) {
       if (err instanceof ApiFailure && GONE.has(err.code)) onLost(problem(err));
     }

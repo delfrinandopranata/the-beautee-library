@@ -12,7 +12,7 @@ import { useCalendar, useDeskVisit, useToday, type VisitDetail, visitLists } fro
 import { onSubmit } from './lookup.tsx';
 import { MoveDialog } from './move.tsx';
 import { SeriesPanel } from './series.tsx';
-import { CloseDialog, CodeDialog, LinkDialog, useCheckIn } from './visit-actions.tsx';
+import { CloseDialog, CodeDialog, FormsLine, LinkDialog, useCheckIn, type Verified } from './visit-actions.tsx';
 import { VisitPreferences } from './visit-preferences.tsx';
 
 /** Where a visit was dropped. */
@@ -64,7 +64,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <StateBadge state={v.state} deposit={v.deposit.required > 0} />
-          {v.readiness !== 'none' && ['confirmed', 'arrived'].includes(v.state) && <span className="text-sm text-muted-foreground">{t(`desk.forms.${v.readiness}`)}</span>}
+          {['confirmed', 'arrived'].includes(v.state) && <FormsLine readiness={v.readiness} />}
         </div>
         <p className="text-xl">
           {date(v.starts, zone)},{' '}
@@ -79,11 +79,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
           <Flag key={a.id} id={a.id} reason={a.reason} />
         ))}
         <div className="flex flex-wrap gap-2">
-          {write && v.state === 'confirmed' && sameDay && (
-            <Button busy={checkIn.busy} onClick={() => checkIn.run(v.id)}>
-              {t('desk.check_in')}
-            </Button>
-          )}
+          {write && v.state === 'confirmed' && sameDay && <Button onClick={() => checkIn.ask(v.id, v.client?.name ?? v.code)}>{t('desk.check_in')}</Button>}
           {can('pos.sell') && ['arrived', 'in_service', 'completed'].includes(v.state) && (
             <Button asChild variant={v.state === 'completed' ? 'default' : 'outline'}>
               <Link to={`/team/till?visit=${v.id}`}>
@@ -201,6 +197,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
       <History visit={v} />
 
       <MoveDialog visit={v} lanes={lanes} open={dialog === 'move'} wish={wish} onClose={close} onStale={reload} />
+      {checkIn.dialog}
       <CloseDialog visit={v} reason={dialog === 'client' || dialog === 'no_show' ? dialog : null} onClose={close} onStale={reload} />
       <LinkDialog visit={v} open={dialog === 'link'} onClose={close} />
       {v.client && <CodeDialog client={v.client} open={dialog === 'code'} onClose={close} />}
@@ -271,7 +268,7 @@ function History({ visit: v }: { visit: VisitDetail }) {
       <ol className="mt-1 grid gap-3 border-l-2 border-border pl-4">
         {v.history.map((e, n) => {
           const kind = HISTORY.find((k) => k === e.kind);
-          const { fromStarts, toStarts, reason } = e.detail as { fromStarts?: number; toStarts?: number; reason?: string };
+          const { fromStarts, toStarts, reason, verified } = e.detail as { fromStarts?: number; toStarts?: number; reason?: string; verified?: Verified };
           return (
             <li key={`${e.at}-${String(n)}`}>
               <p className="font-bold">{t(kind ? `desk.history.${kind}` : 'desk.history.other')}</p>
@@ -283,6 +280,7 @@ function History({ visit: v }: { visit: VisitDetail }) {
                   })}
                 </p>
               )}
+              {kind === 'arrived' && verified && <p>{t(`desk.verified.${verified}`)}</p>}
               {kind === 'moved' && reason && <p>{reason === 'client' ? t('desk.history.by_client') : reason}</p>}
               <p className="tabular text-sm text-muted-foreground">
                 {date(e.at, timeZone, 'short')} {time(e.at, timeZone)}

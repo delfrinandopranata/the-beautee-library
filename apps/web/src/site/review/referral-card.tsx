@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Button, Field, Input } from '@/components/ui';
 import { get } from '@/lib/api';
+import { copyText } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 
@@ -20,7 +21,7 @@ interface Referral {
 export function ReferralCard({ visitId }: { visitId: string }) {
   const { t, money } = useI18n();
   const [code, setCode] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const path = `/v1/visits/${encodeURIComponent(visitId)}/referral`;
   const key = ['my-referral', visitId];
   const q = useQuery({ queryKey: key, queryFn: () => get<Referral>(path), retry: false });
@@ -42,17 +43,12 @@ export function ReferralCard({ visitId }: { visitId: string }) {
           {r.code ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="tabular select-all rounded-lg border border-dashed border-input bg-card px-4 py-2 text-xl font-bold tracking-widest">{r.code}</span>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  navigator.clipboard.writeText(r.code ?? '').then(
-                    () => setCopied(true),
-                    () => setCopied(false),
-                  )
-                }
-              >
+              <Button variant="outline" onClick={async () => setCopied(await copyText(r.code ?? ''))}>
                 {t(copied ? 'crm.code_copied' : 'crm.code_copy')}
               </Button>
+              <p role="status" className={copied === false ? 'basis-full' : 'sr-only'}>
+                {copied === null ? '' : t(copied ? 'crm.code_copied' : 'crm.code_copy_failed')}
+              </p>
               {r.friends > 0 && <p className="basis-full text-muted-foreground">{t('crm.friends_so_far', { n: r.friends })}</p>}
             </div>
           ) : (

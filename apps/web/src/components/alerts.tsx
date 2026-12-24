@@ -1,0 +1,78 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Notice } from '@/components/notices';
+import { Button } from '@/components/ui';
+import { get } from '@/lib/api';
+import { type AlertState, alertState, askForAlerts, showAlert } from '@/lib/device';
+import { useI18n } from '@/lib/i18n';
+import { recall, remember } from '@/lib/store';
+
+const changed = new EventTarget();
+let chosen = recall('alerts') === 'on';
+function choose(on: boolean): void {
+  chosen = on;
+  remember('alerts', on ? 'on' : null);
+  changed.dispatchEvent(new Event('change'));
+}
+const subscribe = (fn: () => void) => {
+  changed.addEventListener('change', fn);
+  return () => changed.removeEventListener('change', fn);
+};
+/** Whether this person asked for alerts on this device and the browser still allows them. */
+export const useAlerts = () => useSyncExternalStore(subscribe, () => chosen && alertState() === 'granted');
+
+/** Alert once for each new notice while the app is out of sight. It says that there is news, never what. */
+export function useNoticeAlert(items: Notice[] | undefined, path: string): void {
+  const { t } = useI18n();
+  const on = useAlerts();
+  const last = useRef<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!items) return;
+    const newest = items[0] ?? { id: '', at: 0, unread: false };
+    const before = last.current;
+    last.current = newest;
+    if (on && before && newest.id !== before.id && newest.at >= before.at && newest.unread && document.hidden) void showAlert('The Beautee Library', t('notice.other'), path);
+  }, [items, on, path, t]);
+}
+
+/** Looks for news of a signed-in client on every page, only while they want alerts. */
+export function ClientAlerts() {
+  const on = useAlerts();
+  const q = useQuery({
+    queryKey: ['notices'],
+    queryFn: () => get<{ items: Notice[]; unread: number }>('/v1/me/notices?limit=30'),
+    enabled: on,
+    refetchInterval: 120_000,
+    refetchIntervalInBackground: true,
+  });
+  useNoticeAlert(on ? q.data?.items : undefined, '/account/notices');
+  return null;
+}
+
+/** The browser is asked only after this button. When it says no, the notices stay where they are. */
+export function AlertChoice({ className }: { className?: string }) {
+  const { t } = useI18n();
+  const on = useAlerts();
+  const [state, setState] = useState<AlertState>(alertState);
+  const text = useRef<HTMLParagraphElement>(null);
+  const turnOn = async () => {
+    const answer = await askForAlerts();
+    setState(answer);
+    if (answer === 'granted') choose(true);
+    // The button is gone after a refusal, so the explanation takes the focus.
+    else text.current?.focus();
+  };
+  const possible = state === 'granted' || state === 'default';
+  return (
+    <section aria-label={t('alerts.title')} className={className}>
+      <p ref={text} tabIndex={-1} role="status" className="outline-none max-w-prose text-muted-foreground">
+        {t(on ? 'alerts.active' : possible ? 'alerts.hint' : state === 'denied' ? 'alerts.denied' : 'alerts.unavailable')}
+      </p>
+      {possible && (
+        <Button variant="outline" className="mt-3" onClick={() => (on ? choose(false) : void turnOn())}>
+          {t(on ? 'alerts.off' : 'alerts.on')}
+        </Button>
+      )}
+    </section>
+  );
+}

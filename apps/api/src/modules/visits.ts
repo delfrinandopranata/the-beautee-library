@@ -91,6 +91,23 @@ export const heldGuard = (visitId: string, held: number): Guard =>
     'stale_version',
     sql`(SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) FROM deposit_events WHERE visit_id = ${visitId}) = ${held}`,
   );
+/** Finance looked: the money is recorded, or nothing arrived. */
+export const closeClaim = (ctx: Ctx, visitId: string): Statement =>
+  sql`UPDATE deposit_events SET closed_at = ${ctx.now} WHERE visit_id = ${visitId} AND kind = 'pending' AND closed_at IS NULL`;
+
+/** The client says the transfer was sent. That asks finance to look. It is not money, confirms nothing and keeps the hold as long as it was. */
+export async function depositClaim(ctx: Ctx, v: VisitRow): Promise<{ amount: number; write: (Statement | Guard)[] }> {
+  const amount = v.deposit_required - (await depositHeld(ctx, v.id));
+  if (v.state !== 'held' || v.hold_expires <= ctx.now || amount <= 0) throw conflict('hold_ended');
+  return {
+    amount,
+    write: [
+      guard('hold_ended', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'held' AND hold_expires > unixepoch())`),
+      guard('deposit_claimed', sql`NOT EXISTS (SELECT 1 FROM deposit_events WHERE visit_id = ${v.id} AND kind = 'pending' AND closed_at IS NULL)`),
+      insert('deposit_events', { id: newId('dep'), visit_id: v.id, kind: 'pending', amount, actor: ctx.actor.id, at: ctx.now }),
+    ],
+  };
+}
 
 export async function newLink(ctx: Ctx, visit: { id: string; ends: number }, revokeOld: boolean): Promise<{ token: string; write: Statement[] }> {
   const token = randomToken();
@@ -122,7 +139,13 @@ export async function clientVisit(ctx: Ctx, visitId: string): Promise<VisitRow> 
 
 /** What a client sees about their own visit. No staff notes, other guests or internal states. */
 export async function clientView(ctx: Ctx, v: VisitRow) {
-  const [b, items, policy, deposit] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id), acceptedPolicy(ctx, v), depositHeld(ctx, v.id)]);
+  const [b, items, policy, deposit, claim] = await Promise.all([
+    getBranch(ctx, v.branch_id),
+    getItems(ctx, v.id),
+    acceptedPolicy(ctx, v),
+    depositHeld(ctx, v.id),
+    ctx.db.one<{ at: number }>(sql`SELECT at FROM deposit_events WHERE visit_id = ${v.id} AND kind = 'pending' AND closed_at IS NULL`),
+  ]);
   const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
   const outcome = cancelOutcome({ policy: policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: deposit, reason: 'client' });
   return {
@@ -149,7 +172,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     total: v.quote_total,
     totalMax: v.quote_max,
     priceState: v.price_state,
-    deposit: { required: v.deposit_required, verified: deposit },
+    deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null },
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
     canChange: state === 'confirmed' && !outcome.late,
     canCancel: state === 'confirmed' && v.starts > ctx.now,

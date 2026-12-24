@@ -93,6 +93,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
       />
       <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
         <div className="grid min-w-0 gap-5">
+          {s.payer && <Note>{t('pos.group_payer', { payer: s.payer.name })}</Note>}
           {problems.length > 0 && (
             <Note tone="attention" title={t('pos.not_ready')} live>
               <ul className="list-disc pl-4">

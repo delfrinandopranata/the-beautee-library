@@ -4,8 +4,10 @@ import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
+import { onEvent } from '../../core/jobs.ts';
 import { type App, id, lazy, obj, read, required, text, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
+import { tellClient } from '../reminders.ts';
 import { clientVisit } from '../visits.ts';
 import { compose } from './shared.ts';
 
@@ -13,6 +15,8 @@ const visitParams = lazy(() => z.object({ id }));
 export const HIDE_REASONS = ['personal_data', 'abusive', 'not_about_visit', 'client_asked'] as const;
 /** Reviews can be written for this long after the visit. */
 const OPEN_DAYS = 60;
+/** The client is home by then, and a complaint made on the way out is already on record. */
+const ASK_AFTER = 2 * 3600;
 
 /** The newest answer about publishing this review. A general withdrawal covers every visit. */
 const publishOk = (r: string) =>
@@ -205,6 +209,51 @@ export function reviewRoutes(app: App): void {
     },
   });
 }
+
+onEvent('visit.completed', async (ctx, event) => {
+  const v = await ctx.db.one<{ id: string; branch_id: string; client_id: string | null; completed_at: number | null }>(
+    sql`SELECT id, branch_id, client_id, completed_at FROM visits WHERE id = ${event.payload.visitId ?? null} AND state = 'completed'`,
+  );
+  if (!v?.client_id) return { suppress: 'no_client' };
+  const dedupe = `visit.feedback:${v.id}`;
+  return {
+    write: [
+      sql`INSERT INTO outbox (id, topic, branch_id, payload, dedupe, due_at, request_id)
+          SELECT ${newId('evt')}, 'visit.feedback', ${v.branch_id}, ${JSON.stringify({ visitId: v.id })}, ${dedupe}, ${(v.completed_at ?? ctx.now) + ASK_AFTER}, ${event.requestId}
+          WHERE NOT EXISTS (SELECT 1 FROM outbox WHERE dedupe = ${dedupe})`,
+    ],
+  };
+});
+
+/**
+ * Ask once how the visit was. This is part of the visit itself and carries no offer, so it follows the
+ * client's choice for visit messages, not marketing consent. Everything is checked when it is due.
+ */
+onEvent('visit.feedback', async (ctx, event) => {
+  const v = await ctx.db.one<{
+    id: string;
+    branch_id: string;
+    client_id: string | null;
+    completed_at: number | null;
+    contact: string | null;
+    reviewed: number;
+    complaint: number;
+    asked: number;
+  }>(sql`
+    SELECT v.id, v.branch_id, v.client_id, v.completed_at, c.contact, EXISTS (SELECT 1 FROM reviews r WHERE r.visit_id = v.id) AS reviewed,
+      EXISTS (SELECT 1 FROM cases k WHERE k.visit_id IN (v.id, v.corrective_of) AND k.state <> 'resolved') AS complaint,
+      EXISTS (SELECT 1 FROM notifications n WHERE n.client_id = v.client_id AND n.visit_id = v.id AND n.kind = 'visit_feedback') AS asked
+    FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${event.payload.visitId ?? null} AND v.state = 'completed'`);
+  if (!v) return { suppress: 'visit_gone' };
+  if (v.asked) return { suppress: 'already_asked' };
+  if (v.reviewed) return { suppress: 'review_written' };
+  if (v.complaint) return { suppress: 'open_complaint' };
+  if ((v.completed_at ?? 0) <= ctx.now - OPEN_DAYS * 86_400) return { suppress: 'too_late' };
+  if (v.contact === 'none') return { suppress: 'client_declined' };
+  // One request, in one place: the account when there is one, otherwise the desk.
+  const [write] = await tellClient(ctx, v.client_id, { kind: 'visit_feedback', key: `feedback:${v.id}:${event.id}`, branchId: v.branch_id, visitId: v.id, byHand: true });
+  return write ? { write: [write] } : { suppress: 'no_channel' };
+});
 
 async function publicReviews(ctx: Ctx, slug: string, limit: number) {
   const b = await ctx.db.one<{ id: string; name: string; time_zone: string }>(sql`SELECT id, name, time_zone FROM branches WHERE slug = ${slug} AND status = 'open'`);

@@ -12,6 +12,7 @@ import { lockRoutes } from '../care/lock.ts';
 import { overrunRoutes } from '../care/overruns.ts';
 import { photoRoutes } from '../care/photos.ts';
 import { portfolioRoutes } from '../care/portfolio.ts';
+import '../care/prerequisites.ts';
 import { resetRoutes } from '../care/resets.ts';
 import { stageRoutes } from '../care/stages.ts';
 import { notice } from '../notices.ts';

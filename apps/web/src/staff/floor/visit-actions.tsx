@@ -1,32 +1,69 @@
 import { Copy, Share2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button, Checkbox, Choices, Field, Input, Note, Sheet, Textarea } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { canShare, copyText, shareLink } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { type Outcome, type VisitDetail, visitLists } from './data.ts';
+import { type DeskReadiness, type Outcome, type VisitDetail, visitLists } from './data.ts';
 import { onSubmit } from './lookup.tsx';
 
-/** One tap at the desk. Pressing it twice, or on two devices, gives one arrival. */
+const VERIFIED = ['code', 'phone', 'id_card', 'known'] as const;
+export type Verified = (typeof VERIFIED)[number];
+
+/** Check-in asks how the desk knows this is the client. Doing it twice, or on two devices, gives one arrival. */
 export function useCheckIn() {
   const b = useBranch();
   const { t } = useI18n();
-  const [visitId, setVisitId] = useState<string | null>(null);
+  const [who, setWho] = useState<{ id: string; name: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  // Back to the button that was pressed, so the keyboard keeps its place in the list.
+  useEffect(() => {
+    if (!open && opener.current?.isConnected) opener.current.focus();
+  }, [open]);
   const a = useAction<{ early: boolean; late: boolean }>({
     refresh: visitLists(b.id),
     success: null,
-    onDone: (r) => void toast.success(t(r.early ? 'desk.checked_in_early' : r.late ? 'desk.checked_in_late' : 'desk.checked_in')),
+    onDone: (r) => {
+      setOpen(false);
+      toast.success(t(r.early ? 'desk.checked_in_early' : r.late ? 'desk.checked_in_late' : 'desk.checked_in'));
+    },
   });
   return {
-    visitId,
-    busy: a.busy,
-    run: (id: string) => {
-      setVisitId(id);
-      a.run({ path: `/v1/branches/${b.id}/visits/${id}/arrive`, body: { verified: true } });
+    ask: (id: string, name: string) => {
+      opener.current = document.activeElement as HTMLElement | null;
+      setWho({ id, name });
+      setOpen(true);
     },
+    dialog: (
+      <Sheet open={open} onOpenChange={setOpen} side="center" title={t('desk.verify', { name: who?.name ?? '' })} description={t('desk.verify_hint')}>
+        <div className="grid gap-2">
+          {VERIFIED.map((verified) => (
+            <Button
+              key={verified}
+              variant="outline"
+              disabled={a.busy}
+              className="justify-start"
+              onClick={() => who && a.run({ path: `/v1/branches/${b.id}/visits/${who.id}/arrive`, body: { verified } })}
+            >
+              {t(`desk.verify.${verified}`)}
+            </Button>
+          ))}
+        </div>
+      </Sheet>
+    ),
   };
+}
+
+/** Whether forms are in order. Anything that would stop the start stands out. */
+export function FormsLine({ readiness }: { readiness: DeskReadiness }) {
+  const { t } = useI18n();
+  if (readiness === 'none') return null;
+  return <span className={cn('block text-sm', readiness === 'ready' ? 'text-muted-foreground' : 'font-bold text-attention')}>{t(`desk.forms.${readiness}`)}</span>;
 }
 
 type Reason = 'client' | 'salon' | 'no_show';
@@ -146,12 +183,12 @@ export function LinkBox({ path, label }: { path: string; label: string }) {
   const { t } = useI18n();
   const url = `${location.origin}${path}`;
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success(t('desk.link_copied'));
-    } catch {
-      toast.error(t('desk.link_copy_failed'));
-    }
+    if (await copyText(url)) toast.success(t('desk.link_copied'));
+    else toast.error(t('desk.link_copy_failed'));
+  };
+  // A refused share menu still leaves the link on the clipboard.
+  const share = async () => {
+    if ((await shareLink(url)) === 'refused') await copy();
   };
   return (
     <div className="grid gap-2">
@@ -162,8 +199,8 @@ export function LinkBox({ path, label }: { path: string; label: string }) {
         <Button variant="outline" onClick={copy}>
           <Copy aria-hidden /> {t('desk.link_copy')}
         </Button>
-        {typeof navigator.share === 'function' && (
-          <Button variant="outline" onClick={() => navigator.share({ url }).catch(() => undefined)}>
+        {canShare() && (
+          <Button variant="outline" onClick={share}>
             <Share2 aria-hidden /> {t('desk.link_share')}
           </Button>
         )}

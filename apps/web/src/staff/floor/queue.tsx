@@ -10,10 +10,10 @@ import { ApiFailure, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
+import { type DeskReadiness, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
 import { onSubmit, type Person, PersonPicker } from './lookup.tsx';
 import { ServicePicker } from './services.tsx';
-import { LinkBox, useCheckIn } from './visit-actions.tsx';
+import { FormsLine, LinkBox, useCheckIn } from './visit-actions.tsx';
 import { VisitDrawer } from './visit-drawer.tsx';
 
 interface Ticket {
@@ -43,6 +43,7 @@ interface Arrival {
   titleId: string;
   titleEn: string;
   staff: string | null;
+  readiness: DeskReadiness;
 }
 
 export default function ArrivalsPage() {
@@ -113,10 +114,11 @@ function Expected({ onVisit }: { onVisit(id: string): void }) {
                         </span>
                         {late && <span className="block text-sm font-bold text-attention">{t('desk.late', { n: Math.floor((asOf - v.starts) / 60) })}</span>}
                         {v.state === 'arrived' && v.arrivedAt && <span className="block text-sm">{t('desk.waiting_since', { time: time(v.arrivedAt, b.timeZone) })}</span>}
+                        {v.state !== 'in_service' && <FormsLine readiness={v.readiness} />}
                       </span>
                     </button>
                     {v.state === 'confirmed' && can('visits.write') ? (
-                      <Button variant="outline" busy={checkIn.busy && checkIn.visitId === v.id} onClick={() => checkIn.run(v.id)}>
+                      <Button variant="outline" onClick={() => checkIn.ask(v.id, v.client ?? v.code)}>
                         {t('desk.check_in')}
                       </Button>
                     ) : (
@@ -129,6 +131,7 @@ function Expected({ onVisit }: { onVisit(id: string): void }) {
           );
         }}
       </Loaded>
+      {checkIn.dialog}
     </section>
   );
 }

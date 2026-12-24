@@ -364,7 +364,7 @@ describe('TBL-092 repeated and changed requests', () => {
     const again = await w.desk.post(path, order('10:00'), k);
     expect([again.status, again.body.visitId, again.headers.get('Idempotent-Replay')]).toEqual([200, first.body.visitId, 'true']);
     expect((await w.desk.post(path, order('14:00'), k)).body.code).toBe('key_reused');
-    expect((await w.desk.post(`${path}/${first.body.visitId}/arrive`, { verified: true }, k)).body.code).toBe('key_reused');
+    expect((await w.desk.post(`${path}/${first.body.visitId}/arrive`, { verified: 'known' }, k)).body.code).toBe('key_reused');
     // Another person with the same key is simply another request, and here the time is gone.
     expect((await w.manager.post(path, order('10:00'), k)).body.code).toBe('slot_unavailable');
     expect(await sql('SELECT COUNT(*) AS n FROM visits WHERE starts = ?', at(4, '10:00'))).toEqual([{ n: 1 }]);

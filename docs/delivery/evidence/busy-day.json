@@ -1,6 +1,6 @@
 {
   "kind": "Local replay of an assumed busy day with generated test data. Counters are the app’s own.",
-  "at": "2026-12-24T20:11:32.648Z",
+  "at": "2026-12-24T20:33:02.220Z",
   "day": {
     "catalogueViews": 400,
     "availabilitySearches": 120,
@@ -16,66 +16,66 @@
     {
       "name": "Catalogue views",
       "requests": 1202,
-      "rowsRead": 176439,
+      "rowsRead": 176441,
       "rowsWritten": 0,
-      "seconds": 9.2,
+      "seconds": 6.6,
       "localCpuMsPerRequest": 6.7
     },
     {
       "name": "Searches without a booking",
       "requests": 122,
-      "rowsRead": 30039,
+      "rowsRead": 30341,
       "rowsWritten": 0,
       "seconds": 1.1,
-      "localCpuMsPerRequest": 8.3
+      "localCpuMsPerRequest": 10.6
     },
     {
       "name": "Searches with an online booking",
       "requests": 242,
-      "rowsRead": 81515,
-      "rowsWritten": 5110,
-      "seconds": 4.2,
+      "rowsRead": 75575,
+      "rowsWritten": 4990,
+      "seconds": 3.8,
       "localCpuMsPerRequest": 14.9
     },
     {
       "name": "Visits booked at the desk",
       "requests": 122,
-      "rowsRead": 54131,
-      "rowsWritten": 4215,
-      "seconds": 2.1,
-      "localCpuMsPerRequest": 15.2
+      "rowsRead": 50973,
+      "rowsWritten": 4095,
+      "seconds": 1.9,
+      "localCpuMsPerRequest": 14.8
     },
     {
       "name": "Calendar screens",
       "requests": 4502,
-      "rowsRead": 1378289,
+      "rowsRead": 859892,
       "rowsWritten": 310,
-      "seconds": 30,
-      "localCpuMsPerRequest": 7.2
+      "seconds": 30.4,
+      "localCpuMsPerRequest": 8.4
     },
     {
       "name": "Treatments",
       "requests": 1922,
-      "rowsRead": 420623,
-      "rowsWritten": 5235,
-      "seconds": 38.8,
-      "localCpuMsPerRequest": 15.6
+      "rowsRead": 222345,
+      "rowsWritten": 5415,
+      "seconds": 27.3,
+      "localCpuMsPerRequest": 15.8
     },
     {
       "name": "Checkouts",
       "requests": 542,
-      "rowsRead": 25864,
-      "rowsWritten": 4891,
-      "seconds": 14,
-      "localCpuMsPerRequest": 18.5
+      "rowsRead": 25877,
+      "rowsWritten": 4951,
+      "seconds": 8.9,
+      "localCpuMsPerRequest": 15.5
     },
     {
       "name": "Scheduled runs",
       "requests": 282,
-      "rowsRead": 16124,
+      "rowsRead": 16406,
       "rowsWritten": 1667,
-      "seconds": 7.3,
-      "localCpuMsPerRequest": 18.8
+      "seconds": 4.9,
+      "localCpuMsPerRequest": 16
     }
   ],
   "headroom": {
@@ -87,11 +87,11 @@
       "daysLikeThisInOneDay": 11
     },
     "rowsRead": {
-      "used": 2183024,
+      "used": 1457850,
       "limit": 5000000,
-      "usedPercent": 43.7,
-      "headroomPercent": 56.3,
-      "daysLikeThisInOneDay": 2
+      "usedPercent": 29.2,
+      "headroomPercent": 70.8,
+      "daysLikeThisInOneDay": 3
     },
     "rowsWritten": {
       "used": 21428,
@@ -103,9 +103,9 @@
   },
   "storage": {
     "limit": 500000000,
-    "after": 3846144,
-    "grewBy": 1646592,
-    "busyDaysUntilFull": 301
+    "after": 3837952,
+    "grewBy": 1609728,
+    "busyDaysUntilFull": 308
   },
   "scheduledRuns": 289,
   "errors": 0,

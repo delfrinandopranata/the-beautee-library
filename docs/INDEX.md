@@ -14,6 +14,7 @@
 - [Capacity and working without the app](operations/CAPACITY.md)
 - [Backup and recovery](operations/RECOVERY.md)
 - [Rehearsal on a private staging day](operations/REHEARSAL.md)
+- [Staff training guide](operations/TRAINING.md)
 - [Daily operations](operations/RUNBOOK.md)
 - [HTTP contract](platform/API.md)
 - [Runtime and boundaries](platform/ARCHITECTURE.md)

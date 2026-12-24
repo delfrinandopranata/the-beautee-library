@@ -6,7 +6,7 @@ import { guard, insert, json, sql } from '../core/db.ts';
 import { invalid } from '../core/errors.ts';
 import { jobList } from '../core/jobs.ts';
 import { type App, id, instant, lazy, obj, read, required, write } from '../core/router.ts';
-import { DAILY_LIMITS, DEFER_AT, PAUSE_INTAKE_AT, pressure, STORAGE_LIMIT } from '../core/usage.ts';
+import { DAILY_LIMITS, DEFER_AT, ownShare, PAUSE_INTAKE_AT, pressure, STORAGE_LIMIT } from '../core/usage.ts';
 
 const HOUR = 3600;
 const DAY = 86_400;
@@ -110,8 +110,7 @@ export function opsRoutes(app: App): void {
       const late = money.find((m) => m.state === 'unmatched');
       const pending = money.find((m) => m.state === 'pending');
       const last = drills[0];
-      // The free plan counts per account, so this environment is measured against its own part.
-      const part = Number(ctx.env.ALLOWANCE_SHARE) || 1;
+      const part = ownShare(ctx);
       const share = (n: number) => n / Math.max(1, now.requests);
       const found: [Warning, boolean, number, number | null][] = [
         ['allowance_critical', used >= PAUSE_INTAKE_AT, Math.round(used * 100), null],

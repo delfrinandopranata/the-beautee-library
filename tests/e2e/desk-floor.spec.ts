@@ -127,15 +127,18 @@ test('walk-ins are called in order and seated once (TBL-045)', async ({ page, br
   await expect(row('Wulan Antre')).toHaveCount(0);
 });
 
-test('early arrival is one press and stays harmless twice (TBL-047)', async ({ page }) => {
+test('early arrival needs only how the client was verified, and stays harmless twice (TBL-047)', async ({ page }) => {
   const soon = Math.ceil(Date.now() / 900_000) * 900 + 3 * 3600;
   test.skip(clock(soon) < '03:15', 'three hours from now is already tomorrow in Jakarta');
   const a = await book('Gita Awal', soon, 'brows', 'sinta');
   await page.goto('/team/arrivals');
   await page.getByLabel('Find a name or booking code').fill(a.code);
   await page.getByRole('button', { name: 'Check in' }).click();
+  const verify = page.getByRole('dialog', { name: 'Make sure this is Gita Awal' });
+  await checkPage(page);
+  await verify.getByRole('button', { name: 'Booking code' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Gita Awal' }).getByText('Arrived')).toBeVisible();
-  await (await member('desk')).post(`${outlet()}/visits/${a.id}/arrive`, { verified: true });
+  await (await member('desk')).post(`${outlet()}/visits/${a.id}/arrive`, { verified: 'code' });
   expect([(await seen(a)).state, (await seen(a)).starts]).toEqual(['arrived', soon]);
 });
 

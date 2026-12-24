@@ -35,7 +35,8 @@ export function Offers({ base, care }: { base: string; care: ClientCare }) {
 }
 
 export function OfferLine({ offer: c }: { offer: Offer }) {
-  const { t, pick, money } = useI18n();
+  const { t, pick, money, number } = useI18n();
+  const material = c.materials.map((m) => t('care.offer.material_line', { name: m.name, amount: `${number(m.qty)} ${t(`stock.unit.${m.unit}`)}` })).join(', ');
   const price =
     c.priceDelta === 0
       ? t('care.offer.same_price')
@@ -49,6 +50,7 @@ export function OfferLine({ offer: c }: { offer: Offer }) {
         {price}
         {c.minutesDelta > 0 && `, ${t('care.offer.longer', { n: c.minutesDelta })}`}
       </p>
+      {material && <p>{t('care.offer.material', { list: material })}</p>}
       {c.note && <p className="text-muted-foreground">{c.note}</p>}
     </div>
   );

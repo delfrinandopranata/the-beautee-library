@@ -7,7 +7,7 @@ import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { onEvent } from '../../core/jobs.ts';
 import { type App, id, lazy, obj, read, text, write } from '../../core/router.ts';
 import { CONSUMED, postMoves } from './posting.ts';
-import { type RecipeLine, recipesAt } from './recipes.ts';
+import { chosenLines, type RecipeLine, recipesAt } from './recipes.ts';
 import { costOf, type LotLevel, type Move, moveWrites, takeFrom, usableLots } from './stock.ts';
 
 /** Practitioners may correct their own usage for this long after the visit. */
@@ -66,7 +66,7 @@ interface Used {
 }
 
 async function loadVisit(ctx: Ctx, visitId: string, branchId?: string) {
-  const [heads, items, stages, sheets, used] = (await ctx.db.many([
+  const [heads, items, stages, sheets, used, agreed] = (await ctx.db.many([
     sql`SELECT v.id, v.branch_id, v.code, v.state, v.started_at, v.completed_at, b.time_zone FROM visits v JOIN branches b ON b.id = v.branch_id
         WHERE v.id = ${visitId} AND (${branchId ?? null} IS NULL OR v.branch_id = ${branchId ?? null})`,
     sql`SELECT i.id, i.service_id, i.options, i.staff_id, i.title_id, i.title_en,
@@ -75,7 +75,10 @@ async function loadVisit(ctx: Ctx, visitId: string, branchId?: string) {
     sql`SELECT id, item_id, seq, kind, name_id, name_en, staff_id FROM visit_stages WHERE visit_id = ${visitId} ORDER BY item_id, seq`,
     sql`SELECT item_id, state, waste, shortages, version, at FROM usage_sheets WHERE visit_id = ${visitId}`,
     sql`SELECT id, stage_id, product_id, lot_id, expected, actual, cost FROM consumptions WHERE visit_id = ${visitId}`,
-  ])) as [VisitHead[], Item[], Stage[], Sheet[], Used[]];
+    // Extra material the client agreed to together with a new price.
+    sql`SELECT c.item_id, json_extract(m.value, '$.productId') AS productId, json_extract(m.value, '$.qty') AS qty
+        FROM visit_changes c JOIN json_each(c.selection, '$.materials') m WHERE c.visit_id = ${visitId} AND c.state = 'accepted' AND c.kind = 'price'`,
+  ])) as [VisitHead[], Item[], Stage[], Sheet[], Used[], { item_id: string; productId: string; qty: number }[]];
   const visit = heads[0];
   if (!visit) throw notFound();
   const recipes = await recipesAt(
@@ -83,7 +86,7 @@ async function loadVisit(ctx: Ctx, visitId: string, branchId?: string) {
     items.map((i) => i.service_id),
     visit.started_at ?? ctx.now,
   );
-  return { visit, items, stages, sheets, used, recipes };
+  return { visit, items, stages, sheets, used, recipes, agreed };
 }
 type Loaded = Awaited<ReturnType<typeof loadVisit>>;
 
@@ -93,14 +96,14 @@ interface Expected {
   qty: number;
 }
 
-/** What the recipe asks for in one service, at the stage it belongs to. */
+/** What the recipe and any agreed extra ask for in one service, at the stage it belongs to. */
 function expectedFor(d: Loaded, item: Item): Expected[] {
   const stages = d.stages.filter((s) => s.item_id === item.id);
   const chosen = json<string[]>(item.options, []);
   const chosenNames = json<string[]>(item.option_names, []);
   const out: Expected[] = [];
-  for (const l of d.recipes.get(item.service_id)?.lines ?? []) {
-    if (l.optionName && !(l.optionId && chosen.includes(l.optionId)) && !chosenNames.includes(l.optionName)) continue;
+  const extra = d.agreed.filter((a) => a.item_id === item.id).map((a): RecipeLine => ({ productId: a.productId, qty: a.qty, stageKind: 'hands_on' }));
+  for (const l of [...chosenLines(d.recipes.get(item.service_id)?.lines ?? [], chosen, chosenNames), ...extra]) {
     const stage = stages.find((s) => s.kind === l.stageKind) ?? stages.find((s) => s.kind === 'hands_on') ?? stages[0];
     if (!stage) continue;
     const same = out.find((e) => e.stage.id === stage.id && e.productId === l.productId);

@@ -8,7 +8,7 @@ import { ApiError, conflict, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
 import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
-import { readiness } from './care/readiness.ts';
+import { deskReadiness, readiness } from './care/readiness.ts';
 import {
   assertOffered,
   assertShown,
@@ -23,7 +23,7 @@ import {
   selections,
   shownPrice,
 } from './engine.ts';
-import { agreedItems, clientView, clientVisit, closeVisit, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
+import { agreedItems, clientView, clientVisit, closeVisit, depositClaim, getItems, getVisit, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 interface Quote {
   b: string;
@@ -102,6 +102,19 @@ const idList = lazy(() =>
 );
 
 const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
+
+interface CalendarRow {
+  id: string;
+  state: string;
+  items: string;
+}
+interface CalendarItem {
+  id: string;
+  seq: number;
+  staffId: string | null;
+}
+/** States in which a visit takes up its person and place. */
+const OCCUPIES = ['held', 'confirmed', 'arrived', 'in_service', 'completed'];
 
 export function bookingRoutes(app: App): void {
   read(app, {
@@ -376,6 +389,24 @@ export function bookingRoutes(app: App): void {
     },
   });
 
+  write(app, {
+    path: '/v1/bookings/:id/deposit-claim',
+    tag: 'visits',
+    summary: 'Client says the deposit was transferred. Finance still has to find it in the bank record before the visit is confirmed',
+    access: 'guest',
+    params: visitParams,
+    handler: async (ctx, { params }) => {
+      const v = await clientVisit(ctx, params.id);
+      const claim = await depositClaim(ctx, v);
+      return {
+        status: 201,
+        body: { amount: claim.amount },
+        write: claim.write,
+        audit: { action: 'deposit.claim', target: v.id, branchId: v.branch_id, detail: { by: 'client', amount: claim.amount } },
+      };
+    },
+  });
+
   // ---- Reception ----
   read(app, {
     path: '/v1/branches/:branchId/calendar',
@@ -388,24 +419,38 @@ export function bookingRoutes(app: App): void {
       need(ctx, 'visits.read', params.branchId);
       const from = Number(query.from);
       const to = Math.min(query.to, from + 14 * 86_400);
-      const [visits, items, claims, blocks, lanes, hours, closures] = (await ctx.db.many([
+      // Every open calendar asks for this once a minute, all day, so each visit is looked up once and the rest is put together here.
+      const [rows, claims, flagged, people, blocks, lanes, hours, closures] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.source, v.starts, v.ends, v.version, v.quote_total AS total, v.price_state AS priceState, v.hold_expires AS holdExpires, v.deposit_required AS depositRequired,
               v.party_id AS partyId, v.series_id AS seriesId, v.arrived_at AS arrivedAt, c.name AS client,
-              EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.state = 'open') AS attention
+              (SELECT json_group_array(json_object('id', i.id, 'seq', i.seq, 'titleId', i.title_id, 'titleEn', i.title_en, 'staffId', i.staff_id, 'starts', i.starts, 'ends', i.ends)) FROM visit_items i WHERE i.visit_id = v.id) AS items
             FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to}
               AND (v.state NOT IN ('held','expired') OR (v.state = 'held' AND v.hold_expires > ${ctx.now})) ORDER BY v.starts LIMIT 1000`,
-        sql`SELECT i.id, i.seq, i.visit_id AS visitId, i.title_id AS titleId, i.title_en AS titleEn, i.staff_id AS staffId, s.name AS staff, i.starts, i.ends FROM visit_items i JOIN visits v ON v.id = i.visit_id LEFT JOIN staff s ON s.id = i.staff_id
-            WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to} LIMIT 3000`,
-        sql`SELECT c.visit_id AS visitId, c.resource_id AS resourceId, c.starts, c.ends FROM claims c JOIN visits v ON v.id = c.visit_id
-            WHERE c.branch_id = ${params.branchId} AND c.starts >= ${from} AND c.starts < ${to} AND (v.state IN ('confirmed','arrived','in_service','completed') OR (v.state = 'held' AND v.hold_expires > ${ctx.now})) LIMIT 5000`,
+        sql`SELECT visit_id AS visitId, resource_id AS resourceId, starts, ends FROM claims WHERE branch_id = ${params.branchId} AND starts >= ${from} AND starts < ${to} LIMIT 5000`,
+        sql`SELECT visit_id AS id FROM interventions WHERE branch_id = ${params.branchId} AND state = 'open'`,
+        sql`SELECT id, name FROM staff`,
         sql`SELECT id, resource_id AS resourceId, kind, starts, ends, reason FROM blocks WHERE branch_id = ${params.branchId} AND released_at IS NULL AND ends > ${from} AND starts < ${to}`,
         sql`SELECT r.id, r.kind, r.name, r.condition FROM resources r JOIN assignments a ON a.resource_id = r.id WHERE a.branch_id = ${params.branchId} AND a.active = 1 AND r.condition <> 'retired' ORDER BY r.kind, r.sort, r.name`,
         sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${params.branchId} ORDER BY weekday, opens`,
         sql`SELECT date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${params.branchId} AND date_to >= ${day(from - 86_400)} AND date_from <= ${day(to + 86_400)}`,
-      ])) as [Record<string, unknown>[], { seq: number }[], unknown[], unknown[], unknown[], unknown[], unknown[]];
-      // Sorted here because the database counts every row it sorts as read once more.
-      items.sort((a, z) => a.seq - z.seq);
-      return { asOf: ctx.now, visits: visits.map((v) => ({ ...v, attention: v.attention === 1 })), items, claims, blocks, lanes, hours, closures };
+      ])) as [CalendarRow[], { visitId: string }[], { id: string }[], { id: string; name: string }[], unknown[], unknown[], unknown[], unknown[]];
+      const attention = new Set(flagged.map((x) => x.id));
+      const names = new Map(people.map((p) => [p.id, p.name]));
+      const busy = new Set(rows.filter((v) => OCCUPIES.includes(v.state)).map((v) => v.id));
+      return {
+        asOf: ctx.now,
+        visits: rows.map(({ items: _, ...v }) => ({ ...v, attention: attention.has(v.id) })),
+        items: rows.flatMap((v) =>
+          json<CalendarItem[]>(v.items, [])
+            .sort((a, z) => a.seq - z.seq)
+            .map(({ seq: _, ...i }) => ({ ...i, visitId: v.id, staff: names.get(i.staffId ?? '') ?? null })),
+        ),
+        claims: claims.filter((x) => busy.has(x.visitId)),
+        blocks,
+        lanes,
+        hours,
+        closures,
+      };
     },
   });
 
@@ -418,9 +463,8 @@ export function bookingRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'visits.read', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
-      const [items, forms, rest, view] = await Promise.all([
+      const [items, rest, view, ready] = await Promise.all([
         getItems(ctx, v.id),
-        readiness(ctx, v),
         ctx.db.many([
           sql`SELECT id, name, phone, email, contact, locale, user_id IS NOT NULL AS account FROM clients WHERE id = ${v.client_id}`,
           sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
@@ -428,6 +472,7 @@ export function bookingRoutes(app: App): void {
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
         ]),
         clientView(ctx, v),
+        readiness(ctx, v),
       ]);
       const [client, events, attention, units] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[]];
       const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
@@ -462,15 +507,8 @@ export function bookingRoutes(app: App): void {
         // The fee that a manager has to waive when reception cancels on behalf of the salon.
         salonWaits: can(ctx, 'visits.override', v.branch_id) ? 0 : outcome('client').fee,
         noShowFrom: v.starts + view.policy.rules.graceMinutes * 60,
-        // Whether required forms are in order. The answers themselves stay with the practitioner.
-        readiness:
-          forms.checks.length === 0
-            ? 'none'
-            : forms.ready
-              ? 'ready'
-              : forms.checks.every((c) => c.status === 'ok' || c.overridden || c.status === 'pending')
-                ? 'review'
-                : 'missing',
+        // Whether required forms are in order, by the rule that lets work start. The answers stay with the practitioner.
+        readiness: deskReadiness(ready),
         history: events.map((e) => ({ ...e, detail: json(e.detail, {}) })),
         attention,
         units,
@@ -623,8 +661,9 @@ export function bookingRoutes(app: App): void {
     summary: 'Check a client in. Checking in twice changes nothing',
     access: 'staff',
     params: deskParams,
-    body: () => obj({ verified: z.literal(true) }),
-    handler: async (ctx, { params }) => {
+    /** How the desk made sure this is the client: booking code, phone number, identity card, or known in person. */
+    body: () => obj({ verified: z.enum(['code', 'phone', 'id_card', 'known']) }),
+    handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
       const b = await getBranch(ctx, v.branch_id);
@@ -639,10 +678,10 @@ export function bookingRoutes(app: App): void {
           : [
               guard('invalid_transition', sql`(SELECT state FROM visits WHERE id = ${v.id}) = 'confirmed'`),
               sql`UPDATE visits SET state = 'arrived', arrived_at = ${ctx.now}, version = version + 1 WHERE id = ${v.id}`,
-              { ...insert('visit_events', { visit_id: v.id, at: ctx.now, actor: ctx.actor.id, kind: 'arrived', detail: '{}' }) },
+              { ...insert('visit_events', { visit_id: v.id, at: ctx.now, actor: ctx.actor.id, kind: 'arrived', detail: JSON.stringify({ verified: body.verified }) }) },
             ],
         events: done ? [] : [visitEvent('visit.arrived', v, v.version + 1)],
-        audit: { action: 'visit.arrive', target: v.id, branchId: v.branch_id, detail: { repeated: done } },
+        audit: { action: 'visit.arrive', target: v.id, branchId: v.branch_id, detail: { repeated: done, ...(done ? {} : { verified: body.verified }) } },
       };
     },
   });
