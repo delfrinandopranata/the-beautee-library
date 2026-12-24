@@ -22,7 +22,7 @@ export const privacy = define({
     'privacy.about_text.messages':
       'Pesan soal pesanan adalah bagian dari layanan. Penawaran dan sapaan hanya dikirim bila Anda setuju, dan setiap pesan punya cara untuk berhenti.',
     'privacy.about.device': 'Perangkat Anda',
-    'privacy.about_text.device': 'Cookie untuk tetap masuk, serta pilihan bahasa dan tampilan. Tidak ada pelacak iklan.',
+    'privacy.about_text.device': 'Cookie untuk tetap masuk, serta pilihan bahasa, tampilan, dan pemberitahuan. Tidak ada pelacak iklan.',
     'privacy.about.who': 'Siapa yang melihat',
     'privacy.about_text.who': 'Tim salon, sesuai tugasnya. Pembukaan profil klien dan catatan perawatan dicatat dan bisa diperiksa manajer.',
     'privacy.about.where': 'Tempat penyimpanan',
@@ -401,7 +401,7 @@ export const privacy = define({
     'privacy.about.messages': 'Messages',
     'privacy.about_text.messages': 'Messages about a booking are part of the service. Offers and follow-ups are sent only if you agree, and you can stop them at any time.',
     'privacy.about.device': 'Your device',
-    'privacy.about_text.device': 'A cookie to keep you signed in, and your choice of language and appearance. There are no advertising trackers.',
+    'privacy.about_text.device': 'A cookie to keep you signed in, and your choice of language, appearance and alerts. There are no advertising trackers.',
     'privacy.about.who': 'Who can see it',
     'privacy.about_text.who': 'The salon team, as far as their work needs it. Opening a client profile or treatment record is logged, and a manager can check the log.',
     'privacy.about.where': 'Where it is kept',

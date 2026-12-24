@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
+import { AlertChoice } from '@/components/alerts';
 import { PageHeader } from '@/components/chrome';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Badge, Button, Empty, Loaded, Loading } from '@/components/ui';
@@ -45,6 +46,7 @@ function Inbox() {
   return (
     <Page>
       <PageHeader title={t('account.notices')} />
+      <AlertChoice className="mb-8" />
       <Loaded query={q}>
         {({ pages }) => {
           const items = pages.flatMap((p) => p.items);

@@ -5,9 +5,10 @@ import { PageHeader } from '@/components/chrome';
 import { Button, Note } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
+import { addToCalendar, canShare, copyText, shareLink } from '@/lib/device';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { bookAgain, openCalendarFile } from './parts.tsx';
+import { bookAgain } from './parts.tsx';
 import { CancelDialog, MoveVisit } from './visit-change.tsx';
 
 const VisitCare = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitCare })));
@@ -77,16 +78,27 @@ export function VisitView({
   const [dialog, setDialog] = useState<'move' | 'cancel' | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const said = useAction({ success: 'account.deposit_sent_done', onDone: onChanged });
+  const [saved, setSaved] = useState<'sent' | 'refused' | null>(null);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const z = v.branch.timeZone;
   const waiting = v.state === 'held';
   const over = ['cancelled', 'expired', 'no_show'].includes(v.state);
   const left = Math.max(0, v.deposit.required - v.deposit.verified);
   const cutoff = v.starts - v.policy.rules.freeCancelMinutes * 60;
   const contact = v.branch.whatsapp || v.branch.phone;
+  const details = [
+    `The Beautee Library ${v.branch.name}`,
+    `${date(v.starts, z, 'full')}, ${time(v.starts, z)}–${time(v.ends, z)} ${zone(z)}`,
+    v.branch.address,
+    t('account.code', { code: v.code }),
+  ]
+    .filter(Boolean)
+    .join('\n');
   const calendar = async () => {
     setFailed(null);
+    setCopied(null);
     try {
-      openCalendarFile(await get<{ name: string; ics: string }>(`/v1/visits/${v.id}/calendar`));
+      setSaved(addToCalendar(await get<{ name: string; ics: string }>(`/v1/visits/${v.id}/calendar`)) ? 'sent' : 'refused');
     } catch (e) {
       setFailed(e);
     }
@@ -175,6 +187,20 @@ export function VisitView({
                   </Button>
                 )}
               </div>
+              {saved && (
+                <Note
+                  live
+                  title={t(saved === 'sent' ? 'account.calendar_sent' : 'account.calendar_refused')}
+                  action={
+                    <Button variant="outline" onClick={async () => setCopied(await copyText(details))}>
+                      {t(copied ? 'account.details_copied' : 'account.details_copy')}
+                    </Button>
+                  }
+                >
+                  <p>{t(saved === 'sent' ? 'account.calendar_sent_hint' : 'account.calendar_refused_hint')}</p>
+                  {(saved === 'refused' || copied === false) && <p className="mt-2 select-all whitespace-pre-line">{details}</p>}
+                </Note>
+              )}
               <p className="text-muted-foreground">
                 {v.canChange ? t('account.free_until', { date: date(cutoff, z), time: time(cutoff, z) }) : v.canCancel ? t('account.late_now') : t('account.started')}
               </p>
@@ -241,27 +267,27 @@ function ContactLink({ branch }: { branch: ClientVisit['branch'] }) {
 /** The only place a guest can take the link along: right after booking, and after a move, which ends the old one. */
 function KeepLink({ token, moved }: { token: string; moved: boolean }) {
   const { t } = useI18n();
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const url = `${location.origin}/visit#${token}`;
-  const copy = () =>
-    navigator.clipboard.writeText(url).then(
-      () => setCopied('yes'),
-      () => setCopied('no'),
-    );
+  const copy = async () => setCopied(await copyText(url));
+  // A refused share menu still leaves the link on the clipboard.
+  const share = async () => {
+    if ((await shareLink(url)) === 'refused') await copy();
+  };
   return (
     <Note tone="success" title={t(moved ? 'account.moved' : 'account.keep_link')} live>
       <p>{t(moved ? 'account.new_link' : 'account.keep_link_hint')}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button variant="outline" onClick={copy}>
-          <Copy aria-hidden /> {t(copied === 'yes' ? 'account.link_copied' : moved ? 'account.link_copy' : 'account.link_copy_own')}
+          <Copy aria-hidden /> {t(copied ? 'account.link_copied' : moved ? 'account.link_copy' : 'account.link_copy_own')}
         </Button>
-        {typeof navigator.share === 'function' && (
-          <Button variant="outline" onClick={() => navigator.share({ url }).catch(() => undefined)}>
+        {canShare() && (
+          <Button variant="outline" onClick={share}>
             <Share2 aria-hidden /> {t('account.link_share')}
           </Button>
         )}
       </div>
-      {copied === 'no' && (
+      {copied === false && (
         <p className="mt-3 text-sm">
           {t('account.link_copy_failed')} <span className="select-all break-all">{url}</span>
         </p>

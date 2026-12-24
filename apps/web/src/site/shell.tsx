@@ -1,8 +1,10 @@
 import { BookOpen, CalendarHeart, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router';
+import { ClientAlerts } from '@/components/alerts';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
+import { useSession } from '@/lib/session';
 import { Install } from './install.tsx';
 
 const NAV = [
@@ -13,9 +15,11 @@ const NAV = [
 
 export function SiteShell() {
   const { t } = useI18n();
+  const { session } = useSession();
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
+      {session?.user?.kind === 'client' && <ClientAlerts key={session.user.clientId} />}
       <StatusStrip />
       <header className="no-print border-b border-border pt-safe">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">

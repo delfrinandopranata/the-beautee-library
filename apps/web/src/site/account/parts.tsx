@@ -78,15 +78,6 @@ export function SignInNeeded({ title, next }: { title: string; next: string }) {
   );
 }
 
-export function openCalendarFile(file: { name: string; ics: string }): void {
-  const url = URL.createObjectURL(new Blob([file.ics], { type: 'text/calendar;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 export const bookAgain = (items: readonly { serviceId: string; staffId: string | null }[]) => {
   const [first] = items;
   return first ? `/book?service=${first.serviceId}${first.staffId ? `&staff=${first.staffId}` : ''}` : '/book';

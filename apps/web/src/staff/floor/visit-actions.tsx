@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Button, Checkbox, Choices, Field, Input, Note, Sheet, Textarea } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { canShare, copyText, shareLink } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -177,12 +178,12 @@ export function LinkBox({ path, label }: { path: string; label: string }) {
   const { t } = useI18n();
   const url = `${location.origin}${path}`;
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success(t('desk.link_copied'));
-    } catch {
-      toast.error(t('desk.link_copy_failed'));
-    }
+    if (await copyText(url)) toast.success(t('desk.link_copied'));
+    else toast.error(t('desk.link_copy_failed'));
+  };
+  // A refused share menu still leaves the link on the clipboard.
+  const share = async () => {
+    if ((await shareLink(url)) === 'refused') await copy();
   };
   return (
     <div className="grid gap-2">
@@ -193,8 +194,8 @@ export function LinkBox({ path, label }: { path: string; label: string }) {
         <Button variant="outline" onClick={copy}>
           <Copy aria-hidden /> {t('desk.link_copy')}
         </Button>
-        {typeof navigator.share === 'function' && (
-          <Button variant="outline" onClick={() => navigator.share({ url }).catch(() => undefined)}>
+        {canShare() && (
+          <Button variant="outline" onClick={share}>
             <Share2 aria-hidden /> {t('desk.link_share')}
           </Button>
         )}

@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Field, Input, Note } from '@/components/ui';
+import { copyText } from '@/lib/device';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 
@@ -112,28 +113,19 @@ export function AffectedVisits({ visits, onClose, to = '/team/reassign' }: { vis
 /** A link that is shown once. It can be copied, but it is never stored or sent by the app. */
 export function OneTimeLink({ url, hint }: { url: string; hint: ReactNode }) {
   const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   return (
     <div className="grid gap-4">
       <Note tone="attention">{hint}</Note>
       <Field label={t('people.link')}>
         <Input readOnly value={url} onFocus={(e) => e.target.select()} />
       </Field>
-      <Button
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(url);
-            setCopied(true);
-          } catch {
-            setCopied(false);
-          }
-        }}
-      >
+      <Button onClick={async () => setCopied(await copyText(url))}>
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t('people.link_copied') : t('people.link_copy')}
       </Button>
-      <span role="status" className="sr-only">
-        {copied ? t('people.link_copied') : ''}
-      </span>
+      <p role="status" className={copied === false ? undefined : 'sr-only'}>
+        {copied === null ? '' : t(copied ? 'people.link_copied' : 'desk.link_copy_failed')}
+      </p>
     </div>
   );
 }
