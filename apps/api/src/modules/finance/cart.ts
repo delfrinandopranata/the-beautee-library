@@ -237,13 +237,16 @@ export async function quoteCart(ctx: Ctx, b: BranchRow, s: FinanceSettings, inpu
           FROM promotions p WHERE p.code = ${cart.promo} AND p.state = 'active'`,
       sql`SELECT m.id, p.name_id, p.name_en, m.terms FROM memberships m JOIN membership_plans p ON p.id = m.plan_id
           WHERE m.client_id = ${clientId} AND m.state = 'active' AND m.starts_at <= ${ctx.now} AND m.ends_at > ${ctx.now}`,
+      sql`SELECT 1 AS frozen FROM memberships WHERE client_id = ${clientId} AND state = 'frozen'`,
     ]),
   ]);
   const lines = [...work.lines, ...added];
   const blockers = [...new Set(work.blockers)];
   if (!lines.length) blockers.push('sale_empty');
   if (!clientId && added.some((l) => l.kind === 'package' || l.kind === 'membership')) blockers.push('client_required');
-  const [promos, members] = extra as [PromoRow[], { id: string; name_id: string; name_en: string; terms: string }[]];
+  const [promos, members, frozen] = extra as [PromoRow[], { id: string; name_id: string; name_en: string; terms: string }[], unknown[]];
+  // The new period starts after the current one, whose end is unknown while it is frozen.
+  if (frozen.length && added.some((l) => l.kind === 'membership')) blockers.push('membership_frozen');
 
   const services = lines.filter((l) => l.kind === 'service' && l.mode === 'normal');
   const member = members[0];

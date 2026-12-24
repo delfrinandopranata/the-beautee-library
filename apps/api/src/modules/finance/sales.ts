@@ -437,7 +437,12 @@ export function saleRoutes(app: App): void {
       return {
         secret: true,
         body: result,
-        write: parts,
+        write: [
+          ...(cart.lines.some((l) => l.kind === 'membership')
+            ? [guard('membership_frozen', sql`NOT EXISTS (SELECT 1 FROM memberships WHERE client_id = ${inv.client_id} AND state = 'frozen')`)]
+            : []),
+          ...parts,
+        ],
         events,
         audit: { action: 'invoice.issue', target: inv.id, branchId: inv.branch_id, detail: { total: body.total, discount: q.sale.discount } },
       };
