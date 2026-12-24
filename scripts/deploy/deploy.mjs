@@ -1,0 +1,106 @@
+// Usage: node scripts/deploy/deploy.mjs <preview|production> [--rehearse]
+// --rehearse does everything that needs no Cloudflare account.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { inspect, parseJsonc, readDeployOutput } from './config.mjs';
+
+const root = resolve(import.meta.dirname, '../..');
+const args = process.argv.slice(2);
+const rehearse = args.includes('--rehearse');
+const target = args.find((a) => !a.startsWith('--'));
+const scratch = mkdtempSync(join(tmpdir(), 'beautee-deploy-'));
+const outputFile = join(scratch, 'wrangler.ndjson');
+process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
+
+function stop(message) {
+  console.error(`\nStopped: ${message}`);
+  process.exit(1);
+}
+
+function run(command, commandArgs, { capture = false, env = {} } = {}) {
+  console.log(`\n> ${command} ${commandArgs.join(' ')}`);
+  const result = spawnSync(command, commandArgs, {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', ...env },
+    stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+  });
+  if (result.error) stop(result.error.message);
+  if (result.status !== 0) stop(`"${command} ${commandArgs.join(' ')}" failed.`);
+  return result.stdout ?? '';
+}
+
+const wrangler = (wranglerArgs, options) =>
+  run('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', ...wranglerArgs], options);
+
+async function smoke(url) {
+  const checks = [
+    ['/', (res, body) => res.ok && body.includes('<html')],
+    ['/v1/health', (res) => res.ok && (res.headers.get('content-type') ?? '').includes('json')],
+  ];
+  for (const [path, passes] of checks) {
+    let last = 'no answer';
+    let passed = false;
+    // A new address can take a short while to answer everywhere.
+    for (let attempt = 0; attempt < 6 && !passed; attempt++) {
+      if (attempt) await new Promise((done) => setTimeout(done, 5000));
+      try {
+        const res = await fetch(new URL(path, url), { signal: AbortSignal.timeout(10_000) });
+        passed = passes(res, await res.text());
+        last = `HTTP ${res.status}`;
+      } catch (error) {
+        last = error.message;
+      }
+    }
+    if (!passed) return `${path} did not pass (${last}).`;
+    console.log(`Smoke check passed: ${path}`);
+  }
+  return null;
+}
+
+const config = parseJsonc(readFileSync(join(root, 'apps/api/wrangler.jsonc'), 'utf8'));
+const { problems, pending } = inspect(config, target);
+if (problems.length) stop(problems.join('\n'));
+for (const item of pending) console.warn(`Not set up yet: ${item}`);
+if (pending.length && !rehearse) stop('finish the account setup in scripts/deploy/README.md first.');
+
+const sha = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
+if (!rehearse && run('git', ['status', '--porcelain'], { capture: true }).trim()) {
+  stop('the working tree has uncommitted changes, so the release could not be traced to a commit.');
+}
+
+// With placeholder ids the application guard has nothing real to compare.
+if (!pending.length) run('pnpm', ['guard:env', target]);
+run('pnpm', ['build']);
+wrangler(['d1', 'migrations', 'apply', 'DB', '--local', '--env', target, '--persist-to', join(scratch, 'd1')], {
+  env: { CI: 'true' },
+});
+wrangler(['deploy', '--dry-run', '--env', target, '--outdir', join(scratch, 'bundle')]);
+
+if (rehearse) {
+  console.log(`\nRehearsal passed for ${target} at ${sha}. Nothing was deployed.`);
+  process.exit(0);
+}
+
+const secrets = wrangler(['secret', 'list', '--env', target, '--format', 'json'], { capture: true });
+if (!/"name":\s*"SESSION_PEPPER"/.test(secrets)) {
+  stop(`SESSION_PEPPER is not set for ${target}. See scripts/deploy/README.md.`);
+}
+
+console.log('\nRecovery point before the migrations:');
+wrangler(['d1', 'time-travel', 'info', 'DB', '--env', target]);
+wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--env', target], { env: { CI: 'true' } });
+wrangler(['deploy', '--env', target, '--message', sha], { env: { WRANGLER_OUTPUT_FILE_PATH: outputFile } });
+
+const deployed = readDeployOutput(readFileSync(outputFile, 'utf8'));
+const url = process.env.SMOKE_URL || deployed.url;
+if (!url) stop('deployed, but no address was found to check. Set SMOKE_URL and check it by hand.');
+const failure = await smoke(url);
+if (failure) {
+  stop(`${failure}\nThe new version is live. To return to the previous code, run:\n` +
+    `  pnpm --filter ./apps/api exec wrangler rollback --env ${target}\n` +
+    'This leaves the database as it is. Do not restore an older database over live sales.');
+}
+console.log(`\nDeployed ${sha} to ${target} at ${url} (version ${deployed.version ?? 'unknown'}).`);
