@@ -70,6 +70,11 @@ test('creates the pepper once and never replaces it', () => {
   assert.deepEqual(planSecrets(null, token, pepper).upload, { SESSION_PEPPER: 'new', SETUP_TOKEN: token });
   assert.deepEqual(planSecrets(['SESSION_PEPPER', 'SETUP_TOKEN'], undefined, pepper).upload, {});
   assert.deepEqual(planSecrets(['SESSION_PEPPER'], token, pepper).upload, { SETUP_TOKEN: token });
+  // An operator's own pepper counts on the first deploy only.
+  const own = 'p'.repeat(43);
+  assert.equal(planSecrets(null, token, pepper, own).upload.SESSION_PEPPER, own);
+  assert.deepEqual(planSecrets(['SESSION_PEPPER', 'SETUP_TOKEN'], undefined, pepper, own).upload, {});
+  assert.match(planSecrets(null, token, pepper, 'short').problem, /32 characters/);
   assert.match(planSecrets(null, undefined, pepper).problem, /not set/);
   assert.match(planSecrets(null, 'short', pepper).problem, /20 characters/);
 });

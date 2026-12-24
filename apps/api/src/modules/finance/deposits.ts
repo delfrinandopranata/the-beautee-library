@@ -6,7 +6,7 @@ import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, money, obj, read, required, write } from '../../core/router.ts';
 import { confirmWrites } from '../engine.ts';
-import { depositHeld, getVisit, type VisitRow, visitEvent } from '../visits.ts';
+import { depositHeld, getVisit, heldGuard, type VisitRow, visitEvent } from '../visits.ts';
 import { depositEvents } from './collect.ts';
 import { branchParams, itemParams, needAny, outlet, reference } from './common.ts';
 import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites } from './ledger.ts';
@@ -102,6 +102,7 @@ export function depositRoutes(app: App): void {
           ...how,
           // Nothing may change between the check above and the commit: a hold that ran out meanwhile fails here.
           guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${v.version}`),
+          heldGuard(v.id, held),
           ...(target === 'hold' ? [guard('hold_ended', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'held' AND hold_expires > unixepoch())`)] : []),
           insert('tenders', {
             id: tenderId,
@@ -157,6 +158,7 @@ export function depositRoutes(app: App): void {
           guard('stale_version', sql`(SELECT version FROM tenders WHERE id = ${t.id} AND state = 'unmatched') = ${t.version}`),
           guard('refund_pending', sql`NOT EXISTS (SELECT 1 FROM refunds WHERE tender_id = ${t.id} AND state <> 'failed')`),
           guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${v.version}`),
+          heldGuard(v.id, held),
           sql`UPDATE tenders SET state = 'verified', visit_id = ${v.id}, version = version + 1 WHERE id = ${t.id}`,
           ...depositEvents(ctx, v.id, [{ tenderId: t.id, kind: 'verified', amount: t.amount }]),
           ...(confirms ? confirmWrites(ctx, v.id, v.version) : []),
@@ -192,13 +194,7 @@ export function depositRoutes(app: App): void {
       if (held <= 0) throw conflict('nothing_held');
       return {
         body: { amount: held },
-        write: [
-          guard(
-            'stale_version',
-            sql`(SELECT COALESCE(SUM(CASE WHEN kind = 'verified' THEN amount WHEN kind IN ('applied','released','withheld','disputed') THEN -amount ELSE 0 END), 0) FROM deposit_events WHERE visit_id = ${v.id}) = ${held}`,
-          ),
-          ...depositEvents(ctx, v.id, [{ tenderId: null, kind: 'released', amount: held }]),
-        ],
+        write: [heldGuard(v.id, held), ...depositEvents(ctx, v.id, [{ tenderId: null, kind: 'released', amount: held }])],
         audit: { action: 'deposit.release', target: v.id, branchId: params.branchId, detail: { amount: held } },
       };
     },
@@ -221,6 +217,16 @@ export function depositRoutes(app: App): void {
         body: { decision: body.decision, amount },
         write: [
           guard('already_decided', sql`NOT EXISTS (SELECT 1 FROM deposit_reviews WHERE visit_id = ${v.id})`),
+          // After a lost dispute the money is gone, so there is nothing left to keep.
+          ...(body.decision === 'keep'
+            ? [
+                guard(
+                  'nothing_held',
+                  sql`(SELECT COALESCE(SUM(t.amount - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state <> 'failed')), 0)
+                    FROM tenders t WHERE t.visit_id = ${v.id} AND t.purpose = 'deposit' AND t.state IN ('verified','disputed')) >= ${amount}`,
+                ),
+              ]
+            : []),
           insert('deposit_reviews', { visit_id: v.id, branch_id: params.branchId, amount, decision: body.decision, reason: body.reason, actor: actor.id, at: ctx.now }),
           ...(body.decision === 'keep'
             ? journalWrites(ctx, {

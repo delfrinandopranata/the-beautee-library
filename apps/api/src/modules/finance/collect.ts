@@ -153,7 +153,11 @@ export async function activateWrites(
     } else if (l.kind === 'gift') {
       const { code, hash, hint } = await newGiftCode();
       const accountId = newId('crd');
-      gifts.push({ lineId: l.id, accountId, code, amount: l.earned });
+      // Part payments may have been given back already. The entry below works it out again as it commits.
+      const back = sql`(SELECT COALESCE(SUM(json_extract(x.value, '$.amount')), 0) FROM refunds r, json_each(r.lines) x
+        WHERE r.invoice_id = ${inv.id} AND r.state = 'succeeded' AND json_extract(x.value, '$.lineId') = ${l.id})`;
+      const amount = l.earned - ((await ctx.db.one<{ n: number }>({ sql: `SELECT ${back.sql} AS n`, args: back.args }))?.n ?? 0);
+      gifts.push({ lineId: l.id, accountId, code, amount });
       write.push(
         insert('credit_accounts', {
           id: accountId,
@@ -165,7 +169,10 @@ export async function activateWrites(
           created_by: ctx.actor.id,
           invoice_line_id: l.id,
         }),
-        insert('credit_entries', { id: newId('cre'), account_id: accountId, amount: l.earned, source: `issue:${l.id}`, at: ctx.now }),
+        {
+          sql: `INSERT INTO credit_entries (id, account_id, amount, source, at) SELECT ?, ?, n, ?, ? FROM (SELECT ? - ${back.sql} AS n) WHERE n > 0`,
+          args: [newId('cre'), accountId, `issue:${l.id}`, ctx.now, l.earned, ...back.args],
+        },
       );
     }
   }

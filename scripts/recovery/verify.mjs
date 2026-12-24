@@ -65,8 +65,44 @@ export function refuses(db, sql, reason) {
   }
 }
 
-/** Compares a restored database with its source. Every entry of `checks` has the name used on the System page. */
-export function verify(source, restored, scratch) {
+const ids = (db, sql) =>
+  db
+    .prepare(sql)
+    .all()
+    .map((r) => String(r.id));
+
+/** Records that contradict each other, under the check they belong to. Ids only, so a report never shows a client. */
+export const contradictions = (db) => ({
+  bookings: ids(
+    db,
+    "SELECT v.id FROM visits v WHERE v.state IN ('confirmed','arrived','in_service') AND v.ends > unixepoch() AND NOT EXISTS (SELECT 1 FROM claims c WHERE c.visit_id = v.id)",
+  ),
+  claims: ids(
+    db,
+    `WITH active AS (SELECT c.* FROM claims c JOIN visits v ON v.id = c.visit_id
+        WHERE v.state IN ('confirmed','arrived','in_service') OR (v.state = 'held' AND v.hold_expires > unixepoch()))
+      SELECT a.id FROM active a JOIN active b ON b.resource_id = a.resource_id AND b.id > a.id AND a.starts < b.ends AND b.starts < a.ends`,
+  ),
+  deposits: ids(
+    db,
+    `SELECT b.id FROM branches b WHERE
+      (SELECT COALESCE(SUM(e.credit - e.debit),0) FROM entries e JOIN journals j ON j.id = e.journal_id WHERE e.account = '2100' AND j.posted = 1 AND j.branch_id = b.id)
+      < (SELECT COALESCE(SUM(CASE WHEN d.kind = 'verified' THEN d.amount WHEN d.kind IN ('applied','released','withheld','disputed') THEN -d.amount ELSE 0 END),0)
+          FROM deposit_events d JOIN visits v ON v.id = d.visit_id WHERE v.branch_id = b.id)`,
+  ),
+  journals: ids(
+    db,
+    'SELECT j.id FROM journals j LEFT JOIN entries e ON e.journal_id = j.id WHERE j.posted = 1 GROUP BY j.id HAVING COUNT(e.seq) < 2 OR SUM(e.debit) <> SUM(e.credit)',
+  ),
+  // Without an active owner nobody can open the restored app to everyone else.
+  relations: ids(db, "SELECT 'no_owner' AS id WHERE NOT EXISTS (SELECT 1 FROM users u JOIN grants g ON g.user_id = u.id WHERE g.role = 'owner' AND u.status = 'active')"),
+});
+
+/**
+ * Compares a restored database with its source. Every entry of `checks` has the name used on the System page.
+ * The generated salon has to hold one of everything. A `real` one may not have a deposit or a refusal yet.
+ */
+export function verify(source, restored, scratch, { real = false } = {}) {
   const [a, b] = [contents(source), contents(restored)];
   const same = (...names) => names.every((n) => a[n]?.hash === b[n]?.hash && a[n] !== undefined);
   const [x, y] = [figures(source), figures(restored)];
@@ -85,16 +121,25 @@ export function verify(source, restored, scratch) {
     consentHistory: refuses(scratch, 'DELETE FROM consents', 'consent_immutable'),
     postedBooks: refuses(scratch, 'UPDATE entries SET debit = debit + 1 WHERE debit > 0', 'journal_immutable'),
   };
+  // A forbidden change can only be tried on a record that exists.
+  if (real) {
+    if (one(scratch, "SELECT COUNT(*) FROM claims c JOIN visits v ON v.id = c.visit_id WHERE v.state = 'confirmed'") === 0) delete guards.doubleBooking;
+    if (one(scratch, 'SELECT COUNT(*) FROM consents') === 0) delete guards.consentHistory;
+    if (one(scratch, 'SELECT COUNT(*) FROM entries') === 0) delete guards.postedBooks;
+  }
+  const wrong = contradictions(restored);
+  const has = (n) => real || n > 0;
   return {
     checks: {
-      bookings: x.visits > 0 && same('visits', 'visit_items'),
-      claims: x.activeClaims > 0 && same('claims'),
-      consents: x.consentsGiven > 0 && x.consentsRefused > 0 && same('consents'),
-      deposits: x.openDeposits > 0 && same('tenders', 'deposit_events') && x.openDepositRupiah === y.openDepositRupiah,
-      journals: x.postedJournals > 0 && same('journals', 'entries') && unbalanced === 0 && y.debit === y.credit,
-      relations: broken === 0 && !damaged,
+      bookings: has(x.visits) && same('visits', 'visit_items') && wrong.bookings.length === 0,
+      claims: has(x.activeClaims) && same('claims') && wrong.claims.length === 0,
+      consents: has(x.consentsGiven) && has(x.consentsRefused) && same('consents'),
+      deposits: has(x.openDeposits) && same('tenders', 'deposit_events') && x.openDepositRupiah === y.openDepositRupiah && wrong.deposits.length === 0,
+      journals: has(x.postedJournals) && same('journals', 'entries') && unbalanced === 0 && y.debit === y.credit && wrong.journals.length === 0,
+      relations: broken === 0 && !damaged && wrong.relations.length === 0,
       protections: missing.length === 0 && Object.values(guards).every(Boolean),
     },
+    wrong,
     source: x,
     restored: y,
     tables: Object.keys(a).length,

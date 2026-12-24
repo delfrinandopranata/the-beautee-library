@@ -4,6 +4,7 @@ import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, lazy, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
+import { notExpensed } from '../finance/expenses.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { type Move, moveWrites } from './stock.ts';
@@ -231,7 +232,7 @@ export function purchaseRoutes(app: App): void {
       return {
         body: { version: body.version + 1 },
         write: [
-          guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id} AND state = 'draft') = ${body.version}`),
+          guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id} AND state = 'draft' AND created_by = ${o.created_by}) = ${body.version}`),
           sql`UPDATE purchase_orders SET state = 'approved', approved_by = ${actor.userId}, approved_at = ${ctx.now}, version = version + 1 WHERE id = ${o.id}`,
         ],
         audit: { action: 'order.approve', target: o.id, branchId: params.branchId, detail: { total: o.total } },
@@ -324,6 +325,7 @@ export function purchaseRoutes(app: App): void {
         status: 201,
         body: { id: receiptId, state: complete ? 'received' : 'partial', version: body.version + 1 },
         write: [
+          notExpensed(ctx, params.branchId, o.supplier_id, { reference: body.invoiceReference.toUpperCase(), total }),
           guard('receipt_exists', sql`NOT EXISTS (SELECT 1 FROM receipts WHERE order_id = ${o.id} AND reference = ${body.reference})`),
           guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id} AND state IN ('approved','partial')) = ${body.version}`),
           insert('receipts', {

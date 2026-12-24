@@ -77,7 +77,7 @@ describe('TBL-069 ledger', () => {
     const matches = await Promise.all([1, 2].map(() => w.finance.post(url(w, `settlements/${first.body.id}/bank`), match)));
     expect(matches.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(await balance(w, '1010')).toBe(bank + 119_160);
-    expect(await balance(w, '1100')).toBe(clearing - 120_000 - 700);
+    expect(await balance(w, '1100')).toBe(clearing - 120_000);
     const [open] = ok(await w.finance.get(url(w, 'settlements'))).exceptions.filter((e: any) => e.reference === 'QR-404');
     ok(await w.finance.post(url(w, `settlement-lines/${open.id}/resolve`), { tenderId: null, note: 'Milik outlet lain' }));
     expect(await booksBalance()).toBe(true);

@@ -4,7 +4,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, insertMany, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, localDate, money, obj, read, required, write } from '../../core/router.ts';
-import { branchParams, cleanReference, itemParams, outlet, reference } from './common.ts';
+import { branchParams, cleanReference, itemParams, outlet, periodGuard, reference } from './common.ts';
 import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites } from './ledger.ts';
 
 const PER_PAGE = 50;
@@ -61,19 +61,30 @@ export function settlementRoutes(app: App): void {
       const tenders = await ctx.db.all<{ id: string; reference: string; amount: number; taken: number }>(sql`
         SELECT t.id, t.reference, t.amount, EXISTS (SELECT 1 FROM settlement_lines l WHERE l.tender_id = t.id) AS taken FROM tenders t
         WHERE t.branch_id = ${params.branchId} AND t.channel = ${body.method} AND t.state IN ('verified','unmatched','disputed') AND t.reference IN (SELECT value FROM json_each(${JSON.stringify(lines.map((l) => l.reference))}))`);
+      // The same payment on another statement was counted there, whatever the statement or provider is called.
+      const seen = await ctx.db.all<{ reference: string; gross: number }>(sql`
+        SELECT l.reference, l.gross FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id
+        WHERE s.branch_id = ${params.branchId} AND s.method = ${body.method} AND l.reference IN (SELECT value FROM json_each(${JSON.stringify(lines.map((l) => l.reference))}))`);
+      const counted = lines.filter((l) => !seen.some((s) => s.reference === l.reference && s.gross === l.gross));
       const settlementId = newId('stl');
       const rows = lines.map((l) => {
         const t = tenders.find((x) => x.reference === l.reference);
-        const issue = !t ? 'unknown_reference' : t.taken ? 'already_settled' : t.amount !== l.gross ? 'amount_differs' : '';
+        const issue = !counted.includes(l) ? 'already_settled' : !t ? 'unknown_reference' : t.taken ? 'already_settled' : t.amount !== l.gross ? 'amount_differs' : '';
         return { ...l, tenderId: issue || !t ? null : t.id, issue };
       });
-      const gross = lines.reduce((a, l) => a + l.gross, 0);
-      const fee = lines.reduce((a, l) => a + l.fee, 0);
+      const gross = counted.reduce((a, l) => a + l.gross, 0);
+      const fee = counted.reduce((a, l) => a + l.fee, 0);
       return {
         status: 201,
         body: { id: settlementId, matched: rows.filter((r) => r.tenderId).length, exceptions: rows.filter((r) => r.issue).length, gross, fee, net: gross - fee },
         write: [
+          periodGuard(params.branchId, body.date),
           guard('settlement_imported', sql`NOT EXISTS (SELECT 1 FROM settlements WHERE provider = ${provider} AND statement_id = ${statementId})`),
+          guard(
+            'stale_version',
+            sql`(SELECT COUNT(*) FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id
+              WHERE s.branch_id = ${params.branchId} AND s.method = ${body.method} AND l.reference IN (SELECT value FROM json_each(${JSON.stringify(lines.map((l) => l.reference))}))) = ${seen.length}`,
+          ),
           insert('settlements', {
             id: settlementId,
             branch_id: params.branchId,
@@ -84,6 +95,8 @@ export function settlementRoutes(app: App): void {
             gross,
             fee,
             net: gross - fee,
+            // Nothing new on it, so no money is expected at the bank.
+            bank_matched_at: counted.length ? null : ctx.now,
             created_by: actor.id,
             created_at: ctx.now,
           }),
@@ -125,6 +138,7 @@ export function settlementRoutes(app: App): void {
       return {
         body: { ok: true },
         write: [
+          periodGuard(params.branchId, body.date),
           guard('already_matched', sql`EXISTS (SELECT 1 FROM settlements WHERE id = ${params.id} AND bank_matched_at IS NULL)`),
           guard('reference_used', sql`NOT EXISTS (SELECT 1 FROM settlements WHERE bank_reference = ${ref} AND branch_id = ${params.branchId})`),
           sql`UPDATE settlements SET bank_reference = ${ref}, bank_matched_at = ${ctx.now} WHERE id = ${params.id}`,
@@ -164,7 +178,7 @@ export function settlementRoutes(app: App): void {
             ? [
                 guard(
                   'payment_not_open',
-                  sql`EXISTS (SELECT 1 FROM tenders t WHERE t.id = ${body.tenderId} AND t.branch_id = ${params.branchId} AND t.channel = ${l.method} AND NOT EXISTS (SELECT 1 FROM settlement_lines x WHERE x.tender_id = t.id))`,
+                  sql`EXISTS (SELECT 1 FROM tenders t WHERE t.id = ${body.tenderId} AND t.branch_id = ${params.branchId} AND t.channel = ${l.method} AND t.state IN ('verified','unmatched','disputed') AND NOT EXISTS (SELECT 1 FROM settlement_lines x WHERE x.tender_id = t.id))`,
                 ),
               ]
             : []),

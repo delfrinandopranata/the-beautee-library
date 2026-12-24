@@ -6,7 +6,7 @@ import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { every } from '../../core/jobs.ts';
 import { type App, id, lazy, obj, read, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
-import { auditRead, careScope, careVisit, stillAssigned } from './access.ts';
+import { auditRead, type CareScope, careScope, careVisit, stillAssigned } from './access.ts';
 import { consentGuard, currentConsents, purgeWithdrawn } from './consents.ts';
 import { inspectImage, MAX_IMAGE_BYTES } from './image.ts';
 import { withdrawPhotos } from './portfolio-rules.ts';
@@ -40,7 +40,7 @@ interface PhotoRow {
 const LIVE = "('private','approved','published')";
 
 /** A private photo this person may open right now, checked again on every request. */
-export async function openPhoto(ctx: Ctx, branchId: string, photoId: string): Promise<PhotoRow & { client_id: string }> {
+export async function openPhoto(ctx: Ctx, branchId: string, photoId: string): Promise<PhotoRow & { client_id: string; via: CareScope['via'] }> {
   const row = await ctx.db.one<PhotoRow>({
     // The visit decides whose photo it is, also after a guest visit moved into an account.
     sql: `SELECT p.id, p.branch_id, v.client_id, p.visit_id, p.kind, p.state, p.storage_key, p.content_type FROM photos p JOIN visits v ON v.id = p.visit_id
@@ -48,9 +48,9 @@ export async function openPhoto(ctx: Ctx, branchId: string, photoId: string): Pr
     args: [photoId, branchId],
   });
   if (!row?.client_id) throw notFound();
-  await careScope(ctx, branchId, row.client_id);
+  const { via } = await careScope(ctx, branchId, row.client_id);
   if (!(await currentConsents(ctx, row.client_id)).get('private_photo')?.granted) throw notFound();
-  return { ...row, client_id: row.client_id };
+  return { ...row, client_id: row.client_id, via };
 }
 
 const photoParams = lazy(() => z.object({ branchId: id, id }));
@@ -166,6 +166,8 @@ export function photoRoutes(app: App): void {
     params: photoParams,
     handler: async (ctx, { params }) => {
       const photo = await openPhoto(ctx, params.branchId, params.id);
+      // A grant is for reading. Only the practitioner of a visit may take a photo away.
+      if (photo.via !== 'visit') throw notFound();
       return {
         body: { ok: true },
         write: [withdrawPhotos(sql`id = ${photo.id}`, ctx.now)],

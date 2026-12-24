@@ -1,11 +1,11 @@
 import { addDays } from '@tbl/domain';
 import * as z from 'zod';
-import { need } from '../../core/context.ts';
+import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
-import { branchParams, itemParams, needAny, outlet } from './common.ts';
+import { branchParams, itemParams, needAny, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 
 export function expenseRoutes(app: App): void {
@@ -59,11 +59,11 @@ export function expenseRoutes(app: App): void {
         status: 201,
         body: { id: expenseId },
         write: [
-          stockGuard(params.branchId, body.reference),
-          guard(
-            'expense_repeated',
-            sql`${body.reference} = '' OR NOT EXISTS (SELECT 1 FROM expenses WHERE branch_id = ${params.branchId} AND invoice_reference = ${body.reference} AND lower(supplier) = lower(${body.supplier}) AND state <> 'rejected')`,
-          ),
+          stockGuard(params.branchId, body),
+          guard('expense_repeated', {
+            sql: `? = '' OR NOT EXISTS (SELECT 1 FROM expenses x WHERE x.branch_id = ? AND x.invoice_reference = ? AND lower(x.supplier) = lower(?) AND (x.state = 'submitted' OR (${STANDING})))`,
+            args: [body.reference, params.branchId, body.reference, body.supplier],
+          }),
           insert('expenses', {
             id: expenseId,
             branch_id: params.branchId,
@@ -95,6 +95,7 @@ export function expenseRoutes(app: App): void {
       const x = await ctx.db.one<{
         date: string;
         account: string;
+        supplier: string;
         amount: number;
         paid_from: string;
         invoice_reference: string;
@@ -109,7 +110,9 @@ export function expenseRoutes(app: App): void {
         body: { state: body.approve ? 'approved' : 'rejected' },
         write: [
           guard('stale_version', sql`(SELECT version FROM expenses WHERE id = ${params.id} AND state = 'submitted') = ${body.version}`),
-          ...(body.approve ? [stockGuard(params.branchId, x.invoice_reference)] : []),
+          ...(body.approve
+            ? [stockGuard(params.branchId, { reference: x.invoice_reference, supplier: x.supplier, amount: x.amount, date: x.date }), periodGuard(params.branchId, x.date)]
+            : []),
           sql`UPDATE expenses SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.id}, version = version + 1 WHERE id = ${params.id}`,
           ...(body.approve
             ? journalWrites(ctx, {
@@ -130,10 +133,31 @@ export function expenseRoutes(app: App): void {
   });
 }
 
-/** A supplier invoice that was received as stock is already on the books as inventory. */
-function stockGuard(branchId: string, reference: string) {
-  return guard(
-    'expense_is_stock',
-    sql`${reference} = '' OR NOT EXISTS (SELECT 1 FROM receipts WHERE branch_id = ${branchId} AND invoice_reference <> '' AND upper(trim(invoice_reference)) = ${reference})`,
-  );
+/** An approved expense that was not undone in the books afterwards. */
+const STANDING = `x.state = 'approved' AND NOT EXISTS (SELECT 1 FROM journals j JOIN journals u ON u.source_type = 'reversal' AND u.source_id = j.id WHERE j.source_type = 'expense' AND j.source_id = x.id)`;
+
+/**
+ * An expense and a delivery are the same purchase when they carry the same invoice number. When either
+ * has none, the same supplier and amount within three months counts as the same purchase too.
+ */
+const SAME = `((r.invoice_reference <> '' AND upper(trim(r.invoice_reference)) = x.invoice_reference)
+  OR ((trim(r.invoice_reference) = '' OR x.invoice_reference = '') AND x.supplier <> '' AND lower(trim(x.supplier)) = lower(trim(r.supplier)) AND x.amount = r.total
+    AND abs(r.at - unixepoch(x.date)) < 90 * 86400))`;
+
+/** A purchase that was received as stock is already on the books as inventory. */
+function stockGuard(branchId: string, x: { reference: string; supplier: string; amount: number; date: string }) {
+  return guard('expense_is_stock', {
+    sql: `NOT EXISTS (SELECT 1 FROM (SELECT c.invoice_reference, c.total, c.at, s.name AS supplier FROM receipts c JOIN purchase_orders o ON o.id = c.order_id JOIN suppliers s ON s.id = o.supplier_id WHERE c.branch_id = ?) r
+      JOIN (SELECT ? AS invoice_reference, ? AS supplier, ? AS amount, ? AS date) x ON ${SAME})`,
+    args: [branchId, x.reference, x.supplier, x.amount, x.date],
+  });
+}
+
+/** The other way round: a delivery of something that is already on the books as an expense. */
+export function notExpensed(ctx: Ctx, branchId: string, supplierId: string, r: { reference: string; total: number }) {
+  return guard('stock_is_expense', {
+    sql: `NOT EXISTS (SELECT 1 FROM (SELECT ? AS invoice_reference, ? AS total, ? AS at, (SELECT name FROM suppliers WHERE id = ?) AS supplier) r
+      JOIN expenses x ON x.branch_id = ? AND ${STANDING} AND ${SAME})`,
+    args: [r.reference, r.total, ctx.now, supplierId, branchId],
+  });
 }

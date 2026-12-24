@@ -10,6 +10,9 @@ import { compose, DAY } from '../crm/shared.ts';
 const BATCH = 100;
 
 const notHeld = (client: string) => `NOT EXISTS (SELECT 1 FROM legal_holds h WHERE h.client_id = ${client} AND h.released_at IS NULL)`;
+/** Answers, notes and photos of a visit that is under way or still to come are in use, whatever their age. */
+const visitOver = (visit: string) =>
+  `NOT EXISTS (SELECT 1 FROM visits v WHERE v.id = ${visit} AND v.state IN ('confirmed','arrived','in_service') AND v.ends > unixepoch() - 7 * 86400)`;
 /** Tables that may point at a visit and are worth keeping. A hold with any of them is left alone. */
 const TIED = [
   'consents',
@@ -53,6 +56,15 @@ export const RULES: Record<string, Rule> = {
   },
   notifications: { table: 'notifications', key: 'id', due: 'created_at < ?', apply: remove('notifications') },
   guest_links: { table: 'guest_links', key: 'id', due: 'MIN(expires_at, COALESCE(revoked_at, expires_at)) < ?', apply: remove('guest_links') },
+  // An invitation or reset link that ended keeps the email address it was made for.
+  invites: { table: 'invites', key: 'id', due: 'MIN(expires_at, COALESCE(used_at, revoked_at, expires_at)) < ?', apply: remove('invites') },
+  // A name and phone taken at the door that never became a visit.
+  queue_tickets: {
+    table: 'queue_tickets',
+    key: 'id',
+    due: "created_at < ? AND visit_id IS NULL AND (state IN ('served','left') OR created_at < unixepoch() - 2 * 86400)",
+    apply: remove('queue_tickets'),
+  },
   expired_holds: {
     table: 'visits',
     key: 'id',
@@ -62,20 +74,20 @@ export const RULES: Record<string, Rule> = {
   intakes: {
     table: 'intakes',
     key: 'id',
-    due: `submitted_at < ? AND answers <> '{}' AND ${notHeld('intakes.client_id')}`,
-    apply: (ids) => [inIds("UPDATE intakes SET answers = '{}', review_note = ''", 'id', ids)],
+    due: `submitted_at < ? AND answers <> '{}' AND ${notHeld('intakes.client_id')} AND ${visitOver('intakes.visit_id')}`,
+    apply: (ids) => [inIds("UPDATE intakes SET answers = '{}', flagged = '[]', review_note = ''", 'id', ids)],
   },
   care_notes: {
     table: 'care_notes',
     key: 'id',
-    due: `at < ? AND body <> '[redacted]' AND ${notHeld('care_notes.client_id')}`,
+    due: `at < ? AND body <> '[redacted]' AND ${notHeld('care_notes.client_id')} AND ${visitOver('care_notes.visit_id')}`,
     apply: (ids) => [inIds("UPDATE care_notes SET body = '[redacted]', reason = ''", 'id', ids)],
   },
   // Closing access is enough here. The photo sweep deletes the files right after.
   photos: {
     table: 'photos',
     key: 'id',
-    due: `created_at < ? AND kind IN ('before','after','reference') AND state NOT IN ('withdrawn','deleted') AND ${notHeld('COALESCE(photos.client_id, (SELECT client_id FROM visits WHERE id = photos.visit_id))')}`,
+    due: `created_at < ? AND kind IN ('before','after','reference') AND state NOT IN ('withdrawn','deleted') AND ${notHeld('photos.client_id')} AND ${notHeld('(SELECT client_id FROM visits WHERE id = photos.visit_id)')} AND ${visitOver('photos.visit_id')}`,
     apply: (ids) => [inIds("UPDATE photos SET state = 'withdrawn', removed_at = unixepoch()", 'id', ids)],
   },
 };

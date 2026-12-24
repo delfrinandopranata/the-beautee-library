@@ -266,6 +266,7 @@ export function clientRoutes(app: App): void {
         body: { ok: true },
         write: [
           guard('not_found', sql`EXISTS (SELECT 1 FROM client_notes WHERE id = ${params.id} AND branch_id = ${params.branchId})`),
+          guard('legal_hold', sql`NOT EXISTS (SELECT 1 FROM legal_holds h JOIN client_notes n ON n.client_id = h.client_id WHERE n.id = ${params.id} AND h.released_at IS NULL)`),
           sql`DELETE FROM client_notes WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
         ],
         audit: { action: 'client.note_removed', target: params.id, branchId: params.branchId },

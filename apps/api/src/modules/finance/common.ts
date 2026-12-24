@@ -1,7 +1,7 @@
 import { toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, can } from '../../core/context.ts';
-import { type SqlValue, type Statement, sql } from '../../core/db.ts';
+import { type Guard, guard, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { forbidden, invalid } from '../../core/errors.ts';
 import type { Permission } from '../../core/permissions.ts';
 import { id, lazy } from '../../core/router.ts';
@@ -14,6 +14,10 @@ export const itemParams = lazy(() => z.object({ branchId: id, id }));
 export function needAny(ctx: Ctx, permissions: readonly Permission[], branchId: string): void {
   if (!permissions.some((p) => can(ctx, p, branchId))) throw forbidden();
 }
+
+/** Totals of a closed month carry forward, so nothing may be posted into it or any earlier month. */
+export const periodGuard = (branchId: string, date: string): Guard =>
+  guard('period_closed', sql`NOT EXISTS (SELECT 1 FROM periods WHERE branch_id = ${branchId} AND state = 'closed' AND month >= ${date.slice(0, 7)})`);
 
 export const today = (ctx: Ctx, b: Pick<BranchRow, 'time_zone'>) => toLocal(ctx.now, b.time_zone).date;
 
