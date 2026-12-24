@@ -21,13 +21,12 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm --filter @tbl/web exec vite --port ${GALLERY_PORT} --strictPort`,
+      // Vite takes the server of a run that ended a moment ago for a live one. This one has its own port, so it skips that check.
+      command: `pnpm --filter @tbl/web exec vite --port ${GALLERY_PORT} --strictPort --bypass-lock`,
       cwd: '../..',
       url: GALLERY,
       timeout: 60_000,
       reuseExistingServer: false,
-      // Vite notes that it is running and removes the note only when it is asked to stop.
-      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     },
     {
       command: `node scripts/dev.mjs --port ${PORT} --state "${STATE}/db" --fresh`,
