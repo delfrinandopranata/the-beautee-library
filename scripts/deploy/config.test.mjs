@@ -54,10 +54,7 @@ test('rejects metered services at either level and ignores empty ones', () => {
 });
 
 test('parses comments and trailing commas without touching strings', () => {
-  assert.deepEqual(
-    parseJsonc('{ // note\n "u": "https://a.b/*x*/", /* c, */ "l": [1, 2,], "q": "a\\"//b,]", }'),
-    { u: 'https://a.b/*x*/', l: [1, 2], q: 'a"//b,]' },
-  );
+  assert.deepEqual(parseJsonc('{ // note\n "u": "https://a.b/*x*/", /* c, */ "l": [1, 2,], "q": "a\\"//b,]", }'), { u: 'https://a.b/*x*/', l: [1, 2], q: 'a"//b,]' });
 });
 
 test('finds the deployed address', () => {

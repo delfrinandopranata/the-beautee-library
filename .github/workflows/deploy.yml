@@ -1,10 +1,12 @@
 name: Deploy
 
-# Every change on main goes to preview. Production is started by hand.
+# Every change on main goes to preview, and so does the first build's branch
+# until it is merged. Remove that branch from the list afterwards.
+# Production is started by hand.
 # Credentials live in the GitHub environment, so pull requests never read them.
 on:
   push:
-    branches: [main]
+    branches: [main, feat/project-thread-o1yhbb]
   workflow_dispatch:
     inputs:
       environment:

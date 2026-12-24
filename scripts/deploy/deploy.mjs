@@ -33,16 +33,18 @@ function run(command, commandArgs, { capture = false, env = {} } = {}) {
   return result.stdout ?? '';
 }
 
-const wrangler = (wranglerArgs, options) =>
-  run('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', ...wranglerArgs], options);
+const wrangler = (wranglerArgs, options) => run('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', ...wranglerArgs], options);
 
 async function smoke(url, release) {
   const checks = [
     ['/', (res, body) => res.ok && body.includes('<html')],
-    ['/v1/health', (res, body) => {
-      const health = JSON.parse(body);
-      return res.ok && health.ok === true && health.environment === target && health.release === release;
-    }],
+    [
+      '/v1/health',
+      (res, body) => {
+        const health = JSON.parse(body);
+        return res.ok && health.ok === true && health.environment === target && health.release === release;
+      },
+    ],
   ];
   for (const [path, passes] of checks) {
     let last = 'no answer';
@@ -88,11 +90,11 @@ if (rehearse) {
   process.exit(0);
 }
 
-const listed = spawnSync(
-  'pnpm',
-  ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', '--env', target, '--format', 'json'],
-  { cwd: root, encoding: 'utf8', env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } },
-);
+const listed = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', '--env', target, '--format', 'json'], {
+  cwd: root,
+  encoding: 'utf8',
+  env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' },
+});
 let existing;
 try {
   existing = readSecretList(listed);
@@ -116,8 +118,10 @@ const url = process.env.SMOKE_URL || deployed.url;
 if (!url) stop('deployed, but no address was found to check. Set SMOKE_URL and check it by hand.');
 const failure = await smoke(url, sha);
 if (failure) {
-  stop(`${failure}\nThe new version is live. To return to the previous code, run:\n` +
-    `  pnpm --filter ./apps/api exec wrangler rollback --env ${target}\n` +
-    'This leaves the database as it is. Do not restore an older database over live sales.');
+  stop(
+    `${failure}\nThe new version is live. To return to the previous code, run:\n` +
+      `  pnpm --filter ./apps/api exec wrangler rollback --env ${target}\n` +
+      'This leaves the database as it is. Do not restore an older database over live sales.',
+  );
 }
 console.log(`\nDeployed ${sha} to ${target} at ${url} (version ${deployed.version ?? 'unknown'}).`);

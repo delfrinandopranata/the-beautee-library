@@ -7,8 +7,19 @@ const REPEATED = /^([0-9a-f])\1*$/i;
 
 // Services that can bill, or that the operating plan keeps off.
 const METERED = [
-  'ai', 'browser', 'containers', 'dispatch_namespaces', 'hyperdrive', 'images',
-  'logpush', 'pipelines', 'queues', 'r2_buckets', 'send_email', 'vectorize', 'workflows',
+  'ai',
+  'browser',
+  'containers',
+  'dispatch_namespaces',
+  'hyperdrive',
+  'images',
+  'logpush',
+  'pipelines',
+  'queues',
+  'r2_buckets',
+  'send_email',
+  'vectorize',
+  'workflows',
 ];
 
 /** Parses JSON with comments and trailing commas, leaving string contents alone. */
@@ -43,10 +54,7 @@ export function isRealDatabaseId(id) {
 }
 
 const databases = (section) => section?.d1_databases ?? [];
-const isUsed = (value) =>
-  Array.isArray(value) ? value.length > 0
-    : value && typeof value === 'object' ? Object.values(value).some(isUsed)
-      : Boolean(value);
+const isUsed = (value) => (Array.isArray(value) ? value.length > 0 : value && typeof value === 'object' ? Object.values(value).some(isUsed) : Boolean(value));
 
 /**
  * Returns what stops a deploy. `problems` always stop it. `pending` lists account
@@ -94,7 +102,11 @@ export function inspect(config, target) {
 
 /** Reads the deployed address and version from Wrangler's machine-readable output. */
 export function readDeployOutput(ndjson) {
-  const entry = ndjson.split('\n').filter(Boolean).map((line) => JSON.parse(line)).find((e) => e.type === 'deploy');
+  const entry = ndjson
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .find((e) => e.type === 'deploy');
   const target = entry?.targets?.find((t) => /^(https:\/\/)?[a-z0-9.-]+$/i.test(t));
   return {
     version: entry?.version_id,
