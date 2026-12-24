@@ -4,6 +4,7 @@ import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
+import { log } from '../../core/log.ts';
 import { type App, id, money, obj, read, required, write } from '../../core/router.ts';
 import { confirmWrites } from '../engine.ts';
 import { closeClaim, depositClaim, depositHeld, getVisit, heldGuard, type VisitRow, visitEvent } from '../visits.ts';
@@ -145,6 +146,7 @@ export function depositRoutes(app: App): void {
         ],
         events,
         audit: { action: 'deposit.verify', target: v.id, branchId: params.branchId, detail: { tenderId, amount: body.amount, outcome } },
+        ...(outcome === 'review' ? { after: () => log('warn', 'deposit_late', { requestId: ctx.requestId, tenderId, visitId: v.id }) } : {}),
       };
     },
   });
