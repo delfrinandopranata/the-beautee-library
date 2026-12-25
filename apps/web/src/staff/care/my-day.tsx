@@ -167,14 +167,14 @@ function Row({ visit: v, zone }: { visit: DayVisit; zone: string }) {
   return (
     <li>
       <Link to={`/team/care/${v.id}`} className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-secondary">
-        <span className="tabular w-28 shrink-0 whitespace-nowrap font-bold">
+        <span className="tabular sm:w-28 shrink-0 whitespace-nowrap font-bold">
           {time(v.starts, zone)}–{time(v.ends, zone)}
         </span>
-        <span className="min-w-0 flex-1 basis-40">
+        <span className="min-w-0 flex-1 basis-40 max-sm:order-last max-sm:basis-full">
           <span className="block font-bold">{v.client ?? t('care.no_name')}</span>
           <span className="block text-muted-foreground">{v.services.map(pick).join(', ')}</span>
         </span>
-        <span className="flex flex-wrap gap-2">
+        <span className="flex flex-wrap gap-2 max-sm:ml-auto max-sm:justify-end">
           <Readiness visit={v} />
           <StateBadge state={v.state} />
         </span>

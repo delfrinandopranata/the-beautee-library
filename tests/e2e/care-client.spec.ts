@@ -15,7 +15,7 @@ import {
   type Visit,
   work,
 } from './care-scene.ts';
-import { expect, test } from './fixtures.ts';
+import { expect, expectUncovered, test } from './fixtures.ts';
 import { PASSWORD } from './salon.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -115,6 +115,12 @@ test('the client fills in on the salon device, and giving it back needs the pass
   await page.goto(`/team/care/${v.id}`);
   await page.getByRole('link', { name: 'Give to the client' }).click();
   await expect(page.getByRole('heading', { name: 'For you to fill in' })).toBeVisible();
+  // A client who reads another language must see this on the smallest phone, without scrolling sideways.
+  const screen = page.viewportSize() ?? { width: 1280, height: 720 };
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(page.getByRole('button', { name: 'Language, Appearance' })).toBeInViewport({ ratio: 1 });
+  await expectUncovered(page.getByRole('button', { name: 'Done and lock' }));
+  await page.setViewportSize(screen);
   await page.getByRole('button', { name: /^Fill in.*Nail check/ }).click();
   await page.getByRole('radio', { name: 'No', exact: true }).click();
   await checkScreen(page);
