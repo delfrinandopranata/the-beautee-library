@@ -18,6 +18,8 @@ export interface AuditSpec {
   action: string;
   target: string;
   branchId?: string | null;
+  /** Who did it, where that is not the one who asked: the first owner has no account before the setup is done. */
+  actor?: string;
   /** Identifiers, states and amounts only. */
   detail?: Record<string, unknown>;
 }
@@ -52,7 +54,7 @@ export function auditStatements(ctx: Ctx, audits: readonly AuditSpec[]): Stateme
   return insertMany(
     'audit',
     ['request_id', 'actor', 'branch_id', 'action', 'target', 'detail'],
-    audits.map((a) => [ctx.requestId, ctx.actor.id, a.branchId ?? null, a.action, a.target, JSON.stringify(a.detail ?? {})]),
+    audits.map((a) => [ctx.requestId, a.actor ?? ctx.actor.id, a.branchId ?? null, a.action, a.target, JSON.stringify(a.detail ?? {})]),
   );
 }
 

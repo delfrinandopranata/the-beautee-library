@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { addDays } from '@tbl/domain';
 import { CircleCheck, Download, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
+import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -146,41 +147,54 @@ export default function AttendancePage() {
                   </Button>
                 </div>
                 <div aria-busy={query.isPlaceholderData || undefined} className={query.isPlaceholderData ? 'opacity-60' : ''}>
-                  <List label={t('people.timesheets')}>
-                    {d.people.map((p) => {
-                      const done = p.approved.some((a) => a.dateFrom <= from && a.dateTo >= to);
-                      return (
-                        <li key={p.id}>
-                          <button
-                            type="button"
-                            disabled={query.isPlaceholderData}
-                            onClick={() => setPerson(p.id)}
-                            className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-secondary"
-                          >
-                            <span className="min-w-0 flex-1 basis-44">
-                              <span className="block font-bold">{p.name}</span>
-                              <span className="block text-sm text-muted-foreground">
-                                {p.days.length === 0 ? t('people.no_hours') : t('people.hours_line', { hours: hours(p.worked), days: p.days.length })}
-                                {p.overtime > 0 && ` ${t('people.overtime_line', { hours: hours(p.overtime) })}`}
+                  {d.people.length === 0 ? (
+                    <Empty
+                      title={t('people.empty')}
+                      action={
+                        <Button asChild variant="outline">
+                          <Link to="/team/people">{t('people.title')}</Link>
+                        </Button>
+                      }
+                    >
+                      {t('people.empty_hint')}
+                    </Empty>
+                  ) : (
+                    <List label={t('people.timesheets')}>
+                      {d.people.map((p) => {
+                        const done = p.approved.some((a) => a.dateFrom <= from && a.dateTo >= to);
+                        return (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              disabled={query.isPlaceholderData}
+                              onClick={() => setPerson(p.id)}
+                              className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-secondary"
+                            >
+                              <span className="min-w-0 flex-1 basis-44">
+                                <span className="block font-bold">{p.name}</span>
+                                <span className="block text-sm text-muted-foreground">
+                                  {p.days.length === 0 ? t('people.no_hours') : t('people.hours_line', { hours: hours(p.worked), days: p.days.length })}
+                                  {p.overtime > 0 && ` ${t('people.overtime_line', { hours: hours(p.overtime) })}`}
+                                </span>
                               </span>
-                            </span>
-                            <span className="flex flex-wrap gap-2">
-                              {p.open && (
-                                <Badge tone="attention" icon={TriangleAlert}>
-                                  {t('people.no_clock_out')}
-                                </Badge>
-                              )}
-                              {done && (
-                                <Badge tone="success" icon={CircleCheck}>
-                                  {t('people.approved')}
-                                </Badge>
-                              )}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </List>
+                              <span className="flex flex-wrap gap-2">
+                                {p.open && (
+                                  <Badge tone="attention" icon={TriangleAlert}>
+                                    {t('people.no_clock_out')}
+                                  </Badge>
+                                )}
+                                {done && (
+                                  <Badge tone="success" icon={CircleCheck}>
+                                    {t('people.approved')}
+                                  </Badge>
+                                )}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </List>
+                  )}
                 </div>
               </Section>
               {coming.length > 0 && (

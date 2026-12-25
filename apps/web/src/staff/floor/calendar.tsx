@@ -9,6 +9,7 @@ import { get } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { StepsLeft } from '../settings/steps-left.tsx';
 import { Agenda } from './agenda.tsx';
 import { BlockDialog, ReleaseDialog } from './blocks.tsx';
 import { type Block, type Calendar, type CalendarVisit, hoursOn, isPlace, later, useCalendar, useToday } from './data.ts';
@@ -99,6 +100,7 @@ export default function CalendarPage() {
           </>
         }
       />
+      <StepsLeft />
       <Attention onVisit={openVisit} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
@@ -136,7 +138,7 @@ export default function CalendarPage() {
                   <Closure closure={closure} />
                 </Note>
               )}
-              {view === 'agenda' && <Agenda calendar={c} visits={visits} onVisit={openVisit} />}
+              {view === 'agenda' && <Agenda calendar={c} visits={visits} filtered={filtering(filters)} onVisit={openVisit} />}
               {view === 'day' && (
                 <DayGrid
                   calendar={c}
@@ -196,9 +198,11 @@ function Closure({ closure }: { closure: { reasonId: string; reasonEn: string } 
   return <>{t('desk.closed_day', { reason: pick({ id: closure.reasonId, en: closure.reasonEn }) })}</>;
 }
 
+const filtering = (f: Filters) => Boolean(f.staff || f.unit || f.status !== 'open');
+
 function FilterBar({ calendar, filters, onFilter }: { calendar: Calendar; filters: Filters; onFilter(f: Record<string, string>): void }) {
   const { t } = useI18n();
-  const active = Boolean(filters.staff || filters.unit || filters.status !== 'open');
+  const active = filtering(filters);
   return (
     <details className="group mb-4" open={active || undefined}>
       <summary className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{t(active ? 'desk.filters_on' : 'desk.filters')}</summary>

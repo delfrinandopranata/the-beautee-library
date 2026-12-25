@@ -7,6 +7,7 @@ import { Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useDay, useOutlet } from '../clients/data.ts';
+import { StepsLeft } from '../settings/steps-left.tsx';
 import { List, Section, useToday } from '../stock/parts.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
@@ -61,6 +62,7 @@ export default function OverviewPage() {
   return (
     <div className="@container max-w-6xl">
       <PageHeader title={t('insight.overview')} description={t('insight.overview_hint', { outlet: branch.name })} />
+      <StepsLeft />
       <Attention />
       <PeriodPicker period={period} />
       {!period.problem && <Loaded query={q}>{(d) => <Report d={d} />}</Loaded>}

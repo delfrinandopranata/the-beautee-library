@@ -187,7 +187,7 @@ export function authRoutes(app: App): void {
           ...recovery.write,
           session.write,
         ],
-        audit: { action: 'salon.setup', target: branchId, branchId },
+        audit: { action: 'salon.setup', target: branchId, branchId, actor: `staff:${userId}` },
         after: () => ctx.setHeader('Set-Cookie', cookie(ctx.req, 'tbl', session.token, STAFF_SESSION)),
       };
     },

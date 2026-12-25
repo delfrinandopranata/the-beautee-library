@@ -49,6 +49,11 @@ describe('first run', () => {
     for (const t of ['clients', 'services', 'service_versions', 'categories', 'visits', 'products', 'invoices', 'staff', 'promotions'])
       expect((await sql(`SELECT COUNT(*) AS n FROM ${t}`))[0].n, t).toBe(0);
   });
+  it('names the owner, not a guest, as the one who set the salon up (TBL-007)', async () => {
+    const branch = (await owner.get('/v1/session')).body.branches[0].id;
+    const { entries } = (await owner.get(`/v1/audit?branchId=${branch}`)).body;
+    expect(entries.find((e: { action: string }) => e.action === 'salon.setup')).toMatchObject({ kind: 'staff', who: 'Owner' });
+  });
   it('works only once', async () => {
     expect((await (await guest()).post('/v1/setup', setup())).body.code).toBe('setup_done');
   });
