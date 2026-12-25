@@ -25,6 +25,46 @@ test('reception books a new client at the desk (TBL-036)', async ({ page }) => {
   await checkPage(page);
 });
 
+test('TBL-036 on a phone the bar at the bottom leads through a new visit and books it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/team/calendar/new?date=${day(16)}`);
+  const bar = page.locator('[data-dock]');
+  const next = bar.getByRole('button', { name: 'Continue' });
+  await expect(bar).toContainText('Choose a client');
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name').fill('Lia Ponsel');
+  await page.getByLabel('Phone number').fill(phone());
+  await expect(bar).toContainText('Choose the services');
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'Services', exact: true })).toBeFocused();
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+  await expect(bar).toContainText('Choose a time');
+  await next.click();
+  const time = page.getByRole('heading', { name: 'Time', exact: true });
+  await expect(time).toBeFocused();
+  await expect(time).toBeInViewport();
+  await page.getByRole('radiogroup', { name: 'Free times' }).getByRole('radio').last().click();
+  await expect(bar).toContainText('Explain the price and terms first');
+  await expect(bar).toContainText('Rp');
+  await checkPage(page);
+  await next.click();
+  const terms = page.getByLabel('Price and cancellation terms were explained and accepted');
+  await expect(terms).toBeInViewport({ ratio: 1 });
+  await terms.click();
+  await page.getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Lia Ponsel is booked' })).toBeVisible();
+});
+
+test('TBL-015 with text at twice the size the bar of a new visit leaves most of the page free', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/team/calendar/new');
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  const bar = page.locator('[data-dock]');
+  await expect(bar).toBeVisible();
+  expect((await bar.boundingBox())?.height).toBeLessThan(844 * 0.4);
+  await checkPage(page);
+});
+
 test('a holiday on the third date is shown before saving, and the future moves without the past (TBL-039)', async ({ page }) => {
   const manager = await member('manager');
   await manager.post(`${outlet()}/closures`, { dateFrom: day(34), dateTo: day(34), reasonId: 'Libur', reasonEn: 'Holiday' });
