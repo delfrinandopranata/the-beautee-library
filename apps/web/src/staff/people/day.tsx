@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Field, Input, Loaded, Note, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
+import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -51,7 +52,7 @@ export default function DayPage() {
   const today = useToday();
   const { t, localDate } = useI18n();
   const branch = useBranch();
-  const day = date ?? today;
+  const day = dateOr(date, today);
   const query = useQuery({ queryKey: ['day', branch.id, day], queryFn: () => get<Day>(`/v1/branches/${branch.id}/day/${day}`), refetchOnWindowFocus: true });
   return (
     <div className="max-w-3xl">

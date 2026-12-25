@@ -5,6 +5,7 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Checkbox, Choices, Field, Select, Textarea } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
+import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -59,7 +60,7 @@ export default function BookPage() {
   const catalog = useDeskCatalog();
   const [person, setPerson] = useState<Person | null>(state?.client ? { kind: 'known', client: state.client } : null);
   const [selections, setSelections] = useState<Selection[]>([]);
-  const [date, setDate] = useState(params.get('date') ?? today);
+  const [date, setDate] = useState(dateOr(params.get('date'), today));
   const [start, setStart] = useState<number | null>(null);
   const [quote, setQuote] = useState<Availability | null>(null);
   const [language, setLanguage] = useState<'id' | 'en'>(locale);

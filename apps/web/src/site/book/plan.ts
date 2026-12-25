@@ -1,3 +1,4 @@
+import { dateOr } from '@/lib/dates';
 import type { Service } from '../public/catalog.ts';
 
 export interface Pick {
@@ -26,8 +27,7 @@ export function readPlan(p: URLSearchParams): Plan {
   const service = p.get('service') ?? '';
   const staff = p.get('staff') ?? '';
   if (!picks.length && ID.test(service)) picks.push({ serviceId: service, staffId: ID.test(staff) ? staff : null, optionIds: [] });
-  const date = p.get('date') ?? '';
-  return { branch: p.get('branch') ?? '', picks: picks.slice(0, 5), date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '' };
+  return { branch: p.get('branch') ?? '', picks: picks.slice(0, 5), date: dateOr(p.get('date'), '') };
 }
 
 export function writePlan(plan: Plan): URLSearchParams {

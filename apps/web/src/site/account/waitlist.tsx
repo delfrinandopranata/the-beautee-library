@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/chrome';
 import { Button, Checkbox, Choices, Empty, Failed, Field, Input, Loaded, Select } from '@/components/ui';
 import { WishFields, type WishValue, wishProblem } from '@/components/wish';
 import { get } from '@/lib/api';
+import { dateOr } from '@/lib/dates';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { Page, useClient } from './parts.tsx';
@@ -45,7 +46,7 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
   const { client } = useClient();
   const today = toLocal(Math.floor(Date.now() / 1000), branch.timeZone).date;
   const asked = params.get('date') ?? '';
-  const first = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= today ? asked : today;
+  const first = asked >= today ? dateOr(asked, today) : today;
   const [service, setService] = useState(c.services.find((s) => s.id === params.get('service'))?.id ?? '');
   const [options, setOptions] = useState<string[]>((params.get('options') ?? '').split(',').filter(Boolean));
   const [staff, setStaff] = useState(params.get('staff') ?? '');
