@@ -476,3 +476,26 @@ test('TBL-015 a form says what is wrong under the field and in the language of t
   await email.fill('sari@example.com');
   await expect(email).not.toHaveAttribute('aria-invalid');
 });
+
+test('TBL-021 the bar under a service keeps its price whole and never covers the end of the page', async ({ page }) => {
+  await inIndonesian(page);
+  for (const width of [213, 320, 360, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('/services/balayage');
+    const bar = page.locator('[data-dock]');
+    await expect(bar).toBeVisible();
+    // The price may part at its dash only, so its narrowest line is as wide as one whole amount.
+    const lines = await bar.locator('.tabular').evaluate((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return range.getClientRects().length;
+    });
+    expect(lines, `${width} px`).toBeLessThanOrEqual(2);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const last = page.getByRole('contentinfo').getByRole('link').last();
+    await expect(async () => {
+      const [link, dock] = [await last.boundingBox(), await bar.boundingBox()];
+      expect((link?.y ?? 0) + (link?.height ?? 0), `${width} px`).toBeLessThanOrEqual(dock?.y ?? 0);
+    }).toPass({ timeout: 5000 });
+  }
+});

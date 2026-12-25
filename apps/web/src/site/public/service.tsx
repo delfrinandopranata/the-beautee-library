@@ -5,7 +5,7 @@ import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { readPlan, writePlan } from '../book/plan.ts';
 import { type Catalog, duration, type Service, useCatalog, usePrice } from './catalog.ts';
-import { MenuLine, Story } from './parts.tsx';
+import { MenuLine, Story, ShareButton } from './parts.tsx';
 
 export default function ServicePage() {
   const { t } = useI18n();
@@ -72,6 +72,7 @@ function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service
               <Link to={add(null)}>{t('site.book_this')}</Link>
             </Button>
           )}
+          {branch && <ShareButton path={`${branch}/${s.slug}`} />}
         </div>
       </div>
       <div className="grid gap-10 max-md:pb-6">
@@ -127,11 +128,12 @@ function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service
       </div>
       {c.branch?.onlineBooking && (
         <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-safe md:hidden">
-          <p className="min-w-0 flex-1 basis-16">
-            <span className="tabular block font-bold">{price(s)}</span>
+          {/* A price never breaks inside its number. When it does not fit beside the button, the button takes its own line. */}
+          <p className="min-w-min flex-1 basis-16">
+            <span className="tabular block wrap-normal font-bold">{price(s)}</span>
             <span className="block text-sm text-muted-foreground @max-[14rem]:hidden">{duration(t, s.minutes)}</span>
           </p>
-          <Button asChild size="lg" className="shrink-0">
+          <Button asChild size="lg" className="shrink-0 text-center @max-[20rem]:grow">
             <Link to={add(null)}>{t('site.book_this')}</Link>
           </Button>
         </div>

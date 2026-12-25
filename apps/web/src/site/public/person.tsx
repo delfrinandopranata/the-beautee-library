@@ -5,7 +5,7 @@ import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { readPlan, writePlan } from '../book/plan.ts';
 import { type Catalog, type Specialist, useCatalog } from './catalog.ts';
-import { MenuLine } from './parts.tsx';
+import { MenuLine, ShareButton } from './parts.tsx';
 
 export default function PersonPage() {
   const { t } = useI18n();
@@ -76,6 +76,11 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
             </>
           )}
         </dl>
+        {c.branch && (
+          <div className="mt-6">
+            <ShareButton path={`${c.branch.slug}/tim/${p.slug}`} />
+          </div>
+        )}
       </div>
       <div className="grid gap-10">
         {p.photos.length > 0 && (
