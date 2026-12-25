@@ -89,6 +89,8 @@ describe('TBL-093 when the connection or the database fails', () => {
 
   it('a check-in sent again is one arrival', async () => {
     openDay();
+    // The clock can move by more than the 12 hours a sign-in lasts.
+    await sql('UPDATE sessions SET expires_at = ?, seen_at = ?, rotated_at = ?', now() + 40_000, now(), now());
     const v = (await bookDesk(w, at(0, '15:00'), [pick(w.service.cut)])).body;
     const k = key();
     const path = `/v1/branches/${w.branch}/visits/${v.visitId}/arrive`;
