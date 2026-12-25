@@ -3,12 +3,13 @@ import { Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Failed, Field, Input, LeaveAsks, Note, Select } from '@/components/ui';
+import { Button, Checkbox, Failed, Field, Input, Note, Select } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, ask } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
 import { Section } from './book.tsx';
@@ -65,6 +66,8 @@ export default function GroupPage() {
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<Result | null>(null);
   const save = useAction<Result>({ refresh: visitLists(b.id), success: 'desk.group_booked', onDone: setDone });
+
+  useUnsaved(!done && (name.trim() !== '' || guests.some((g) => g.selections.length > 0 || personWritten(g.person))));
 
   // Any change makes the checked plan out of date.
   const change = (list: Guest[]) => {
@@ -164,7 +167,6 @@ export default function GroupPage() {
   return (
     <>
       <PageHeader title={t('desk.group_new')} description={t('desk.group_hint')} back={<BackToCalendar date={date} />} />
-      <LeaveAsks when={name.trim() !== '' || guests.some((g) => g.selections.length > 0 || personWritten(g.person))} />
       <form className="grid max-w-3xl gap-8" onSubmit={onSubmit(submit)}>
         <Section id="group-about" title={t('desk.group_about')}>
           <div className="grid gap-4 sm:grid-cols-2">

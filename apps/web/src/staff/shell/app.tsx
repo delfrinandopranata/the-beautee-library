@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { Missing } from '@/components/page';
-import { Badge, Button, Empty, Failed, Loading, Menu, MenuItem, MenuLabel, Select, Sheet } from '@/components/ui';
+import { Badge, Button, Empty, Failed, LeaveGuard, Loading, Menu, MenuItem, MenuLabel, Select, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { KeptSession, useKeptSession, useSession } from '@/lib/session';
@@ -251,6 +251,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
           </nav>
         )}
       </div>
+      <LeaveGuard />
       <Sheet open={more} onOpenChange={setMore} title={t('common.menu')}>
         {nav.length > 0 && <JumpPanel nav={nav} go={go} close={closeMenu} idle={<Groups nav={nav} onPick={closeMenu} />} />}
       </Sheet>

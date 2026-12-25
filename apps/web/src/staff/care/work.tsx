@@ -110,7 +110,7 @@ function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {
           ]}
         >
           <TabPanel value="work">{panel}</TabPanel>
-          <TabPanel value="records">
+          <TabPanel value="records" keep>
             <Records clientId={w.clientId} visitId={w.state === 'confirmed' ? null : w.id} />
           </TabPanel>
           {photos && (

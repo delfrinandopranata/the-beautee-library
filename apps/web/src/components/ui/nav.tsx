@@ -1,5 +1,5 @@
 import { DropdownMenu as M, Tabs as T } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 
 export function Tabs({
@@ -40,7 +40,21 @@ export function Tabs({
     </T.Root>
   );
 }
-export const TabPanel = (props: ComponentProps<typeof T.Content>) => <T.Content {...props} />;
+/** With `keep`, a panel that was opened once stays behind the others, so half-written words survive a look at another tab. */
+export function TabPanel({ keep, className, children, ...props }: ComponentProps<typeof T.Content> & { keep?: boolean }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <T.Content {...props} {...(keep && opened ? { forceMount: true } : {})} className={cn('data-[state=inactive]:hidden', className)}>
+      {keep && <Opened tell={setOpened} />}
+      {children}
+    </T.Content>
+  );
+}
+
+function Opened({ tell }: { tell(opened: boolean): void }) {
+  useEffect(() => tell(true), [tell]);
+  return null;
+}
 
 export function Menu({ trigger, children, align = 'end' }: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'end' }) {
   return (

@@ -9,6 +9,7 @@ import { get } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { Section, useToday } from '../stock/parts.tsx';
 
@@ -104,7 +105,7 @@ function View({ d }: { d: Day }) {
           <TabPanel value="opening">
             <Checks kind="opening" d={d} may={can('day.run')} />
           </TabPanel>
-          <TabPanel value="closing">
+          <TabPanel value="closing" keep>
             <Checks kind="closing" d={d} may={can('day.close')} />
           </TabPanel>
         </Tabs>
@@ -167,6 +168,7 @@ function Checks({ kind, d, may }: { kind: 'opening' | 'closing'; d: Day; may: bo
   const [reasons, setReasons] = useState<Partial<Record<Key, string>>>({});
   const [handover, setHandover] = useState('');
   const sign = useAction({ refresh: [['day', branch.id]], success: kind === 'opening' ? 'ops.opened' : 'ops.closed' });
+  useUnsaved(!log && (handover.trim() !== '' || Object.values(reasons).some((r) => r.trim() !== '')));
   if (log)
     return (
       <Note tone="success" title={t(kind === 'opening' ? 'ops.opened' : 'ops.closed')} className="mb-8">

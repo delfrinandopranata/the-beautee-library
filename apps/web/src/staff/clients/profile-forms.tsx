@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { Badge, Button, Choices, Field, Input, Note, Sheet, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { CONTACTS, type Contact, type Profile, REQUEST_KINDS, type RequestKind, useOutlet, useTags } from './data.ts';
 
@@ -239,6 +240,7 @@ export function NoteForm({ c }: { c: Profile }) {
   const { at } = useOutlet();
   const [body, setBody] = useState('');
   const save = useAction({ refresh: useKeys(c), success: 'crm.note_added', onDone: () => setBody('') });
+  useUnsaved(body.trim() !== '');
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (body.trim()) save.run({ path: at(`clients/${c.id}/notes`), body: { body: body.trim() } });

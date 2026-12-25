@@ -9,6 +9,7 @@ import { StateBadge } from '@/components/visits';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { type CareNote, carePath, type History, type NoteKind, PRIVATE, useCareAction, workKey } from './data.ts';
 import { Line, Lines, Section } from './parts.tsx';
 import { PhotoPanel } from './photos.tsx';
@@ -139,6 +140,7 @@ function Write({ visitId }: { visitId: string }) {
   const [kind, setKind] = useState<NoteKind>('formula');
   const [body, setBody] = useState('');
   const act = useCareAction({ onDone: () => setBody('') });
+  useUnsaved(body.trim() !== '');
   return (
     <Section title={t('care.notes.write')}>
       <Choices<NoteKind> layout="chips" label={t('care.notes.kind')} value={kind} onValue={setKind} options={KINDS.map((k) => ({ value: k, label: t(`care.notes.${k}`) }))} />

@@ -3,11 +3,12 @@ import { toLocal } from '@tbl/domain';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Choices, Field, LeaveAsks, Select, Textarea } from '@/components/ui';
+import { Button, Checkbox, Choices, Field, Select, Textarea } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
 import { type Availability, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
@@ -71,6 +72,7 @@ export default function BookPage() {
   const [times, setTimes] = useState('3');
   const [chosen, setChosen] = useState<Chosen>({});
   const [booked, setBooked] = useState<Booked | null>(null);
+  useUnsaved(!booked && (selections.length > 0 || note.trim() !== '' || personWritten(person)));
   const ready = selectionReady(selections, catalog.data?.services ?? []);
   const slot = quote?.slots.find((s) => s.start === start) ?? null;
   const save = useAction<Booked>({ refresh: [...visitLists(b.id), ['desk-times', b.id]], success: 'desk.booked', onDone: setBooked });
@@ -174,7 +176,6 @@ export default function BookPage() {
           </Button>
         }
       />
-      <LeaveAsks when={selections.length > 0 || note.trim() !== '' || personWritten(person)} />
       <form className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]" onSubmit={onSubmit(submit)}>
         <div className="grid gap-8">
           <Section id={PLACE['desk.need_client']} title={t('desk.client')}>
