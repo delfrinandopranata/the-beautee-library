@@ -225,7 +225,17 @@ export default function CustomPage() {
           </fieldset>
         )}
       </div>
-      {ready ? <Loaded query={q}>{(d) => <ResultView d={d} definition={definition} />}</Loaded> : <Note>{t('insight.choose_first')}</Note>}
+      {ready ? (
+        <Loaded query={q}>
+          {(d) => (
+            <div aria-busy={q.isPlaceholderData || undefined} className={q.isPlaceholderData ? 'opacity-60' : ''}>
+              <ResultView d={d} definition={definition} />
+            </div>
+          )}
+        </Loaded>
+      ) : (
+        <Note>{t('insight.choose_first')}</Note>
+      )}
       {q.data && <p className="mt-4 text-sm text-muted-foreground">{t('insight.as_of', { time: moment(q.data.asOf) })}</p>}
       {naming && (
         <NameSheet

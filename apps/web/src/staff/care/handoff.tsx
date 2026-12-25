@@ -1,7 +1,7 @@
 import { UsersRound } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import { Button, Choices, Field, Note, Sheet, Textarea } from '@/components/ui';
+import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { carePath, useCareAction, type Work } from './data.ts';
@@ -10,7 +10,7 @@ import { carePath, useCareAction, type Work } from './data.ts';
 export function Handoff({ w }: { w: Work }) {
   const { t, pick } = useI18n();
   const b = useBranch();
-  const go = useNavigate();
+  const go = useGoOn();
   const items = w.items.filter((i) => w.supervisor || i.mine);
   const [open, setOpen] = useState(false);
   const [itemId, setItem] = useState(items[0]?.id ?? '');

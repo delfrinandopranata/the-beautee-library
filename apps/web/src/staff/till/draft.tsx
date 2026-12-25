@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, Gift, HandCoins, Hourglass, Minus, PackageCheck, Percent, Plus, ShoppingBag, Tag, Trash2, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Confirm, Menu, MenuItem, Note } from '@/components/ui';
+import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -23,7 +23,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
   const { can } = useSession();
   const branch = useBranch();
   const queries = useQueryClient();
-  const go = useNavigate();
+  const go = useGoOn();
   const at = useOutletPath();
   const refresh = useMoneyKeys();
   const [open, setOpen] = useState<Open>(null);

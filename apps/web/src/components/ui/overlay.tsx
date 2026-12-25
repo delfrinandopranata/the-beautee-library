@@ -2,6 +2,8 @@ import { X } from 'lucide-react';
 import { AlertDialog as A, Dialog as D } from 'radix-ui';
 import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useBlocker } from 'react-router';
+import { toast } from 'sonner';
+import { isSending } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { anyUnsaved, onUnsaved } from '@/lib/unsaved';
@@ -102,16 +104,27 @@ export function Sheet({
   const focus = useReturnFocus();
   const { onInput, written } = useWritten();
   const [asking, ask] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  /** Closing does not take a change back, and its answer could then close the next panel. So it waits for the answer. */
+  const saving = () => {
+    if (!isSending() || !content.current?.querySelector('button[aria-busy=true]')) return false;
+    toast.info(t('common.still_saving'), { id: 'still-saving' });
+    return true;
+  };
+  const close = () => {
+    if (!saving()) onOpenChange(false);
+  };
   const keep = (e: Event) => {
     if (e.defaultPrevented || !written()) return;
     e.preventDefault();
-    ask(true);
+    if (!saving()) ask(true);
   };
   return (
-    <D.Root open={open} onOpenChange={onOpenChange}>
+    <D.Root open={open} onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
       <D.Portal>
         <D.Overlay className={backdrop} onMouseDown={stay} />
         <D.Content
+          ref={content}
           {...focus}
           onInput={onInput}
           onEscapeKeyDown={keep}
@@ -142,7 +155,7 @@ export function Sheet({
               {footer}
             </footer>
           )}
-          <BackCloses onBack={() => (asking ? ask(false) : written() ? ask(true) : onOpenChange(false))} />
+          <BackCloses onBack={() => (asking ? ask(false) : saving() ? undefined : written() ? ask(true) : onOpenChange(false))} />
           <Confirm
             open={asking}
             onOpenChange={ask}
@@ -151,7 +164,7 @@ export function Sheet({
             action={t('common.close')}
             onConfirm={() => {
               ask(false);
-              onOpenChange(false);
+              close();
             }}
           />
         </D.Content>
@@ -185,7 +198,8 @@ export function Confirm({
   const { t } = useI18n();
   const focus = useReturnFocus();
   return (
-    <A.Root open={open} onOpenChange={onOpenChange}>
+    // While the answer is on its way, going back would only look like taking the step back.
+    <A.Root open={open} onOpenChange={(o) => (o || !busy || !isSending()) && onOpenChange(o)}>
       <A.Portal>
         {/* A question can be asked over a panel, so its backdrop covers that panel too. */}
         <A.Overlay className={cn(backdrop, 'z-50')} onMouseDown={stay} />

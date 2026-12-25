@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -73,7 +73,6 @@ function Requests() {
   const q = useQuery({
     queryKey: ['privacy-requests', branch.id, show],
     queryFn: () => get<{ asOf: number; answerDays: number; items: PrivacyRequest[] }>(at(`privacy/requests?show=${show}`)),
-    placeholderData: keepPreviousData,
   });
   return (
     <>

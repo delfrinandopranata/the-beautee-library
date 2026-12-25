@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useBlocker, useNavigate, useParams } from 'react-router';
+import { useBlocker, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage, Missing } from '@/components/page';
 import { Button, Confirm, Loading, Note } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
+import { useGoOn } from '@/lib/go';
 import { useBothLanguages, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -43,7 +44,7 @@ export default function ServicePage() {
 function Editor({ first, service, menu, onSaved }: { first: MenuService | null; service: MenuService | null; menu: Menu; onSaved(): void }) {
   const { t, pick, date, locale } = useI18n();
   const b = useBranch();
-  const go = useNavigate();
+  const go = useGoOn();
   const at = service?.id ?? 'new';
   // What this round started from. A refresh in the background never moves the ground under someone typing.
   const [base] = useState(first);
