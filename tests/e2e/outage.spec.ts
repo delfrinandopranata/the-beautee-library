@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { phone } from './desk-scene.ts';
 import { as } from './env.ts';
 import { bill, bookVisit, colleague, findClient, product, retail } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -74,4 +75,34 @@ test.describe('the owner', () => {
       await expect(failed).toBeHidden();
     }
   });
+});
+
+test('TBL-093 a signed-in client is not told to sign in when only the connection failed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  await page.goto('/account');
+  await page.getByRole('tab', { name: 'Create an account' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Laras Putus');
+  await page.getByLabel('Email').fill(`putus${Date.now()}@client.test`);
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('New password').fill('melati di tepi kolam 9');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(page.getByRole('heading', { name: 'Laras Putus' })).toBeVisible();
+  const pages: [string, string][] = [
+    ['/account', 'Laras Putus'],
+    ['/visits', 'Upcoming'],
+    ['/account/notices', 'No messages yet'],
+    ['/account/prepaid', 'No packages or credit yet'],
+    ['/privacy', 'Your permissions'],
+  ];
+  for (const [path, shown] of pages)
+    await test.step(path, async () => {
+      const back = await cut(page, /\/v1\/session$/);
+      await page.goto(path);
+      await expect(page.getByText('Could not connect. Check your connection and try again.')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText(/^Sign in/)).toHaveCount(0);
+      await checkPage(page);
+      back();
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByText(shown).first()).toBeVisible();
+    });
 });

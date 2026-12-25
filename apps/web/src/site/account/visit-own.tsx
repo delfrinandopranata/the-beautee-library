@@ -5,7 +5,7 @@ import { LoadedPage } from '@/components/page';
 import { Loading } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { Page, SignInNeeded, useClient } from './parts.tsx';
+import { Page, SignInNeeded, useClient, WhoIsHere } from './parts.tsx';
 import { type ClientVisit, VisitView } from './visit-view.tsx';
 
 /** One of the signed-in client's own visits. */
@@ -13,7 +13,7 @@ export default function OwnVisitPage() {
   const { t } = useI18n();
   const { visitId = '' } = useParams();
   const { search } = useLocation();
-  const { client, loading } = useClient();
+  const { client, unknown } = useClient();
   const [fresh, setFresh] = useState('');
   const q = useQuery({
     queryKey: ['client-visit', visitId],
@@ -21,12 +21,7 @@ export default function OwnVisitPage() {
     enabled: client !== null,
     refetchInterval: (x) => (x.state.data?.state === 'held' ? 30_000 : false),
   });
-  if (loading)
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    );
+  if (unknown) return <WhoIsHere title={t('account.your_visit')} />;
   if (!client) return <SignInNeeded title={t('account.your_visit')} next={`/visits/${visitId}${search}`} />;
   const back = (
     <Link to="/visits" className="mb-2 inline-flex min-h-11 items-center underline underline-offset-4">

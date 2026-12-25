@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
-import { Button, Checkbox, Failed, Loading, Note } from '@/components/ui';
+import { Button, Checkbox, Failed, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { LinkNeeded, Page, SignInNeeded, useClient, useLinkToken } from './parts.tsx';
+import { LinkNeeded, Page, SignInNeeded, useClient, useLinkToken, WhoIsHere } from './parts.tsx';
 
 interface Offer {
   id: string;
@@ -30,7 +30,7 @@ export default function OfferPage() {
   const { t } = useI18n();
   const { offerId } = useParams();
   const link = useLinkToken();
-  const { client, loading } = useClient();
+  const { client, unknown } = useClient();
   const byId = Boolean(offerId);
   const q = useQuery({
     queryKey: ['offer', offerId ?? link.token],
@@ -39,12 +39,7 @@ export default function OfferPage() {
     gcTime: 0,
     retry: (n, e) => n < 2 && !(e instanceof ApiFailure && e.status < 500 && e.status > 0),
   });
-  if (loading)
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    );
+  if (unknown) return <WhoIsHere title={t('account.offer')} />;
   if (byId && !client) return <SignInNeeded title={t('account.offer')} next={`/offer/${offerId}`} />;
   if (!byId && !link.token) return <LinkNeeded title={t('account.offer')} />;
   return (

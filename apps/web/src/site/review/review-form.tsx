@@ -3,8 +3,8 @@ import { Star } from 'lucide-react';
 import { RadioGroup as R } from 'radix-ui';
 import { type FormEvent, useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Badge, Button, Choices, Confirm, Field, Input, Note, Textarea } from '@/components/ui';
-import { get } from '@/lib/api';
+import { Badge, Button, Choices, Confirm, Field, Input, Note, PartFailed, Textarea } from '@/components/ui';
+import { failing, get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -45,8 +45,10 @@ function Heading() {
 
 /** Review of one completed visit. Shows nothing while there is nothing to review. */
 export function ReviewForm({ visitId }: { visitId: string }) {
+  const { t } = useI18n();
   const q = useQuery({ queryKey: ['my-review', visitId], queryFn: () => get<Mine>(`/v1/visits/${encodeURIComponent(visitId)}/review`), retry: false });
-  if (!q.data) return null;
+  // A visit without a client has no review. Only a failure is worth a word.
+  if (!q.data) return failing(q.error) ? <PartFailed query={q} part={t('crm.my_review')} /> : null;
   if (q.data.review) return <Written visitId={visitId} r={q.data.review} />;
   return q.data.canReview ? <Write visitId={visitId} /> : null;
 }

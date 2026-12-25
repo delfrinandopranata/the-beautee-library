@@ -1,8 +1,8 @@
 import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Spread as Page } from '@/components/page';
-import { Button, Empty, Field, Input } from '@/components/ui';
+import { Spread as Page, SessionFailed } from '@/components/page';
+import { Button, Empty, Field, Input, Loading } from '@/components/ui';
 import { setVisitToken } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -10,8 +10,25 @@ import { useSession } from '@/lib/session';
 export { Spread as Page } from '@/components/page';
 
 export function useClient() {
-  const { session, loading } = useSession();
-  return { client: session?.user?.kind === 'client' ? session.user : null, staff: session?.user?.kind === 'staff', loading };
+  const { session } = useSession();
+  return { client: session?.user?.kind === 'client' ? session.user : null, staff: session?.user?.kind === 'staff', unknown: !session };
+}
+
+/** Until it is known who is here, nobody is asked to sign in: they may well be signed in already. */
+export function WhoIsHere({ title }: { title: string }) {
+  const { loading } = useSession();
+  return (
+    <Page>
+      {loading ? (
+        <Loading />
+      ) : (
+        <>
+          <PageHeader title={title} />
+          <SessionFailed />
+        </>
+      )}
+    </Page>
+  );
 }
 
 /**

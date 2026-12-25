@@ -9,17 +9,12 @@ import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { Page, SignInNeeded, useClient } from './parts.tsx';
+import { Page, SignInNeeded, useClient, WhoIsHere } from './parts.tsx';
 
 export default function NoticesPage() {
   const { t } = useI18n();
-  const { client, loading } = useClient();
-  if (loading)
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    );
+  const { client, unknown } = useClient();
+  if (unknown) return <WhoIsHere title={t('account.notices')} />;
   return client ? <Inbox /> : <SignInNeeded title={t('account.notices')} next="/account/notices" />;
 }
 

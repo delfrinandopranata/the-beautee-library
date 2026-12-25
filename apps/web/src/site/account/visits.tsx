@@ -2,13 +2,13 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Confirm, Empty, Field, Input, Loaded, Loading, PartFailed } from '@/components/ui';
+import { Badge, Button, Confirm, Empty, Field, Input, Loaded, PartFailed } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { WishText, type WishValue } from '@/components/wish';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { bookAgain, Page, PasteLink, SignInNeeded, useClient } from './parts.tsx';
+import { bookAgain, Page, PasteLink, SignInNeeded, useClient, WhoIsHere } from './parts.tsx';
 
 interface Listed {
   id: string;
@@ -29,13 +29,8 @@ interface Visits {
 
 export default function VisitsPage() {
   const { t } = useI18n();
-  const { client, staff, loading } = useClient();
-  if (loading)
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    );
+  const { client, staff, unknown } = useClient();
+  if (unknown) return <WhoIsHere title={t('account.my_visits')} />;
   if (!client)
     return (
       <SignInNeeded title={t('account.my_visits')} next="/visits">

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Spread } from '@/components/page';
+import { SessionFailed, Spread } from '@/components/page';
 import { Button, Empty, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
@@ -12,13 +12,15 @@ import { EntitlementLists, type Entitlements } from '@/staff/finance/entitled';
 /** Packages, membership and credit of the signed-in client. */
 export default function MyPrepaid() {
   const { t } = useI18n();
-  const { session } = useSession();
+  const { session, loading } = useSession();
   const signedIn = session?.user?.kind === 'client';
   const query = useQuery({ queryKey: ['me', 'prepaid'], queryFn: () => get<Entitlements>('/v1/me/prepaid'), enabled: signedIn });
   return (
     <Spread>
       <PageHeader title={t('fin.my_prepaid')} description={t('fin.my_prepaid_lead')} />
-      {session && !signedIn ? (
+      {!session && !loading ? (
+        <SessionFailed />
+      ) : session && !signedIn ? (
         <Empty
           title={t('fin.sign_in_first')}
           action={

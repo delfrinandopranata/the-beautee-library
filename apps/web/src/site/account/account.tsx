@@ -3,14 +3,14 @@ import { ChevronRight } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Empty, Failed, Field, Input, Loading, TabPanel, Tabs } from '@/components/ui';
+import { Button, Empty, Failed, Field, Input, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { PasswordFields } from '../../staff/access/parts.tsx';
-import { Page, useClient } from './parts.tsx';
+import { Page, useClient, WhoIsHere } from './parts.tsx';
 import { Devices, PasswordChange, PreferenceForm, ProfileForm } from './settings.tsx';
 
 /** Only paths inside the client's own area are followed after signing in. */
@@ -18,13 +18,8 @@ const safeNext = (v: string | null) => (v && /^\/(visits|visit|offer|account|boo
 
 export default function AccountPage() {
   const { t } = useI18n();
-  const { client, staff, loading } = useClient();
-  if (loading)
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    );
+  const { client, staff, unknown } = useClient();
+  if (unknown) return <WhoIsHere title={t('account.title')} />;
   if (client) return <Signed name={client.name} />;
   if (staff)
     return (

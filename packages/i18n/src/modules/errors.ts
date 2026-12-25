@@ -4,7 +4,7 @@ import { define } from '../define.ts';
 export const errors = define({
   id: {
     'error.unknown': 'Terjadi kesalahan. Sebutkan kode {requestId} saat menghubungi salon.',
-    'error.network': 'Koneksi terputus. Belum ada yang dikonfirmasi.',
+    'error.network': 'Tidak bisa terhubung. Periksa koneksi, lalu coba lagi.',
     'error.no_answer': 'Koneksi terputus sebelum hasilnya diterima. Kirim lagi tanpa mengubah isinya. Tidak akan tercatat dua kali.',
     'error.internal_error': 'Terjadi kesalahan di sistem. Coba lagi sebentar lagi.',
     'error.attempts_exhausted': 'Tugas ini sudah dicoba beberapa kali dan belum berhasil.',
@@ -90,7 +90,7 @@ export const errors = define({
   },
   en: {
     'error.unknown': 'Something went wrong. Quote {requestId} when you contact the salon.',
-    'error.network': 'Connection lost. Nothing has been confirmed.',
+    'error.network': 'Could not connect. Check your connection and try again.',
     'error.no_answer': 'The connection was lost before the result arrived. Send it again without changing anything. It will not be recorded twice.',
     'error.internal_error': 'Something failed on our side. Try again shortly.',
     'error.attempts_exhausted': 'This task was tried several times and did not succeed.',
