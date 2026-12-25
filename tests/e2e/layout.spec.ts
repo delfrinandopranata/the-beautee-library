@@ -70,7 +70,7 @@ test.describe('client pages', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/book?pick=${salon().service.brows}..&step=time`);
     await page.getByRole('button', { name: 'Next week' }).click();
-    const week = page.getByRole('radiogroup', { name: 'Day' }).getByRole('radio');
+    const week = page.getByRole('radiogroup', { name: 'Day', exact: true }).getByRole('radio');
     await expect(week).toHaveCount(7);
     expect(new Set(await week.evaluateAll((days) => days.map((d) => d.getBoundingClientRect().top))).size).toBe(1);
     const first = page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first();
@@ -80,6 +80,22 @@ test.describe('client pages', () => {
     const time = await first.boundingBox();
     expect((time?.y ?? 0) + (time?.height ?? 0)).toBeLessThan(dock?.y ?? 0);
     await checkPage(page);
+  });
+
+  test('TBL-041 the first choice of a day keeps the page and the focus, without loading the menu again', async ({ page }) => {
+    let menus = 0;
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/v1/catalog') menus++;
+    });
+    await page.goto(`/book?pick=${salon().service.brows}..&step=time`);
+    const next = page.getByRole('button', { name: 'Next week' });
+    await next.focus();
+    const times = page.waitForResponse('**/v1/availability');
+    await next.press('Enter');
+    await expect(page).toHaveURL(/branch=/);
+    await times;
+    await expect(next).toBeFocused();
+    expect(menus).toBe(1);
   });
 
   test('TBL-015 with text at twice the size the bar at the bottom leaves most of the page free', async ({ page }) => {
