@@ -132,6 +132,18 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
     gcTime: 60_000,
   });
 
+  // Nobody chose a day yet, and today has no time left, as happens every evening: open on the first day that has one.
+  const [jumped, setJumped] = useState('');
+  const free = !plan.date && times.data && !times.data.slots.length ? times.data.next[0] : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: moves once, when that day becomes known
+  useEffect(() => {
+    const now = newest();
+    // A day picked in the meantime stays.
+    if (step !== 'time' || !free || now.date) return;
+    setJumped(free);
+    to({ ...now, date: free }, 'time', { replace: true });
+  }, [step, free]);
+
   // Each step is its own page for a screen reader: focus goes to its heading.
   const heading = useRef<HTMLDivElement>(null);
   const seen = useRef(step);
@@ -199,9 +211,11 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
             query={times}
             holding={holding}
             taken={taken}
+            firstFree={jumped === date}
             onDate={(d) => {
               setNotice(null);
               setTaken(null);
+              setJumped('');
               to({ ...plan, date: d }, 'time', { replace: true });
             }}
             onHold={hold}
@@ -227,7 +241,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
               {t('booking.find_time')}
             </Button>
           ) : (
-            <Button variant="outline" onClick={() => to({ ...plan, date }, step === 'details' ? 'time' : 'services')}>
+            <Button variant="outline" onClick={() => (step === 'details' ? to({ ...plan, date }, 'time') : to({ ...plan, date: jumped === date ? '' : date }, 'services'))}>
               {t(step === 'details' ? 'booking.other_time' : 'booking.edit_services')}
             </Button>
           )

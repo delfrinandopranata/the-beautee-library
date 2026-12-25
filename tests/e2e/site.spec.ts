@@ -6,8 +6,9 @@ import { Visitor } from './salon.ts';
 /** The choice list hides its input inside the label, so times are pressed by name. */
 const firstTime = (page: Page) => page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first();
 
-/** The date changes a moment after the press, so nothing is read before that. */
+/** The date changes a moment after the press, so nothing is read before that. Late in the day the page first moves to the next day with a time. */
 async function nextWeek(page: Page) {
+  await expect(firstTime(page)).toBeAttached();
   const date = page.getByLabel('Another date');
   const before = await date.inputValue();
   await page.getByRole('button', { name: 'Next week' }).click();
@@ -191,4 +192,28 @@ test.describe('installed app', () => {
     });
     expect(kept.every((u) => u === '/v1/catalog' || u === '/v1/reviews')).toBe(true);
   });
+});
+
+test('TBL-032 booking opens on the first day with a free time, and a chosen day stays', async ({ page }) => {
+  // The first day asked for has nothing left, as in the evening.
+  let today = '';
+  await page.route('**/v1/availability', async (route) => {
+    const { date } = route.request().postDataJSON();
+    today ||= date;
+    const answer = await route.fetch();
+    const next = [1, 2].map((n) => new Date(Date.parse(today) + n * 86_400_000).toISOString().slice(0, 10));
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), ...(date === today ? { slots: [], next } : {}) } });
+  });
+  await page.goto(`/book?pick=${salon().service.cut}..&step=time`);
+  const day = page.getByLabel('Another date');
+  const first = page.getByText('This is the first day with free times.', { exact: true });
+  await expect(first).toBeVisible();
+  await expect(day).not.toHaveValue(today);
+  await expect(page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first()).toBeVisible();
+  await checkPage(page);
+
+  await day.fill(today);
+  await expect(page.getByText('No free times on this day. The nearest days with space:')).toBeVisible();
+  await expect(first).toBeHidden();
+  await expect(day).toHaveValue(today);
 });

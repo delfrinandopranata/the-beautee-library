@@ -19,6 +19,7 @@ export function ChooseTime({
   query,
   holding,
   taken,
+  firstFree,
   onDate,
   onHold,
 }: {
@@ -30,6 +31,8 @@ export function ChooseTime({
   holding: number | null;
   /** Why the last chosen time could not be held. */
   taken: string | null;
+  /** The page moved to this day by itself, because the days before it have no free time. */
+  firstFree: boolean;
   onDate(d: string): void;
   onHold(start: number): void;
 }) {
@@ -99,9 +102,12 @@ export function ChooseTime({
             {t('booking.time')}
           </h2>
           <p className="text-muted-foreground">{t('booking.zone', { branch: b.name, zone: zone(b.timeZone) })}</p>
+          {firstFree && <p>{t('booking.first_free')}</p>}
         </div>
         <p role="status" className="sr-only">
-          {query.data && !query.isFetching ? t('booking.times_found', { n: query.data.slots.length, date: localDate(date, 'full') }) : ''}
+          {query.data && !query.isFetching
+            ? `${firstFree ? `${t('booking.first_free')} ` : ''}${t('booking.times_found', { n: query.data.slots.length, date: localDate(date, 'full') })}`
+            : ''}
         </p>
         {taken && (
           <Note tone="attention" live>
