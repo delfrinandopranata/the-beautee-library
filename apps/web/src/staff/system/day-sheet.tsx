@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Empty, Field, Input, Loaded } from '@/components/ui';
+import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { type Calendar, useCalendar } from '../floor/data.ts';
@@ -19,8 +20,7 @@ export default function DaySheet() {
   const b = useBranch();
   const today = useToday();
   const [params, setParams] = useSearchParams();
-  const asked = params.get('date') ?? '';
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+  const date = dateOr(params.get('date'), today);
   const query = useCalendar(date, 1);
   return (
     <>

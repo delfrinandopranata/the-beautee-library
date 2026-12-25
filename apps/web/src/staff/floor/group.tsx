@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/chrome';
 import { Button, Checkbox, Failed, Field, Input, Note, Select } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, ask } from '@/lib/api';
+import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -51,7 +52,7 @@ export default function GroupPage() {
   const [params] = useSearchParams();
   const next = useRef(3);
   const [name, setName] = useState('');
-  const [date, setDate] = useState(params.get('date') ?? today);
+  const [date, setDate] = useState(dateOr(params.get('date'), today));
   const [guests, setGuests] = useState<Guest[]>([
     { key: 1, person: null, selections: [], time: '10:00' },
     { key: 2, person: null, selections: [], time: '10:00' },

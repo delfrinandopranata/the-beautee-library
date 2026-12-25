@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Choices, Field, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
+import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { Agenda } from './agenda.tsx';
@@ -50,7 +51,7 @@ export default function CalendarPage() {
   const [params, setParams] = useSearchParams();
   const [fallback] = useState<View>(() => (matchMedia('(min-width: 768px)').matches ? 'day' : 'agenda'));
   const view = VIEWS.find((v) => v === params.get('view')) ?? fallback;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? (params.get('date') as string) : today;
+  const date = dateOr(params.get('date'), today);
   const filters: Filters = { staff: params.get('staff') ?? '', unit: params.get('unit') ?? '', status: STATUS.find((s) => s === params.get('status')) ?? 'open' };
   const visitId = params.get('visit');
   const [wish, setWish] = useState<Wish | null>(null);
