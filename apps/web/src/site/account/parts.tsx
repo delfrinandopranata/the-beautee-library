@@ -1,8 +1,8 @@
-import { useLayoutEffect, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Spread as Page } from '@/components/page';
-import { Button, Empty } from '@/components/ui';
+import { Button, Empty, Field, Input } from '@/components/ui';
 import { setVisitToken } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -36,6 +36,51 @@ export function useLinkToken(): { token: string; ready: boolean; replace(t: stri
   return { token: current, ready: !given, replace: setToken };
 }
 
+/** Where a pasted private link leads. Only the page and the secret are taken from it, so it cannot lead to another site. */
+export function pageOfLink(text: string): string | null {
+  const link = /^(?:.*?(\/(?:visit|group|offer))\/?#|#)?([\w-]{43})$/.exec(text.trim());
+  return link ? `${link[1] ?? '/visit'}#${link[2]}` : null;
+}
+
+/** An app on the home screen has no address bar, so a copied link needs a place to be pasted. */
+export function PasteLink() {
+  const { t } = useI18n();
+  const go = useNavigate();
+  const [value, setValue] = useState('');
+  const [wrong, setWrong] = useState(false);
+  return (
+    <form
+      className="mt-8 grid max-w-xl gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const to = pageOfLink(value);
+        setWrong(!to);
+        if (to) go(to);
+      }}
+    >
+      <Field label={t('account.paste_link')} hint={t('account.paste_link_hint')} error={wrong ? t('account.paste_link_wrong') : undefined}>
+        <Input
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="go"
+          required
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setWrong(false);
+          }}
+        />
+      </Field>
+      <div>
+        <Button type="submit" variant="outline" disabled={!value.trim()}>
+          {t('account.paste_link_open')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** Shown when a private page is opened without its link, for example after a reload. */
 export function LinkNeeded({ title }: { title: string }) {
   const { t } = useI18n();
@@ -53,11 +98,12 @@ export function LinkNeeded({ title }: { title: string }) {
       >
         {t('account.link_needed_hint')}
       </Empty>
+      <PasteLink />
     </Page>
   );
 }
 
-export function SignInNeeded({ title, next }: { title: string; next: string }) {
+export function SignInNeeded({ title, next, children }: { title: string; next: string; children?: ReactNode }) {
   const { t } = useI18n();
   const { staff } = useClient();
   return (
@@ -73,6 +119,7 @@ export function SignInNeeded({ title, next }: { title: string; next: string }) {
       >
         {t(staff ? 'account.team_session_hint' : 'account.sign_in_first_hint')}
       </Empty>
+      {children}
     </Page>
   );
 }

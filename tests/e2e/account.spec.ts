@@ -61,6 +61,31 @@ test('a private link shows the visit, leaves the address bar, and moves it (TBL-
   await expect(page.getByText('Open the link from your message again')).toBeVisible();
 });
 
+test('a guest pastes the private link in the app, which has no address bar on the home screen (TBL-043)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const a = await book('Dewi Tempel', at(21, '15:00'), 'brows', 'mira');
+  await page.goto('/visits');
+  const field = page.getByLabel('Private link');
+  const open = page.getByRole('button', { name: 'Open the link' });
+  await expect(open).toBeDisabled();
+  await field.fill(`https://example.test/visit#${a.token.slice(1)}`);
+  await open.click();
+  await expect(page.getByText('This is not a complete private link.')).toBeVisible();
+  await checkPage(page);
+  // Only the page and the secret count, so a link never leads away from the salon.
+  await field.fill(`https://example.test/visit#${a.token} `);
+  await open.click();
+  await expect(page.getByText(`Booking code ${a.code}`)).toBeVisible();
+  expect(page.url()).toBe(`${BASE}/visit`);
+  // After a reload the link is gone on purpose, and can be pasted right there.
+  await page.reload();
+  await expect(page.getByText('Open the link from your message again')).toBeVisible();
+  await checkPage(page);
+  await field.fill(a.token);
+  await field.press('Enter');
+  await expect(page.getByText(`Booking code ${a.code}`)).toBeVisible();
+});
+
 test('the cost of cancelling and the other way out come first (TBL-037, TBL-043)', async ({ page }) => {
   const a = await book('Dewi Batal', at(23, '09:00'), 'cut', 'rani');
   await page.goto(`/visit#${a.token}`);

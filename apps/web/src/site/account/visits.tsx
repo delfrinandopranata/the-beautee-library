@@ -8,7 +8,7 @@ import { WishText, type WishValue } from '@/components/wish';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { bookAgain, Page, SignInNeeded, useClient } from './parts.tsx';
+import { bookAgain, Page, PasteLink, SignInNeeded, useClient } from './parts.tsx';
 
 interface Listed {
   id: string;
@@ -29,14 +29,19 @@ interface Visits {
 
 export default function VisitsPage() {
   const { t } = useI18n();
-  const { client, loading } = useClient();
+  const { client, staff, loading } = useClient();
   if (loading)
     return (
       <Page>
         <Loading />
       </Page>
     );
-  if (!client) return <SignInNeeded title={t('account.my_visits')} next="/visits" />;
+  if (!client)
+    return (
+      <SignInNeeded title={t('account.my_visits')} next="/visits">
+        {!staff && <PasteLink />}
+      </SignInNeeded>
+    );
   return <Mine />;
 }
 
