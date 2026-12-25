@@ -303,7 +303,7 @@ function EditUnit({ u, onClose }: { u: Unit; onClose(): void }) {
     >
       <div className="grid gap-5">
         <Field label={t('common.name')}>
-          <Input maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label={t('ops.capabilities')} optional hint={t('ops.capabilities_hint')}>
           <Input value={capabilities} onChange={(e) => setCapabilities(e.target.value)} />

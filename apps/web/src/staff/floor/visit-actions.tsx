@@ -201,7 +201,7 @@ export function LinkBox({ path, label }: { path: string; label: string }) {
   return (
     <div className="grid gap-2">
       <Field label={label}>
-        <Input readOnly value={url} onFocus={(e) => e.target.select()} className="text-sm" />
+        <Input readOnly value={url} onFocus={(e) => e.target.select()} />
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={copy}>

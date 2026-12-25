@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Button, Field, Input, Note, Sheet, Switch, Textarea } from '@/components/ui';
+import { asTyped, Button, Field, Input, Note, Sheet, Switch, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -38,7 +38,7 @@ function Fields({ d, set }: Pick<ReturnType<typeof useDraft>, 'd' | 'set'>) {
   return (
     <>
       <Field label={t('common.name')} hint={t('people.name_hint')}>
-        <Input required maxLength={80} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+        <Input required maxLength={80} autoComplete="off" value={d.name} onChange={(e) => set({ name: e.target.value })} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label={t('people.job_id')} optional>
@@ -61,7 +61,14 @@ function Fields({ d, set }: Pick<ReturnType<typeof useDraft>, 'd' | 'set'>) {
         <Input value={d.specialties} onChange={(e) => set({ specialties: e.target.value })} />
       </Field>
       <Field label={t('people.address')} hint={t('people.address_hint', { path: `/${d.slug || toSlug(d.name) || '…'}` })}>
-        <Input pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={60} placeholder={toSlug(d.name)} value={d.slug} onChange={(e) => set({ slug: e.target.value.toLowerCase() })} />
+        <Input
+          {...asTyped}
+          pattern="[a-z0-9]+(-[a-z0-9]+)*"
+          maxLength={60}
+          placeholder={toSlug(d.name)}
+          value={d.slug}
+          onChange={(e) => set({ slug: e.target.value.toLowerCase() })}
+        />
       </Field>
     </>
   );

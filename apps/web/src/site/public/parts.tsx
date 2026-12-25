@@ -68,7 +68,7 @@ export function OpenNow({ outlet: b }: { outlet: Outlet }) {
     : s.next && t(s.next.days === 0 ? 'site.opens_today' : s.next.days === 1 ? 'site.opens_tomorrow' : 'site.opens_on', { day: localDate(s.next.date, s.next.days < 7 ? 'weekday' : 'medium'), time: clockText(s.next.opens) });
   return (
     <p className="tabular flex items-center gap-2">
-      <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', s.open ? 'bg-success' : 'border-2 border-muted-foreground')} />
+      <span aria-hidden data-ink={s.open || undefined} className={cn('size-2.5 shrink-0 rounded-full', s.open ? 'bg-success' : 'border-2 border-muted-foreground')} />
       {text}
     </p>
   );

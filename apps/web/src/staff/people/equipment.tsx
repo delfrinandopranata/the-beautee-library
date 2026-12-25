@@ -91,7 +91,7 @@ function AddUnit({ onClose }: { onClose(): void }) {
           </Select>
         </Field>
         <Field label={t('common.name')} hint={t('ops.unit_name_hint')}>
-          <Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input required maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label={t('ops.capabilities')} optional hint={t('ops.capabilities_hint')}>
           <Input value={capabilities} onChange={(e) => setCapabilities(e.target.value)} />

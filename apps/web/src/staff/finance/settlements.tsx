@@ -1,7 +1,7 @@
 import { CircleCheck, Clock, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
+import { asTyped, Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -184,13 +184,13 @@ function ImportSheet({ onClose }: { onClose(): void }) {
         <Input maxLength={60} value={provider} onChange={(e) => setProvider(e.target.value)} />
       </Field>
       <Field label={t('fin.statement_no')} hint={t('fin.statement_no_hint')}>
-        <Input maxLength={80} value={statementId} onChange={(e) => setStatementId(e.target.value)} />
+        <Input {...asTyped} maxLength={80} value={statementId} onChange={(e) => setStatementId(e.target.value)} />
       </Field>
       <Field label={t('common.date')}>
         <Input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
       <Field label={t('fin.rows')} hint={t('fin.rows_hint')} error={bad.length ? t('fin.rows_bad', { rows: bad.slice(0, 8).join(', ') }) : undefined}>
-        <Textarea rows={7} className="font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+        <Textarea rows={7} className="font-mono" {...asTyped} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       {rows.length > 0 && <Note>{t('fin.rows_sum', { n: rows.length, gross: money(gross), fee: money(fee), net: money(gross - fee) })}</Note>}
     </FormSheet>

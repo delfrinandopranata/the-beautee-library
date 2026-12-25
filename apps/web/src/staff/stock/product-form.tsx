@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Button, Checkbox, Field, Input, MoneyInput, Select, Sheet } from '@/components/ui';
+import { asTyped, Button, Checkbox, Field, Input, MoneyInput, Select, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -53,7 +53,7 @@ export function ProductForm({ product, onClose, onSaved }: { product?: Editable;
     >
       <form id="product" onSubmit={submit} className="grid gap-5">
         <Field label={t('common.name')}>
-          <Input required maxLength={120} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          <Input required maxLength={120} autoComplete="off" value={d.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
         <Field label={t('stock.kind')} hint={t(`stock.kind_hint.${d.kind}`)}>
           <Select value={d.kind} onChange={(e) => set({ kind: e.target.value as ProductKind })}>
@@ -66,10 +66,11 @@ export function ProductForm({ product, onClose, onSaved }: { product?: Editable;
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label={t('stock.sku')} hint={t('stock.sku_hint')}>
-            <Input required maxLength={40} value={d.sku} onChange={(e) => set({ sku: e.target.value })} />
+            <Input {...asTyped} required maxLength={40} value={d.sku} onChange={(e) => set({ sku: e.target.value })} />
           </Field>
           <Field label={t('stock.barcode')} optional hint={t('stock.barcode_hint')}>
             <Input
+              {...asTyped}
               maxLength={40}
               pattern="[\w\-]*"
               value={d.barcode}

@@ -1,16 +1,57 @@
 import { CURRENCIES, moneyDigits } from '@tbl/domain';
 import { CircleAlert } from 'lucide-react';
-import { type ComponentProps, createContext, type ReactNode, useContext, useId, useState } from 'react';
+import { type ComponentProps, createContext, type FormEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 
 const FieldContext = createContext<{ id: string; describedBy?: string; invalid: boolean } | null>(null);
 
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+type Flaw = Exclude<keyof ValidityState, 'valid' | 'customError'>;
+const FLAWS: readonly Flaw[] = ['badInput', 'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch'];
+
+/**
+ * What the browser finds wrong when a form is sent. Its own message comes in the browser's language and covers the
+ * page, so the text is ours and stands under the field until that is put right.
+ */
+function useFlaw() {
+  const { t, localDate } = useI18n();
+  const at = useRef<Control | null>(null);
+  const [found, setFound] = useState<{ flaw: Flaw; text: string; here: boolean } | null>(null);
+  // Runs after every change, since a value can also be set by a button next to the field.
+  useEffect(() => {
+    if (found && !(at.current?.isConnected && at.current.validity[found.flaw])) setFound(null);
+  });
+  const words = (c: Control, flaw: Flaw): string => {
+    const limit = (name: 'min' | 'max') => c.getAttribute(name) ?? '';
+    const isDay = c.type === 'date';
+    if (flaw === 'valueMissing') return c.tagName === 'SELECT' ? t('common.wrong.choose') : t('common.wrong.missing');
+    if (flaw === 'badInput') return t('common.wrong.unfinished');
+    if (flaw === 'typeMismatch' && c.type === 'email') return t('common.wrong.email');
+    if (flaw === 'tooShort') return t('common.wrong.short', { n: c.getAttribute('minlength') ?? '' });
+    if (flaw === 'rangeUnderflow' && isDay) return t('common.wrong.early', { date: localDate(limit('min'), 'full') });
+    if (flaw === 'rangeOverflow' && isDay) return t('common.wrong.late', { date: localDate(limit('max'), 'full') });
+    const digits = /^\\d\{(\d+)\}$/.exec(c.getAttribute('pattern') ?? '')?.[1];
+    return digits ? t('common.wrong.digits', { n: digits }) : t('common.wrong.form');
+  };
+  const onInvalidCapture = (e: FormEvent) => {
+    const c = e.target as Control;
+    const flaw = FLAWS.find((f) => c.validity[f]);
+    if (!flaw) return;
+    e.preventDefault();
+    const first = [...(c.form?.elements ?? [c])].find((x) => 'validity' in x && (x as Control).willValidate && !(x as Control).validity.valid);
+    at.current = c;
+    setFound({ flaw, text: words(c, flaw), here: first === c && document.activeElement === c });
+    if (first === c) c.focus();
+  };
+  return { found, onInvalidCapture };
+}
+
 /** Label, hint and error wired to the control inside. */
 export function Field({
   label,
   hint,
-  error,
+  error: given,
   optional,
   children,
   className,
@@ -24,9 +65,11 @@ export function Field({
 }) {
   const id = useId();
   const { t } = useI18n();
+  const { found, onInvalidCapture } = useFlaw();
+  const error = given || found?.text;
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
   return (
-    <div className={cn('grid content-start gap-1.5', className)}>
+    <div className={cn('grid content-start gap-1.5', className)} onInvalidCapture={onInvalidCapture}>
       <label htmlFor={id} className="font-bold">
         {label} {optional && <span className="font-normal text-muted-foreground">({t('common.optional')})</span>}
       </label>
@@ -37,7 +80,8 @@ export function Field({
       )}
       <FieldContext.Provider value={{ id, invalid: Boolean(error), ...(describedBy ? { describedBy } : {}) }}>{children}</FieldContext.Provider>
       {error && (
-        <p id={`${id}-error`} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
+        // Moving to the field reads the message out. Someone already in the field hears it as an alert.
+        <p id={`${id}-error`} role={!given && found?.here ? 'alert' : undefined} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
         </p>
       )}
@@ -52,6 +96,9 @@ function useControl() {
 
 const control =
   'min-h-11 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground disabled:bg-muted disabled:opacity-70 aria-invalid:border-2 aria-invalid:border-destructive';
+
+/** For codes, numbers and addresses that a phone must leave exactly as typed: no capital, correction or suggestion. */
+export const asTyped = { autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off', spellCheck: false } as const;
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input {...useControl()} className={cn(control, className)} {...props} />;

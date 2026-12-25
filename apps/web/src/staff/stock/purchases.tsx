@@ -195,7 +195,7 @@ function SupplierForm({ supplier, onClose }: { supplier?: Supplier; onClose(): v
     >
       <form id="supplier" onSubmit={submit} className="grid gap-5">
         <Field label={t('common.name')}>
-          <Input required maxLength={120} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
+          <Input required maxLength={120} autoComplete="off" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         </Field>
         <Field label={t('stock.supplier_contact')} optional hint={t('stock.supplier_contact_hint')}>
           <Input maxLength={200} value={d.contact} onChange={(e) => setD({ ...d, contact: e.target.value })} />

@@ -1,8 +1,11 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { openDay } from './care-helpers.ts';
 import { guest, key, member, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
+  // Visits stay within one day, so late in the evening the second guest would have no time left.
+  openDay();
   w = await world();
   // Walk-ins happen now, so this outlet is open around the clock.
   const all = [0, 1, 2, 3, 4, 5, 6];
@@ -10,6 +13,7 @@ beforeAll(async () => {
   for (const s of [w.staff.rani, w.staff.mira])
     await w.owner.put(`/v1/branches/${w.branch}/team/${s}/roster`, { from: '2024-01-01', rules: all.map((weekday) => ({ weekday, kind: 'work', starts: 0, ends: 1440 })) });
 });
+afterAll(() => void vi.useRealTimers());
 const path = (p = '') => `/v1/branches/${w.branch}/queue${p}`;
 const add = async (name: string, extra: object = {}) => (await w.desk.post(path(), { name, selections: [pick(w.service.cut)], ...extra })).body;
 const queue = async () => (await w.desk.get(path())).body;
