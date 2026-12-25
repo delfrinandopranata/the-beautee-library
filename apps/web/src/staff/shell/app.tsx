@@ -1,22 +1,34 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck, UserRound } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { Missing } from '@/components/page';
 import { Badge, Button, Empty, Failed, Loading, Menu, MenuItem, MenuLabel, Select, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
-import { useSession } from '@/lib/session';
+import { KeptSession, useKeptSession, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { GROUPS, type StaffRoute, staffRoutes } from '../routes.tsx';
 import { Bell } from './bell.tsx';
+import { Ended } from './ended.tsx';
 import { Jump, JumpPanel, useGo } from './jump.tsx';
 import { IdleLock, lockNow } from './lock.tsx';
 
 type NavRoute = StaffRoute & { nav: NonNullable<StaffRoute['nav']> };
 
 export default function StaffApp() {
-  const { session, loading, failed, branch, can, refresh } = useSession();
+  const { kept, ended } = useKeptSession();
+  const { session, loading, failed, branch, can, refresh } = kept;
+  const queries = useQueryClient();
+  const user = session?.user;
+  const who = user?.kind === 'staff' ? JSON.stringify([user.staffId, user.name, user.owner]) : '';
+  const before = useRef(who);
+  // Another person signed in here or in another tab: nothing loaded for the one before may show, not even for a moment.
+  useLayoutEffect(() => {
+    if (before.current && who && before.current !== who) void queries.resetQueries({ predicate: (q) => q.queryKey[0] !== 'session' });
+    before.current = who;
+  }, [who, queries]);
   const { t } = useI18n();
   const { pathname } = useLocation();
   if (loading)
@@ -32,7 +44,7 @@ export default function StaffApp() {
       </div>
     );
   if (session.setupNeeded) return <Navigate to="/setup" replace />;
-  if (session.user?.kind !== 'staff') return <Navigate to={`/team/login?next=${encodeURIComponent(pathname)}`} replace />;
+  if (session.user?.kind !== 'staff' || (ended && !branch)) return <Navigate to={`/team/login?next=${encodeURIComponent(pathname)}`} replace />;
   if (!branch)
     return (
       <Frame nav={[]}>
@@ -42,20 +54,23 @@ export default function StaffApp() {
   const open = staffRoutes.filter((r) => r.permissions.some(can));
   const nav = open.filter((r): r is NavRoute => Boolean(r.nav)).sort((a, b) => GROUPS.indexOf(a.nav.group) - GROUPS.indexOf(b.nav.group) || a.nav.order - b.nav.order);
   return (
-    <IdleLock>
-      <Frame nav={nav}>
-        <Suspense fallback={<Loading />}>
-          {/* A new outlet starts every page afresh. */}
-          <Routes key={branch.id}>
-            <Route index element={nav[0] ? <Navigate to={nav[0].path} replace /> : <Empty title={t('staff.no_access')}>{t('staff.no_access_hint')}</Empty>} />
-            {open.map((r) => (
-              <Route key={r.path} path={r.path} element={<r.component />} />
-            ))}
-            <Route path="*" element={<Missing title={t('staff.not_here')}>{t('staff.not_here_hint')}</Missing>} />
-          </Routes>
-        </Suspense>
-      </Frame>
-    </IdleLock>
+    <KeptSession value={kept}>
+      <IdleLock key={who} ended={ended}>
+        <Frame nav={nav}>
+          <Suspense fallback={<Loading />}>
+            {/* A new outlet starts every page afresh. */}
+            <Routes key={branch.id}>
+              <Route index element={nav[0] ? <Navigate to={nav[0].path} replace /> : <Empty title={t('staff.no_access')}>{t('staff.no_access_hint')}</Empty>} />
+              {open.map((r) => (
+                <Route key={r.path} path={r.path} element={<r.component />} />
+              ))}
+              <Route path="*" element={<Missing title={t('staff.not_here')}>{t('staff.not_here_hint')}</Missing>} />
+            </Routes>
+          </Suspense>
+        </Frame>
+      </IdleLock>
+      {ended && <Ended />}
+    </KeptSession>
   );
 }
 

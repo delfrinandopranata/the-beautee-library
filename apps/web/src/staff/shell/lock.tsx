@@ -22,8 +22,8 @@ export function lockNow(): void {
  * Hides the workspace when a shared device is left alone. The page is taken down and everything loaded
  * is forgotten. The server also refuses this session until it is unlocked, so a reload shows nothing.
  */
-export function IdleLock({ children }: { children: ReactNode }) {
-  const { session } = useSession();
+export function IdleLock({ children, ended }: { children: ReactNode; ended: boolean }) {
+  const { session, refresh } = useSession();
   const queries = useQueryClient();
   const [here, setHere] = useState(false);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -94,6 +94,11 @@ export function IdleLock({ children }: { children: ReactNode }) {
       clearTimeout(timer);
     };
   }, [locked, queries]);
+
+  // Nothing is left to unlock once the session has ended, so the page goes and the normal sign-in takes over.
+  useEffect(() => {
+    if (ended && locked) void refresh();
+  }, [ended, locked, refresh]);
 
   if (locked) return <LockScreen onOpen={() => setHere(false)} />;
   return <>{children}</>;
