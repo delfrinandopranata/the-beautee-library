@@ -1,4 +1,4 @@
-import { day } from './desk-scene.ts';
+import { at, book, day, seen } from './desk-scene.ts';
 import { as } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
@@ -33,6 +33,27 @@ test.describe('reception', () => {
     await expect(days).toHaveCount(7);
     await checkPage(page);
   });
+});
+
+test('TBL-043 a client changes the day with one tap, and the times open around the current one', async ({ page }) => {
+  const visit = await book('Nadia Pindah', at(5, '15:00'), 'manicure', null);
+  await page.setViewportSize(PHONE);
+  await page.goto(`/visit#${visit.token}`);
+  await page.getByRole('button', { name: 'Change the time' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change the time' });
+  const days = dialog.getByRole('radiogroup', { name: 'Day', exact: true }).getByRole('radio');
+  await expect(days.nth(5)).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Afternoon' })).toBeChecked();
+  await days.nth(6).click();
+  await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue(day(6));
+  await expect(dialog.getByRole('radio', { name: 'Afternoon' })).toBeChecked();
+  await dialog.getByRole('radiogroup', { name: 'Free times' }).getByRole('radio').last().click();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: /^Move to/ }).click();
+  await expect(page.getByText('Your visit was moved')).toBeVisible();
+  const moved = (await seen(visit)).starts;
+  expect(moved).toBeGreaterThanOrEqual(at(6, '12:00'));
+  expect(moved).toBeLessThan(at(6, '17:00'));
 });
 
 test.describe('the owner', () => {

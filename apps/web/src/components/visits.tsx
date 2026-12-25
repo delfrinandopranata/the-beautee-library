@@ -39,8 +39,22 @@ const PARTS = ['morning', 'afternoon', 'evening'] as const;
 type Part = (typeof PARTS)[number];
 const PART_LABEL: Record<Part, MessageKey> = { morning: 'visit.part.morning', afternoon: 'visit.part.afternoon', evening: 'visit.part.evening' };
 
-/** Start times of one day. A long day is split into parts, so nobody scrolls through a hundred buttons. */
-export function TimeChoices({ label, starts, zone, value, onValue }: { label: string; starts: readonly number[]; zone: string; value: number | null; onValue(v: number): void }) {
+/** Start times of one day. A long day is split into parts, so nobody scrolls through a hundred buttons. Until a time is chosen, the part around `near` is open. */
+export function TimeChoices({
+  label,
+  starts,
+  zone,
+  near,
+  value,
+  onValue,
+}: {
+  label: string;
+  starts: readonly number[];
+  zone: string;
+  near?: number;
+  value: number | null;
+  onValue(v: number): void;
+}) {
   const { t, time } = useI18n();
   const partOf = (s: number): Part => {
     const h = Number(time(s, zone).slice(0, 2));
@@ -51,7 +65,8 @@ export function TimeChoices({ label, starts, zone, value, onValue }: { label: st
   const [chosen, setPart] = useState<Part | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new day or a time picked elsewhere opens its own part
   useEffect(() => setPart(null), [value, starts[0]]);
-  const part = chosen && parts.includes(chosen) ? chosen : value !== null && starts.includes(value) ? partOf(value) : (parts[0] ?? 'morning');
+  const usual = near === undefined ? undefined : parts.find((p) => p === partOf(near));
+  const part = chosen && parts.includes(chosen) ? chosen : value !== null && starts.includes(value) ? partOf(value) : (usual ?? parts[0] ?? 'morning');
   const shown = split ? starts.filter((s) => partOf(s) === part) : starts;
   return (
     <div className="grid gap-3">

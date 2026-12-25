@@ -1,5 +1,7 @@
+import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { at, bookDesk, bookOnline, contact, day, guest, key, member, pick, sql, type World, world } from './helpers.ts';
+import { runScheduled } from '../src/core/jobs.ts';
+import { at, bookDesk, bookOnline, contact, day, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -74,6 +76,23 @@ describe('holds and confirmation', () => {
     await sql('UPDATE visits SET hold_expires = unixepoch() - 1 WHERE id = ?', h.holdId);
     expect((await c.post('/v1/bookings', { holdId: h.holdId, contact: contact(), policyId: q.policyId, acceptTotal: q.total })).body.code).toBe('hold_expired');
     expect((await bookOnline(w, await guest(), start, [pick(w.service.cut, w.staff.mira)])).status).toBe(201);
+  });
+  it('a scheduled run dated ahead leaves a live hold alone, and closes it once it has ended', async () => {
+    const start = at(7, '09:00');
+    const c = await guest();
+    const q = (await c.ask('/v1/availability', { branchId: w.branch, selections: [pick(w.service.cut, w.staff.mira)], date: day(7) })).body.quote;
+    const h = (await c.post('/v1/holds', { branchId: w.branch, quoteId: q.id, offerId: `at_${start}` })).body;
+    const state = async () => (await sql('SELECT state FROM visits WHERE id = ?', h.holdId))[0].state;
+    // One job runs at a time, so this gives each of them its turn.
+    const allJobs = async () => {
+      for (let i = 1; i <= 40; i++) await runScheduled(env, { waitUntil: () => {} }, now() + i * 300);
+    };
+    await allJobs();
+    expect(await state()).toBe('held');
+    await sql('DROP TRIGGER IF EXISTS hold_locked');
+    await sql('UPDATE visits SET hold_expires = unixepoch() - 120 WHERE id = ?', h.holdId);
+    await allJobs();
+    expect(await state()).toBe('expired');
   });
   it('limits how many times one visitor can hold', async () => {
     const c = await guest();
