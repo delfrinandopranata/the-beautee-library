@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bookVisit, colleague, enter, outlet, person, startVisit } from './care-scene.ts';
+import { bookVisit, colleague, enter, finishVisit, outlet, person, startVisit } from './care-scene.ts';
 import { as } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
@@ -60,4 +60,15 @@ test('TBL-015 a treatment note is not lost by a tap on the menu', async ({ page 
   await expect(page.getByRole('textbox', { name: 'Formula' })).toBeHidden();
   await notes.click();
   await expect(page.getByRole('textbox', { name: 'Formula' })).toHaveValue('6N with 20 vol');
+});
+
+test('TBL-015 a complaint note asks until it is added', async ({ page }) => {
+  const who = await colleague('Ayu Keluhan');
+  const visit = await bookVisit('cut', who.staffId, 'Sinta Keluhan');
+  await startVisit(who.api, visit);
+  await finishVisit(who.api, visit);
+  const { id } = await (await person('desk')).post(`${outlet()}/cases`, { visitCode: visit.code, summary: 'Poni tidak rata' });
+  await enter(page, await person('manager'));
+  await page.goto(`/team/cases/${id}`);
+  await asksAndKeeps(page, 'New note', 'Will call on Monday');
 });

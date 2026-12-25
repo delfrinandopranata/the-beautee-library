@@ -1,5 +1,5 @@
 import { PackageCheck } from 'lucide-react';
-import { Button, Note } from '@/components/ui';
+import { Button, Note, PartFailed } from '@/components/ui';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -22,7 +22,8 @@ export function PackageOffers({ visitId, saleId }: { visitId: string; saleId: st
   const query = useOutletQuery<VisitPackages>(`packages:${saleId}`, `visits/${visitId}/packages`);
   const change = useAction({ refresh: useMoneyKeys() });
   const rows = (query.data?.items ?? []).filter((i) => i.use?.state === 'reserved' || i.options.length > 0);
-  if (!rows.length || !can('visits.write')) return null;
+  if (!can('visits.write')) return null;
+  if (!rows.length) return <PartFailed query={query} part={t('pos.packages')} />;
   return (
     <div className="grid gap-2">
       {rows.map((i) => {

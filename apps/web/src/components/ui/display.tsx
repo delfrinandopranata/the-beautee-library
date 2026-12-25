@@ -117,6 +117,12 @@ export function Failed({ error, onRetry, part, className }: { error: unknown; on
   );
 }
 
+/** For a part that is left out when there is nothing to show: a failure must not look like nothing. */
+export function PartFailed({ query, part, className }: { query: { data: unknown; error: unknown; refetch(): unknown }; part: string; className?: string }) {
+  if (query.data !== undefined || !query.error) return null;
+  return <Failed part={part} error={query.error} onRetry={() => query.refetch()} {...(className ? { className } : {})} />;
+}
+
 /** Wrap a query: loading, failure and content in one place. */
 export function Loaded<D>({
   query,

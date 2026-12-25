@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
-import { Badge, Button, Choices, Field, Input, Loading, MoneyInput, Select, Sheet, Textarea, type Tone } from '@/components/ui';
+import { Badge, Button, Choices, Field, Input, Loading, MoneyInput, PartFailed, Select, Sheet, Textarea, type Tone } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -163,6 +163,8 @@ function Make({ w, onClose }: { w: Work; onClose(): void }) {
         {kind === 'service' &&
           (extras.isPending ? (
             <Loading rows={2} />
+          ) : !extras.data ? (
+            <PartFailed query={extras} part={t('desk.services')} />
           ) : (
             <>
               <Field label={t('care.offer.service')}>

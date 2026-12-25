@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { toInstant, toLocal } from '@tbl/domain';
 import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from '@/components/day-picker';
-import { Button, Failed, Field, Input, Loading, Note, Select, Sheet } from '@/components/ui';
+import { Button, Failed, Field, Input, Loading, Note, PartFailed, Select, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { isPlace, type Lane, type Slot, useDeskCatalog, useToday, type VisitDetail, visitLists } from './data.ts';
+import { isPlace, type Slot, type useCalendar, useDeskCatalog, useToday, type VisitDetail, visitLists } from './data.ts';
 import { onSubmit } from './lookup.tsx';
 import type { Wish } from './visit-drawer.tsx';
 
@@ -20,14 +20,14 @@ const TAKEN = ['slot_unavailable', 'resource_conflict', 'resource_blocked', 'dat
  */
 export function MoveDialog({
   visit: v,
-  lanes,
+  calendar,
   open,
   wish,
   onClose,
   onStale,
 }: {
   visit: VisitDetail;
-  lanes: Lane[];
+  calendar: ReturnType<typeof useCalendar>;
   open: boolean;
   wish: Wish | null;
   onClose(): void;
@@ -110,6 +110,7 @@ export function MoveDialog({
     }
   };
   const other = save.error && !trouble ? save.error : null;
+  const lanes = calendar.data?.lanes ?? [];
   const places = lanes.filter(isPlace);
   return (
     <Sheet
@@ -159,6 +160,7 @@ export function MoveDialog({
             </Field>
           ))}
         </div>
+        <PartFailed query={calendar} part={t('desk.people_places')} />
         <div className="grid gap-3">
           <p className="font-bold">{t('desk.free_times')}</p>
           {times.isPending ? (

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { Badge, Button, Checkbox, Choices, Failed, Field, Input, Loaded, Switch, Textarea } from '@/components/ui';
+import { Badge, Button, Checkbox, Choices, Failed, Field, Input, Loaded, PartFailed, Switch, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
@@ -232,13 +232,14 @@ export function PasswordChange() {
       <form onSubmit={submit} className="grid gap-5">
         {/* Password managers need to know which account this is. */}
         <input type="email" autoComplete="username" value={handle} readOnly hidden />
+        <PartFailed query={profile} part={t('account.title')} />
         {error !== null && <Failed error={error} />}
         <Field label={t('account.password_current')}>
           <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
         </Field>
         <PasswordFields value={password} onValue={setPassword} handle={handle} show={tried} />
         <div>
-          <Button type="submit" busy={working}>
+          <Button type="submit" busy={working} disabled={!handle}>
             {t('account.password_save')}
           </Button>
         </div>

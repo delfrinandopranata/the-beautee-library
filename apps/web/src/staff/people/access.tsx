@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Confirm, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
+import { Badge, Button, Confirm, Loaded, Menu, MenuItem, Note, PartFailed, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -106,7 +106,13 @@ export default function AccessPage() {
           );
         }}
       </Loaded>
-      {open?.what === 'invite' && <InviteForm unlinked={(team.data?.people ?? []).filter((p) => !p.linked && p.status === 'active')} onClose={close} />}
+      {open?.what === 'invite' && (
+        <InviteForm
+          unlinked={(team.data?.people ?? []).filter((p) => !p.linked && p.status === 'active')}
+          notice={<PartFailed query={team} part={t('staff.group.team')} />}
+          onClose={close}
+        />
+      )}
       {open?.what === 'roles' && <RolesForm u={open.user} onClose={close} />}
       <Confirm
         open={open?.what === 'sessions'}
