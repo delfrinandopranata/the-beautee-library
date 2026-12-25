@@ -13,8 +13,8 @@ import { type Theme, useTheme } from '@/lib/theme';
 export function Wordmark({ className }: { className?: string }) {
   return (
     <>
-      <img loading="lazy" src="/brand/wordmark.svg" alt="The Beautee Library" className={cn('h-10 w-auto dark:hidden', className)} />
-      <img loading="lazy" src="/brand/wordmark-light.svg" alt="The Beautee Library" className={cn('hidden h-10 w-auto dark:block', className)} />
+      <img loading="lazy" src="/brand/wordmark.svg" alt="The Beautee Library" className={cn('h-10 w-auto min-w-0 object-contain object-left dark:hidden', className)} />
+      <img loading="lazy" src="/brand/wordmark-light.svg" alt="The Beautee Library" className={cn('hidden h-10 w-auto min-w-0 object-contain object-left dark:block', className)} />
     </>
   );
 }

@@ -52,9 +52,9 @@ export default function History() {
   return (
     <>
       <PageHeader title={t('audit.title')} description={wide ? t('audit.lead_salon') : t('audit.lead', { branch: b.name })} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
         {owner && (
-          <Field label={t('audit.where')}>
+          <Field label={t('audit.where')} className="max-sm:col-span-2">
             <Select value={wide ? 'salon' : ''} onChange={(e) => set('where', e.target.value)}>
               <option value="">{b.name}</option>
               <option value="salon">{t('audit.salon_wide')}</option>
