@@ -92,3 +92,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Labels in large text | A label keeps to one line until the person's own text size leaves a screen narrower than 20 times that size, and then it wraps. The client menu stops growing at 17 px, as the team's does at 15 px | Labels that never wrap and run off the screen | None | TBL-015 |
 | Closing a panel by accident | Escape or a tap beside a panel asks first once something was written in it. The close button closes at once | Losing the words, or asking every time | None | TBL-015 |
 | The back button while a panel is open | It closes the panel, or asks first once something was written, and the page stays | Leaving the page together with the panel | None | TBL-015 |
+| A short screen, such as a phone held sideways | The team's top bar and a panel's heading scroll away; the menu and a panel's buttons stay | Bars that take a third of the height | None | TBL-015 |

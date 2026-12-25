@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+/* A phone held sideways, or large text on a small phone: bars that stay in place would leave too little of the page. */
+@custom-variant short (@media (height < 25rem));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @font-face {

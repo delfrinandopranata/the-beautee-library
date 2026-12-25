@@ -1,4 +1,4 @@
-import { at, book, clock, day, member, outlet, phone, seen } from './desk-scene.ts';
+import { at, book, day, member, outlet, phone, seen } from './desk-scene.ts';
 import { as, BASE, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
@@ -202,8 +202,9 @@ test('walk-ins are called in order and seated once (TBL-045)', async ({ page, br
 });
 
 test('early arrival needs only how the client was verified, and stays harmless twice (TBL-047)', async ({ page }) => {
-  const soon = Math.ceil(Date.now() / 900_000) * 900 + 3 * 3600;
-  test.skip(clock(soon) < '03:15', 'three hours from now is already tomorrow in Jakarta');
+  // Three hours ahead, or as late as a visit still ends today in Jakarta.
+  const soon = Math.min(Math.ceil(Date.now() / 900_000) * 900 + 3 * 3600, at(0, '23:15'));
+  test.skip(soon < Date.now() / 1000 + 1800, 'the day in Jakarta is almost over');
   const a = await book('Gita Awal', soon, 'brows', 'sinta');
   await page.goto('/team/arrivals');
   await page.getByLabel('Find a name or booking code').fill(a.code);
