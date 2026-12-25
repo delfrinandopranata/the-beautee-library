@@ -72,11 +72,15 @@ jobs:
       - name: Build, check environment isolation, rehearse migrations and bundle
         run: node scripts/deploy/deploy.mjs preview --rehearse
       # This takes about a minute, but a download can hang and use up the whole job. A stuck try is stopped and repeated.
+      # The package manager runs as root, so the time limit does not reach it. Left alone it keeps its lock and every later try fails.
       - name: Install the browsers
         run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled > /dev/null
           for try in 1 2 3; do
             timeout --kill-after=10s 4m pnpm exec playwright install --with-deps chromium firefox webkit && exit 0
             echo "::warning::Installing the browsers failed or hung (try $try of 3)."
+            sudo pkill -x 'apt-get|apt|dpkg' && sleep 5
+            sudo dpkg --configure -a || true
           done
           exit 1
       - run: pnpm e2e
