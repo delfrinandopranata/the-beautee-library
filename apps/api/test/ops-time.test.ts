@@ -82,7 +82,8 @@ describe('leave', () => {
     const booked = await bookDesk(w, at(6, '10:00'), [pick(w.service.cut, w.staff.rani)]);
     const visitId = booked.body.visitId ?? booked.body.id;
     const outside = await bookDesk(w, at(8, '10:00'), [pick(w.service.cut, w.staff.rani)]);
-    await w.manager.put(b(`team/${w.staff.rani}/leave-days`), { year: Number(day(6).slice(0, 4)), days: 12 });
+    // In the last week of December the leave falls in the next year, while the balance shown is that of today.
+    for (const d of new Set([day(0), day(6)].map((x) => x.slice(0, 4)))) await w.manager.put(b(`team/${w.staff.rani}/leave-days`), { year: Number(d), days: 12 });
     const r = await w.rani.post(b('leave'), { kind: 'annual', from: day(6), to: day(7) });
     expect(r.body).toMatchObject({ days: 2 });
     expect((await w.rani.post(b('leave'), { kind: 'sick', from: day(7), to: day(7) })).body.code).toBe('leave_overlap');
