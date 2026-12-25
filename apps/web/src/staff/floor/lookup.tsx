@@ -38,7 +38,7 @@ export const personName = (p: Person | null) => (p ? (p.kind === 'known' ? p.cli
 export const personReady = (p: Person | null): p is Person =>
   p !== null && (p.kind === 'known' || (p.contact.name.trim().length > 0 && /^\+?[\d\s-]{8,20}$/.test(p.contact.phone.trim())));
 
-function useFind() {
+export function useFind() {
   const b = useBranch();
   const [q, setQ] = useState('');
   const [asked, setAsked] = useState('');

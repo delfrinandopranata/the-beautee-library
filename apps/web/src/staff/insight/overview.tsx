@@ -79,7 +79,7 @@ function Report({ d }: { d: Overview }) {
   return (
     <>
       <Note
-        tone={d.complete ? 'success' : 'attention'}
+        tone={d.complete ? 'success' : d.running && !open.length ? 'info' : 'attention'}
         className="mb-8"
         title={t(d.complete ? 'insight.complete' : d.running && !open.length ? 'insight.running' : 'insight.incomplete', { time: moment(d.cutoff) })}
       >
