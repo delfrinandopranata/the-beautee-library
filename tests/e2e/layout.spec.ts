@@ -313,4 +313,38 @@ test.describe('the team with other needs', () => {
     await expect(panel).toBeFocused();
     await expect(panel).toHaveCSS('outline-style', 'solid');
   });
+
+  test('TBL-015 a tap beside a panel does not throw away what was written', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/team/expenses');
+    const open = page.getByRole('button', { name: 'Add an expense' });
+    const panel = page.getByRole('dialog', { name: 'Add an expense' });
+    const question = page.getByRole('alertdialog', { name: 'Close without saving?' });
+    // Nothing written, nothing to ask.
+    await open.click();
+    await expect(panel).toBeVisible();
+    await page.mouse.click(195, 20);
+    await expect(panel).toBeHidden();
+
+    await open.click();
+    const field = panel.getByRole('textbox').first();
+    await field.fill('Air galon');
+    await page.mouse.click(195, 20);
+    await expect(question).toBeVisible();
+    await checkPage(page);
+    await question.getByRole('button', { name: 'Back' }).click();
+    await expect(field).toHaveValue('Air galon');
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Escape');
+    await question.getByRole('button', { name: 'Close' }).click();
+    await expect(panel).toBeHidden();
+    await expect(open).toBeFocused();
+
+    // The button is pressed on purpose, so it closes at once.
+    await open.click();
+    await panel.getByRole('textbox').first().fill('Air galon');
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await expect(panel).toBeHidden();
+    await expect(question).toBeHidden();
+  });
 });
