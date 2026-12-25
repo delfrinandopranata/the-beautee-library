@@ -217,3 +217,26 @@ test('TBL-032 booking opens on the first day with a free time, and a chosen day 
   await expect(first).toBeHidden();
   await expect(day).toHaveValue(today);
 });
+
+test('TBL-021 a shared service or person leads to a page that a chat app can read', async ({ page }) => {
+  // Without a share menu, as on most computers, the link is copied. The copy is caught here, since some browsers never let it be read.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined });
+    const writeText = async (text: string) => document.documentElement.setAttribute('data-copied', text);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText } });
+  });
+  for (const [path, name] of [
+    ['/services/balayage', 'Balayage'],
+    ['/people/rani', 'Rani'],
+  ] as const) {
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Link copied' })).toBeVisible();
+    await checkPage(page);
+    const url = (await page.locator('html').getAttribute('data-copied')) ?? '';
+    // Read without running any script, as a chat app does.
+    const text = await (await page.request.get(url)).text();
+    expect(text).toMatch(new RegExp(`property="og:title" content="${name}, `));
+    expect(text).toMatch(/property="og:image" content="http[^"]+\.webp"/);
+  }
+});

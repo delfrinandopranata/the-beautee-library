@@ -1,9 +1,10 @@
-import { MapPin, MessageCircle, Phone } from 'lucide-react';
+import { MapPin, MessageCircle, Phone, Share2 } from 'lucide-react';
 import { openingStatus, toLocal, weekday } from '@tbl/domain';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button, Empty, Select } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { canShare, copyText, shareLink } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, clockText, duration, type Outlet, type Service, usePrice } from './catalog.ts';
 
@@ -53,6 +54,37 @@ function useLocalNow(zone: string) {
     return () => clearInterval(timer);
   }, []);
   return toLocal(now, zone);
+}
+
+/**
+ * Pass a service or a person on. The link leads to the page that chat apps can read, so it arrives with a name, a
+ * description and a picture. The app itself is drawn in the browser, and its address would arrive bare.
+ */
+export function ShareButton({ path }: { path: string }) {
+  const { t, locale } = useI18n();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const url = `${location.origin}/s/${locale}/${path}`;
+  const copy = async () => setCopied(await copyText(url));
+  return (
+    <div>
+      <Button
+        variant="outline"
+        onClick={async () => {
+          if (!canShare() || (await shareLink(url)) === 'refused') await copy();
+        }}
+      >
+        <Share2 aria-hidden /> {t('site.share')}
+      </Button>
+      <p role="status" className="text-sm text-muted-foreground">
+        {copied && <span className="mt-2 block">{t('site.share_copied')}</span>}
+        {copied === false && (
+          <span className="mt-2 block">
+            {t('site.share_failed')} <span className="select-all break-all">{url}</span>
+          </span>
+        )}
+      </p>
+    </div>
+  );
 }
 
 /** Whether the outlet is open at this moment, in its own time. The words say it, the dot only repeats it. */
