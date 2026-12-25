@@ -14,6 +14,22 @@ export const test = base.extend({
 });
 export { expect };
 
+/**
+ * A field that happens to be scrolled halfway under the bar at the top measures as too small, which depends on how far the page
+ * was scrolled and so on what other tests left in a list above it. It is measured again in the middle of the screen, where nothing covers it.
+ */
+async function staysSmall(page: Page, target: string[]): Promise<boolean> {
+  const selector = target.at(-1) ?? 'body';
+  const place = await page.evaluate(() => scrollY);
+  await page
+    .locator(selector)
+    .first()
+    .evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const { violations } = await new AxeBuilder({ page }).include(selector).withRules(['target-size']).analyze();
+  await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), place);
+  return violations.length > 0;
+}
+
 /** WCAG 2.2 AA rules plus a check that the page itself never scrolls sideways. */
 export async function checkPage(page: Page) {
   await page.waitForFunction(() => !document.querySelector('.animate-pulse'));
@@ -28,7 +44,13 @@ export async function checkPage(page: Page) {
         .map((a) => a.finished.catch(() => null)),
     );
   });
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const violations = [];
+  for (const v of found.violations) {
+    const nodes = [];
+    for (const n of v.nodes) if (v.id !== 'target-size' || (await staysSmall(page, n.target as string[]))) nodes.push(n);
+    if (nodes.length) violations.push({ ...v, nodes });
+  }
   expect(
     violations.map(
       (v) =>
