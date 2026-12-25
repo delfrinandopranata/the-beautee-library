@@ -69,20 +69,28 @@ export default function GroupPage() {
 
   useUnsaved(!done && (name.trim() !== '' || guests.some((g) => g.selections.length > 0 || personWritten(g.person))));
 
-  // Any change makes the checked plan out of date.
+  // Any change makes the checked plan out of date, also one that is still on its way.
+  const asked = useRef(0);
+  const outdate = () => {
+    asked.current += 1;
+    setPlan(null);
+  };
   const change = (list: Guest[]) => {
     setGuests(list);
-    setPlan(null);
+    outdate();
   };
   const set = (key: number, x: Partial<Guest>) => change(guests.map((g) => (g.key === key ? { ...g, ...x } : g)));
   const members = guests.map((g) => ({ selections: g.selections, start: date && g.time ? toInstant(date, minutes(g.time), b.timeZone) : 0 }));
   const ready = Boolean(date) && guests.every((g) => g.time && selectionReady(g.selections, catalog.data?.services ?? []));
   const known = guests.every((g) => personReady(g.person));
   const check = async () => {
+    asked.current += 1;
+    const mine = asked.current;
     setChecking(true);
     setError(null);
     try {
-      setPlan((await ask<{ members: Plan[] }>(`/v1/branches/${b.id}/parties/preview`, { members })).members);
+      const { members: plans } = await ask<{ members: Plan[] }>(`/v1/branches/${b.id}/parties/preview`, { members });
+      if (mine === asked.current) setPlan(plans);
     } catch (e) {
       setError(e);
       goTo('group-finish');
@@ -181,7 +189,7 @@ export default function GroupPage() {
                 value={date}
                 onChange={(e) => {
                   setDate(e.target.value);
-                  setPlan(null);
+                  outdate();
                 }}
               />
             </Field>

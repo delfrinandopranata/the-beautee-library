@@ -101,6 +101,47 @@ test('a holiday on the third date is shown before saving, and the future moves w
   expect((await list(41)).starts).toBe(at(41, '10:00'));
 });
 
+test('the dates booked are the dates on screen, also when an older answer arrives last (TBL-039)', async ({ page }) => {
+  // The first question, three visits every four weeks, is answered only after the later ones.
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  let late = false;
+  await page.route('**/series/preview', async (route) => {
+    const asked = route.request().postDataJSON() as { everyDays: number };
+    const response = await route.fetch();
+    if (asked.everyDays === 28) {
+      await held;
+      late = true;
+    }
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page.goto(`/team/calendar/new?date=${day(22)}`);
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name').fill('Rara Ulang');
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+  await page.getByText('Morning', { exact: true }).click();
+  await page.getByText('09:00', { exact: true }).click();
+  await page.getByLabel('Repeat this visit').click();
+  await expect(page.getByText('Checking')).toBeVisible();
+  await page.getByLabel('Every').selectOption({ label: '1 week' });
+  await page.getByLabel('For', { exact: true }).selectOption({ label: '4 visits' });
+  const dates = page.getByRole('checkbox', { name: /^Include/ });
+  await expect(dates).toHaveCount(4);
+  await dates.last().click();
+  await dates.nth(2).click();
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await expect(page.getByRole('button', { name: 'Book 2 visits' })).toBeVisible();
+  release();
+  await expect.poll(() => late).toBe(true);
+  await page.waitForTimeout(500);
+  await expect(dates).toHaveCount(4);
+  await expect(dates.last()).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Book 2 visits' })).toBeVisible();
+});
+
 test('a group is checked together and booked together (TBL-040)', async ({ page }) => {
   await page.goto(`/team/calendar/group?date=${day(16)}`);
   await checkPage(page);

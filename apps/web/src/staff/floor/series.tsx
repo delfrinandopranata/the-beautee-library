@@ -21,9 +21,9 @@ export interface Occurrence {
   was?: number | null;
 }
 /** The start chosen for each date, or null when the date is skipped. */
-export type Chosen = Record<number, number | null>;
+type Chosen = Record<number, number | null>;
 
-export const firstChoice = (list: readonly Occurrence[]): Chosen => Object.fromEntries(list.map((o) => [o.index, o.problem ? null : o.start]));
+const firstChoice = (list: readonly Occurrence[]): Chosen => Object.fromEntries(list.map((o) => [o.index, o.problem ? null : o.start]));
 
 /** Every date with its problem. A date that does not fit takes another time that day or is skipped. */
 export function OccurrenceList({ list, chosen, onChosen, skipLabel }: { list: Occurrence[]; chosen: Chosen; onChosen(c: Chosen): void; skipLabel: string }) {
@@ -152,15 +152,10 @@ function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from
   const [at, setAt] = useState(() => clockOf(toLocal(start, b.timeZone).minute));
   const [days, setDays] = useState('0');
   const [reason, setReason] = useState('');
-  const [chosen, setChosen] = useState<Chosen>({});
   const minute = Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5));
-  const preview = useAskOnce(['series', b.id, seriesId, 'preview', from, minute, days], async () => {
-    const r = await ask<{ occurrences: Occurrence[] }>(`/v1/branches/${b.id}/series/${seriesId}/move-preview`, { from, minute, days: Number(days) });
-    setChosen(firstChoice(r.occurrences));
-    return r;
-  });
+  const dates = useDates(['series', b.id, seriesId, 'preview', from, minute, days], `/v1/branches/${b.id}/series/${seriesId}/move-preview`, { from, minute, days: Number(days) });
+  const { agreed } = dates;
   const save = useAction({ refresh: visitLists(b.id), success: 'desk.series_moved', onDone: onClose });
-  const agreed = Object.entries(chosen).flatMap(([index, s]) => (s === null ? [] : [{ index: Number(index), start: s }]));
   return (
     <Sheet
       open
@@ -179,7 +174,7 @@ function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from
         id="series-move"
         className="grid gap-5"
         onSubmit={onSubmit(() =>
-          save.runAsync({ path: `/v1/branches/${b.id}/series/${seriesId}/move`, body: { from, occurrences: agreed, reason: reason.trim() } }).catch(() => preview.refetch()),
+          save.runAsync({ path: `/v1/branches/${b.id}/series/${seriesId}/move`, body: { from, occurrences: agreed, reason: reason.trim() } }).catch(() => dates.query.refetch()),
         )}
       >
         <div className="grid gap-4 sm:grid-cols-2">
@@ -196,8 +191,8 @@ function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from
             </Select>
           </Field>
         </div>
-        <Loaded query={preview} rows={3}>
-          {(p) => <OccurrenceList list={p.occurrences} chosen={chosen} onChosen={setChosen} skipLabel={t('desk.series_keep')} />}
+        <Loaded query={dates.query} rows={3}>
+          {(p) => <OccurrenceList list={p.occurrences} chosen={dates.chosen} onChosen={dates.choose} skipLabel={t('desk.series_keep')} />}
         </Loaded>
         <Field label={t('common.reason')} hint={t('desk.move_reason_hint')}>
           <Input required maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -280,7 +275,24 @@ function SeriesCancel({
   );
 }
 
-/** A preview is only as good as the moment it was made, so it is never served from an old copy. */
-export function useAskOnce<D>(key: readonly unknown[], run: () => Promise<D>, enabled = true) {
-  return useQuery({ queryKey: key, queryFn: run, enabled, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: false });
+/**
+ * The dates a series would get, and which of them are chosen. The choice belongs to the answer it was made on: answers
+ * can arrive in another order than they were asked, and a choice made on one must never be booked under another.
+ * A preview is only as good as the moment it was made, so it is never served from an old copy.
+ */
+export function useDates(key: readonly unknown[], path: string, body: object, enabled = true) {
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => ask<{ occurrences: Occurrence[] }>(path, body),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const list = query.data?.occurrences;
+  const [made, setMade] = useState<{ list: Occurrence[] | undefined; chosen: Chosen } | null>(null);
+  const chosen = made && made.list === list ? made.chosen : firstChoice(list ?? []);
+  const agreed = Object.entries(chosen).flatMap(([index, s]) => (s === null ? [] : [{ index: Number(index), start: s }]));
+  return { query, chosen, choose: (c: Chosen) => setMade({ list, chosen: c }), agreed };
 }

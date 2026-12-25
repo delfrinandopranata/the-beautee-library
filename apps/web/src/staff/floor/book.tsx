@@ -3,7 +3,7 @@ import { toLocal } from '@tbl/domain';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Choices, Field, Select, Textarea } from '@/components/ui';
+import { Button, Checkbox, Choices, Field, Loaded, Select, Textarea } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
@@ -13,7 +13,7 @@ import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
 import { type Availability, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
 import { onSubmit, type Person, PersonPicker, personBody, personName, personReady, personWritten } from './lookup.tsx';
-import { type Chosen, firstChoice, type Occurrence, OccurrenceList, useAskOnce } from './series.tsx';
+import { OccurrenceList, useDates } from './series.tsx';
 import { ServicePicker } from './services.tsx';
 import { BackToCalendar, DateAndTime } from './times.tsx';
 import { LinkBox } from './visit-actions.tsx';
@@ -70,7 +70,6 @@ export default function BookPage() {
   const [repeat, setRepeat] = useState(false);
   const [every, setEvery] = useState('28');
   const [times, setTimes] = useState('3');
-  const [chosen, setChosen] = useState<Chosen>({});
   const [booked, setBooked] = useState<Booked | null>(null);
   useUnsaved(!booked && (selections.length > 0 || note.trim() !== '' || personWritten(person)));
   const ready = selectionReady(selections, catalog.data?.services ?? []);
@@ -78,22 +77,13 @@ export default function BookPage() {
   const save = useAction<Booked>({ refresh: [...visitLists(b.id), ['desk-times', b.id]], success: 'desk.booked', onDone: setBooked });
 
   const local = start === null ? null : toLocal(start, b.timeZone);
-  const preview = useAskOnce(
+  const dates = useDates(
     ['series-preview', b.id, selections, local, every, times],
-    async () => {
-      const r = await ask<{ occurrences: Occurrence[] }>(`/v1/branches/${b.id}/series/preview`, {
-        selections,
-        date: local?.date,
-        minute: local?.minute,
-        everyDays: Number(every),
-        occurrences: Number(times),
-      });
-      setChosen(firstChoice(r.occurrences));
-      return r;
-    },
+    `/v1/branches/${b.id}/series/preview`,
+    { selections, date: local?.date, minute: local?.minute, everyDays: Number(every), occurrences: Number(times) },
     repeat && ready && Boolean(slot),
   );
-  const agreed = Object.entries(chosen).flatMap(([index, s]) => (s === null ? [] : [{ index: Number(index), start: s }]));
+  const { agreed } = dates;
   const onQuote = useCallback((a: Availability | null) => setQuote(a), []);
 
   const submit = async () => {
@@ -110,7 +100,7 @@ export default function BookPage() {
     } catch (e) {
       if (!(e instanceof ApiFailure) || ![...TAKEN, 'quote_changed'].includes(e.code)) return;
       // Everything typed stays. Only the times are read again.
-      await Promise.all([queries.invalidateQueries({ queryKey: ['desk-times', b.id] }), repeat ? preview.refetch() : null]);
+      await Promise.all([queries.invalidateQueries({ queryKey: ['desk-times', b.id] }), repeat ? dates.query.refetch() : null]);
     }
   };
 
@@ -222,12 +212,14 @@ export default function BookPage() {
                         </Select>
                       </Field>
                     </div>
-                    {preview.data ? (
-                      <OccurrenceList list={preview.data.occurrences} chosen={chosen} onChosen={setChosen} skipLabel={t('desk.series_skip')} />
-                    ) : (
+                    {dates.query.isFetching && !dates.query.data ? (
                       <p role="status" className="text-muted-foreground">
                         {t('desk.checking_dates')}
                       </p>
+                    ) : (
+                      <Loaded query={dates.query} rows={1}>
+                        {(p) => <OccurrenceList list={p.occurrences} chosen={dates.chosen} onChosen={dates.choose} skipLabel={t('desk.series_skip')} />}
+                      </Loaded>
                     )}
                   </>
                 )}
