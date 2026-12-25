@@ -35,6 +35,8 @@ export const blankContact: NewContact = { name: '', phone: '', email: '', prefer
 /** The person part of a booking request. */
 export const personBody = (p: Person) => (p.kind === 'known' ? { clientId: p.client.id, contact: null } : { clientId: null, contact: p.contact });
 export const personName = (p: Person | null) => (p ? (p.kind === 'known' ? p.client.name : p.contact.name) : '');
+/** A new client's details were typed here. A known client is picked again in a moment. */
+export const personWritten = (p: Person | null) => p?.kind === 'new' && Boolean(p.contact.name.trim() || p.contact.phone.trim());
 export const personReady = (p: Person | null): p is Person =>
   p !== null && (p.kind === 'known' || (p.contact.name.trim().length > 0 && /^\+?[\d\s-]{8,20}$/.test(p.contact.phone.trim())));
 

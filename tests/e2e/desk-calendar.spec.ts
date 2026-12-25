@@ -188,3 +188,22 @@ test('visits that overlap in one lane stand side by side, and each can be opened
   await expect(page.getByRole('heading', { name: 'Bunga Sebelah' })).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
+
+test('leaving a half-filled new visit asks first, and staying keeps it (TBL-014)', async ({ page }) => {
+  await page.goto('/team/calendar');
+  await page.getByRole('link', { name: 'New visit' }).first().click();
+  const back = page.getByRole('link', { name: 'Back to the calendar' });
+  // Nothing was entered, so nothing is asked.
+  await back.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'New visit' })).toHaveCount(0);
+  await page.goBack();
+  await page.getByLabel('Client request (optional)').fill('Window seat');
+  await back.click();
+  const ask = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByLabel('Client request (optional)')).toHaveValue('Window seat');
+  await page.goBack();
+  await ask.getByRole('button', { name: 'Leave without saving' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'New visit' })).toHaveCount(0);
+});

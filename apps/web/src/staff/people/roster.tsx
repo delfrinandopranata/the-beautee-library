@@ -158,11 +158,11 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
         <caption className="sr-only">{t('people.roster')}</caption>
         <thead>
           <tr>
-            <th scope="col" className="w-36 px-3 py-3 align-bottom">
+            <th scope="col" className="w-36 px-3 py-3 align-bottom max-xl:w-28">
               {t('common.name')}
             </th>
             {d.dates.map((x) => (
-              <th key={x.date} scope="col" className={cn('min-w-28 border-l border-border px-2 py-3 align-bottom', x.date === today && 'bg-secondary')}>
+              <th key={x.date} scope="col" className={cn('border-l border-border px-2 py-3 align-bottom max-xl:px-1', x.date === today && 'bg-secondary')}>
                 {localDate(x.date)}
               </th>
             ))}
@@ -179,12 +179,12 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
               {p.days.map((c) => (
                 <td key={c.date} className={cn('border-l border-border p-0', c.date === today && 'bg-secondary')}>
                   {onEdit ? (
-                    <button type="button" onClick={() => onEdit(p, c)} className="block min-h-16 w-full px-2 py-3 text-left hover:bg-accent">
+                    <button type="button" onClick={() => onEdit(p, c)} className="block min-h-16 w-full px-2 py-3 text-left hover:bg-accent max-xl:px-1">
                       <span className="sr-only">{t('people.change_day_of', { name: p.name, date: localDate(c.date) })}</span>
                       <CellText p={p} cell={c} />
                     </button>
                   ) : (
-                    <div className="px-2 py-3">
+                    <div className="px-2 py-3 max-xl:px-1">
                       <CellText p={p} cell={c} />
                     </div>
                   )}
@@ -197,7 +197,7 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
               {t('people.cover')}
             </th>
             {d.dates.map((x) => (
-              <td key={x.date} className="border-l border-border px-2 py-3">
+              <td key={x.date} className="border-l border-border px-2 py-3 max-xl:px-1">
                 <Cover day={x} />
               </td>
             ))}

@@ -210,3 +210,19 @@ export function Confirm({
     </A.Root>
   );
 }
+
+/** Ask before a page with unsaved work is left, by a link, the back button, a reload or a closed tab. A new address of the same page is let through. */
+export function LeaveAsks({ when }: { when: boolean }) {
+  const { t } = useI18n();
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => when && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (!when) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener('beforeunload', ask);
+    return () => removeEventListener('beforeunload', ask);
+  }, [when]);
+  if (blocker.state !== 'blocked') return null;
+  return (
+    <Confirm open onOpenChange={() => blocker.reset()} title={t('common.leave_ask')} body={t('common.close_body')} action={t('common.leave')} onConfirm={() => blocker.proceed()} />
+  );
+}
