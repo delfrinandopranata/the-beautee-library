@@ -56,7 +56,7 @@ export default function Drawer() {
       <Loaded query={query}>
         {(d) => (
           <>
-            {!d.current && <Opening last={d.lastCounted} />}
+            {!d.current && <Opening last={d.lastCounted} first={d.past.length === 0} />}
             {d.current?.state === 'open' && <Shift data={d} current={d.current} />}
             {d.current?.state === 'counted' && <Difference current={d.current} alone={d.alone} />}
             {d.past.length > 0 && (
@@ -97,7 +97,7 @@ export default function Drawer() {
   );
 }
 
-function Opening({ last }: { last: number }) {
+function Opening({ last, first }: { last: number; first: boolean }) {
   const { t, money } = useI18n();
   const at = useOutletPath();
   const [opening, setOpening] = useState<number | null>(null);
@@ -107,19 +107,24 @@ function Opening({ last }: { last: number }) {
   return (
     <Section title={t('pos.open_drawer')}>
       <form className="grid max-w-md gap-5" onSubmit={onSubmit(() => open.run({ path: at('drawers'), body: { opening, difference } }))}>
-        <Field label={t('pos.float')} hint={t('pos.float_hint', { amount: money(last) })}>
+        <Field label={t('pos.float')} hint={first ? t('pos.float_first') : t('pos.float_hint', { amount: money(last) })}>
           <MoneyInput value={opening} onValue={setOpening} />
         </Field>
         {moved && (
-          <Choices
-            label={t('pos.float_source')}
-            value={difference}
-            onValue={(v) => setDifference(v)}
-            options={[
-              { value: '1010', label: t(opening > last ? 'pos.float_from_bank' : 'pos.float_to_bank') },
-              { value: '3000', label: t(opening > last ? 'pos.float_from_owner' : 'pos.float_to_owner') },
-            ]}
-          />
+          <div className="grid gap-2">
+            <p className="font-bold" aria-hidden>
+              {t(first ? 'pos.float_first_source' : 'pos.float_source')}
+            </p>
+            <Choices
+              label={t(first ? 'pos.float_first_source' : 'pos.float_source')}
+              value={difference}
+              onValue={(v) => setDifference(v)}
+              options={[
+                { value: '1010', label: t(opening > last ? 'pos.float_from_bank' : 'pos.float_to_bank') },
+                { value: '3000', label: t(opening > last ? 'pos.float_from_owner' : 'pos.float_to_owner') },
+              ]}
+            />
+          </div>
         )}
         <div>
           <Button type="submit" busy={open.busy} disabled={opening === null}>

@@ -63,6 +63,7 @@ export function BlockDialog({ open, onOpenChange, lanes, date }: { open: boolean
           }),
         )}
       >
+        {!lanes.length && <Note tone="attention">{t('desk.block_nothing')}</Note>}
         <Field label={t('desk.block_what')}>
           <Select required value={f.resourceId} onChange={(e) => set({ resourceId: e.target.value })}>
             <option value="">{t('desk.choose')}</option>

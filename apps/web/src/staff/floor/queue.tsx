@@ -156,9 +156,12 @@ function WalkIns({ onVisit }: { onVisit(id: string): void }) {
       <Loaded query={list}>
         {(q) => (
           <>
-            <p className="text-muted-foreground">
-              {t('desk.capacity', { people: q.capacity.people.free, staff: q.capacity.people.working, places: q.capacity.places.free, all: q.capacity.places.working })}
-            </p>
+            {/* Without a team or places there is nothing to count yet. */}
+            {q.capacity.people.working + q.capacity.places.working > 0 && (
+              <p className="text-muted-foreground">
+                {t('desk.capacity', { people: q.capacity.people.free, staff: q.capacity.people.working, places: q.capacity.places.free, all: q.capacity.places.working })}
+              </p>
+            )}
             {q.tickets.length ? (
               <ol className="border-t border-border">
                 {q.tickets.map((x) => (

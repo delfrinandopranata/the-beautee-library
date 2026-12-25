@@ -9,13 +9,13 @@ import { type Calendar, type CalendarVisit, isPlace, useToday } from './data.ts'
 import { useCheckIn } from './visit-actions.tsx';
 
 /** The day as a list: what reception reads on a phone. */
-export function Agenda({ calendar: c, visits, onVisit }: { calendar: Calendar; visits: readonly CalendarVisit[]; onVisit(id: string): void }) {
+export function Agenda({ calendar: c, visits, filtered, onVisit }: { calendar: Calendar; visits: readonly CalendarVisit[]; filtered: boolean; onVisit(id: string): void }) {
   const { t, pick, time } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
   const today = useToday();
   const checkIn = useCheckIn();
-  if (!visits.length) return <Empty title={t('desk.agenda_empty')}>{t('desk.agenda_empty_hint')}</Empty>;
+  if (!visits.length) return <Empty title={t('desk.agenda_empty')}>{t(filtered ? 'desk.agenda_empty_filter' : 'desk.agenda_empty_hint')}</Empty>;
   return (
     <>
       <ol className="border-t border-border">

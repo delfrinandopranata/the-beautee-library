@@ -1,6 +1,8 @@
 import { Trash2 } from 'lucide-react';
+import { Link } from 'react-router';
 import { Button, Checkbox, Choices, Field, Loaded, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { useSession } from '@/lib/session';
 import { type DeskCatalog, type DeskOption, type DeskService, type Selection, useDeskCatalog } from './data.ts';
 
 const MAX = 5;
@@ -18,7 +20,18 @@ export function ServicePicker({ value, onValue }: { value: Selection[]; onValue(
 function Picker({ catalog, value, onValue }: { catalog: DeskCatalog; value: Selection[]; onValue(v: Selection[]): void }) {
   const { t, pick } = useI18n();
   const set = (n: number, change: Partial<Selection>) => onValue(value.map((s, i) => (i === n ? { ...s, ...change } : s)));
-  if (!catalog.services.length) return <p className="text-muted-foreground">{t('desk.no_services')}</p>;
+  const { can } = useSession();
+  if (!catalog.services.length)
+    return (
+      <p className="text-muted-foreground">
+        {t('desk.no_services')}{' '}
+        {can('catalog.manage') && (
+          <Link to="/team/services" className="inline-flex min-h-11 items-center font-bold text-foreground underline underline-offset-4">
+            {t('desk.no_services_do')}
+          </Link>
+        )}
+      </p>
+    );
   return (
     <div className="grid gap-4">
       {value.length > 0 && (

@@ -162,6 +162,7 @@ function AdjustSheet({ data: { staff, me, alone }, onClose }: { data: Data; onCl
       onClose={onClose}
       onSave={() => amount && save.run({ path: at('earnings/adjust'), body: { staffId: person, amount: kind === 'add' ? amount : -amount, note: note.trim() } })}
     >
+      {!staff.length && <Note tone="attention">{t('people.empty')}</Note>}
       <Field label={t('pos.person')}>
         <Select value={person} onChange={(e) => setPerson(e.target.value)}>
           <option value="">{t('pos.choose')}</option>

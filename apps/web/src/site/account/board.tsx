@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
-import { get } from '@/lib/api';
+import { Empty } from '@/components/ui';
+import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Page } from './parts.tsx';
 
@@ -19,6 +20,13 @@ export default function BoardPage() {
   const { t, time } = useI18n();
   const { slug = '' } = useParams();
   const q = useQuery({ queryKey: ['board', slug], queryFn: () => get<Board>(`/v1/queue/${encodeURIComponent(slug)}`), refetchInterval: 30_000 });
+  if (q.error instanceof ApiFailure && q.error.status === 404 && !q.data)
+    return (
+      <Page>
+        <PageHeader title={t('site.queue')} />
+        <Empty title={t('account.board_closed')}>{t('account.board_closed_hint')}</Empty>
+      </Page>
+    );
   return (
     <Page>
       <LoadedPage query={q} title={t('site.queue')}>
