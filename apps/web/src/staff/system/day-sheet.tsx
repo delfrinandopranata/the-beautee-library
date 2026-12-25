@@ -118,28 +118,32 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
       <section className="mt-8 break-inside-avoid">
         <h3>{t('system.sheet_paper')}</h3>
         <p className="mb-2 text-sm text-muted-foreground">{t('system.sheet_paper_hint')}</p>
-        <table className="w-full table-fixed border-collapse text-left text-sm [&_td]:h-9 [&_td]:border [&_td]:border-input [&_th]:border [&_th]:border-input [&_th]:p-1.5 [&_th]:align-top">
-          <thead>
-            <tr>
-              <th scope="col" className="w-[4.25rem]">
-                {t('system.sheet_time')}
-              </th>
-              <th scope="col">{t('system.sheet_name')}</th>
-              <th scope="col">{t('system.sheet_service')}</th>
-              <th scope="col">{t('system.sheet_amount')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LINES.map((l) => (
-              <tr key={l}>
-                <td />
-                <td />
-                <td />
-                <td />
+        {/* On paper the three columns to write a name, service and payment in are equally wide. On a phone they follow their words. */}
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard */}
+        <section className="overflow-x-auto" aria-label={t('system.sheet_paper')} tabIndex={0}>
+          <table className="w-full border-collapse sm:table-fixed print:table-fixed text-left text-sm [&_td]:h-9 [&_td]:border [&_td]:border-input [&_th]:border [&_th]:border-input [&_th]:p-1.5 [&_th]:align-top">
+            <thead>
+              <tr>
+                <th scope="col" className="w-[4.25rem]">
+                  {t('system.sheet_time')}
+                </th>
+                <th scope="col">{t('system.sheet_name')}</th>
+                <th scope="col">{t('system.sheet_service')}</th>
+                <th scope="col">{t('system.sheet_amount')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {LINES.map((l) => (
+                <tr key={l}>
+                  <td />
+                  <td />
+                  <td />
+                  <td />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       </section>
       <section className="mt-8 break-inside-avoid">
         <h3 className="mb-2">{t('system.sheet_steps')}</h3>

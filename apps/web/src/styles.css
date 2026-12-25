@@ -180,6 +180,10 @@
   }
   h1 {
     font-size: 2.25rem;
+    /* A small phone with enlarged text: a long word such as Pengembalian stays in one piece. */
+    @media (max-width: 17rem) {
+      font-size: 1.875rem;
+    }
   }
   h2 {
     font-size: 1.75rem;

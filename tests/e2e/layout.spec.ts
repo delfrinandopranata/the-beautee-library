@@ -499,3 +499,64 @@ test('TBL-021 the bar under a service keeps its price whole and never covers the
     }).toPass({ timeout: 5000 });
   }
 });
+
+test.describe('stock keeper on a small phone', () => {
+  test.use(as('stock'));
+  test('TBL-013 Menu stays in reach when the names in the bar are too long for the phone', async ({ page }) => {
+    await inIndonesian(page);
+    for (const width of [213, 320, 390]) {
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto('/team/stock');
+      const menu = page.getByRole('button', { name: 'Menu', exact: true });
+      const box = await menu.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0), `${width} px`).toBeLessThanOrEqual(width);
+      // The last page in the bar can be reached with the keyboard, and Menu does not lie over it.
+      const last = page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link').last();
+      await last.focus();
+      await expect(async () => {
+        const [link, button] = [await last.boundingBox(), await menu.boundingBox()];
+        expect((link?.x ?? 0) + (link?.width ?? 0), `${width} px`).toBeLessThanOrEqual((button?.x ?? 0) + 1);
+      }).toPass({ timeout: 5000 });
+      await menu.click();
+      await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    }
+  });
+});
+
+test.describe('words and amounts on a small phone with enlarged text', () => {
+  test.use(as('owner'));
+  test('TBL-015 stay in one piece', async ({ page, browser }) => {
+    await inIndonesian(page);
+    await page.setViewportSize({ width: 213, height: 640 });
+    const broken = (on: Page) =>
+      on.locator('main').evaluate((main) => {
+        const found: string[] = [];
+        const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.parentElement?.checkVisibility() || n.parentElement.tagName === 'OPTION') continue;
+          for (const m of (n.textContent ?? '').matchAll(/[^\s\-–/@]{3,}/g)) {
+            const range = document.createRange();
+            range.setStart(n, m.index);
+            range.setEnd(n, m.index + m[0].length);
+            if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(m[0]);
+          }
+        }
+        return found;
+      });
+    for (const path of ['/team/refunds', '/team/day-sheet', '/team/reports/capacity']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(await broken(page), path).toEqual([]);
+    }
+    const guest = await browser.newPage({ viewport: { width: 213, height: 640 }, storageState: { cookies: [], origins: [] } });
+    await inIndonesian(guest);
+    for (const path of ['/people/rani', `/book?pick=${salon().service.balayage}..`]) {
+      await guest.goto(path);
+      await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
+      await guest.waitForLoadState('networkidle');
+      expect(await broken(guest), path).toEqual([]);
+    }
+    await guest.close();
+  });
+});
