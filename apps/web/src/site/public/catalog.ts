@@ -84,7 +84,17 @@ export function useCatalog() {
   const [params] = useSearchParams();
   const asked = params.get('branch') ?? '';
   const slug = /^[a-z0-9-]{1,60}$/.test(asked) ? asked : '';
-  return useQuery({ queryKey: ['catalog', slug], queryFn: () => loadCatalog(slug), staleTime: 60_000 });
+  return useQuery({
+    queryKey: ['catalog', slug],
+    queryFn: async ({ client }) => {
+      const c = await loadCatalog(slug);
+      // Without an outlet in the address the salon chooses one. Its name joins the address with the client's
+      // first choice, and the page must not go blank to load the same menu again.
+      if (!slug && c.branch) client.setQueryData(['catalog', c.branch.slug], c);
+      return c;
+    },
+    staleTime: 60_000,
+  });
 }
 
 /** The price in words the client can rely on: a range or a consultation is never shown as a final amount. */

@@ -3,11 +3,12 @@ import { addDays, weekday } from '@tbl/domain';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Choices, Field, Input, Loaded, Note } from '@/components/ui';
+import { Button, Field, Input, Loaded, Note } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { useI18n } from '@/lib/i18n';
 import type { Outlet } from '../public/catalog.ts';
 import type { Availability } from './book.tsx';
+import { DayStrip } from './day-strip.tsx';
 import type { Plan } from './plan.ts';
 
 export function ChooseTime({
@@ -53,7 +54,9 @@ export function ChooseTime({
     <div className="grid gap-8">
       <section aria-labelledby="day" className="grid gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="day">{localDate(date, 'full')}</h2>
+          <h2 id="day" className="max-sm:text-xl">
+            {localDate(date, 'full')}
+          </h2>
           <div className="flex">
             <Button variant="ghost" size="icon" aria-label={t('booking.week_before')} disabled={start <= today} onClick={() => move(-7)}>
               <ChevronLeft aria-hidden />
@@ -63,18 +66,18 @@ export function ChooseTime({
             </Button>
           </div>
         </div>
-        <Choices
-          layout="chips"
+        <DayStrip
           label={t('booking.day')}
+          days={days}
           value={date}
+          closed={closed}
           onValue={(d) => {
             setFrom(start);
             setPicked(null);
             onDate(d);
           }}
-          options={days.map((d) => ({ value: d, label: localDate(d, 'medium'), disabled: closed(d), ...(closed(d) ? { hint: t('site.closed') } : {}) }))}
         />
-        <Field label={t('booking.other_date')} className="max-w-56">
+        <Field label={t('booking.other_date')} className="max-w-80 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3">
           <Input
             type="date"
             min={today}

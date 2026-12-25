@@ -58,13 +58,14 @@ export function Summary({ catalog: c, plan, quote, held, action }: { catalog: Ca
           <div className="grid">{action}</div>
         </div>
       </aside>
-      <div data-dock className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-5 pt-3 pb-safe lg:hidden">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <div className="min-w-0">
+      <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-5 pt-3 pb-safe lg:hidden">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3">
+          {/* With large text the button moves below, so the price is never broken into letters. The second line, which the page repeats, makes room. */}
+          <div className="min-w-0 flex-1 basis-16">
             {lines.length ? (
               <>
                 <p className="tabular font-bold">{total}</p>
-                <p className="truncate text-sm text-muted-foreground">{when ?? `${t('booking.services_n', { n: lines.length })}, ${duration(t, minutes)}`}</p>
+                <p className="truncate text-sm text-muted-foreground @max-[14rem]:hidden">{when ?? `${t('booking.services_n', { n: lines.length })}, ${duration(t, minutes)}`}</p>
               </>
             ) : (
               <p className="text-muted-foreground">{t('booking.nothing_yet')}</p>

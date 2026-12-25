@@ -71,10 +71,11 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Sign-in addresses of colleagues | Only people who manage the team see them | Show them to everyone | None | TBL-006 |
 | Typed reasons next to money when a client is erased | The words are removed, amounts and accounts stay | Keep the reasons | Three triggers allow removing words only | TBL-091 |
 
-## Finding things in the team workspace, 25 December 2026
+## Finding things and booking on a phone, 25 December 2026
 
 | Topic | Choice | Considered | Effect on existing records | Tasks |
 |---|---|---|---|---|
 | Opening any page quickly | One "Go to" panel, with Ctrl K or ⌘K, and the same field on top of the phone menu | A shorter menu, which hides pages that some roles need | None | TBL-013, TBL-014 |
 | Looking up people there | Only on Enter, with the desk's own search and its permissions. Pages are matched on the device | Search on each letter, which reads the client list many times | None | TBL-007, TBL-094 |
 | Today's figures in the overview | A plain note while the day runs. The warning stays for work that waits | A warning on every normal day | None | TBL-086 |
+| Days in guest booking | A week as one row of small day cards, so start times show on the first screen of a phone | Chips with full dates, which took four rows, or a month calendar, which needs more taps | None | TBL-015, TBL-041 |

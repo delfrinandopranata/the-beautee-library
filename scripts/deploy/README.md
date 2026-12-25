@@ -7,8 +7,8 @@ migration to an empty local database and bundles the Worker. CI runs it on each 
 ## How a deploy starts
 
 Cloudflare's own builds are connected to this repository through the Worker
-`the-beautee-library`, which is the test site. A push to `main`, or to the first build's branch
-until it is merged, runs these commands. They are set in the Worker under Settings, Build:
+`the-beautee-library`, which is the test site. A push to `main` runs these
+commands, and no other branch does. They are set in the Worker under Settings, Build:
 
 | Setting        | Value                                    |
 | -------------- | ---------------------------------------- |
