@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { DayStrip } from '@/components/day-strip';
 import { Badge, Button, Choices, Empty, Field, Loaded, Note, Select, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -118,20 +119,13 @@ export default function RosterPage() {
 type EditCell = ((p: RosterPerson, c: Cell) => void) | null;
 
 function OnPhone({ d, day, onDay, onEdit }: { d: Roster; day: string; onDay(v: string): void; onEdit: EditCell }) {
-  const { t, locale, localDate } = useI18n();
-  // Seven full dates would fill half a phone, and the week above already names the month.
-  const short = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+  const { t, localDate } = useI18n();
   const info = d.dates.find((x) => x.date === day);
   return (
     <div className="lg:hidden">
-      <Choices
-        layout="chips"
-        label={t('common.date')}
-        value={day}
-        onValue={onDay}
-        className="mb-4"
-        options={d.dates.map((x) => ({ value: x.date, label: short.format(new Date(`${x.date}T00:00:00Z`)) }))}
-      />
+      <div className="mb-4">
+        <DayStrip label={t('common.date')} days={d.dates.map((x) => x.date)} value={day} onValue={onDay} />
+      </div>
       {info && <Cover day={info} className="mb-4" />}
       <ul className="divide-y divide-border rounded-xl border border-border bg-card">
         {d.people.map((p) => {

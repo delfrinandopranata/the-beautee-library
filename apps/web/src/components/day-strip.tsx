@@ -3,12 +3,12 @@ import { RadioGroup as R } from 'radix-ui';
 import { useI18n } from '@/lib/i18n';
 
 /** A week as one row of days. Where a day would be narrower than a fingertip, such as with large text, the row breaks. */
-export function DayStrip({ label, days, value, closed, onValue }: { label: string; days: string[]; value: string; closed(day: string): boolean; onValue(day: string): void }) {
+export function DayStrip({ label, days, value, closed, onValue }: { label: string; days: string[]; value: string; closed?(day: string): boolean; onValue(day: string): void }) {
   const { t, localDate } = useI18n();
   return (
     <R.Root aria-label={label} value={value} onValueChange={onValue} className="grid max-w-xl grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-1 sm:gap-2">
       {days.map((d) => {
-        const shut = closed(d);
+        const shut = closed?.(d) ?? false;
         return (
           <R.Item
             key={d}

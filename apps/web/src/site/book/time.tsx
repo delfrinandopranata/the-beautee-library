@@ -3,12 +3,12 @@ import { addDays, weekday } from '@tbl/domain';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { DayStrip } from '@/components/day-strip';
 import { Button, Field, Input, Loaded, Note } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { useI18n } from '@/lib/i18n';
 import type { Outlet } from '../public/catalog.ts';
 import type { Availability } from './book.tsx';
-import { DayStrip } from './day-strip.tsx';
 import type { Plan } from './plan.ts';
 
 export function ChooseTime({
