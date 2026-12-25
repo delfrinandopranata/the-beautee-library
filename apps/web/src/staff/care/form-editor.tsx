@@ -2,11 +2,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, LockKeyhole, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Switch } from '@/components/ui';
 import { get, send } from '@/lib/api';
+import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
@@ -54,7 +55,7 @@ function newKey(title: string): string {
 function Editor({ formKey, versions }: { formKey: string | null; versions: Version[] }) {
   const { t, pick, date, problem } = useI18n();
   const b = useBranch();
-  const go = useNavigate();
+  const go = useGoOn();
   const queries = useQueryClient();
   const draft = versions.find((v) => v.state === 'draft') ?? null;
   const published = versions.filter((v) => v.state === 'published');

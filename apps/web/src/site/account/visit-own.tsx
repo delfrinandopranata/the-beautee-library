@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { LoadedPage } from '@/components/page';
-import { Loading } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Page, SignInNeeded, useClient, WhoIsHere } from './parts.tsx';

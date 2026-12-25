@@ -1,7 +1,7 @@
 import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { toast } from 'sonner';
-import { send, unanswered, type Verb } from './api.ts';
+import { begin, send, unanswered, type Verb } from './api.ts';
 import { type MessageKey, useI18n } from './i18n.tsx';
 
 export interface Change {
@@ -19,6 +19,9 @@ export function useAction<T = unknown>(opts: { refresh?: QueryKey[]; success?: M
   const { t, problem } = useI18n();
   const last = useRef<{ print: string; key: string } | null>(null);
   const m = useMutation({
+    // Until the lists are fresh and the panel is closed, not only until the answer.
+    onMutate: begin,
+    onSettled: (_result, _error, _change, end) => end?.(),
     mutationFn: async (c: Change) => {
       const print = JSON.stringify([c.method ?? 'POST', c.path, c.body]);
       if (last.current?.print !== print) last.current = { print, key: crypto.randomUUID() };

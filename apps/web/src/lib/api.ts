@@ -113,11 +113,32 @@ export type Verb = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Called while a lost response is being reconciled, so the page can say so. */
 export const reconciling = new EventTarget();
 
+/** Changes on their way, with the moment each was sent. */
+const sending = new Map<object, number>();
+/** How long a panel waits for its own change. After that it can be closed, so nobody is locked in by a dead connection. */
+const HOLD = 10_000;
+/** Count a change as on its way until the returned function is called. */
+export const begin = () => {
+  const mine = {};
+  sending.set(mine, Date.now());
+  return () => void sending.delete(mine);
+};
+export const isSending = () => [...sending.values()].some((since) => Date.now() - since < HOLD);
+
 /**
  * Send a change. The same key is reused when the response is lost or the server is briefly
  * unavailable, so the server answers with the original result instead of doing the work twice.
  */
 export async function send<T>(method: Verb, path: string, body: unknown = {}, key: string = crypto.randomUUID()): Promise<T> {
+  const end = begin();
+  try {
+    return await deliver<T>(method, path, body, key);
+  } finally {
+    end();
+  }
+}
+
+async function deliver<T>(method: Verb, path: string, body: unknown, key: string): Promise<T> {
   if (!csrf) await loadSession();
   let last: unknown = noAnswer();
   for (let attempt = 0; attempt < 4; attempt++) {

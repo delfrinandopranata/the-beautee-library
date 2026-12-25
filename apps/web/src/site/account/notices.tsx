@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { AlertChoice } from '@/components/alerts';
 import { PageHeader } from '@/components/chrome';
 import { type Notice, useNoticeText } from '@/components/notices';
-import { Badge, Button, Empty, Loaded, Loading } from '@/components/ui';
+import { Badge, Button, Empty, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';

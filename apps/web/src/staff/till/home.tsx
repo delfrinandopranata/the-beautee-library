@@ -1,8 +1,9 @@
 import { CircleCheck, Clock, FilePen, Hourglass, Undo2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Empty, Loaded, Loading, Note } from '@/components/ui';
+import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -36,7 +37,7 @@ export default function TillHome() {
 }
 
 function useStart() {
-  const go = useNavigate();
+  const go = useGoOn();
   const at = useOutletPath();
   const a = useAction<{ id: string }>({ refresh: useMoneyKeys(), success: null, onDone: (r) => void go(`/team/till/${r.id}`, { replace: true }) });
   return { ...a, path: at('sales') };

@@ -168,6 +168,8 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
       const h = await send<{ holdId: string; expiresAt: string; start: number; end: number }>('POST', '/v1/holds', body, asking.current.key);
       asking.current = null;
       latest.current = h.holdId;
+      // Someone who has left this step, or the page, is not pulled back. The held time runs out by itself.
+      if (window.location.pathname !== location.pathname || !new URLSearchParams(window.location.search).get('step')) return;
       to({ ...plan, date }, 'details', { held: { ...h, quote: a.quote, staff: slot.staff.map((s) => s.name) } });
     } catch (e) {
       // The page keeps every choice. Only the times are read again.

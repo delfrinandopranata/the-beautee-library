@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays, toInstant } from '@tbl/domain';
 import { type FormEvent, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage, Missing } from '@/components/page';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
+import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -62,7 +63,7 @@ function View({ u, d }: { u: Unit; d: Detail }) {
   const { can } = useSession();
   const branch = useBranch();
   const [open, setOpen] = useState<Open>(null);
-  const go = useNavigate();
+  const go = useGoOn();
   const refresh = [['equipment', branch.id]];
   const release = useAction({ refresh });
   const retire = useAction({ refresh, onDone: () => go('/team/equipment') });
