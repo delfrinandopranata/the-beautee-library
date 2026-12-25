@@ -1,9 +1,10 @@
 import { X } from 'lucide-react';
 import { AlertDialog as A, Dialog as D } from 'radix-ui';
-import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useBlocker } from 'react-router';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
+import { anyUnsaved, onUnsaved } from '@/lib/unsaved';
 import { Button } from './button.tsx';
 
 const backdrop = 'fixed inset-0 z-40 bg-[#2c1524]/60 animate-[fade-in_.15s]';
@@ -211,10 +212,14 @@ export function Confirm({
   );
 }
 
-/** Ask before a page with unsaved work is left, by a link, the back button, a reload or a closed tab. A new address of the same page is let through. */
-export function LeaveAsks({ when }: { when: boolean }) {
+/**
+ * Ask before a page with unsaved work is left, by a link, the back button, a reload or a closed tab. A new address of the same page is let through.
+ * The router asks only one guard, so an area of the app holds this once and its forms report with useUnsaved.
+ */
+export function LeaveGuard() {
   const { t } = useI18n();
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => when && currentLocation.pathname !== nextLocation.pathname);
+  const when = useSyncExternalStore(onUnsaved, anyUnsaved);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => anyUnsaved() && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!when) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();

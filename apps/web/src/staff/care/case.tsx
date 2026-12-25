@@ -9,6 +9,7 @@ import { StateBadge, TimeChoices, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { useCareAction, workKey } from './data.ts';
 import { Back, Section } from './parts.tsx';
 
@@ -51,6 +52,7 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
   const [sheet, setSheet] = useState<'redo' | 'credit' | 'resolve' | null>(null);
   const [note, setNote] = useState('');
   const add = useCareAction({ onDone: () => setNote('') });
+  useUnsaved(note.trim() !== '');
   const open = c.state !== 'resolved';
   const when = (at: number) => `${date(at, c.timeZone, 'medium')}, ${time(at, c.timeZone)}`;
   return (

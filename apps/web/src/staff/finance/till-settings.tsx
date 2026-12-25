@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/chrome';
 import { asTyped, Button, Field, Input, Loaded, Note, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { onSubmit, percent, toBps, useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 
@@ -40,6 +41,7 @@ function Form({ settings: s }: { settings: Settings }) {
   const save = useAction({ refresh: useMoneyKeys() });
   const bps = toBps(rate);
   const editable = can('branch.manage');
+  useUnsaved(bps !== s.serviceBps || payload.trim() !== s.qrisPayload || name.trim() !== s.qrisName || bank.trim() !== s.bankDetails);
   return (
     <form
       className="grid max-w-2xl gap-6"

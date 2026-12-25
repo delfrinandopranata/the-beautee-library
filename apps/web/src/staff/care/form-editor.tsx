@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, LockKeyhole, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
@@ -8,6 +9,7 @@ import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Swi
 import { get, send } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useUnsaved } from '@/lib/unsaved';
 import { QuestionForm } from '@/site/care/questions';
 import { workKey } from './data.ts';
 import { asClientSees, type Draft, earlierUses, freshId, moveIsSafe, type Question, QuestionSheet, withoutQuestion } from './form-question.tsx';
@@ -70,6 +72,7 @@ function Editor({ formKey, versions }: { formKey: string | null; versions: Versi
   const [busy, setBusy] = useState(false);
   const set = (part: Partial<Draft>) => setForm((f) => ({ ...f, ...part }));
   const changed = JSON.stringify(form) !== saved;
+  useUnsaved(changed);
   const complete = Boolean(form.titleId.trim() && form.titleEn.trim() && form.questions.length);
 
   const store = async (publish: boolean) => {
@@ -80,7 +83,8 @@ function Editor({ formKey, versions }: { formKey: string | null; versions: Versi
       if (changed || !id) id = (await send<{ id: string }>('PUT', `/v1/forms/${key}/draft`, { ...form, draftId: draft?.id ?? null, isNew: formKey === null })).id;
       if (publish) await send('POST', `/v1/forms/${key}/publish`, { draftId: id });
       toast.success(t(publish ? 'care.forms.published' : 'care.forms.draft_saved'));
-      setSaved(JSON.stringify(form));
+      // At once, so the move to the new form's own address below is not taken for leaving unsaved work.
+      flushSync(() => setSaved(JSON.stringify(form)));
       setPublishing(false);
       await queries.invalidateQueries({ queryKey: workKey(b.id) });
       if (formKey === null) go(`/team/forms/${key}`, { replace: true });
