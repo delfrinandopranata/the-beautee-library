@@ -549,6 +549,13 @@ test.describe('words and amounts on a small phone with enlarged text', () => {
       await page.waitForLoadState('networkidle');
       expect(await broken(page), path).toEqual([]);
     }
+    // At the ordinary width too, beside the longest labels.
+    const visit = await bookVisit('cut', (await colleague('Wening')).staffId, 'Ratna Kesuma', 60);
+    const { client } = await (await person('desk')).get(`${outlet()}/visits/${visit.id}`);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/team/clients/${client.id}`);
+    await expect(page.getByText('Bahasa Indonesia')).toBeVisible();
+    expect(await broken(page), 'client').toEqual([]);
     const guest = await browser.newPage({ viewport: { width: 213, height: 640 }, storageState: { cookies: [], origins: [] } });
     await inIndonesian(guest);
     for (const path of ['/people/rani', `/book?pick=${salon().service.balayage}..`]) {
