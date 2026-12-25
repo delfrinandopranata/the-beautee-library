@@ -168,7 +168,8 @@ test.describe('team pages', () => {
     await everySize(page, '/team/calendar', () => page.getByRole('link', { name: 'Kunjungan baru' }));
     await everySize(page, '/team/calendar?view=week', () => page.getByRole('link', { name: 'Kunjungan baru' }));
     await everySize(page, '/team/arrivals', () => page.getByRole('button', { name: 'Tambah tamu langsung' }));
-    await everySize(page, '/team/calendar/new', () => page.getByRole('button', { name: 'Simpan kunjungan' }));
+    // Below the desk layout the same place holds the button that leads to what is still missing.
+    await everySize(page, '/team/calendar/new', () => page.getByRole('button', { name: /^(Simpan kunjungan|Lanjut)$/ }));
   });
 
   test('TBL-015 the service editor keeps its fields whole beside the preview', async ({ browser }) => {

@@ -24,16 +24,33 @@ interface Booked {
   visits?: { id: string; code: string; starts: number }[];
 }
 
-export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="grid gap-4 border-b border-border pb-8 last:border-b-0">
       <div>
-        <h2>{title}</h2>
+        <h2 id={id} tabIndex={id ? -1 : undefined} className="outline-none">
+          {title}
+        </h2>
         {hint && <p className="mt-1 text-muted-foreground">{hint}</p>}
       </div>
       {children}
     </section>
   );
+}
+
+/** What a visit still needs, and the part of the page where it is filled in. */
+const PLACE = {
+  'desk.need_client': 'visit-client',
+  'desk.need_service': 'visit-services',
+  'desk.need_time': 'visit-time',
+  'desk.need_dates': 'visit-repeat',
+  'desk.need_terms': 'visit-terms',
+} as const;
+
+function goTo(id: string) {
+  const el = document.getElementById(id);
+  el?.scrollIntoView({ block: 'start' });
+  el?.focus({ preventScroll: true });
 }
 
 /** One visit, or the same visit repeated, booked at the desk or by phone. */
@@ -137,7 +154,7 @@ export default function BookPage() {
   }
 
   const total = quote ? priceRange(quote.quote.total, quote.quote.totalMax) : null;
-  const missing = !personReady(person)
+  const missing: keyof typeof PLACE | null = !personReady(person)
     ? 'desk.need_client'
     : !ready
       ? 'desk.need_service'
@@ -148,6 +165,8 @@ export default function BookPage() {
           : !explained
             ? 'desk.need_terms'
             : null;
+  const price = total && repeat ? t('desk.each', { price: total }) : total;
+  const book = repeat ? t('desk.book_series', { count: agreed.length }) : t('desk.book');
   return (
     <>
       <PageHeader
@@ -161,13 +180,13 @@ export default function BookPage() {
       />
       <form className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]" onSubmit={onSubmit(submit)}>
         <div className="grid gap-8">
-          <Section title={t('desk.client')}>
+          <Section id={PLACE['desk.need_client']} title={t('desk.client')}>
             <PersonPicker value={person} onValue={setPerson} />
           </Section>
-          <Section title={t('desk.services')}>
+          <Section id={PLACE['desk.need_service']} title={t('desk.services')}>
             <ServicePicker value={selections} onValue={setSelections} />
           </Section>
-          <Section title={t('desk.when')}>
+          <Section id={PLACE['desk.need_time']} title={t('desk.when')}>
             <DateAndTime
               selections={selections}
               ready={ready}
@@ -181,7 +200,7 @@ export default function BookPage() {
               onQuote={onQuote}
             />
             {slot && (
-              <div className="grid gap-4">
+              <div id={PLACE['desk.need_dates']} tabIndex={-1} className="grid gap-4 outline-none">
                 <Checkbox label={t('desk.repeat')} hint={t('desk.repeat_hint')} checked={repeat} onCheckedChange={(x) => setRepeat(x === true)} />
                 {repeat && (
                   <>
@@ -253,15 +272,37 @@ export default function BookPage() {
           {total && (
             <p className="flex justify-between gap-4 border-t border-border pt-3 font-bold">
               <span>{t(quote?.quote.priceState === 'estimate' ? 'desk.estimate_total' : 'common.total')}</span>
-              <span className="tabular">{repeat ? t('desk.each', { price: total }) : total}</span>
+              <span className="tabular">{price}</span>
             </p>
           )}
-          <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
-          {missing && <p className="text-sm text-muted-foreground">{t(missing)}</p>}
-          <Button type="submit" size="lg" busy={save.busy} disabled={missing !== null}>
-            {repeat ? t('desk.book_series', { count: agreed.length }) : t('desk.book')}
+          <div id={PLACE['desk.need_terms']} tabIndex={-1} className="outline-none">
+            <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
+          </div>
+          {missing && <p className="hidden text-sm text-muted-foreground lg:block">{t(missing)}</p>}
+          <Button type="submit" size="lg" className="hidden lg:inline-flex" busy={save.busy} disabled={missing !== null}>
+            {book}
           </Button>
         </aside>
+        {/* On a phone the button stays in reach, and until the visit is complete it leads to what is still missing. */}
+        <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-4 pb-safe pt-3 lg:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-24">
+              {price && <p className="tabular font-bold">{price}</p>}
+              <p className="text-sm text-muted-foreground @max-[14rem]:hidden">
+                {missing ? t(missing) : slot && `${day(slot.start, b.timeZone, 'medium')}, ${time(slot.start, b.timeZone)}`}
+              </p>
+            </div>
+            {missing ? (
+              <Button key="next" size="lg" onClick={() => goTo(PLACE[missing])}>
+                {t('common.next')}
+              </Button>
+            ) : (
+              <Button key="book" type="submit" size="lg" busy={save.busy}>
+                {book}
+              </Button>
+            )}
+          </div>
+        </div>
       </form>
     </>
   );
