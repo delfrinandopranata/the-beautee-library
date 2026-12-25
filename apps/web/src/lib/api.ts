@@ -45,6 +45,8 @@ const noAnswer = () => new ApiFailure(0, 'no_answer', '');
 
 /** Nobody knows yet whether the change was made: no answer arrived, or something on the way answered for the server. */
 export const unanswered = (e: unknown): boolean => e instanceof ApiFailure && (e.status === 0 || (e.status >= 502 && e.status <= 504) || e.status >= 520);
+/** It went wrong on the way or on the server, so asking again may help. */
+export const failing = (e: unknown) => e instanceof ApiFailure && (e.status === 0 || e.status >= 500);
 /** A slow line may take a while to send a photo. After this, the same request is sent again. */
 const PATIENCE = 60_000;
 

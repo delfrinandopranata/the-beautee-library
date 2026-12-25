@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from 'react';
 import { Failed, Loading } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { useSession } from '@/lib/session';
 import { PageHeader } from './chrome.tsx';
 
 /**
@@ -9,6 +10,12 @@ import { PageHeader } from './chrome.tsx';
  */
 export function Spread({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('spread mx-auto w-full max-w-6xl px-5 py-8 pb-16 lg:pt-12', className)}>{children}</div>;
+}
+
+/** The question who is here got no answer. */
+export function SessionFailed({ className }: { className?: string }) {
+  const { failed, refresh } = useSession();
+  return <Failed error={failed} onRetry={refresh} {...(className ? { className } : {})} />;
 }
 
 /**

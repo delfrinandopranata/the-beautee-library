@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Spread } from '@/components/page';
+import { SessionFailed, Spread } from '@/components/page';
 import { Button, Note } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -20,6 +20,7 @@ export default function PrivacyPage() {
       <PageHeader title={t('privacy.title')} description={t('privacy.lead')} />
       {token && <StopMessages key={token} token={token} />}
       {client && <Center />}
+      {!session && !loading && <SessionFailed className="mb-10" />}
       <section aria-labelledby="stored">
         <h2 id="stored" className="mb-4">
           {t('privacy.stored')}
@@ -36,7 +37,7 @@ export default function PrivacyPage() {
           ))}
         </dl>
       </section>
-      {!client && !loading && (
+      {session && !client && (
         <section className="mt-10 grid justify-items-start gap-3">
           <h2>{t('privacy.yours')}</h2>
           <p className="max-w-prose">{t('privacy.yours_signed_out')}</p>
