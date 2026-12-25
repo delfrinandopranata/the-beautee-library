@@ -60,7 +60,7 @@ function Day({ day, isToday }: { day: MyDay; isToday: boolean }) {
   // Whoever is in the chair comes first, then the next person to arrive.
   const now = isToday ? (active.find((v) => v.state === 'in_service') ?? active[0]) : undefined;
   const rest = active.filter((v) => v !== now);
-  const shift = day.shift.map((s) => `${time(s.start, day.timeZone)}–${time(s.end, day.timeZone)}`).join(', ');
+  const shift = day.shift.map((s) => (s.end - s.start >= 86400 ? t('people.all_day').toLowerCase() : `${time(s.start, day.timeZone)}–${time(s.end, day.timeZone)}`)).join(', ');
   const lines = [...rest.map((v) => ({ at: v.starts, visit: v })), ...day.breaks.map((b) => ({ at: b.start, pause: b }))].sort((a, b) => a.at - b.at);
   if (!day.visits.length) return <Empty title={t('care.day.empty')}>{shift ? t('care.day.shift', { hours: shift }) : t('care.day.off')}</Empty>;
   return (

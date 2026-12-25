@@ -9,6 +9,7 @@ import { ApiFailure, ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { ActionBar, goTo } from './bar.tsx';
 import { Section } from './book.tsx';
 import { type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
 import { onSubmit, type Person, PersonPicker, personBody, personName, personReady } from './lookup.tsx';
@@ -70,7 +71,7 @@ export default function GroupPage() {
     setPlan(null);
   };
   const set = (key: number, x: Partial<Guest>) => change(guests.map((g) => (g.key === key ? { ...g, ...x } : g)));
-  const members = guests.map((g) => ({ selections: g.selections, start: g.time ? toInstant(date, minutes(g.time), b.timeZone) : 0 }));
+  const members = guests.map((g) => ({ selections: g.selections, start: date && g.time ? toInstant(date, minutes(g.time), b.timeZone) : 0 }));
   const ready = Boolean(date) && guests.every((g) => g.time && selectionReady(g.selections, catalog.data?.services ?? []));
   const known = guests.every((g) => personReady(g.person));
   const check = async () => {
@@ -80,6 +81,7 @@ export default function GroupPage() {
       setPlan((await ask<{ members: Plan[] }>(`/v1/branches/${b.id}/parties/preview`, { members })).members);
     } catch (e) {
       setError(e);
+      goTo('group-finish');
     } finally {
       setChecking(false);
     }
@@ -104,6 +106,26 @@ export default function GroupPage() {
     }
   };
   const label = (g: Guest, i: number) => personName(g.person) || t('desk.guest_n', { n: i + 1 });
+
+  /** The first thing in the way of booking, in the order of the page, and where to put it right. */
+  const missing = (): { text: string; place: string } | null => {
+    if (!name.trim()) return { text: t('desk.group_need_name'), place: 'group-about' };
+    if (!date) return { text: t('desk.need_date'), place: 'group-about' };
+    for (const [i, g] of guests.entries()) {
+      const need = !personReady(g.person)
+        ? 'desk.need_client'
+        : !selectionReady(g.selections, catalog.data?.services ?? [])
+          ? 'desk.need_service'
+          : !g.time
+            ? 'desk.need_time'
+            : null;
+      if (need) return { text: t('desk.guest_needs', { name: label(g, i), need: t(need) }), place: `group-guest-${g.key}` };
+    }
+    if (!plan) return null;
+    const stuck = guests.find((_, i) => !plan[i]?.ok);
+    if (stuck && !(partial && fits > 0)) return { text: t('desk.group_some_fit', { n: fits, total: plan.length }), place: `group-guest-${stuck.key}` };
+    return explained ? null : { text: t('desk.need_terms'), place: 'group-terms' };
+  };
 
   if (done)
     return (
@@ -131,11 +153,18 @@ export default function GroupPage() {
       </div>
     );
 
+  const need = missing();
+  const total = plan
+    ? priceRange(
+        plan.reduce((a, p) => a + p.total, 0),
+        plan.reduce((a, p) => a + p.totalMax, 0),
+      )
+    : '';
   return (
     <>
       <PageHeader title={t('desk.group_new')} description={t('desk.group_hint')} back={<BackToCalendar date={date} />} />
       <form className="grid max-w-3xl gap-8" onSubmit={onSubmit(submit)}>
-        <Section title={t('desk.group_about')}>
+        <Section id="group-about" title={t('desk.group_about')}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('desk.group_name')} hint={t('desk.group_name_hint')}>
               <Input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
@@ -157,7 +186,7 @@ export default function GroupPage() {
         {guests.map((g, i) => {
           const p = plan?.[i];
           return (
-            <Section key={g.key} title={label(g, i)}>
+            <Section key={g.key} id={`group-guest-${g.key}`} title={label(g, i)}>
               <PersonPicker value={g.person} onValue={(person) => setGuests(guests.map((x) => (x.key === g.key ? { ...x, person } : x)))} />
               <ServicePicker value={g.selections} onValue={(selections) => set(g.key, { selections })} />
               <div className="flex flex-wrap items-end justify-between gap-4">
@@ -202,7 +231,7 @@ export default function GroupPage() {
             </Button>
           </div>
         )}
-        <Section title={t('desk.group_finish')}>
+        <Section id="group-finish" title={t('desk.group_finish')}>
           <Field label={t('desk.group_pays')} className="max-w-md">
             <Select value={payer} onChange={(e) => setPayer(e.target.value)}>
               <option value="">{t('desk.group_pays_each')}</option>
@@ -216,21 +245,16 @@ export default function GroupPage() {
           {error !== null && <Failed error={error} />}
           {plan && (
             <p role="status" className="tabular font-bold">
-              {allFit
-                ? t('desk.group_all_fit', {
-                    price: priceRange(
-                      plan.reduce((a, p) => a + p.total, 0),
-                      plan.reduce((a, p) => a + p.totalMax, 0),
-                    ),
-                  })
-                : t('desk.group_some_fit', { n: fits, total: plan.length })}
+              {allFit ? t('desk.group_all_fit', { price: total }) : t('desk.group_some_fit', { n: fits, total: plan.length })}
             </p>
           )}
           {plan && !allFit && fits > 0 && (
             <Checkbox label={t('desk.group_partial', { count: fits })} hint={t('desk.group_partial_hint')} checked={partial} onCheckedChange={(x) => setPartial(x === true)} />
           )}
-          <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
-          <div className="flex flex-wrap gap-2">
+          <div id="group-terms" tabIndex={-1} className="outline-none">
+            <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
+          </div>
+          <div className="hidden flex-wrap gap-2 lg:flex">
             <Button variant={plan ? 'outline' : 'default'} busy={checking} disabled={!ready} onClick={check}>
               {t('desk.group_check')}
             </Button>
@@ -240,8 +264,25 @@ export default function GroupPage() {
               </Button>
             )}
           </div>
-          {(!ready || !known || (plan && !explained)) && <p className="text-sm text-muted-foreground">{t(ready && known ? 'desk.need_terms' : 'desk.group_missing')}</p>}
+          {(!ready || !known || (plan && !explained)) && (
+            <p className="hidden text-sm text-muted-foreground lg:block">{t(ready && known ? 'desk.need_terms' : 'desk.group_missing')}</p>
+          )}
         </Section>
+        <ActionBar price={allFit ? total : null} text={need?.text ?? (plan ? null : t('desk.group_check_hint'))}>
+          {need ? (
+            <Button key="next" size="lg" onClick={() => goTo(need.place)}>
+              {t('common.next')}
+            </Button>
+          ) : plan ? (
+            <Button key="book" type="submit" size="lg" busy={save.busy}>
+              {t('desk.group_book', { count: fits })}
+            </Button>
+          ) : (
+            <Button key="check" size="lg" busy={checking} onClick={check}>
+              {t('desk.group_check')}
+            </Button>
+          )}
+        </ActionBar>
       </form>
     </>
   );

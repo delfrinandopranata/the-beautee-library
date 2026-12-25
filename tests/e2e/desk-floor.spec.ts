@@ -124,6 +124,40 @@ test('a group is checked together and booked together (TBL-040)', async ({ page 
   await checkPage(page);
 });
 
+test('TBL-040 on a phone the bar at the bottom leads through every guest of a group', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/team/calendar/group?date=${day(17)}`);
+  const bar = page.locator('[data-dock]');
+  const next = bar.getByRole('button', { name: 'Continue' });
+  await expect(bar).toContainText('Give the group a name');
+  await page.getByLabel('Group name').fill('Rombongan Ponsel');
+  const date = page.getByLabel('Date', { exact: true });
+  await date.fill('');
+  await expect(bar).toContainText('Choose a date');
+  await date.fill(day(17));
+  for (const [i, name] of ['Ayu Ponsel', 'Bela Ponsel'].entries()) {
+    await expect(bar).toContainText(`Guest ${i + 1}: Choose a client`);
+    await next.click();
+    await expect(page.getByRole('heading', { name: `Guest ${i + 1}`, exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Add a new client' }).first().click();
+    await page.getByLabel('Name', { exact: true }).nth(i).fill(name);
+    await page.getByLabel('Phone number').nth(i).fill(phone());
+    await expect(bar).toContainText(`${name}: Choose the services`);
+    await page.getByLabel('Service', { exact: true }).first().selectOption({ label: 'Haircut' });
+  }
+  await checkPage(page);
+  await bar.getByRole('button', { name: 'Check everyone’s time' }).click();
+  await expect(bar).toContainText('Explain the price and terms first');
+  await expect(bar).toContainText('Rp');
+  await next.click();
+  const terms = page.getByLabel('Price and cancellation terms were explained and accepted');
+  await expect(terms).toBeInViewport({ ratio: 1 });
+  await terms.click();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Book for 2 guests' }).click();
+  await expect(page.getByRole('heading', { name: 'Rombongan Ponsel is booked' })).toBeVisible();
+});
+
 test('walk-ins are called in order and seated once (TBL-045)', async ({ page, browser }) => {
   await page.goto('/team/arrivals');
   await checkPage(page);

@@ -28,6 +28,9 @@ test.describe('reception', () => {
     await expect(days.first()).toBeChecked();
     await page.getByRole('button', { name: 'Previous week' }).click();
     await expect(date).toHaveValue(day(11));
+    await date.fill('');
+    await expect(days.first()).not.toBeChecked();
+    await expect(days).toHaveCount(7);
     await checkPage(page);
   });
 });

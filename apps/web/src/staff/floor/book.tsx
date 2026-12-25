@@ -8,6 +8,7 @@ import { ApiFailure, ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { ActionBar, goTo } from './bar.tsx';
 import { type Availability, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
 import { onSubmit, type Person, PersonPicker, personBody, personName, personReady } from './lookup.tsx';
 import { type Chosen, firstChoice, type Occurrence, OccurrenceList, useAskOnce } from './series.tsx';
@@ -46,12 +47,6 @@ const PLACE = {
   'desk.need_dates': 'visit-repeat',
   'desk.need_terms': 'visit-terms',
 } as const;
-
-function goTo(id: string) {
-  const el = document.getElementById(id);
-  el?.scrollIntoView({ block: 'start' });
-  el?.focus({ preventScroll: true });
-}
 
 /** One visit, or the same visit repeated, booked at the desk or by phone. */
 export default function BookPage() {
@@ -283,26 +278,17 @@ export default function BookPage() {
             {book}
           </Button>
         </aside>
-        {/* On a phone the button stays in reach, and until the visit is complete it leads to what is still missing. */}
-        <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-4 pb-safe pt-3 lg:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1 basis-24">
-              {price && <p className="tabular font-bold">{price}</p>}
-              <p className="text-sm text-muted-foreground @max-[14rem]:hidden">
-                {missing ? t(missing) : slot && `${day(slot.start, b.timeZone, 'medium')}, ${time(slot.start, b.timeZone)}`}
-              </p>
-            </div>
-            {missing ? (
-              <Button key="next" size="lg" onClick={() => goTo(PLACE[missing])}>
-                {t('common.next')}
-              </Button>
-            ) : (
-              <Button key="book" type="submit" size="lg" busy={save.busy}>
-                {book}
-              </Button>
-            )}
-          </div>
-        </div>
+        <ActionBar price={price} text={missing ? t(missing) : slot && `${day(slot.start, b.timeZone, 'medium')}, ${time(slot.start, b.timeZone)}`}>
+          {missing ? (
+            <Button key="next" size="lg" onClick={() => goTo(PLACE[missing])}>
+              {t('common.next')}
+            </Button>
+          ) : (
+            <Button key="book" type="submit" size="lg" busy={save.busy}>
+              {book}
+            </Button>
+          )}
+        </ActionBar>
       </form>
     </>
   );
