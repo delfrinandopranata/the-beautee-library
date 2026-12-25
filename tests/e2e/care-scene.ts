@@ -91,8 +91,15 @@ export interface Visit {
   code: string;
   token: string;
 }
-/** The next quarter of an hour, counted on from now. */
-export const soon = (minutes = 0) => Math.ceil((Date.now() / 1000 + minutes * 60 + 5) / 900) * 900;
+/**
+ * The next quarter of an hour, counted on from now. A visit cannot pass midnight, so in the evening a later one
+ * comes as late as it still fits in the day in Jakarta, which starts at 17:00 UTC.
+ */
+export const soon = (minutes = 0) => {
+  const from = (m: number) => Math.ceil((Date.now() / 1000 + m * 60 + 5) / 900) * 900;
+  const midnight = Math.ceil((from(0) + 7 * 3600) / 86_400) * 86_400 - 7 * 3600;
+  return Math.max(from(0), Math.min(from(minutes), midnight - 75 * 60));
+};
 
 export async function bookVisit(service: Service | (string & {}), staffId: string, name: string, minutes = 0, optionIds: string[] = []): Promise<Visit> {
   const desk = await person('desk');

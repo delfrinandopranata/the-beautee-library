@@ -456,3 +456,23 @@ test.describe('the team with other needs', () => {
     await expect(code).toHaveAttribute('spellcheck', 'false');
   });
 });
+
+test('TBL-015 a form says what is wrong under the field and in the language of the app', async ({ page }) => {
+  await page.goto('/account');
+  const email = page.getByLabel('Email', { exact: true });
+  const send = page.getByRole('tabpanel').getByRole('button', { name: 'Sign in' });
+  await send.click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription(/Fill this in\./);
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAccessibleDescription(/Fill this in\./);
+  await checkPage(page);
+
+  // The text stays until that fault is gone, and the next fault has its own.
+  await email.fill('sari');
+  await expect(email).not.toHaveAccessibleDescription(/Fill this in/);
+  await email.press('Enter');
+  await expect(email).toHaveAccessibleDescription(/Write a full email address/);
+  await expect(page.getByRole('alert').filter({ hasText: 'full email address' })).toBeVisible();
+  await email.fill('sari@example.com');
+  await expect(email).not.toHaveAttribute('aria-invalid');
+});
