@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { toInstant, toLocal } from '@tbl/domain';
 import { useEffect, useMemo, useState } from 'react';
+import { DayPicker } from '@/components/day-picker';
 import { Button, Failed, Field, Input, Loading, Note, Select, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
@@ -131,10 +132,8 @@ export function MoveDialog({
           </Note>
         )}
         {other && <Failed error={other} />}
+        <DayPicker required min={today} value={date} onValue={pickDate} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('common.date')}>
-            <Input type="date" required min={today} value={date} onChange={(e) => pickDate(e.target.value)} />
-          </Field>
           <Field label={t('desk.place')}>
             <Select value={unit} onChange={(e) => setUnit(e.target.value)}>
               <option value="">{t('desk.any_place')}</option>
@@ -177,7 +176,7 @@ export function MoveDialog({
                 </Note>
               )}
               {slots.length ? (
-                <TimeChoices label={t('desk.free_times')} starts={slots.map((s) => s.start)} zone={b.timeZone} value={start} onValue={setStart} />
+                <TimeChoices label={t('desk.free_times')} starts={slots.map((s) => s.start)} zone={b.timeZone} near={v.starts} value={start} onValue={setStart} />
               ) : (
                 <Note live title={t('desk.day_full')}>
                   {times.data?.next.length ? (

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { toLocal } from '@tbl/domain';
 import { useEffect, useState } from 'react';
-import { Button, Failed, Field, Input, Loading, Note, Sheet } from '@/components/ui';
+import { DayPicker } from '@/components/day-picker';
+import { Button, Failed, Loading, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -64,23 +65,20 @@ export function MoveVisit({
     >
       <div className="grid gap-5">
         {save.error && <Failed error={save.error} />}
-        <Field label={t('common.date')} className="max-w-56">
-          <Input
-            type="date"
-            min={today}
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setStart(null);
-            }}
-          />
-        </Field>
+        <DayPicker
+          min={today}
+          value={date}
+          onValue={(d) => {
+            setDate(d);
+            setStart(null);
+          }}
+        />
         {times.isPending ? (
           <Loading rows={1} />
         ) : times.error ? (
           <Failed error={times.error} onRetry={() => times.refetch()} />
         ) : slots.length ? (
-          <TimeChoices label={t('account.free_times')} starts={slots.map((s) => s.start)} zone={z} value={start} onValue={setStart} />
+          <TimeChoices label={t('account.free_times')} starts={slots.map((s) => s.start)} zone={z} near={v.starts} value={start} onValue={setStart} />
         ) : (
           <Note live title={t('account.day_full')}>
             {times.data?.next.length ? (

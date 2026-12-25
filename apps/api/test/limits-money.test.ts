@@ -101,6 +101,8 @@ describe('an offer from the waiting list that asks for a deposit', () => {
     expect(taken.state).toBe('awaiting_deposit');
     expect(ok(await first.get('/v1/me/waitlist')).items).toEqual([]);
     // Nobody pays. The hold ends, the first person keeps their place and the second one gets the time.
+    await sql('DROP TRIGGER IF EXISTS hold_locked');
+    await sql('UPDATE visits SET hold_expires = unixepoch() - 120 WHERE id = ?', taken.visitId);
     const later = now() + 1900;
     await runAllJobs(system(later));
     await drain(later);

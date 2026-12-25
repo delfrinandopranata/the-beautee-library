@@ -184,9 +184,12 @@ onEvent('visit.reminder', async (ctx, event) => {
   return write.length ? { write } : { suppress: 'no_channel' };
 });
 
-/** Holds that ran out are closed, so lists and reports stop showing them. Their time was already free. */
+/**
+ * Holds that ran out are closed, so lists and reports stop showing them. Their time was already free.
+ * The database's own clock has the last word, as it has when a hold is confirmed, so a run dated ahead never closes a live hold.
+ */
 every('expire_holds', true, async (ctx) => {
-  const rows = await ctx.db.all<{ id: string }>(sql`SELECT id FROM visits WHERE state = 'held' AND hold_expires < ${ctx.now - 60} LIMIT 100`);
+  const rows = await ctx.db.all<{ id: string }>(sql`SELECT id FROM visits WHERE state = 'held' AND hold_expires < MIN(${ctx.now - 60}, unixepoch()) LIMIT 100`);
   if (!rows.length) return;
   const ids = JSON.stringify(rows.map((r) => r.id));
   await ctx.db.write([

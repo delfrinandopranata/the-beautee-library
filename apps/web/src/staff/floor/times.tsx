@@ -1,13 +1,11 @@
-import { addDays } from '@tbl/domain';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router';
-import { DayStrip } from '@/components/day-strip';
-import { Button, Failed, Field, Input, Loading, Note } from '@/components/ui';
+import { DayPicker } from '@/components/day-picker';
+import { Button, Failed, Loading, Note } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
-import { type Availability, later, type Selection, useAvailability, useToday } from './data.ts';
+import { type Availability, type Selection, useAvailability, useToday } from './data.ts';
 
 /** Date and free start times for a selection, with the next free dates when a day is full. */
 export function DateAndTime({
@@ -33,40 +31,11 @@ export function DateAndTime({
   const q = useAvailability(selections, date, ready);
   const data = ready ? q.data : undefined;
   useEffect(() => onQuote(data ?? null), [data, onQuote]);
-  // Most visits are within the week, so it starts today and only follows a date outside it.
-  const [week, setWeek] = useState(today);
-  const from = date && (date < week || date > addDays(week, 6)) ? date : week;
-  const move = (by: number) => {
-    const to = later(addDays(from, by), today);
-    setWeek(to);
-    onDate(to);
-  };
   const slots = data?.slots ?? [];
   const gone = start !== null && data && !slots.some((s) => s.start === start);
   return (
     <div className="grid gap-4">
-      <div className="flex max-w-xl items-end justify-between gap-2">
-        <Field label={t('common.date')} className="w-56 min-w-0">
-          <Input type="date" required min={today} value={date} onChange={(e) => onDate(e.target.value)} />
-        </Field>
-        <div className="flex gap-2">
-          <Button variant="outline" size="icon" aria-label={t('desk.previous_week')} disabled={from <= today} onClick={() => move(-7)}>
-            <ChevronLeft aria-hidden />
-          </Button>
-          <Button variant="outline" size="icon" aria-label={t('desk.next_week')} onClick={() => move(7)}>
-            <ChevronRight aria-hidden />
-          </Button>
-        </div>
-      </div>
-      <DayStrip
-        label={t('booking.day')}
-        days={Array.from({ length: 7 }, (_, i) => addDays(from, i))}
-        value={date}
-        onValue={(d) => {
-          setWeek(from);
-          onDate(d);
-        }}
-      />
+      <DayPicker required min={today} value={date} onValue={onDate} />
       {!ready ? (
         <p className="text-muted-foreground">{t('desk.times_wait')}</p>
       ) : q.isPending ? (
