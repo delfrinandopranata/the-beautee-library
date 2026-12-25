@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Note, TabPanel, Tabs } from '@/components/ui';
+import { Failed, Note, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Campaigns } from './campaigns.tsx';
@@ -46,6 +46,9 @@ export default function MarketingPage() {
         <Note tone="attention" className="mb-6" title={t('crm.marketing_is_off')}>
           {t('crm.marketing_is_off_hint')}
         </Note>
+      )}
+      {!settings.data && settings.error && tab !== 'followups' && tab !== 'rewards' && (
+        <Failed className="mb-6" part={t('crm.marketing_settings')} error={settings.error} onRetry={() => settings.refetch()} />
       )}
       <Tabs
         label={t('crm.marketing')}

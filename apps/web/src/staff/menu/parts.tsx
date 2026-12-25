@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Badge, Button, Confirm, Field, Note, Select } from '@/components/ui';
+import { Badge, Button, Confirm, Failed, Field, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -180,6 +180,9 @@ export function BeforeBooking({ s }: { s: MenuService }) {
   const units = useQuery(equipmentQuery(b.id));
   const launch = useLaunch();
   const v = timeline(s).current;
+  const failed = [team, units, launch].filter((q) => !q.data && q.error);
+  if (s.status === 'published' && v && failed[0])
+    return <Failed className="mb-8" part={t('menu.booking_check')} error={failed[0].error} onRetry={() => failed.forEach((q) => void q.refetch())} />;
   if (s.status !== 'published' || !v || !team.data || !units.data || !launch.data) return null;
   if (!s.branchIds.includes(b.id)) return <Note className="mb-8">{t('menu.not_here', { outlet: b.name })}</Note>;
   const kinds = PLACES.filter((k) => v.stages.some((x) => x.needs.some((n) => n.kind === k)) && !units.data.units.some((u) => u.kind === k));

@@ -94,12 +94,15 @@ export function Empty({ title, children, action }: { title: ReactNode; children?
   );
 }
 
-export function Failed({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+/** `part` names what failed, where the rest of the page works and would look complete without it. */
+export function Failed({ error, onRetry, part, className }: { error: unknown; onRetry?: () => void; part?: string; className?: string }) {
   const { t, problem } = useI18n();
   return (
     <Note
       tone="destructive"
       live
+      {...(part ? { title: t('common.part_failed', { part }) } : {})}
+      {...(className ? { className } : {})}
       action={
         onRetry && (
           <Button variant="outline" onClick={onRetry}>

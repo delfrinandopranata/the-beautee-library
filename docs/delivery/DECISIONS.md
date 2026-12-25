@@ -87,3 +87,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | The till on a phone | The total stands under the client's name with the button beside it, payment methods and bill actions fill two columns, and discarding a bill moved below its total | Buttons in uneven rows, with discarding above the items | None | TBL-020, TBL-061 |
 | Later visits in My day on a phone | Time and status share the first line, and the client and service follow | The status on a line of its own under the time | None | TBL-051 |
 | A guest returning to a visit | A field to paste the private link, under Visits and wherever a link is missing | Keeping the link on the device, which would open the visit to the next person who uses it | None | TBL-043 |
+| Parts that hide when they have nothing to say | A part whose answer failed says so by name and offers another try. The small counts in the menu stay quiet | Silence, which looks as if all is well | None | TBL-093 |

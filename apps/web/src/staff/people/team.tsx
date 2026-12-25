@@ -3,7 +3,7 @@ import { CalendarX, EyeOff, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Loaded } from '@/components/ui';
+import { Badge, Button, Empty, Failed, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -102,6 +102,7 @@ function Accounts() {
     queryFn: () => get<{ accounts: { id: string; name: string }[] }>(`/v1/branches/${branch.id}/team-accounts`),
   });
   const add = useAction({ refresh: [['team', branch.id]] });
+  if (!query.data && query.error) return <Failed className="mb-8" part={t('people.accounts_unlisted')} error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data?.accounts.length) return null;
   return (
     <Section title={t('people.not_listed')} hint={t('people.not_listed_hint')}>
