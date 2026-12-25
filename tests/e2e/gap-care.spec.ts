@@ -1,4 +1,20 @@
-import { arriveVisit, ask, bookVisit, type Colleague, checkScreen, colleague, enter, finishVisit, outlet, person, publishForm, soon, startVisit, work } from './care-scene.ts';
+import {
+  arriveVisit,
+  ask,
+  bookVisit,
+  type Colleague,
+  checkScreen,
+  colleague,
+  enter,
+  finishVisit,
+  outlet,
+  ownService,
+  person,
+  publishForm,
+  soon,
+  startVisit,
+  work,
+} from './care-scene.ts';
 import { salon } from './env.ts';
 import { expect, test } from './fixtures.ts';
 
@@ -70,8 +86,9 @@ test('TBL-058 the client sees the extra material before agreeing, and it is plan
 });
 
 test('TBL-047 the arrivals list shows forms that would stop the start, and check-in keeps how the client was verified', async ({ page }) => {
-  await publishForm('gap-lash', 'Tanya alis', 'Brow questions', [ask('sensitive', 'Kulit sensitif?', 'Sensitive skin?')], ['brows']);
-  const v = await bookVisit('brows', me.staffId, 'Cempaka Alis', 15);
+  const service = await ownService(me, 'Alis Cempaka', 30);
+  await publishForm('gap-lash', 'Tanya alis', 'Brow questions', [ask('sensitive', 'Kulit sensitif?', 'Sensitive skin?')], [service]);
+  const v = await bookVisit(service, me.staffId, 'Cempaka Alis', 15);
   await enter(page, await person('desk'));
   await page.goto('/team/arrivals');
   await page.getByLabel('Find a name or booking code').fill(v.code);
@@ -92,6 +109,4 @@ test('TBL-047 the arrivals list shows forms that would stop the start, and check
   // A repeated check-in through another device changes nothing.
   await arriveVisit(v);
   expect((await work(me.api, v)).state).toBe('arrived');
-  const manager = await person('manager');
-  await manager.put(`/v1/services/${salon().service.brows}/requirements`, { requirements: [] });
 });
