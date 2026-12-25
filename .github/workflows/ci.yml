@@ -71,7 +71,14 @@ jobs:
       - run: pnpm test
       - name: Build, check environment isolation, rehearse migrations and bundle
         run: node scripts/deploy/deploy.mjs preview --rehearse
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      # This takes about a minute, but a download can hang and use up the whole job. A stuck try is stopped and repeated.
+      - name: Install the browsers
+        run: |
+          for try in 1 2 3; do
+            timeout --kill-after=10s 4m pnpm exec playwright install --with-deps chromium firefox webkit && exit 0
+            echo "::warning::Installing the browsers failed or hung (try $try of 3)."
+          done
+          exit 1
       - run: pnpm e2e
         env:
           E2E_BROWSERS: all
