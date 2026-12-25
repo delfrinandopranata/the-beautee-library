@@ -38,6 +38,50 @@ function languages(): Plugin {
   };
 }
 
+/** Addresses of guest pages, and the file that draws each. A name after the slash is any visit, service or person. The first page is part of the app itself. */
+const GUEST_PAGES = {
+  'services/': 'public/service',
+  'people/': 'public/person',
+  book: 'book/book',
+  privacy: 'privacy/privacy-page',
+  'queue/': 'account/board',
+  visit: 'account/visit-link',
+  visits: 'account/visits',
+  'visits/': 'account/visit-own',
+  offer: 'account/offer',
+  group: 'account/group',
+  waitlist: 'account/waitlist',
+  account: 'account/account',
+};
+
+/** Tell theme.js which files each guest page needs, so they download next to the app instead of after it. */
+function guestPages(): Plugin {
+  return {
+    name: 'guest-pages',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle = {} }) {
+        const pages = Object.entries(GUEST_PAGES).map(([name, file]) => {
+          const page = Object.values(bundle).find((c) => c.type === 'chunk' && c.facadeModuleId === path(`./src/site/${file}.tsx`));
+          if (!page) throw new Error(`No file was built for the guest page ${file}`);
+          const files = new Set<string>();
+          const add = (f: string) => {
+            const chunk = bundle[f];
+            // The app's own files are in the page already.
+            if (files.has(f) || html.includes(`/${f}"`) || chunk?.type !== 'chunk') return;
+            files.add(f);
+            chunk.imports.forEach(add);
+          };
+          add(page.fileName);
+          return [name, [...files].map((f) => f.replace(/^assets\//, '')).join(' ')];
+        });
+        return html.replace('src="/theme.js"', `src="/theme.js" data-pages='${JSON.stringify(Object.fromEntries(pages))}'`);
+      },
+    },
+  };
+}
+
 /** Write /sw.js with the exact files of this build that the public pages need offline. */
 function serviceWorker(): Plugin {
   return {
@@ -77,7 +121,7 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), languages(), serviceWorker()],
+  plugins: [react(), tailwindcss(), languages(), guestPages(), serviceWorker()],
   resolve: { alias: { '@': path('./src') } },
   server: { port: 5173, proxy: { '/v1': 'http://127.0.0.1:8787', '/s/': 'http://127.0.0.1:8787' } },
   build: { target: 'es2022', sourcemap: false },

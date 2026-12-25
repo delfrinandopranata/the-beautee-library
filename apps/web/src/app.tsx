@@ -4,6 +4,7 @@ import { Missing, Spread } from '@/components/page';
 import { Button, Loading, Note } from '@/components/ui';
 import { loadTeamTexts, useI18n } from '@/lib/i18n';
 import { accountRoutes } from './site/account-routes.tsx';
+import type { PageHandle } from './site/page.tsx';
 import { publicRoutes } from './site/public-routes.tsx';
 import { SiteShell } from './site/shell.tsx';
 
@@ -72,3 +73,9 @@ const routes: RouteObject[] = [
 ];
 
 export const router = createBrowserRouter(routes);
+
+/** Fetch the guest page in the address, so the first drawing has it. A slow or failed page is left to its own loading sign. */
+export async function openFirst(): Promise<void> {
+  const pages = router.state.matches.flatMap((m) => (m.route.handle ? [(m.route.handle as PageHandle).open()] : []));
+  await Promise.race([Promise.allSettled(pages), new Promise((done) => setTimeout(done, 1000))]);
+}

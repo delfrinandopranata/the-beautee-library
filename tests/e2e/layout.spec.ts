@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bookVisit, outlet, person } from './care-scene.ts';
+import { bookVisit, colleague, outlet, person } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { bill, ensureDrawer, pay, product, retail } from './finance-scene.ts';
 import { checkPage, expect, expectUncovered, test } from './fixtures.ts';
@@ -16,6 +16,13 @@ const SIZES = [
 const WITH_KEYBOARD = { width: 390, height: 420 };
 
 const inIndonesian = (page: Page) => page.addInitScript(() => localStorage.setItem('tbl.locale', 'id'));
+
+/** The text size a person sets in the browser. Unlike a style, it also moves the widths at which a page changes. */
+async function largeText(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Page.enable');
+  await browser.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+}
 
 /** Indonesian words are longer, so they are the harder case for every width. */
 async function everySize(page: Page, path: string, action: () => ReturnType<Page['getByRole']>) {
@@ -118,6 +125,16 @@ test.describe('client pages', () => {
     }
   });
 
+  test('TBL-015 the menu at the bottom keeps its words apart in large text', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await inIndonesian(page);
+    await largeText(page);
+    await page.goto('/visits');
+    const links = page.getByRole('navigation', { name: 'Menu' }).getByRole('link');
+    await expect(links).toHaveCount(3);
+    for (const link of await links.all()) expect(await link.evaluate((e) => e.scrollWidth - e.clientWidth), (await link.textContent()) ?? '').toBe(0);
+  });
+
   test('TBL-015 guest pages share the edges of the home page on a wide screen', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
@@ -164,7 +181,8 @@ test.describe('team pages', () => {
   test.use(as('desk'));
 
   test('TBL-015 calendar, arrivals and a new visit fit five sizes, with long names', async ({ page }) => {
-    await bookVisit('cut', salon().staff.rani ?? '', 'Anindya Prameswari Kusumawardhani Suryaningrat', 240);
+    // Soon, because a visit hours ahead would pass midnight in the evening and be refused.
+    await bookVisit('cut', (await colleague('Rarasati Lebar')).staffId, 'Anindya Prameswari Kusumawardhani Suryaningrat', 30);
     await everySize(page, '/team/calendar', () => page.getByRole('link', { name: 'Kunjungan baru' }));
     await everySize(page, '/team/calendar?view=week', () => page.getByRole('link', { name: 'Kunjungan baru' }));
     await everySize(page, '/team/arrivals', () => page.getByRole('button', { name: 'Tambah tamu langsung' }));
@@ -265,5 +283,34 @@ test.describe('team pages', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(add).toBeFocused();
+  });
+});
+
+test.describe('the team with other needs', () => {
+  test.use(as('owner'));
+
+  test('TBL-015 labels and buttons of the team stay on a phone in large text', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await inIndonesian(page);
+    await largeText(page);
+    for (const path of ['/team/open-close', '/team/people', '/team/prepaid']) {
+      await page.goto(path);
+      await checkPage(page);
+      const outside = await page
+        .locator('main :is(button, span, p, a):visible')
+        .evaluateAll((all) =>
+          all.filter((e) => e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > innerWidth && !e.closest('.overflow-x-auto')).map((e) => e.textContent),
+        );
+      expect(outside, path).toEqual([]);
+    }
+  });
+
+  test('TBL-015 a tab and what it opens both show where the keyboard is', async ({ page }) => {
+    await page.goto('/team/cases');
+    await page.getByRole('tab', { selected: true }).focus();
+    await page.keyboard.press('Tab');
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toBeFocused();
+    await expect(panel).toHaveCSS('outline-style', 'solid');
   });
 });

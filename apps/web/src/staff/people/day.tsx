@@ -60,7 +60,7 @@ export default function DayPage() {
         title={t('ops.day')}
         description={t('ops.day_of', { outlet: branch.name, date: localDate(day, 'full') })}
         actions={
-          <div className="no-print flex gap-2">
+          <div className="no-print flex flex-wrap gap-2">
             <Button variant="outline" size="icon" asChild>
               <Link to={`/team/open-close/${addDays(day, -1)}`} aria-label={t('ops.day_before')}>
                 <ChevronLeft aria-hidden />

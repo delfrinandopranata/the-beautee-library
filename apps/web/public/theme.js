@@ -13,10 +13,16 @@
   } catch {}
   document.documentElement.lang = locale;
   // The team's screens have their own frame, so the guest's header must not flash there.
-  if (!/^\/(team|setup)\b/.test(location.pathname)) document.documentElement.dataset.first = location.pathname === '/' ? 'home' : 'site';
+  const guest = !/^\/(team|setup)\b/.test(location.pathname);
+  if (guest) document.documentElement.dataset.first = location.pathname === '/' ? 'home' : 'site';
   const early = (rel, set) => document.head.append(Object.assign(document.createElement('link'), { rel, ...set }));
-  const texts = document.currentScript.dataset[locale];
+  // The mark is the first thing a guest sees, so it does not wait behind the app.
+  if (guest) early('preload', { as: 'image', href: `/brand/wordmark${dark ? '-light' : ''}.svg`, fetchPriority: 'high' });
+  const { [locale]: texts, pages } = document.currentScript.dataset;
   if (texts) early('modulepreload', { href: texts });
+  // The files of the page being opened, which the app would only ask for once it runs.
+  const files = pages && JSON.parse(pages)[location.pathname.slice(1).replace(/^([^/]+\/)[^/]+$/, '$1')];
+  if (typeof files === 'string') for (const f of files.split(' ')) early('modulepreload', { href: `/assets/${f}`, fetchPriority: 'low' });
   // The large picture of the first page, in the sizes that page asks for.
   if (location.pathname === '/')
     early(

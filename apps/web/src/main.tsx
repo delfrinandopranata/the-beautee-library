@@ -8,7 +8,7 @@ import { ApiFailure } from '@/lib/api';
 import { firstLocale, I18nProvider, loadLocale } from '@/lib/i18n';
 import { registerWorker } from '@/lib/offline';
 import { SessionProvider } from '@/lib/session';
-import { router } from './app.tsx';
+import { openFirst, router } from './app.tsx';
 
 const queries = new QueryClient({
   defaultOptions: {
@@ -23,7 +23,7 @@ const queries = new QueryClient({
 });
 
 registerWorker();
-await loadLocale(firstLocale());
+await Promise.all([loadLocale(firstLocale()), openFirst()]);
 const root = document.getElementById('root');
 if (root)
   createRoot(root).render(
