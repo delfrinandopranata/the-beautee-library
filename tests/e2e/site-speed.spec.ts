@@ -40,3 +40,35 @@ for (const path of ['/', '/services/potong-rambut', '/book', '/visits', '/accoun
     // The texts of the team's screens load only when a guest page asks for a text that was left out of the guest's file.
     expect([...files.values()].filter((f) => /\/assets\/team-/.test(f))).toEqual([]);
   });
+
+test('a page and the mark are fetched next to the app, not after it', async ({ page }) => {
+  let start = () => {};
+  const held = new Promise<void>((done) => {
+    start = done;
+  });
+  await page.route(/\/assets\/index-[^/]*\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const early = [/\/assets\/book-/, /\/assets\/day-strip-/, /\/assets\/site-/, /\/brand\/wordmark/].map((file) => page.waitForRequest(file));
+  await page.goto('/book', { waitUntil: 'commit' });
+  await Promise.all(early);
+  start();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('a page that is slow to arrive leaves the menu of the site usable', async ({ page }) => {
+  let arrive = () => {};
+  const held = new Promise<void>((done) => {
+    arrive = done;
+  });
+  await page.route(/\/assets\/book-/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/book', { waitUntil: 'commit' });
+  await expect(page.getByRole('main').getByRole('status')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'The Beautee Library' })).toBeVisible();
+  arrive();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
