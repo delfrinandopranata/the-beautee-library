@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Button, Field, Input, Loaded, Note, Textarea } from '@/components/ui';
+import { asTyped, Button, Field, Input, Loaded, Note, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -61,15 +61,7 @@ function Form({ settings: s }: { settings: Settings }) {
         <Input inputMode="decimal" className="max-w-32" disabled={!editable} value={rate} onChange={(e) => setRate(e.target.value)} />
       </Field>
       <Field label={t('fin.qris_text')} hint={t('fin.qris_text_hint')}>
-        <Textarea
-          rows={4}
-          maxLength={600}
-          spellCheck={false}
-          className="break-all font-mono text-sm"
-          disabled={!editable}
-          value={payload}
-          onChange={(e) => setPayload(e.target.value)}
-        />
+        <Textarea rows={4} maxLength={600} {...asTyped} className="break-all font-mono" disabled={!editable} value={payload} onChange={(e) => setPayload(e.target.value)} />
       </Field>
       <Field label={t('fin.qris_name')} hint={t('fin.qris_name_hint')} optional>
         <Input maxLength={80} disabled={!editable} value={name} onChange={(e) => setName(e.target.value)} />

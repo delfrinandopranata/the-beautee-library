@@ -1,7 +1,7 @@
 import { CircleCheck, Hourglass, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
+import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -191,7 +191,7 @@ function ExpenseSheet({ data: d, onClose }: { data: Data; onClose(): void }) {
         <Input maxLength={120} value={x.supplier} onChange={(e) => set({ supplier: e.target.value })} />
       </Field>
       <Field label={t('fin.receipt_no')} hint={t('fin.receipt_no_hint')} optional>
-        <Input maxLength={80} value={x.reference} onChange={(e) => set({ reference: e.target.value })} />
+        <Input {...asTyped} maxLength={80} value={x.reference} onChange={(e) => set({ reference: e.target.value })} />
       </Field>
       <Choices
         label={t('fin.payment')}

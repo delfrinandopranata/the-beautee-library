@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Button, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
+import { asTyped, Button, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -61,7 +61,7 @@ export function ReceiveForm({ order, onClose }: { order: Order; onClose(): void 
       <form id="receive" onSubmit={submit} className="grid gap-6">
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label={t('stock.reference')} hint={t('stock.reference_hint')}>
-            <Input required maxLength={60} value={reference} onChange={(e) => setReference(e.target.value)} />
+            <Input {...asTyped} required maxLength={60} value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
           <Field label={t('stock.invoice_reference')} optional>
             <Input maxLength={60} value={invoiceReference} onChange={(e) => setInvoice(e.target.value)} />

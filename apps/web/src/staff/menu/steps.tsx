@@ -182,10 +182,11 @@ export function Occupied({ f }: { f: Form }) {
         {lanes.map(({ k, spans }) => (
           <div key={k} className="contents">
             <dt>{t(`menu.unit.${k}`)}</dt>
-            <dd className="relative h-4 rounded-sm bg-card" aria-hidden>
+            <dd className="relative h-4 rounded-sm bg-card forced-colors:outline" aria-hidden>
               {spans.map((s) => (
                 <span
                   key={s.from}
+                  data-ink={k === 'person' ? 'strong' : 'plain'}
                   className={cn('absolute inset-y-0 rounded-sm', k === 'person' ? 'bg-primary' : 'bg-input')}
                   style={{ left: `${(s.from / total) * 100}%`, width: `${((s.to - s.from) / total) * 100}%` }}
                 />

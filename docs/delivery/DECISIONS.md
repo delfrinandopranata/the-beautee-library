@@ -93,3 +93,5 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Closing a panel by accident | Escape or a tap beside a panel asks first once something was written in it. The close button closes at once | Losing the words, or asking every time | None | TBL-015 |
 | The back button while a panel is open | It closes the panel, or asks first once something was written, and the page stays | Leaving the page together with the panel | None | TBL-015 |
 | A short screen, such as a phone held sideways | The team's top bar and a panel's heading scroll away; the menu and a panel's buttons stay | Bars that take a third of the height | None | TBL-015 |
+| High contrast colours, such as contrast themes on Windows | Main buttons get an edge. The chosen tab, a switch that is on and the marked menu item use the system's highlight colour | Leaving it to backgrounds, which that mode removes | None | TBL-015 |
+| Codes, references and page addresses on a phone | The field leaves them exactly as typed, without capitals, correction or suggestions. Every field keeps text of 16 px, so an iPhone does not zoom in | Smaller text in long codes | None | TBL-015 |

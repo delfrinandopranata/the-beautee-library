@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { bookVisit, colleague, outlet, person } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { bill, ensureDrawer, pay, product, retail } from './finance-scene.ts';
@@ -418,5 +418,41 @@ test.describe('the team with other needs', () => {
     }
     await expect(panel.getByRole('heading').first()).not.toBeInViewport();
     await expect(save).toBeInViewport({ ratio: 1 });
+  });
+
+  test('TBL-015 high contrast colours still show what is chosen, and what is a button', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    const style = (at: Locator, name: string) => at.evaluate((e, n) => getComputedStyle(e).getPropertyValue(n), name);
+    await page.goto('/team/marketing');
+    const tabs = page.getByRole('tab');
+    await expect(tabs.first()).toBeVisible();
+    const on = await style(page.getByRole('tab', { selected: true }), 'border-bottom-color');
+    const off = await style(page.getByRole('tab', { selected: false }).first(), 'border-bottom-color');
+    expect(on).not.toBe(off);
+    expect(off).toBe(await style(page.locator('body'), 'background-color'));
+
+    // A main button has an edge.
+    await page.goto('/team/calendar');
+    expect(await style(page.getByRole('main').getByRole('link', { name: 'New visit' }), 'border-top-width')).toBe('2px');
+
+    // The knob of a switch stands out, and the switch itself shows whether it is on.
+    await page.goto('/team/gallery');
+    const knob = page.getByRole('switch').first().locator('span');
+    await expect(knob).toBeVisible();
+    expect(await style(knob, 'background-color')).not.toBe(await style(page.getByRole('switch').first(), 'background-color'));
+    const fills = await page.getByRole('switch').evaluateAll((all) => all.map((e) => [e.getAttribute('aria-checked'), getComputedStyle(e).backgroundColor]));
+    expect(new Set(fills.map(([, fill]) => fill)).size).toBe(new Set(fills.map(([state]) => state)).size);
+
+    // The marked item of a menu.
+    await page.getByRole('button', { name: 'Language, Appearance' }).first().press('Enter');
+    await expect(page.locator('[role^=menuitem][data-highlighted]')).toHaveCSS('outline-style', 'solid');
+  });
+
+  test('TBL-015 a phone neither zooms into a long code nor corrects it', async ({ page }) => {
+    await page.goto('/team/till-settings');
+    const code = page.getByLabel('Text of the salon’s static QRIS code');
+    await expect(code).toHaveCSS('font-size', '16px');
+    await expect(code).toHaveAttribute('autocapitalize', 'none');
+    await expect(code).toHaveAttribute('spellcheck', 'false');
   });
 });

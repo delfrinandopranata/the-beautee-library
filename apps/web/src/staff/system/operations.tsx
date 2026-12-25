@@ -134,8 +134,8 @@ function Allowance({ operations: o }: { operations: Operations }) {
                 <>
                   <span>
                     <span className="tabular">{t('system.used_of', { used: r.text(r.used), limit: r.text(r.limit) })}</span>
-                    <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-muted">
-                      <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} />
+                    <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-muted forced-colors:outline">
+                      <span data-ink className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} />
                     </span>
                   </span>
                   <span className="tabular sm:text-right">{t('system.left', { n: number(Math.floor((1 - share) * 100)) })}</span>

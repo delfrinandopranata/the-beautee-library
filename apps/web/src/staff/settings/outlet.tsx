@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Field, Input, Loaded, Select, Sheet, TabPanel, Tabs } from '@/components/ui';
+import { asTyped, Badge, Button, Field, Input, Loaded, Select, Sheet, TabPanel, Tabs } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -106,7 +106,7 @@ function AddOutlet({ onClose }: { onClose(): void }) {
           <Input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label={t('settings.address_page')} hint={t('settings.address_page_hint')}>
-          <Input pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={40} placeholder={toSlug(name)} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
+          <Input {...asTyped} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={40} placeholder={toSlug(name)} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
         </Field>
         <Field label={t('staff.time_zone')}>
           <Select value={timeZone} onChange={(e) => setZone(e.target.value)}>

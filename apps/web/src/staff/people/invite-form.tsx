@@ -112,7 +112,7 @@ export function InviteForm({
             </Field>
           )}
           <Field label={t('common.name')}>
-            <Input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input required maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field label={t('common.email')} hint={t('people.email_hint')}>
             <Input required type="email" autoComplete="off" value={handle} onChange={(e) => setHandle(e.target.value)} />

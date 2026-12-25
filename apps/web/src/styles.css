@@ -242,6 +242,45 @@
   }
 }
 
+/*
+ * High contrast colours, such as contrast themes on Windows, drop every background. What only a background
+ * showed gets an edge or a system colour here.
+ */
+@media (forced-colors: active) {
+  [aria-pressed="true"],
+  [role^="menuitem"][data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  nav [aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 4px;
+  }
+  [role="tab"][data-state="inactive"] {
+    border-color: Canvas;
+  }
+  [role="tab"][data-state="active"] {
+    border-color: Highlight;
+  }
+  [role="switch"] > span {
+    background: ButtonText;
+  }
+  [role="switch"][data-state="checked"] {
+    background: Highlight;
+    & > span {
+      background: HighlightText;
+    }
+  }
+  /* Dots, bars and thin lines that are drawn with a background alone. */
+  [data-ink] {
+    background: CanvasText;
+  }
+  [data-ink="strong"] {
+    background: Highlight;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

@@ -53,6 +53,9 @@ function useControl() {
 const control =
   'min-h-11 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground disabled:bg-muted disabled:opacity-70 aria-invalid:border-2 aria-invalid:border-destructive';
 
+/** For codes, numbers and addresses that a phone must leave exactly as typed: no capital, correction or suggestion. */
+export const asTyped = { autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off', spellCheck: false } as const;
+
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input {...useControl()} className={cn(control, className)} {...props} />;
 }

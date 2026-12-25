@@ -2,7 +2,7 @@ import { CircleCheck, Hourglass, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded } from '@/components/ui';
+import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -233,7 +233,7 @@ function Send({ refund: r }: { refund: Refund }) {
             ]}
           />
           <Field label={t('pos.refund_reference')}>
-            <Input autoComplete="off" maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
+            <Input {...asTyped} maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
         </FormSheet>
       )}

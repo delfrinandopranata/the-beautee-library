@@ -71,7 +71,7 @@ export function MenuItem({ className, ...props }: ComponentProps<typeof M.Item>)
   );
 }
 export const MenuLabel = (props: ComponentProps<typeof M.Label>) => <M.Label className="px-3 py-2 text-sm text-muted-foreground" {...props} />;
-export const MenuSeparator = () => <M.Separator className="my-1 h-px bg-border" />;
+export const MenuSeparator = () => <M.Separator data-ink className="my-1 h-px bg-border" />;
 export function MenuRadio({ value, onValue, options }: { value: string; onValue(v: string): void; options: { value: string; label: ReactNode }[] }) {
   return (
     <M.RadioGroup value={value} onValueChange={onValue}>
