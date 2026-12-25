@@ -56,7 +56,7 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
         }
       />
         {pick(p.bio) && <p className="max-w-prose whitespace-pre-line text-lg">{pick(p.bio)}</p>}
-        <dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 border-t-2 border-foreground pt-4">
+        <dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 border-t-2 border-foreground pt-4 max-[17rem]:grid-cols-1 max-[17rem]:gap-y-0 max-[17rem]:[&_dd]:mb-3">
           {p.specialties.length > 0 && (
             <>
               <dt className="text-muted-foreground">{t('site.specialties')}</dt>

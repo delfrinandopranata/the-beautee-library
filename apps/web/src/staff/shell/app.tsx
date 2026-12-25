@@ -204,45 +204,50 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
             aria-label={t('staff.quick')}
             className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden [body:has([data-dock])_&]:hidden"
           >
-            <ul className="flex px-1">
-              {bar.map(({ path, nav: { icon: Icon, label } }) => (
-                <li key={path} className="flex-auto">
-                  <NavLink
-                    to={`/team/${path}`}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex min-h-14 min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
-                        isActive && 'font-bold text-foreground',
-                      )
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        <span className={cn('rounded-full px-[12px] py-0.5', isActive && 'bg-secondary')}>
-                          <Icon className="size-5" aria-hidden />
-                        </span>
-                        {/* The bold copy keeps its room, so nothing shifts when a page opens. */}
-                        <span className="grid grid-cols-[auto]">
-                          <span className="col-start-1 row-start-1">{t(label)}</span>
-                          <span aria-hidden className="invisible col-start-1 row-start-1 font-bold">
-                            {t(label)}
+            {/* When the names are too long for the phone the pages scroll, and Menu, which leads to all of them, stays in view. */}
+            <div className="flex">
+              <ul
+                // A browser leaves a page that is half in view where it is, also when the keyboard reaches it.
+                onFocus={(e) => e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}
+                className="flex min-w-0 flex-auto overflow-x-auto [scrollbar-width:none] [&_:focus-visible]:-outline-offset-3"
+              >
+                {bar.map(({ path, nav: { icon: Icon, label } }) => (
+                  <li key={path} className="flex-auto">
+                    <NavLink
+                      to={`/team/${path}`}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex min-h-14 min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                          isActive && 'font-bold text-foreground',
+                        )
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <span className={cn('rounded-full px-[12px] py-0.5', isActive && 'bg-secondary')}>
+                            <Icon className="size-5" aria-hidden />
                           </span>
-                        </span>
-                      </>
-                    )}
-                  </NavLink>
-                </li>
-              ))}
-              <li className="flex-auto">
-                <button
-                  type="button"
-                  onClick={() => setMore(true)}
-                  className="flex min-h-14 w-full min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground"
-                >
-                  <MenuIcon className="size-[min(1.5rem,28px)]" aria-hidden /> {t('common.menu')}
-                </button>
-              </li>
-            </ul>
+                          {/* The bold copy keeps its room, so nothing shifts when a page opens. */}
+                          <span className="grid grid-cols-[auto]">
+                            <span className="col-start-1 row-start-1">{t(label)}</span>
+                            <span aria-hidden className="invisible col-start-1 row-start-1 font-bold">
+                              {t(label)}
+                            </span>
+                          </span>
+                        </>
+                      )}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setMore(true)}
+                className="flex min-h-14 min-w-[52px] shrink-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground"
+              >
+                <MenuIcon className="size-[min(1.5rem,28px)]" aria-hidden /> {t('common.menu')}
+              </button>
+            </div>
           </nav>
         )}
       </div>

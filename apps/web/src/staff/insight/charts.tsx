@@ -90,9 +90,9 @@ export function Bars({
           <ul className="grid gap-3">
             {rows.map((r) => (
               <li key={r.key} className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:items-center">
-                <span className="flex justify-between gap-3 sm:block">
-                  <span className="min-w-0 break-words font-bold">{r.label}</span>
-                  <span className="tabular shrink-0 text-right text-sm sm:hidden">{written(r, format, t('common.unavailable'))}</span>
+                <span className="flex flex-wrap justify-between gap-x-3 sm:block">
+                  <span className="min-w-0 flex-1 basis-24 break-words font-bold">{r.label}</span>
+                  <span className="tabular ml-auto shrink-0 text-right text-sm sm:hidden">{written(r, format, t('common.unavailable'))}</span>
                 </span>
                 <span className="flex items-center gap-3">
                   <svg className="h-4 min-w-0 flex-1 overflow-visible" width="100%" aria-hidden>

@@ -100,8 +100,8 @@ function Chosen({ catalog: c, plan, service: s, pick: p, onPick }: { catalog: Ca
     t('site.no_extra');
   const person = people.find((x) => x.id === p.staffId);
   return (
-    <li className="grid gap-5 rounded-xl border border-border bg-card p-5">
-      <div className="flex items-start justify-between gap-3">
+    <li className="grid gap-5 rounded-xl border border-border bg-card p-5 max-[17rem]:p-3">
+      <div className="flex items-start justify-between gap-3 max-[17rem]:gap-0">
         <div className="min-w-0">
           <h2>{pick(s.name)}</h2>
           <p className="tabular text-muted-foreground">
