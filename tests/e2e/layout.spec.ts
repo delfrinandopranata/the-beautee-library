@@ -347,4 +347,54 @@ test.describe('the team with other needs', () => {
     await expect(panel).toBeHidden();
     await expect(question).toBeHidden();
   });
+
+  test('TBL-015 back closes the panel and keeps the page', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/team/till');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('dialog').getByRole('link', { name: 'Expenses' }).click();
+    const open = page.getByRole('button', { name: 'Add an expense' });
+    const panel = page.getByRole('dialog', { name: 'Add an expense' });
+    const question = page.getByRole('alertdialog', { name: 'Close without saving?' });
+    await open.click();
+    await expect(panel).toBeVisible();
+    await page.goBack();
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL(/\/team\/expenses$/);
+
+    await open.click();
+    const field = panel.getByRole('textbox').first();
+    await field.fill('Air galon');
+    await page.goBack();
+    await expect(question).toBeVisible();
+    await page.goBack();
+    await expect(question).toBeHidden();
+    await expect(field).toHaveValue('Air galon');
+    await page.goBack();
+    await question.getByRole('button', { name: 'Close' }).click();
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL(/\/team\/expenses$/);
+
+    // Without a panel, back is back.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/team\/till$/);
+  });
+
+  test('TBL-015 back closes a visit that is part of the address', async ({ page }) => {
+    const v = await bookVisit('cut', (await colleague('Tuti Kembali')).staffId, 'Sari Kembali', 30);
+    await page.goto('/team/till');
+    await page.goto('/team/calendar');
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
+    await page.getByLabel('Find a visit or client').fill(v.code);
+    await page.keyboard.press('Enter');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Sari Kembali/ })
+      .click();
+    const drawer = page.getByRole('dialog', { name: 'Sari Kembali' });
+    await expect(drawer).toBeVisible();
+    await page.goBack();
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL(/\/team\/calendar/);
+  });
 });

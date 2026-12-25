@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { AlertDialog as A, Dialog as D } from 'radix-ui';
-import { type FormEvent, type MouseEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useBlocker } from 'react-router';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { Button } from './button.tsx';
@@ -54,9 +55,28 @@ function useWritten() {
 }
 
 /**
+ * On a phone, back is the way out of whatever covers the page, so it closes the panel and the page stays.
+ * A step back within the same page is let through: some panels are part of the address and close by it.
+ * The router asks only the newest blocker, which is the panel on top.
+ */
+function BackCloses({ onBack }: { onBack(): void }) {
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => historyAction === 'POP' && currentLocation.pathname !== nextLocation.pathname);
+  const back = useRef(onBack);
+  useEffect(() => {
+    back.current = onBack;
+  });
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    blocker.reset();
+    back.current();
+  }, [blocker]);
+  return null;
+}
+
+/**
  * A sheet from the bottom on phones and a panel at the side or centre on larger screens.
  * Focus is trapped inside and returns to the control that opened it.
- * Escape and a tap beside it ask first once something was written. The close button is meant, so it closes.
+ * Escape, a tap beside it and the back button ask first once something was written. The close button is meant, so it closes.
  */
 export function Sheet({
   open,
@@ -117,6 +137,7 @@ export function Sheet({
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
           {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 pb-safe pt-3">{footer}</footer>}
+          <BackCloses onBack={() => (asking ? ask(false) : written() ? ask(true) : onOpenChange(false))} />
           <Confirm
             open={asking}
             onOpenChange={ask}

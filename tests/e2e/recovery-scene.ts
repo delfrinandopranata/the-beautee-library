@@ -28,6 +28,7 @@ export const onDevice = (page: Page) =>
     return out.join('\n');
   });
 
+/** Give enough of a phone number: four digits alone turn up in the random ids of services. */
 export async function keepsPrivate(page: Page, ...typed: string[]) {
   const kept = await onDevice(page);
   for (const text of typed) expect(kept).not.toContain(text);
