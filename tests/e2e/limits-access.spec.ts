@@ -79,7 +79,7 @@ test.describe('at the desk', () => {
   test('a late cancellation by the salon waits for a manager, who sees it and decides', async ({ page, browser }) => {
     test.setTimeout(120_000);
     const who = await colleague('Laras Pagi');
-    const v = await bookVisit('cut', who.staffId, 'Putri Terlambat', 180);
+    const v = await bookVisit('cut', who.staffId, 'Putri Terlambat', 30);
     await page.goto('/team/calendar');
     await page.getByRole('button', { name: 'Find', exact: true }).click();
     await page.getByLabel('Find a visit or client').fill(v.code);

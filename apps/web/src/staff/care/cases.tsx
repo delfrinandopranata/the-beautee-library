@@ -59,7 +59,7 @@ export default function CasesPage() {
           { value: 'resolved', label: t('care.case.resolved') },
         ]}
       >
-        <TabPanel value={tab} className="outline-none">
+        <TabPanel value={tab}>
           <Loaded query={q}>{(d) => <List d={d} tab={tab} />}</Loaded>
         </TabPanel>
       </Tabs>

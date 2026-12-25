@@ -78,7 +78,7 @@ export function SiteShell() {
                 to={n.to}
                 end={n.to === '/'}
                 className={({ isActive }) =>
-                  cn('flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm text-muted-foreground', isActive && 'font-bold text-foreground')
+                  cn('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[min(0.875rem,17px)] text-muted-foreground', isActive && 'font-bold text-foreground')
                 }
               >
                 {({ isActive }) => (

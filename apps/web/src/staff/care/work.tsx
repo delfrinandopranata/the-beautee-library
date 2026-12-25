@@ -109,14 +109,12 @@ function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {
             ...(photos ? [{ value: 'photos', label: t('care.tab.photos') }] : []),
           ]}
         >
-          <TabPanel value="work" className="outline-none">
-            {panel}
-          </TabPanel>
-          <TabPanel value="records" className="outline-none">
+          <TabPanel value="work">{panel}</TabPanel>
+          <TabPanel value="records">
             <Records clientId={w.clientId} visitId={w.state === 'confirmed' ? null : w.id} />
           </TabPanel>
           {photos && (
-            <TabPanel value="photos" className="outline-none">
+            <TabPanel value="photos">
               <PhotoPanel clientId={w.clientId} visitId={w.id} allowed={w.photos.allowed} />
             </TabPanel>
           )}

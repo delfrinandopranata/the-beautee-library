@@ -5,7 +5,8 @@ import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { Button } from './button.tsx';
 
-const badge = cva('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold whitespace-nowrap [&_svg]:size-3.5', {
+// One line, unless the person's own text size leaves less room than that. The width counts in their text size.
+const badge = cva('inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold min-[20rem]:whitespace-nowrap [&_svg]:size-3.5 [&_svg]:shrink-0', {
   variants: {
     tone: {
       neutral: 'bg-secondary text-secondary-foreground',
