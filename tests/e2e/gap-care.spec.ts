@@ -86,7 +86,7 @@ test('TBL-058 the client sees the extra material before agreeing, and it is plan
 });
 
 test('TBL-047 the arrivals list shows forms that would stop the start, and check-in keeps how the client was verified', async ({ page }) => {
-  const service = await ownService(me, 'Alis Cempaka', 30);
+  const service = await ownService(me, 'Brow care', 20);
   await publishForm('gap-lash', 'Tanya alis', 'Brow questions', [ask('sensitive', 'Kulit sensitif?', 'Sensitive skin?')], [service]);
   const v = await bookVisit(service, me.staffId, 'Cempaka Alis', 15);
   await enter(page, await person('desk'));
