@@ -83,13 +83,6 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
             t('pos.counter_hint')
           )
         }
-        actions={
-          edits && (
-            <Button variant="outline" onClick={() => setOpen('discard')}>
-              {t('pos.discard')}
-            </Button>
-          )
-        }
       />
       <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
         <div className="grid min-w-0 gap-5">
@@ -108,6 +101,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
               {s.lines.map((l) => (
                 <Row
                   key={l.key}
+                  amount
                   title={pick(l.title)}
                   detail={
                     <>
@@ -181,7 +175,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
           )}
           {s.visit && edits && <PackageOffers visitId={s.visit.id} saleId={s.id} />}
           {edits && (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2 max-sm:*:justify-start max-sm:*:text-left sm:flex sm:flex-wrap">
               <Button variant="secondary" onClick={() => setOpen('items')}>
                 <ShoppingBag aria-hidden /> {t('pos.add_product')}
               </Button>
@@ -214,6 +208,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
                 return (
                   <Row
                     key={d.id}
+                    amount
                     title={line ? t('pos.discount_on', { item: pick(line.title) }) : t('pos.discount_all')}
                     detail={d.reason}
                     end={
@@ -267,6 +262,11 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
               {t('pos.issue')}
             </Button>
           )}
+          {edits && (
+            <Button variant="outline" className="mt-5 w-full lg:mt-2" onClick={() => setOpen('discard')}>
+              <Trash2 aria-hidden /> {t('pos.discard')}
+            </Button>
+          )}
         </section>
       </div>
       {edits && (
@@ -275,7 +275,7 @@ export function DraftPage({ sale: s, onGifts }: { sale: DraftSale; onGifts(g: Gi
             <span className="block text-sm text-muted-foreground">{t('pos.due')}</span>
             <span className="tabular text-xl font-bold">{money(s.totals.due)}</span>
           </p>
-          <Button size="lg" disabled={!ready} busy={issue.busy} onClick={() => setOpen('issue')}>
+          <Button size="lg" className="min-w-0 shrink" disabled={!ready} busy={issue.busy} onClick={() => setOpen('issue')}>
             {t('pos.issue')}
           </Button>
         </div>

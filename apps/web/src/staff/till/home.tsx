@@ -123,17 +123,15 @@ function Lists({ till }: { till: Till }) {
                       {v.code}, {date(v.starts, timeZone, 'short')} {time(v.starts, timeZone)}
                     </span>
                     <Payer name={v.payer} />
+                    <span className="tabular block text-base font-bold text-foreground">{money(v.total)}</span>
                   </>
                 }
                 end={
-                  <>
-                    <span className="tabular font-bold">{money(v.total)}</span>
-                    {sells && (
-                      <Button busy={start.busy} onClick={() => start.run({ path: at('sales'), body: { visitId: v.id } })}>
-                        {t('pos.check_out')}
-                      </Button>
-                    )}
-                  </>
+                  sells && (
+                    <Button busy={start.busy} onClick={() => start.run({ path: at('sales'), body: { visitId: v.id } })}>
+                      {t('pos.check_out')}
+                    </Button>
+                  )
                 }
               />
             ))}
