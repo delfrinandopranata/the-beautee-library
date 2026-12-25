@@ -54,7 +54,7 @@ test('TBL-093 after a long outage the same press brings the booking that was alr
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Dian Terputus');
   await expect(page.getByLabel(/^Note/)).toHaveValue('Alergi lateks');
   await checkPage(page);
-  await keepsPrivate(page, 'Dian', 'lateks', '7002');
+  await keepsPrivate(page, 'Dian', 'lateks', '0000 7002', '00007002');
   await page.getByRole('button', { name: 'Confirm visit' }).click();
   await expect(page).toHaveURL(/\/visit$/);
   expect(new Set(sent.keys).size).toBe(1);
@@ -128,9 +128,9 @@ test.describe('with the app installed', () => {
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Rahasia Kenanga');
     await expect(page.getByLabel(/^Note/)).toHaveValue('Kulit kepala sensitif');
     await expect(page.getByRole('checkbox', { name: 'I accept the price and the visit terms' })).toBeChecked();
-    await keepsPrivate(page, 'Kenanga', 'sensitif', '7005');
+    await keepsPrivate(page, 'Kenanga', 'sensitif', '0000 7005', '00007005');
     await page.getByRole('button', { name: 'Confirm visit' }).click();
     await expect(page).toHaveURL(/\/visit$/);
-    await keepsPrivate(page, 'Kenanga', 'sensitif', '7005');
+    await keepsPrivate(page, 'Kenanga', 'sensitif', '0000 7005', '00007005');
   });
 });

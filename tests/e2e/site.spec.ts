@@ -114,10 +114,11 @@ test('TBL-017 changing language midway keeps the time and price, in the outlet t
   await checkPage(page);
 });
 
-test('TBL-016 a time that was just taken is announced and the next one works', async ({ page }) => {
+test('TBL-016 a time that was just taken is announced and the next one works', async ({ page }, info) => {
   const s = salon();
   await page.goto(`/book?pick=${s.service.manicure}.${s.staff.mira}&step=time`);
-  await nextWeek(page);
+  // A week of its own for each browser. They run side by side, and would take each other's next time.
+  for (let week = 0; week <= ['desktop', 'phone', 'firefox', 'webkit', 'webkit-phone'].indexOf(info.project.name); week++) await nextWeek(page);
   await expect(page.getByRole('status').filter({ hasText: /times available on/ })).toHaveCount(1);
   // Keyboard only, holding the key as a finger does: into the times, then along with the arrows.
   await page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first().focus();
