@@ -397,4 +397,26 @@ test.describe('the team with other needs', () => {
     await expect(drawer).toBeHidden();
     await expect(page).toHaveURL(/\/team\/calendar/);
   });
+
+  test('TBL-015 a phone held sideways keeps most of its height for the page', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.goto('/team/ledger');
+    const top = page.getByRole('banner');
+    await expect(top).toBeInViewport();
+    await page.evaluate(() => scrollTo(0, 300));
+    await expect(top).not.toBeInViewport();
+
+    // The fields scroll past the heading of a panel, and its buttons stay.
+    await page.goto('/team/operations');
+    await page.getByRole('button', { name: 'Record a drill' }).click();
+    const panel = page.getByRole('dialog');
+    const save = panel.locator('footer button').last();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    for (const field of await panel.locator('input, textarea').all()) {
+      await field.focus();
+      await expectUncovered(field);
+    }
+    await expect(panel.getByRole('heading').first()).not.toBeInViewport();
+    await expect(save).toBeInViewport({ ratio: 1 });
+  });
 });

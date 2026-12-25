@@ -75,7 +75,7 @@ function BackCloses({ onBack }: { onBack(): void }) {
 
 /**
  * A sheet from the bottom on phones and a panel at the side or centre on larger screens.
- * Focus is trapped inside and returns to the control that opened it.
+ * Focus is trapped inside and returns to the control that opened it. On a short screen its heading scrolls away and only the buttons stay.
  * Escape, a tap beside it and the back button ask first once something was written. The close button is meant, so it closes.
  */
 export function Sheet({
@@ -117,14 +117,14 @@ export function Sheet({
           onPointerDownOutside={keep}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-card text-card-foreground animate-[sheet-up_.18s_ease-out] focus:outline-none',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-card text-card-foreground animate-[sheet-up_.18s_ease-out] focus:outline-none short:overflow-y-auto short:scroll-pb-20',
             side === 'right'
               ? 'md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[28rem] md:rounded-none md:rounded-l-xl'
               : 'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:max-h-[88dvh] md:w-[32rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:animate-[fade-in_.15s]',
             wide && 'md:w-[44rem]',
           )}
         >
-          <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 short:py-2">
             <div className="min-w-0">
               <D.Title className="text-2xl">{title}</D.Title>
               {description && <D.Description className="mt-1 text-muted-foreground">{description}</D.Description>}
@@ -135,8 +135,12 @@ export function Sheet({
               </Button>
             </D.Close>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
-          {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 pb-safe pt-3">{footer}</footer>}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 short:flex-none short:overflow-visible">{children}</div>
+          {footer && (
+            <footer className="flex flex-wrap justify-end gap-2 border-t border-border bg-card px-5 pb-safe pt-3 short:sticky short:bottom-0 short:z-10 short:pt-2">
+              {footer}
+            </footer>
+          )}
           <BackCloses onBack={() => (asking ? ask(false) : written() ? ask(true) : onOpenChange(false))} />
           <Confirm
             open={asking}

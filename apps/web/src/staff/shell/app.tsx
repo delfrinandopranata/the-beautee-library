@@ -143,7 +143,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
       </aside>
       <div className="flex min-w-0 flex-col">
         <StatusStrip />
-        <header className="no-print sticky top-0 z-20 border-b border-border bg-background pt-safe">
+        <header className="no-print sticky top-0 z-20 border-b border-border bg-background pt-safe short:static">
           <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 px-4 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <OutletPicker />
