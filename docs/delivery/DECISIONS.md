@@ -86,3 +86,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Closing holds that ran out | The scheduled job also asks the database's clock, as confirming does | Trusting the time given to the run, which let a run dated ahead close a live hold | None | TBL-034 |
 | The till on a phone | The total stands under the client's name with the button beside it, payment methods and bill actions fill two columns, and discarding a bill moved below its total | Buttons in uneven rows, with discarding above the items | None | TBL-020, TBL-061 |
 | Later visits in My day on a phone | Time and status share the first line, and the client and service follow | The status on a line of its own under the time | None | TBL-051 |
+| A guest returning to a visit | A field to paste the private link, under Visits and wherever a link is missing | Keeping the link on the device, which would open the visit to the next person who uses it | None | TBL-043 |
