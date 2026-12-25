@@ -1,5 +1,5 @@
 import { CURRENCIES, type Currency, cashFor } from '@tbl/domain';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { booked, openDay } from './care-helpers.ts';
 import { drain } from './desk-helpers.ts';
 import {
@@ -180,8 +180,12 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
   let ref = 0;
   const reference = () => `RANDOM-${++ref}`;
 
+  /** The clock stands still in tests, and payments of one moment are listed by their random ids. With time passing, every run is the same. */
+  const tick = () => vi.setSystemTime(Date.now() + 1000);
+
   /** Pay one part. An empty or short gift card is simply refused. */
   const pay = async (id: string, amount: number) => {
+    tick();
     const s = await sale(w, id);
     const way = d.one(['cash', 'cash', 'qris', 'card', 'transfer', 'credit'] as const);
     const code = way === 'credit' && codes.length ? d.one(codes) : null;
@@ -202,6 +206,7 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
     return ok(await w.desk.post(url(w, `sales/${id}/tenders/${t.id}/verify`), { reference: reference(), amount, seenInMerchantRecord: true, version: s.version })).gifts;
   };
   const settleRefund = async (id: string) => {
+    tick();
     if (d.chance(0.15)) return void ok(await w.manager.post(url(w, `refunds/${id}/decide`), { approve: false }));
     const r = await w.manager.post(url(w, `refunds/${id}/decide`), { approve: true });
     // The value of a card or plan may have been spent since it was asked for.
@@ -213,6 +218,7 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
   };
 
   const approve = async (id: string) => {
+    tick();
     const r = ok(await w.manager.post(url(w, `refunds/${id}/decide`), { approve: true }));
     if (r.state === 'pending') ok(await w.desk.post(url(w, `refunds/${id}/payout`), { sent: true, reference: reference(), via: 'original' }));
   };
@@ -256,6 +262,7 @@ export async function trade(currency: Currency, seed: number, sales: number): Pr
 
   let slot = 2;
   for (let n = 0; n < sales; n++) {
+    tick();
     if (n % 5 === 0) await rules(w, d);
     const clientId = d.one(clients);
     let visitId: string | null = null;
