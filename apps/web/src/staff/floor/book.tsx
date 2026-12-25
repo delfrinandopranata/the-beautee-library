@@ -3,7 +3,7 @@ import { toLocal } from '@tbl/domain';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Choices, Field, Select, Textarea } from '@/components/ui';
+import { Button, Checkbox, Choices, Field, LeaveAsks, Select, Textarea } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
@@ -11,7 +11,7 @@ import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
 import { type Availability, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
-import { onSubmit, type Person, PersonPicker, personBody, personName, personReady } from './lookup.tsx';
+import { onSubmit, type Person, PersonPicker, personBody, personName, personReady, personWritten } from './lookup.tsx';
 import { type Chosen, firstChoice, type Occurrence, OccurrenceList, useAskOnce } from './series.tsx';
 import { ServicePicker } from './services.tsx';
 import { BackToCalendar, DateAndTime } from './times.tsx';
@@ -174,6 +174,7 @@ export default function BookPage() {
           </Button>
         }
       />
+      <LeaveAsks when={selections.length > 0 || note.trim() !== '' || personWritten(person)} />
       <form className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]" onSubmit={onSubmit(submit)}>
         <div className="grid gap-8">
           <Section id={PLACE['desk.need_client']} title={t('desk.client')}>

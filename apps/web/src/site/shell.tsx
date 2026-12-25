@@ -52,7 +52,7 @@ export function SiteShell() {
       <main id="main" tabIndex={-1} className="flex-1 outline-none max-md:min-h-dvh">
         <Outlet />
       </main>
-      <footer className="no-print border-t border-border pb-24 md:pb-6 max-md:[body:has([data-dock])_&]:pb-44">
+      <footer className="no-print border-t border-border pb-24 md:pb-6 max-lg:[body:has([data-dock])_&]:pb-44">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-muted-foreground">
           <p>{t('site.footer')}</p>
           <div className="flex flex-wrap items-center gap-x-5">

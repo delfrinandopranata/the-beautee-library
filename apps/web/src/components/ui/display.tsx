@@ -167,7 +167,7 @@ export function Table({
 export function Facts({ items, className }: { items: { label: ReactNode; value: ReactNode; key: string }[]; className?: string }) {
   return (
     // A long label wraps at its spaces before it squeezes the value into pieces.
-    <dl className={cn('grid grid-cols-[fit-content(60%)_1fr] gap-x-6 gap-y-2 max-[17rem]:grid-cols-1 max-[17rem]:gap-y-0 max-[17rem]:[&_dd]:mb-2', className)}>
+    <dl className={cn('grid grid-cols-[fit-content(55%)_1fr] gap-x-5 gap-y-2 max-[17rem]:grid-cols-1 max-[17rem]:gap-y-0 max-[17rem]:[&_dd]:mb-2', className)}>
       {items.map((i) => (
         <div key={i.key} className="contents">
           <dt className="text-muted-foreground">{i.label}</dt>

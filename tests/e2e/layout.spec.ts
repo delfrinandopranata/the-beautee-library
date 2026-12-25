@@ -498,6 +498,15 @@ test('TBL-021 the bar under a service keeps its price whole and never covers the
       expect((link?.y ?? 0) + (link?.height ?? 0), `${width} px`).toBeLessThanOrEqual(dock?.y ?? 0);
     }).toPass({ timeout: 5000 });
   }
+  // A tablet shows the bar while booking.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`/book?pick=${salon().service.cut}..&step=time`);
+  await expect(page.locator('[data-dock]')).toBeVisible();
+  await expect(async () => {
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const [link, dock] = [await page.getByRole('contentinfo').getByRole('link').last().boundingBox(), await page.locator('[data-dock]').boundingBox()];
+    expect((link?.y ?? 0) + (link?.height ?? 0)).toBeLessThanOrEqual(dock?.y ?? 0);
+  }).toPass({ timeout: 5000 });
 });
 
 test.describe('stock keeper on a small phone', () => {
@@ -556,6 +565,12 @@ test.describe('words and amounts on a small phone with enlarged text', () => {
     await page.goto(`/team/clients/${client.id}`);
     await expect(page.getByText('Bahasa Indonesia')).toBeVisible();
     expect(await broken(page), 'client').toEqual([]);
+    // A small laptop shows the same facts in a narrow column, and the whole week beside the menu.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    expect(await broken(page), 'client on a laptop').toEqual([]);
+    await page.goto('/team/roster');
+    await expect(page.getByRole('table').getByText('Sepanjang hari').first()).toBeVisible();
+    expect(await broken(page), 'roster').toEqual([]);
     const guest = await browser.newPage({ viewport: { width: 213, height: 640 }, storageState: { cookies: [], origins: [] } });
     await inIndonesian(guest);
     for (const path of ['/people/rani', `/book?pick=${salon().service.balayage}..`]) {

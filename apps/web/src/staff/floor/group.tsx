@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Failed, Field, Input, Note, Select } from '@/components/ui';
+import { Button, Checkbox, Failed, Field, Input, LeaveAsks, Note, Select } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, ask } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
@@ -13,7 +13,7 @@ import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
 import { Section } from './book.tsx';
 import { type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
-import { onSubmit, type Person, PersonPicker, personBody, personName, personReady } from './lookup.tsx';
+import { onSubmit, type Person, PersonPicker, personBody, personName, personReady, personWritten } from './lookup.tsx';
 import { ServicePicker } from './services.tsx';
 import { BackToCalendar } from './times.tsx';
 import { LinkBox } from './visit-actions.tsx';
@@ -164,6 +164,7 @@ export default function GroupPage() {
   return (
     <>
       <PageHeader title={t('desk.group_new')} description={t('desk.group_hint')} back={<BackToCalendar date={date} />} />
+      <LeaveAsks when={name.trim() !== '' || guests.some((g) => g.selections.length > 0 || personWritten(g.person))} />
       <form className="grid max-w-3xl gap-8" onSubmit={onSubmit(submit)}>
         <Section id="group-about" title={t('desk.group_about')}>
           <div className="grid gap-4 sm:grid-cols-2">
