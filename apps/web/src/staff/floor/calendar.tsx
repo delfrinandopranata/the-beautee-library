@@ -4,7 +4,7 @@ import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Search, TriangleA
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Choices, Field, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
+import { Button, Choices, Failed, Field, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
@@ -256,6 +256,8 @@ function Attention({ onVisit }: { onVisit(id: string): void }) {
   const [open, setOpen] = useState(false);
   const list = useQuery({ queryKey: ['calendar', b.id, 'attention'], queryFn: () => get<{ items: Flagged[] }>(`/v1/branches/${b.id}/interventions`), refetchInterval: 120_000 });
   const items = list.data?.items ?? [];
+  // Silence here means that every visit can go ahead, so a check that failed must not look like that.
+  if (!list.data && list.error) return <Failed className="mb-4" part={t('desk.attention')} error={list.error} onRetry={() => list.refetch()} />;
   if (!items.length) return null;
   return (
     <>

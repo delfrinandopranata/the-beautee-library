@@ -3,7 +3,7 @@ import { Download } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, Note, Select, Sheet, Table } from '@/components/ui';
+import { Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Note, Select, Sheet, Table } from '@/components/ui';
 import { ask, get } from '@/lib/api';
 import { isKey, useI18n } from '@/lib/i18n';
 import { saveText } from '@/lib/save-file';
@@ -137,7 +137,7 @@ export default function CustomPage() {
       <div className="mb-6 flex flex-wrap items-end gap-3">
         <Field label={t('insight.saved_views')} className="min-w-0 basis-72">
           <Select value={saved?.id ?? ''} onChange={(e) => openView(e.target.value)} disabled={!list.data?.items.length}>
-            <option value="">{t(list.data?.items.length ? 'insight.choose_view' : 'insight.no_views')}</option>
+            <option value="">{t(list.data && !list.data.items.length ? 'insight.no_views' : 'insight.choose_view')}</option>
             {list.data?.items.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -154,6 +154,7 @@ export default function CustomPage() {
           </Button>
         )}
       </div>
+      {!list.data && list.error && <Failed className="mb-6" part={t('insight.saved_views')} error={list.error} onRetry={() => list.refetch()} />}
       <PeriodPicker period={period} />
       <div className="mb-8 grid gap-5 rounded-xl border border-border bg-card p-4">
         <div>

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Choices, Facts, Field, Note, Sheet } from '@/components/ui';
+import { Button, Choices, Facts, Failed, Field, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -23,6 +23,7 @@ export function Points({ clientId }: { clientId: string }) {
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ['client-points', branch.id, clientId], queryFn: () => get<DeskWallet>(at(`clients/${clientId}/points`)) });
   const w = q.data;
+  if (!w && q.error) return <Failed className="mb-8" part={t('crm.points')} error={q.error} onRetry={() => q.refetch()} />;
   if (!w || (!w.history.length && (!w.enabled || !w.policy))) return null;
   const usable = w.enabled && w.policy && w.points > 0 && w.visits.length > 0 && can('pos.sell');
   return (
