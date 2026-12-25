@@ -1,0 +1,44 @@
+import { Hono } from 'hono/tiny';
+import { newId } from './core/crypto.ts';
+import { ApiError } from './core/errors.ts';
+import { PathRouter } from './core/paths.ts';
+import { type App, failure } from './core/router.ts';
+import { careArea } from './modules/areas/care.ts';
+import { deskArea } from './modules/areas/desk.ts';
+import { financeArea } from './modules/areas/finance.ts';
+import { insightArea } from './modules/areas/insight.ts';
+import { operationsArea } from './modules/areas/operations.ts';
+import { auditRoutes } from './modules/audit.ts';
+import { authRoutes } from './modules/auth.ts';
+import { bookingRoutes } from './modules/booking.ts';
+import { branchRoutes } from './modules/branches.ts';
+import { catalogRoutes } from './modules/catalog.ts';
+import { currencyRoutes } from './modules/currency.ts';
+import { launchRoutes } from './modules/launch.ts';
+import { opsRoutes } from './modules/ops.ts';
+import { pageRoutes } from './modules/pages.ts';
+import { systemRoutes } from './modules/system.ts';
+import { teamRoutes } from './modules/team.ts';
+
+export function buildApp(): App {
+  const app: App = new Hono();
+  app.router = new PathRouter();
+  systemRoutes(app);
+  auditRoutes(app);
+  opsRoutes(app);
+  pageRoutes(app);
+  authRoutes(app);
+  branchRoutes(app);
+  launchRoutes(app);
+  currencyRoutes(app);
+  catalogRoutes(app);
+  teamRoutes(app);
+  bookingRoutes(app);
+  deskArea(app);
+  careArea(app);
+  financeArea(app);
+  operationsArea(app);
+  insightArea(app);
+  app.all('/v1/*', () => failure(new ApiError(404, 'not_found'), newId('req')));
+  return app;
+}

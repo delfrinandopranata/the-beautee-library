@@ -1,0 +1,207 @@
+import { dayBounds, daysBetween, isLocalDate, toLocal } from '@tbl/domain';
+import * as z from 'zod';
+import { can, need } from '../../core/context.ts';
+import { newId } from '../../core/crypto.ts';
+import { guard, insert, sql } from '../../core/db.ts';
+import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
+import { type App, localDate, obj, read, write } from '../../core/router.ts';
+import { getBranch } from '../branches.ts';
+import { notice } from '../notices.ts';
+import { affectedVisits, bumpSchedule } from '../scheduling-writes.ts';
+import { selfStaff } from './attendance.ts';
+import { datesBetween, flagResource, loadRosters, settle } from './cover.ts';
+import { entriesOn, plannedMinutes } from './hours.ts';
+import { branchParam, oneParam } from './products.ts';
+
+interface LeaveRow {
+  id: string;
+  staff_id: string;
+  date_from: string;
+  date_to: string;
+  state: 'requested' | 'approved' | 'declined' | 'cancelled';
+  block_id: string | null;
+  user_id: string | null;
+}
+
+const find = (branchId: string, leaveId: string) =>
+  sql`SELECT l.id, l.staff_id, l.date_from, l.date_to, l.state, l.block_id, s.user_id FROM leave_requests l JOIN staff s ON s.id = l.staff_id WHERE l.id = ${leaveId} AND l.branch_id = ${branchId}`;
+
+export function leaveRoutes(app: App): void {
+  write(app, {
+    path: '/v1/branches/:branchId/leave',
+    tag: 'time',
+    summary: 'Ask for time off. Only the broad type is stored, never a medical reason',
+    access: 'staff',
+    params: branchParam,
+    body: () => obj({ kind: z.enum(['annual', 'sick', 'unpaid', 'other']), from: localDate, to: localDate }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'time.own', params.branchId);
+      const staffId = selfStaff(actor);
+      if (!isLocalDate(body.from) || !isLocalDate(body.to)) throw invalid('invalid_date');
+      if (body.from > body.to) throw invalid('date_order');
+      if (daysBetween(body.from, body.to) > 180) throw invalid('period_too_long');
+      const b = await getBranch(ctx, params.branchId);
+      if (body.kind !== 'sick' && body.from < toLocal(ctx.now, b.time_zone).date) throw invalid('date_past');
+      const r = await loadRosters(ctx, [staffId], body.from, body.to);
+      const dates = datesBetween(body.from, body.to);
+      // Days off in the roster cost no leave. Without a roster every day counts.
+      const rostered = r.rules.length + r.exceptions.length > 0;
+      const counted = rostered ? dates.filter((d) => [...r.zones.keys()].some((o) => plannedMinutes(entriesOn(r.rules, r.exceptions, staffId, o, d).rows) > 0)) : dates;
+      const days = counted.length;
+      // Leave across New Year takes each day from the year it falls in. It is never longer than 181 days, so two years at most.
+      const daysNext = counted.filter((d) => d.slice(0, 4) !== body.from.slice(0, 4)).length;
+      const leaveId = newId('lve');
+      return {
+        status: 201,
+        body: { id: leaveId, days },
+        write: [
+          guard(
+            'leave_overlap',
+            sql`NOT EXISTS (SELECT 1 FROM leave_requests WHERE staff_id = ${staffId} AND state IN ('requested','approved') AND date_from <= ${body.to} AND date_to >= ${body.from})`,
+          ),
+          insert('leave_requests', {
+            id: leaveId,
+            staff_id: staffId,
+            branch_id: b.id,
+            date_from: body.from,
+            date_to: body.to,
+            kind: body.kind,
+            days,
+            days_next: daysNext,
+            created_at: ctx.now,
+          }),
+        ],
+        audit: { action: 'leave.request', target: leaveId, branchId: b.id, detail: { from: body.from, to: body.to, days } },
+      };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/leave/:id/affected',
+    tag: 'time',
+    summary: 'Visits that would need a decision if this leave is approved',
+    access: 'staff',
+    params: oneParam,
+    handler: async (ctx, { params }) => {
+      need(ctx, 'time.manage', params.branchId);
+      const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
+      if (!l) throw notFound();
+      return {
+        visits: await affectedVisits(ctx, {
+          branchId: null,
+          resourceId: l.staff_id,
+          from: dayBounds(l.date_from, b.time_zone).start,
+          to: dayBounds(l.date_to, b.time_zone).end,
+        }),
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/leave/:id/decide',
+    tag: 'time',
+    summary: 'Approve or decline leave of someone else. Approval closes the calendar and lists affected visits',
+    access: 'staff',
+    params: oneParam,
+    body: () => obj({ approve: z.boolean() }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'time.manage', params.branchId);
+      const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
+      if (!l) throw notFound();
+      if (l.staff_id === actor.staffId) throw conflict('needs_other_person');
+      const from = dayBounds(l.date_from, b.time_zone).start;
+      const to = dayBounds(l.date_to, b.time_zone).end;
+      const affected = body.approve ? await affectedVisits(ctx, { branchId: null, resourceId: l.staff_id, from, to }) : [];
+      const blockId = newId('blk');
+      return {
+        body: { affected },
+        write: [
+          guard('already_decided', sql`(SELECT state FROM leave_requests WHERE id = ${l.id}) = 'requested'`),
+          ...(body.approve
+            ? [
+                insert('blocks', {
+                  id: blockId,
+                  branch_id: b.id,
+                  resource_id: l.staff_id,
+                  kind: 'leave',
+                  starts: from,
+                  ends: to,
+                  // The type of leave stays in the request. The calendar only shows that someone is away.
+                  reason: 'leave',
+                  source: `leave:${l.id}`,
+                  created_by: actor.userId,
+                }),
+                flagResource({ resourceId: l.staff_id, from: Math.max(from, ctx.now), to, reason: 'leave', source: blockId }),
+                bumpSchedule(),
+              ]
+            : []),
+          sql`UPDATE leave_requests SET state = ${body.approve ? 'approved' : 'declined'}, block_id = ${body.approve ? blockId : null}, decided_by = ${actor.userId}, decided_at = ${ctx.now} WHERE id = ${l.id}`,
+          ...(l.user_id
+            ? [
+                notice(
+                  ctx,
+                  { audience: 'staff', userId: l.user_id },
+                  { kind: body.approve ? 'leave_approved' : 'leave_declined', key: `leave:${l.id}`, branchId: b.id, params: { from: l.date_from, to: l.date_to } },
+                ),
+              ]
+            : []),
+        ],
+        audit: { action: body.approve ? 'leave.approve' : 'leave.decline', target: l.id, branchId: b.id, detail: { affected: affected.length } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/leave/:id/cancel',
+    tag: 'time',
+    summary: 'Withdraw a request, or cancel approved leave before it starts. The calendar opens again',
+    access: 'staff',
+    params: oneParam,
+    handler: async (ctx, { params }) => {
+      const manager = can(ctx, 'time.manage', params.branchId);
+      const actor = manager ? need(ctx, 'time.manage', params.branchId) : need(ctx, 'time.own', params.branchId);
+      const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
+      if (!l || (!manager && l.staff_id !== actor.staffId)) throw notFound();
+      // Days already taken are given back by someone else, whatever the person's own role.
+      if ((!manager || l.staff_id === actor.staffId) && l.state === 'approved' && l.date_from <= toLocal(ctx.now, b.time_zone).date) throw forbidden();
+      return {
+        body: { ok: true },
+        write: [
+          // The state read above decides what has to be undone, so an answer given in the meantime stops this.
+          guard('already_decided', sql`${l.state} IN ('requested','approved') AND (SELECT state FROM leave_requests WHERE id = ${l.id}) = ${l.state}`),
+          sql`UPDATE leave_requests SET state = 'cancelled' WHERE id = ${l.id}`,
+          ...(l.block_id
+            ? [
+                sql`UPDATE blocks SET released_at = ${ctx.now} WHERE id = ${l.block_id} AND released_at IS NULL`,
+                settle(ctx, 'leave_cancelled', sql`source = ${l.block_id}`),
+                bumpSchedule(),
+              ]
+            : []),
+        ],
+        audit: { action: 'leave.cancel', target: l.id, branchId: b.id },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/team/:id/leave-days',
+    method: 'put',
+    tag: 'time',
+    summary: 'Set the paid leave days of one person for a year',
+    access: 'staff',
+    params: oneParam,
+    body: () => obj({ year: z.number().int().min(2020).max(2100), days: z.number().int().min(0).max(366) }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'time.manage', params.branchId);
+      if (params.id === actor.staffId) throw conflict('needs_other_person');
+      return {
+        body: { ok: true },
+        write: [
+          guard('not_found', sql`EXISTS (SELECT 1 FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${params.branchId} WHERE s.id = ${params.id})`),
+          sql`INSERT INTO leave_allowances (staff_id, year, days, set_by) VALUES (${params.id}, ${body.year}, ${body.days}, ${actor.userId}) ON CONFLICT DO UPDATE SET days = excluded.days, set_by = excluded.set_by`,
+        ],
+        audit: { action: 'leave.allowance', target: params.id, branchId: params.branchId, detail: body },
+      };
+    },
+  });
+}

@@ -90,7 +90,12 @@ if (rehearse) {
   process.exit(0);
 }
 
-const listed = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', '--env', target, '--format', 'json'], {
+// Cloudflare's own builds deploy to the connected Worker whatever the configuration calls it.
+// `secret list` ignores that name, and asking the wrong Worker would replace a live pepper.
+const connected = process.env.WRANGLER_CI_OVERRIDE_NAME;
+// Wrangler would join --name and --env into another name, so only one of them is passed.
+const worker = connected ? ['--name', connected] : ['--env', target];
+const listed = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'secret', 'list', ...worker, '--format', 'json'], {
   cwd: root,
   encoding: 'utf8',
   env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' },
@@ -102,7 +107,7 @@ try {
   console.error(listed.stderr);
   stop(error.message);
 }
-const { upload, problem } = planSecrets(existing, process.env.SETUP_TOKEN, () => randomBytes(32).toString('base64url'));
+const { upload, problem } = planSecrets(existing, process.env.SETUP_TOKEN, () => randomBytes(32).toString('base64url'), process.env.SESSION_PEPPER);
 if (problem) stop(problem);
 const secretsFile = join(scratch, 'secrets.json');
 writeFileSync(secretsFile, JSON.stringify(upload), { mode: 0o600 });
@@ -120,7 +125,7 @@ const failure = await smoke(url, sha);
 if (failure) {
   stop(
     `${failure}\nThe new version is live. To return to the previous code, run:\n` +
-      `  pnpm --filter ./apps/api exec wrangler rollback --env ${target}\n` +
+      `  pnpm --filter ./apps/api exec wrangler rollback ${worker.join(' ')}\n` +
       'This leaves the database as it is. Do not restore an older database over live sales.',
   );
 }

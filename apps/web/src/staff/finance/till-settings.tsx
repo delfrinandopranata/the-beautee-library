@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import { PageHeader } from '@/components/chrome';
+import { Button, Field, Input, Loaded, Note, Textarea } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
+import { useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { onSubmit, percent, toBps, useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
+
+interface Settings {
+  serviceBps: number;
+  qrisPayload: string;
+  qrisName: string;
+  bankDetails: string;
+  version: number;
+  taxBps: number;
+  taxInclusive: boolean;
+  /** Always off today: a person checks every payment. */
+  automaticPayments: boolean;
+}
+
+export default function TillSettings() {
+  const { t } = useI18n();
+  const query = useOutletQuery<Settings>('finance-settings');
+  return (
+    <>
+      <PageHeader title={t('fin.till_settings')} description={t('fin.till_settings_lead')} />
+      <Loaded query={query}>{(d) => <Form key={d.version} settings={d} />}</Loaded>
+    </>
+  );
+}
+
+function Form({ settings: s }: { settings: Settings }) {
+  const { t, number, locale } = useI18n();
+  const { can } = useSession();
+  const at = useOutletPath();
+  const [rate, setRate] = useState(() => new Intl.NumberFormat(locale === 'id' ? 'id-ID' : 'en-ID', { useGrouping: false }).format(s.serviceBps / 100));
+  const [payload, setPayload] = useState(s.qrisPayload);
+  const [name, setName] = useState(s.qrisName);
+  const [bank, setBank] = useState(s.bankDetails);
+  const save = useAction({ refresh: useMoneyKeys() });
+  const bps = toBps(rate);
+  const editable = can('branch.manage');
+  return (
+    <form
+      className="grid max-w-2xl gap-6"
+      onSubmit={onSubmit(() =>
+        save.run({
+          method: 'PUT',
+          path: at('finance-settings'),
+          body: { serviceBps: bps, qrisPayload: payload.trim(), qrisName: name.trim(), bankDetails: bank.trim(), version: s.version },
+        }),
+      )}
+    >
+      <Note>{t(s.taxBps === 0 ? 'fin.tax_none' : s.taxInclusive ? 'fin.tax_inclusive' : 'fin.tax_exclusive', { rate: percent(s.taxBps, number) })}</Note>
+      {!s.automaticPayments && <Note title={t('system.payments_off')}>{t('system.payments_off_hint')}</Note>}
+      <Field
+        label={t('fin.service_charge')}
+        hint={t(s.taxInclusive ? 'fin.service_charge_inside' : 'fin.service_charge_hint')}
+        error={bps === null || bps > 3000 ? t('fin.service_charge_bad') : undefined}
+      >
+        <Input inputMode="decimal" className="max-w-32" disabled={!editable} value={rate} onChange={(e) => setRate(e.target.value)} />
+      </Field>
+      <Field label={t('fin.qris_text')} hint={t('fin.qris_text_hint')}>
+        <Textarea
+          rows={4}
+          maxLength={600}
+          spellCheck={false}
+          className="break-all font-mono text-sm"
+          disabled={!editable}
+          value={payload}
+          onChange={(e) => setPayload(e.target.value)}
+        />
+      </Field>
+      <Field label={t('fin.qris_name')} hint={t('fin.qris_name_hint')} optional>
+        <Input maxLength={80} disabled={!editable} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label={t('fin.bank_details')} hint={t('fin.bank_details_hint')} optional>
+        <Textarea maxLength={300} disabled={!editable} value={bank} onChange={(e) => setBank(e.target.value)} />
+      </Field>
+      {editable && (
+        <div>
+          <Button type="submit" busy={save.busy} disabled={bps === null || bps > 3000}>
+            {t('common.save')}
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}

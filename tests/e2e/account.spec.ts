@@ -1,0 +1,191 @@
+import type { Page } from '@playwright/test';
+import { at, book, day, member, onPhone, outlet, phone, seen } from './desk-scene.ts';
+import { as, BASE, salon } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { Visitor } from './salon.ts';
+
+const PASSWORD = 'melati di tepi kolam 9';
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem('tbl.locale') ?? localStorage.setItem('tbl.locale', 'en'));
+});
+let n = 0;
+async function register(page: Page, name: string): Promise<string> {
+  const email = `klien${Date.now()}${++n}@client.test`;
+  await page.goto('/account');
+  await page.getByRole('tab', { name: 'Create an account' }).click();
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('New password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  return email;
+}
+
+/** A message on its way in or out is half transparent, so its contrast is read once it stands still. */
+async function settled(page: Page) {
+  await expect.poll(() => page.locator('[data-sonner-toast]').evaluateAll((l) => l.every((e) => getComputedStyle(e).opacity === '1'))).toBe(true);
+}
+
+test('a private link shows the visit, leaves the address bar, and moves it (TBL-043)', async ({ page }) => {
+  const a = await book('Dewi Tautan', at(21, '09:00'), 'cut', 'rani');
+  await page.goto(`/visit#${a.token}`);
+  await expect(page.getByRole('heading', { name: 'Your visit is confirmed' })).toBeVisible();
+  await expect(page).toHaveURL(/\/visit$/);
+  await expect(page.getByText(`Booking code ${a.code}`)).toBeVisible();
+  await checkPage(page);
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add to calendar' }).click();
+  expect((await file).suggestedFilename()).toMatch(/\.ics$/);
+
+  await page.getByRole('button', { name: 'Change the time' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change the time' });
+  await dialog.getByLabel('Date').fill(day(22));
+  await dialog.getByText('Afternoon', { exact: true }).click();
+  await dialog.getByText('13:00', { exact: true }).click();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: /^Move to/ }).click();
+  await expect(page.getByText('Your visit was moved')).toBeVisible();
+  const wanted = new Intl.DateTimeFormat('en-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Jakarta' }).format(at(22, '13:00') * 1000);
+  await expect(page.getByText(new RegExp(wanted.split(', ')[1] ?? ''))).toBeVisible();
+  expect((await seen(a)).starts).toBe(at(22, '13:00'));
+  await checkPage(page);
+
+  // The used link opens nothing any more.
+  await page.goto('/');
+  await page.goto(`/visit#${a.token}`);
+  await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+  await checkPage(page);
+  await page.goto('/');
+  await page.goto('/visit');
+  await expect(page.getByText('Open the link from your message again')).toBeVisible();
+});
+
+test('the cost of cancelling and the other way out come first (TBL-037, TBL-043)', async ({ page }) => {
+  const a = await book('Dewi Batal', at(23, '09:00'), 'cut', 'rani');
+  await page.goto(`/visit#${a.token}`);
+  await page.getByRole('button', { name: 'Cancel the visit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel this visit?' });
+  await expect(dialog.getByText('No cancellation fee')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Change the time' })).toBeVisible();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: 'Cancel the visit' }).click();
+  await expect(page.getByRole('heading', { name: 'This visit was cancelled' })).toBeVisible();
+  await settled(page);
+  await expect(page.getByRole('link', { name: 'Book again' })).toHaveAttribute('href', /\/book\?service=svc_.+&staff=st_/);
+  await checkPage(page);
+});
+
+test('a visit waiting for its deposit says so (TBL-043)', async ({ page }) => {
+  const s = salon();
+  const guest = await new Visitor(BASE).open();
+  const start = at(24, '09:00');
+  const selections = [{ serviceId: s.service.balayage, optionIds: [], staffId: s.staff.rani }];
+  const { quote } = await guest.post('/v1/availability', { branchId: s.branch, selections, date: day(24) });
+  const hold = await guest.post('/v1/holds', { branchId: s.branch, quoteId: quote.id, offerId: `at_${start}` });
+  const done = await guest.post('/v1/bookings', {
+    holdId: hold.holdId,
+    contact: { name: 'Intan Deposit', phone: phone(), email: '', preference: 'whatsapp' },
+    policyId: quote.policyId,
+    acceptTotal: quote.total,
+  });
+  await page.goto(`/visit#${done.token}`);
+  await expect(page.getByRole('heading', { name: 'Waiting for your deposit' })).toBeVisible();
+  await checkPage(page);
+});
+
+test('an account starts empty, and history is added only by link or code (TBL-042)', async ({ page }) => {
+  const a = await book('Sekar Lama', at(25, '09:00'), 'cut', 'rani');
+  const b = await book('Sekar Kode', at(25, '11:00'), 'cut', 'rani');
+  await page.goto('/visits');
+  await checkPage(page);
+  await register(page, 'Sekar Lama');
+  await checkPage(page);
+  await page.goto('/visits');
+  await expect(page.getByText('Nothing coming up')).toBeVisible();
+  await checkPage(page);
+  await page.goto(`/visit#${a.token}`);
+  await page.getByRole('button', { name: 'Keep in my account' }).click();
+  await expect(page.getByText('Added to your account.')).toBeVisible();
+
+  const desk = await member('desk');
+  const clientId = (await seen(b)).client.id;
+  const { code } = await desk.post(`${outlet()}/clients/${clientId}/link-code`, { verified: true });
+  await page.goto('/visits');
+  await page.getByLabel('Link or code').fill(code);
+  await page.getByRole('button', { name: 'Add to my account' }).click();
+  await expect(page.getByRole('link', { name: /Haircut/ })).toHaveCount(2);
+  await settled(page);
+  await checkPage(page);
+  await page
+    .getByRole('link', { name: /Haircut/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { name: 'Your visit is confirmed' })).toBeVisible();
+});
+
+test('preferences are saved by the client and cleared again (TBL-048)', async ({ page }) => {
+  await register(page, 'Ratna Tenang');
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  await page.getByLabel('A quiet visit, please').click();
+  await page.getByLabel(/Products and scents/).fill('No lavender');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Save preferences' }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(/Products and scents/)).toHaveValue('No lavender');
+  await expect(page.getByLabel('A quiet visit, please')).toBeChecked();
+  await page.getByRole('tab', { name: 'Security' }).click();
+  await expect(page.getByText('This device')).toBeVisible();
+  await checkPage(page);
+  await page.goto('/account/notices');
+  await expect(page.getByText('No messages yet')).toBeVisible();
+  await checkPage(page);
+});
+
+test('a forgotten password is replaced with a code from reception (TBL-042)', async ({ page }) => {
+  const email = await register(page, 'Wening Lupa');
+  const me = await page.evaluate(async () => (await (await fetch('/v1/session')).json()).user.clientId as string);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('tab', { name: 'Sign in' })).toBeVisible();
+  // Reception can only help someone whose record belongs to this outlet.
+  const desk = await member('desk');
+  await desk.post(`${outlet()}/visits`, {
+    selections: [{ serviceId: salon().service.brows, optionIds: [], staffId: null }],
+    start: at(26, '09:00'),
+    clientId: me,
+    source: 'reception',
+    termsExplained: true,
+  });
+  const { code } = await desk.post(`${outlet()}/clients/${me}/reset-code`, { verified: true });
+  await page.getByRole('link', { name: 'Forgot your password?' }).click();
+  await checkPage(page);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Code from reception').fill(code);
+  await page.getByLabel('New password').fill('kenanga merah pagi 31');
+  await page.getByRole('button', { name: 'Save the new password' }).click();
+  await expect(page.getByRole('heading', { name: 'Account' }).or(page.getByRole('heading', { name: 'Wening Lupa' }))).toBeVisible();
+});
+
+test('a guest joins the waiting list with permission (TBL-038)', async ({ page }) => {
+  const s = salon();
+  await page.goto(`/waitlist?branch=${s.branch}&service=${s.service.brows}&date=${day(27)}`);
+  await page.getByLabel('Name', { exact: true }).fill('Puspa Tunggu');
+  await page.getByLabel('Phone number').fill(phone());
+  await expect(page.getByRole('button', { name: 'Join the list' })).toBeDisabled();
+  await page.getByLabel('The salon may contact me about free times').click();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Join the list' }).click();
+  await expect(page.getByRole('heading', { name: 'You are on the list' })).toBeVisible();
+  await checkPage(page);
+});
+
+test.describe('the assigned practitioner', () => {
+  test.use(as('practitioner'));
+  test('reads the client’s preferences before the visit (TBL-048)', async ({ page }) => {
+    const a = await book('Ratna Aroma', at(1, onPhone() ? '17:00' : '20:00'), 'cut', 'rani');
+    await (await member('desk')).put(`${outlet()}/visits/${a.id}/preferences`, { communication: 'Please face me when you speak', quiet: 'yes' });
+    await page.goto(`/team/care/${a.id}`);
+    await expect(page.getByText('Please face me when you speak').first()).toBeVisible();
+  });
+});

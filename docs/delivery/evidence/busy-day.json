@@ -1,0 +1,125 @@
+{
+  "kind": "Local replay of an assumed busy day with generated test data. Counters are the app’s own.",
+  "at": "2026-12-24T20:33:02.220Z",
+  "day": {
+    "catalogueViews": 400,
+    "availabilitySearches": 120,
+    "onlineBookings": 60,
+    "visits": 60,
+    "practitioners": 10,
+    "calendarDevices": 3,
+    "calendarHours": 10,
+    "refreshesPerVisit": 20,
+    "scheduledRuns": 288
+  },
+  "phases": [
+    {
+      "name": "Catalogue views",
+      "requests": 1202,
+      "rowsRead": 176441,
+      "rowsWritten": 0,
+      "seconds": 6.6,
+      "localCpuMsPerRequest": 6.7
+    },
+    {
+      "name": "Searches without a booking",
+      "requests": 122,
+      "rowsRead": 30341,
+      "rowsWritten": 0,
+      "seconds": 1.1,
+      "localCpuMsPerRequest": 10.6
+    },
+    {
+      "name": "Searches with an online booking",
+      "requests": 242,
+      "rowsRead": 75575,
+      "rowsWritten": 4990,
+      "seconds": 3.8,
+      "localCpuMsPerRequest": 14.9
+    },
+    {
+      "name": "Visits booked at the desk",
+      "requests": 122,
+      "rowsRead": 50973,
+      "rowsWritten": 4095,
+      "seconds": 1.9,
+      "localCpuMsPerRequest": 14.8
+    },
+    {
+      "name": "Calendar screens",
+      "requests": 4502,
+      "rowsRead": 859892,
+      "rowsWritten": 310,
+      "seconds": 30.4,
+      "localCpuMsPerRequest": 8.4
+    },
+    {
+      "name": "Treatments",
+      "requests": 1922,
+      "rowsRead": 222345,
+      "rowsWritten": 5415,
+      "seconds": 27.3,
+      "localCpuMsPerRequest": 15.8
+    },
+    {
+      "name": "Checkouts",
+      "requests": 542,
+      "rowsRead": 25877,
+      "rowsWritten": 4951,
+      "seconds": 8.9,
+      "localCpuMsPerRequest": 15.5
+    },
+    {
+      "name": "Scheduled runs",
+      "requests": 282,
+      "rowsRead": 16406,
+      "rowsWritten": 1667,
+      "seconds": 4.9,
+      "localCpuMsPerRequest": 16
+    }
+  ],
+  "headroom": {
+    "requests": {
+      "used": 8936,
+      "limit": 100000,
+      "usedPercent": 8.9,
+      "headroomPercent": 91.1,
+      "daysLikeThisInOneDay": 11
+    },
+    "rowsRead": {
+      "used": 1457850,
+      "limit": 5000000,
+      "usedPercent": 29.2,
+      "headroomPercent": 70.8,
+      "daysLikeThisInOneDay": 3
+    },
+    "rowsWritten": {
+      "used": 21428,
+      "limit": 100000,
+      "usedPercent": 21.4,
+      "headroomPercent": 78.6,
+      "daysLikeThisInOneDay": 4
+    }
+  },
+  "storage": {
+    "limit": 500000000,
+    "after": 3837952,
+    "grewBy": 1609728,
+    "busyDaysUntilFull": 308
+  },
+  "scheduledRuns": 289,
+  "errors": 0,
+  "conflicts": 0,
+  "throttled": 0,
+  "checks": {
+    "visitsCompleted": 60,
+    "gaps": {
+      "bills": 0,
+      "payments": 0,
+      "journals": 0,
+      "statements": 0
+    },
+    "failedTasks": 0,
+    "tasksWaiting": 0
+  }
+}

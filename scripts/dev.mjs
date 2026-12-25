@@ -1,0 +1,61 @@
+// Start the whole app locally: apply migrations, build or serve the web app, run the Worker.
+//   pnpm dev                                  Worker on 8787 and Vite with live reload on 5173
+//   pnpm dev --port 8801 --state /tmp/a       Worker only, serving the built web app, with its own database
+//   add --fresh to start from an empty database
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const api = resolve(root, 'apps/api');
+const arg = (name) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i < 0 ? undefined : process.argv[i + 1];
+};
+const port = arg('port') ?? '8787';
+const state = resolve(root, arg('state') ?? 'apps/api/.wrangler/state');
+const alone = arg('port') !== undefined;
+
+const vars = resolve(api, '.dev.vars');
+if (!existsSync(vars)) {
+  const secret = () => randomBytes(32).toString('base64url');
+  writeFileSync(vars, `SESSION_PEPPER=${secret()}\nSETUP_TOKEN=${secret()}\n`, { mode: 0o600 });
+  console.log('Created apps/api/.dev.vars with random local secrets. SETUP_TOKEN opens /setup.');
+}
+if (process.argv.includes('--fresh')) rmSync(state, { recursive: true, force: true });
+
+const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
+const once = (command, args, cwd) => {
+  const r = spawnSync(command, args, { cwd, stdio: 'inherit', env });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+};
+// A build older than its sources would be tested and shown as if it were the current one.
+const changed = (path) => {
+  const s = statSync(path);
+  return s.isDirectory() ? Math.max(0, ...readdirSync(path).map((f) => changed(resolve(path, f)))) : s.mtimeMs;
+};
+const built = resolve(root, 'apps/web/dist/index.html');
+const sources = ['src', 'public', 'index.html', 'sw.js', 'vite.config.ts', 'site-texts.ts'].map((f) => `apps/web/${f}`).concat('packages/i18n/src', 'packages/domain/src');
+if (!existsSync(built) || (alone && sources.some((f) => changed(resolve(root, f)) > statSync(built).mtimeMs))) once('pnpm', ['--filter', '@tbl/web', 'build'], root);
+once('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state], api);
+
+const children = [
+  spawn('pnpm', ['exec', 'wrangler', 'dev', '--port', port, '--inspector-port', '0', '--persist-to', state, '--test-scheduled', '--show-interactive-dev-session=false'], {
+    cwd: api,
+    stdio: 'inherit',
+    env,
+  }),
+  ...(alone ? [] : [spawn('pnpm', ['--filter', '@tbl/web', 'dev'], { cwd: root, stdio: 'inherit' })]),
+];
+const stop = () => {
+  for (const c of children) c.kill();
+};
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
+for (const c of children)
+  c.on('exit', (code) => {
+    stop();
+    process.exitCode = code ?? 0;
+  });

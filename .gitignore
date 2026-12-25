@@ -2,6 +2,7 @@ node_modules/
 dist/
 .wrangler/
 .dev.vars*
+!.dev.vars.example
 .env*
 !.env.example
 coverage/
@@ -15,3 +16,4 @@ private-exports/
 # kept outside the public repository
 assets/images/salon.png
 *.tsbuildinfo
+worker-configuration.d.ts

@@ -1,0 +1,281 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@font-face {
+  font-family: "Library";
+  src: url("/fonts/cormorant-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Library";
+  src: url("/fonts/cormorant-400i.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM";
+  src: url("/fonts/dmsans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM";
+  src: url("/fonts/dmsans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* Values come from assets/brand/theme.css. Success, attention and destructive were added with checked contrast. */
+:root {
+  --background: #fcf8f3;
+  --foreground: #2c2024;
+  --card: #ffffff;
+  --card-foreground: #2c2024;
+  --popover: #ffffff;
+  --popover-foreground: #2c2024;
+  --primary: #59283b;
+  --primary-foreground: #fff9f4;
+  --secondary: #f3e8e5;
+  --secondary-foreground: #59283b;
+  --muted: #f3e8e5;
+  --muted-foreground: #69515a;
+  --accent: #ebcbc3;
+  --accent-foreground: #2c2024;
+  --border: #d9c7c5;
+  --input: #8f7079;
+  --ring: #803254;
+  --success: #23603f;
+  --success-soft: #dff0e4;
+  --attention: #7a4a00;
+  --attention-soft: #fbeccb;
+  --destructive: #a3202f;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fbe3e3;
+  --radius: 1rem;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --background: #241a20;
+  --foreground: #fcf8f3;
+  --card: #37232b;
+  --card-foreground: #fcf8f3;
+  --popover: #37232b;
+  --popover-foreground: #fcf8f3;
+  --primary: #f3cdd2;
+  --primary-foreground: #321f28;
+  --secondary: #492f3b;
+  --secondary-foreground: #fcf8f3;
+  --muted: #492f3b;
+  --muted-foreground: #e8d3db;
+  --accent: #6b3d52;
+  --accent-foreground: #fcf8f3;
+  --border: #6d4f5d;
+  --input: #a98697;
+  --ring: #ffd0a6;
+  --success: #a4e0bb;
+  --success-soft: #24452f;
+  --attention: #ffd68a;
+  --attention-soft: #54400f;
+  --destructive: #ffb3b3;
+  --destructive-foreground: #3a0c12;
+  --destructive-soft: #5c2029;
+  color-scheme: dark;
+}
+@media (prefers-contrast: more) {
+  :root {
+    --border: #69515a;
+    --muted-foreground: #4a363e;
+  }
+  [data-theme="dark"] {
+    --border: #e8d3db;
+    --muted-foreground: #fcf8f3;
+  }
+}
+/* The same values when the component gallery shows high contrast. */
+[data-contrast="more"] {
+  --border: #69515a;
+  --muted-foreground: #4a363e;
+}
+[data-theme="dark"][data-contrast="more"] {
+  --border: #e8d3db;
+  --muted-foreground: #fcf8f3;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --font-sans: "DM", Arial, sans-serif;
+  --font-serif: "Library", Georgia, serif;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  /* One-column grids shrink with the screen instead of growing with their longest word. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 7rem;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    /* Long email addresses and codes break instead of widening the page. */
+    overflow-wrap: break-word;
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  /* Old-style figures make 1 look like I and 0 like o, so amounts, dates and codes use lining figures. */
+  h1,
+  h2,
+  h3,
+  .font-serif {
+    font-variant-numeric: lining-nums;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  h2 {
+    font-size: 1.75rem;
+  }
+  h3 {
+    font-size: 1.375rem;
+  }
+  button,
+  [role="button"],
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+  table,
+  .tabular {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  input[type="date"],
+  input[type="time"] {
+    min-width: 0;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/*
+ * An open book: on a wide screen the heading keeps the left page and stays in view, and everything else
+ * runs down the right page. The proportions are those of the home page, so every guest page shares its edges.
+ */
+@utility spread {
+  @media (width >= 64rem) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: 3.5rem;
+    align-items: start;
+    & > * {
+      grid-column: 2;
+    }
+    & > :is(header, [data-left]) {
+      grid-column: 1;
+      grid-row-end: span 40;
+      position: sticky;
+      top: 2rem;
+    }
+    & h1 {
+      font-size: 3rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The home photograph settles into its frame once. */
+@keyframes settle {
+  from {
+    transform: scale(1.06);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Receipts print on 58 or 80 mm paper in one colour. */
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

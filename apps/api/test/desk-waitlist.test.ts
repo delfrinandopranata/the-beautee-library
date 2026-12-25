@@ -1,0 +1,124 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { account, drain } from './desk-helpers.ts';
+import { at, bookDesk, contact, day, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
+
+let w: World;
+beforeAll(async () => {
+  w = await world();
+});
+const path = (p = '') => `/v1/branches/${w.branch}/waitlist${p}`;
+const wish = (n: number, extra: object = {}) => ({ selections: [pick(w.service.cut, w.staff.rani)], dateFrom: day(n), dateTo: day(n), contactOk: true, ...extra });
+const add = async (n: number, name: string, extra: object = {}) => (await w.desk.post(path(), { ...wish(n), contact: contact(name), ...extra })).body.id as string;
+/** Fill every person all day except for one visit that is then cancelled. */
+const freed = async (n: number) => {
+  const v = (await bookDesk(w, at(n, '10:00'), [pick(w.service.cut, w.staff.rani)])).body;
+  return { ...v, cancel: () => w.desk.post(`/v1/branches/${w.branch}/visits/${v.visitId}/close`, { reason: 'salon', version: 2 }) };
+};
+const offers = (n: number) =>
+  sql(
+    'SELECT o.id, o.state, o.expires_at, c.name FROM waitlist_offers o JOIN waitlist w ON w.id = o.waitlist_id JOIN clients c ON c.id = w.client_id WHERE o.starts >= ? AND o.starts < ? ORDER BY o.rowid',
+    at(n, '00:00'),
+    at(n + 1, '00:00'),
+  );
+
+describe('waitlist offers (TBL-038)', () => {
+  it('offers a freed time to the first in line, and a decline or expiry passes it on', async () => {
+    await add(5, 'Afternoon only', { minuteFrom: 13 * 60, minuteTo: 18 * 60 });
+    await add(5, 'First');
+    await add(5, 'Second');
+    await add(5, 'Third');
+    const v = await freed(5);
+    await v.cancel();
+    await drain();
+    expect((await offers(5)).map((o) => [o.name, o.state])).toEqual([['First', 'open']]);
+    const first = (await offers(5))[0];
+    expect((await w.desk.post(`/v1/branches/${w.branch}/offers/${first.id}/decline`)).status).toBe(200);
+    await drain();
+    expect((await offers(5)).map((o) => [o.name, o.state])).toEqual([
+      ['First', 'declined'],
+      ['Second', 'open'],
+    ]);
+    // Nobody answers, so the time runs out.
+    const second = (await offers(5))[1];
+    await drain(second.expires_at + 1);
+    await drain(second.expires_at + 2);
+    expect((await offers(5)).map((o) => [o.name, o.state])).toEqual([
+      ['First', 'declined'],
+      ['Second', 'expired'],
+      ['Third', 'open'],
+    ]);
+    // Both keep their place in line for other times.
+    expect((await w.desk.get(path())).body.items.filter((e: any) => ['First', 'Second'].includes(e.client)).map((e: any) => e.state)).toEqual(['waiting', 'waiting']);
+  });
+
+  it('an offer guarantees nothing until it is accepted', async () => {
+    const me = await account('Wulan');
+    expect((await me.post('/v1/waitlist', { branchId: w.branch, ...wish(7) })).status).toBe(201);
+    const v = await freed(7);
+    await v.cancel();
+    await drain();
+    const mine = (await me.get('/v1/me/waitlist')).body.items[0];
+    expect(mine.offer.starts).toBe(at(7, '10:00'));
+    expect((await sql("SELECT COUNT(*) AS n FROM visits WHERE starts = ? AND state IN ('held','confirmed')", at(7, '10:00')))[0].n).toBe(0);
+    // Someone else books the time first.
+    expect((await bookDesk(w, at(7, '10:00'), [pick(w.service.cut, w.staff.rani)])).status).toBe(201);
+    const o = (await me.get(`/v1/offers/${mine.offer.id}`)).body;
+    const r = await me.post(`/v1/offers/${o.id}/accept`, { acceptTotal: o.total, policyId: o.policyId });
+    expect(r.body).toEqual({ taken: true });
+    expect((await me.get('/v1/me/waitlist')).body.items[0]).toMatchObject({ state: 'waiting', offer: null });
+  });
+
+  it('accepting books the visit once, through the private link the desk passed on', async () => {
+    await add(9, 'Guest without account');
+    const v = await freed(9);
+    await v.cancel();
+    await drain();
+    const handoff = (await w.desk.get(`/v1/branches/${w.branch}/handoffs`)).body.items.find((h: any) => h.kind === 'waitlist_offer' && h.starts === at(9, '10:00'));
+    const text = (await w.desk.post(`/v1/branches/${w.branch}/handoffs/${handoff.id}/compose`)).body;
+    expect(text.link).toMatch(/^\/offer#[\w-]{43}$/);
+    const c = await guest();
+    c.visitToken = text.link.split('#')[1];
+    const o = (await c.get('/v1/offer-link')).body;
+    expect(o).toMatchObject({ state: 'open', starts: at(9, '10:00'), total: 180_000 });
+    const accept = (k: string, total = o.total) => c.post(`/v1/offers/${o.id}/accept`, { acceptTotal: total, policyId: o.policyId }, k);
+    expect((await accept(key(), 1)).body.code).toBe('quote_changed');
+    const k = key();
+    const [a, b] = [await accept(k), await accept(k)];
+    expect([a.status, b.status, b.body.visitId]).toEqual([201, 200, a.body.visitId]);
+    expect((await accept(key())).body.code).toBe('offer_over');
+    expect((await sql('SELECT source, state FROM visits WHERE id = ?', a.body.visitId))[0]).toEqual({ source: 'waitlist', state: 'confirmed' });
+    // The offer link opens nothing else.
+    expect((await c.get(`/v1/visits/${a.body.visitId}`)).status).toBe(404);
+    const stranger = await guest();
+    expect((await stranger.post(`/v1/offers/${o.id}/decline`)).status).toBe(404);
+  });
+
+  it('a manual offer respects the order unless a reason is given', async () => {
+    await add(11, 'Early bird');
+    const late = await add(11, 'Late bird');
+    const send = (extra: object = {}) => w.desk.post(path(`/${late}/offer`), { start: at(11, '09:00'), version: 1, ...extra });
+    expect((await w.desk.get(path(`/${late}/times?date=${day(11)}`))).body.slots[0].start).toBe(at(11, '09:00'));
+    expect((await send()).body.code).toBe('earlier_in_line');
+    expect((await send({ skipReason: 'agreed_by_phone' })).status).toBe(201);
+    expect((await send({ skipReason: 'agreed_by_phone' })).body.code).toBe('stale_version');
+  });
+
+  it('needs permission to contact, and an address to do it with', async () => {
+    const c = await guest();
+    const body = { branchId: w.branch, ...wish(12), contact: contact('Nia') };
+    expect((await c.post('/v1/waitlist', { ...body, contactOk: false })).status).toBe(422);
+    expect((await c.post('/v1/waitlist', { ...body, contact: { ...contact('Nia'), preference: 'none' } })).body.code).toBe('waitlist_needs_contact');
+    expect((await c.post('/v1/waitlist', { ...body, dateFrom: day(13) })).body.code).toBe('date_order');
+    expect((await c.post('/v1/waitlist', body)).status).toBe(201);
+  });
+
+  it('is closed to other outlets and other clients', async () => {
+    const outsider = await member('ubudw', [{ role: 'reception', branchId: w.other }]);
+    const entry = (await sql("SELECT id FROM waitlist WHERE state = 'waiting' LIMIT 1"))[0].id;
+    expect((await outsider.get(path())).status).toBe(403);
+    expect((await outsider.post(`/v1/branches/${w.other}/waitlist/${entry}/close`)).status).toBe(404);
+    const me = await account('Orang');
+    expect((await me.post(`/v1/me/waitlist/${entry}/leave`)).status).toBe(404);
+    expect(now()).toBeGreaterThan(0);
+  });
+});

@@ -1,0 +1,226 @@
+import { env } from 'cloudflare:workers';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Db } from '../src/core/db.ts';
+import { runAllJobs } from '../src/core/jobs.ts';
+import { drain } from './desk-helpers.ts';
+import { at, bookDesk, contact, day, guest, member, now, pick, sql, type World, world } from './helpers.ts';
+
+let w: World;
+beforeAll(async () => {
+  w = await world();
+});
+const b = (path: string) => `/v1/branches/${w.branch}/${path}`;
+const starts = async (n: number, staffId: string | null = null) =>
+  (await w.desk.ask('/v1/availability', { branchId: w.branch, selections: [pick(w.service.cut, staffId)], date: day(n) })).body.slots.map((s: any) => s.start) as number[];
+const open = (visitId: string) => sql("SELECT reason, resource_id FROM interventions WHERE visit_id = ? AND state = 'open'", visitId);
+const book = async (n: number, clock: string, staffId: string | null = w.staff.rani, extra: object = {}) => {
+  const r = await bookDesk(w, at(n, clock), [pick(w.service.cut, staffId)], extra);
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return (r.body.visitId ?? r.body.id) as string;
+};
+const week = (starts: number, ends: number) => [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, kind: 'work', starts, ends }));
+
+describe('own profile', () => {
+  it('a practitioner reads and edits their own profile, which waits for approval', async () => {
+    const mine = (await w.rani.get(b('my-profile'))).body.profile;
+    expect(mine.id).toBe(w.staff.rani);
+    const profile = { name: mine.name, slug: mine.slug, titleId: 'Penata rambut', titleEn: 'Stylist', bioId: '', bioEn: '', languages: [], specialties: [] };
+    expect((await w.rani.put(b(`team/${w.staff.rani}`), { profile, profileState: 'published', version: mine.version })).status).toBe(200);
+    expect((await w.rani.get(b('my-profile'))).body.profile).toMatchObject({ profileState: 'draft', title: { en: 'Stylist' } });
+    expect((await w.rani.put(b(`team/${w.staff.mira}`), { profile, profileState: 'draft', version: 1 })).status).toBe(403);
+    expect((await w.desk.get(b('my-profile'))).status).toBe(403);
+    const team = (await w.desk.get(b('team'))).body;
+    expect(team.people.find((p: any) => p.id === w.staff.mira).outlets).toContain(w.branch);
+    expect(team.services.map((s: any) => s.id)).toContain(w.service.cut);
+  });
+});
+
+describe('skills', () => {
+  it('an expired skill blocks new times and flags later visits', async () => {
+    const id = await book(12, '10:00');
+    const skills = [w.service.colour, w.service.cut].map((serviceId) => ({
+      serviceId,
+      validFrom: '2024-01-01',
+      validTo: serviceId === w.service.cut ? day(11) : null,
+      evidence: 'Certificate',
+    }));
+    expect((await w.manager.put(b(`team/${w.staff.rani}/skills`), { skills })).status).toBe(200);
+    expect(await open(id)).toEqual([{ reason: 'skill', resource_id: w.staff.rani }]);
+    expect(await starts(12, w.staff.rani)).toEqual([]);
+    expect((await starts(11, w.staff.rani)).length).toBeGreaterThan(0);
+    await w.manager.put(b(`team/${w.staff.rani}/skills`), { skills: skills.map((s) => ({ ...s, validTo: null })) });
+  });
+});
+
+describe('rosters', () => {
+  it('a break in the middle of a service rejects the slot although the start is free, and flags the visit already there', async () => {
+    const id = await book(9, '09:30');
+    const r = await w.manager.post(b(`team/${w.staff.rani}/exceptions`), {
+      date: day(9),
+      entries: [
+        { kind: 'work', starts: 540, ends: 1080 },
+        { kind: 'break', starts: 600, ends: 630 },
+      ],
+    });
+    expect(r.body.affected.map((v: any) => v.id)).toEqual([id]);
+    expect(await open(id)).toHaveLength(1);
+    const free = await starts(9, w.staff.rani);
+    expect(free).not.toContain(at(9, '09:15'));
+    expect(free).toContain(at(9, '10:30'));
+    // Taking the break away settles the visit again.
+    await w.manager.post(b(`team/${w.staff.rani}/exceptions`), { date: day(9), entries: [] });
+    expect(await open(id)).toHaveLength(0);
+  });
+  it('refuses the same person in two outlets, travel time and time zones included', async () => {
+    await w.owner.post(`/v1/branches/${w.other}/team/${w.staff.mira}/assign`, { active: true });
+    // Ubud is an hour ahead: 19:00 there is 18:00 in Jakarta, when the shift ends. Travel takes another hour.
+    const there = (starts: number) => w.owner.put(`/v1/branches/${w.other}/team/${w.staff.mira}/roster`, { from: day(0), rules: week(starts, starts + 120) });
+    expect((await there(1140)).body.code).toBe('roster_other_outlet');
+    expect((await there(1200)).status).toBe(200);
+    const date = (starts: number) =>
+      w.owner.post(`/v1/branches/${w.other}/team/${w.staff.mira}/exceptions`, { date: day(3), entries: [{ kind: 'work', starts, ends: starts + 60 }] });
+    expect((await date(1140)).body.code).toBe('roster_other_outlet');
+    await w.owner.put(`/v1/branches/${w.other}/team/${w.staff.mira}/roster`, { from: day(0), rules: [] });
+  });
+  it('a shorter weekly pattern lists visits outside it', async () => {
+    const id = await book(15, '16:00', w.staff.mira);
+    const r = await w.manager.put(b(`team/${w.staff.mira}/roster`), { from: day(10), rules: week(540, 900) });
+    expect(r.body.affected.map((v: any) => v.id)).toContain(id);
+    await w.manager.put(b(`team/${w.staff.mira}/roster`), { from: day(10), rules: week(540, 1080) });
+    expect(await open(id)).toEqual([]);
+  });
+  it('shows the week with cover and copies it, free days included', async () => {
+    await w.manager.post(b(`team/${w.staff.rani}/exceptions`), { date: day(21), entries: [{ kind: 'work', starts: 600, ends: 720 }] });
+    await w.manager.post(b(`team/${w.staff.mira}/exceptions`), { date: day(21), entries: [{ kind: 'off', starts: 0, ends: 1440 }] });
+    const seen = (await w.manager.get(b(`roster?from=${day(21)}`))).body;
+    expect(seen.dates[0].cover).toEqual([
+      { starts: 540, ends: 600, people: 0 },
+      { starts: 600, ends: 720, people: 1 },
+      { starts: 720, ends: 1080, people: 0 },
+    ]);
+    expect((await w.manager.post(b('roster/copy'), { from: day(21), to: day(24) })).body.code).toBe('weeks_overlap');
+    expect((await w.manager.post(b('roster/copy'), { from: day(21), to: day(28) })).status).toBe(200);
+    const copy = (await w.manager.get(b(`roster?from=${day(28)}`))).body;
+    expect(copy.dates[0].cover).toEqual(seen.dates[0].cover);
+    expect((await w.desk.post(b('roster/copy'), { from: day(21), to: day(28) })).status).toBe(403);
+    expect((await w.rani.get(b(`roster?from=${day(21)}`))).status).toBe(403);
+  });
+});
+
+describe('units and equipment', () => {
+  it('closing one of two chairs reduces availability by one and lists its bookings', async () => {
+    const id = await book(5, '10:00', w.staff.rani, { pins: [w.unit.chair1] });
+    await book(5, '13:00', w.staff.rani, { pins: [w.unit.chair2] });
+    expect(await starts(5, w.staff.mira)).toContain(at(5, '13:00'));
+    const r = await w.manager.post(b(`equipment/${w.unit.chair1}/logs`), { kind: 'fault', note: 'Pump leaks' });
+    expect(r.status).toBe(201);
+    expect(r.body.affected.map((v: any) => v.id)).toContain(id);
+    expect(await open(id)).toEqual([{ reason: 'maintenance', resource_id: w.unit.chair1 }]);
+    // Chair 2 is taken at 13:00 and chair 1 no longer counts.
+    const now5 = await starts(5, w.staff.mira);
+    expect(now5).not.toContain(at(5, '13:00'));
+    expect(now5).toContain(at(5, '15:00'));
+    expect((await bookDesk(w, at(5, '13:00'), [pick(w.service.cut, w.staff.mira)])).status).toBe(409);
+    const detail = (await w.manager.get(b(`equipment/${w.unit.chair1}`))).body;
+    expect(detail.visits.map((v: any) => v.visitId).sort()).toEqual(r.body.affected.map((v: any) => v.id).sort());
+    // A failed check cannot put it back. A repair does, and settles the list.
+    expect((await w.manager.post(b(`equipment/${w.unit.chair1}/logs`), { kind: 'check', topic: 'safety', note: 'Still leaks', passed: false, backInUse: true })).body.code).toBe(
+      'check_failed',
+    );
+    expect((await w.manager.post(b(`equipment/${w.unit.chair1}/logs`), { kind: 'repair', note: 'New seal', backInUse: true, nextDue: day(90) })).status).toBe(201);
+    expect(await open(id)).toEqual([]);
+    expect(await starts(5, w.staff.mira)).toContain(at(5, '13:00'));
+  });
+  it('a hold confirmed after the chair went out is flagged too', async () => {
+    const c = await guest();
+    const q = (await c.ask('/v1/availability', { branchId: w.branch, selections: [pick(w.service.colour)], date: day(6) })).body.quote;
+    const h = (await c.post('/v1/holds', { branchId: w.branch, quoteId: q.id, offerId: `at_${at(6, '09:00')}` })).body;
+    await w.manager.post(b(`equipment/${w.unit.basin}/logs`), { kind: 'fault', note: 'Blocked drain' });
+    const done = await c.post('/v1/bookings', { holdId: h.holdId, contact: contact(), policyId: q.policyId, acceptTotal: q.total });
+    expect(done.status).toBe(201);
+    await drain(now() + 5);
+    expect(await open(done.body.visitId)).toEqual([{ reason: 'maintenance', resource_id: w.unit.basin }]);
+    await w.manager.post(b(`equipment/${w.unit.basin}/logs`), { kind: 'repair', note: 'Cleared', backInUse: true });
+  });
+  it('practitioners report faults, but checks and other outlets are out of reach', async () => {
+    expect((await w.rani.post(b(`equipment/${w.unit.chair2}/logs`), { kind: 'fault', note: 'Wobbles' })).status).toBe(201);
+    expect((await w.rani.post(b(`equipment/${w.unit.chair2}/logs`), { kind: 'repair', note: 'Fixed', backInUse: true })).status).toBe(403);
+    expect((await w.owner.post(`/v1/branches/${w.other}/equipment/${w.unit.chair2}/logs`, { kind: 'fault', note: 'x' })).status).toBe(409);
+    expect((await w.stock.get(b('equipment'))).status).toBe(403);
+    expect(
+      (
+        await w.manager.post(b(`equipment/${w.unit.chair2}/logs`), {
+          kind: 'check',
+          topic: 'calibration',
+          note: 'Level',
+          reading: '0.2°',
+          passed: true,
+          backInUse: true,
+          nextDue: day(-1),
+        })
+      ).status,
+    ).toBe(201);
+    const list = (await w.manager.get(b('equipment'))).body.units.find((u: any) => u.id === w.unit.chair2);
+    expect(list).toMatchObject({ condition: 'ready', dues: [{ topic: 'calibration', nextDue: day(-1) }] });
+  });
+});
+
+describe('joining and leaving', () => {
+  it('offboarding ends sessions at once and moves later visits to the reassignment list', async () => {
+    const id = await book(7, '10:00', w.staff.rani);
+    expect((await w.rani.get('/v1/session')).body.user.kind).toBe('staff');
+    const r = await w.manager.post(b(`team/${w.staff.rani}/leaving`), { lastDay: day(0), now: true });
+    expect(r.body.ended).toBe(true);
+    expect((await w.rani.get('/v1/session')).body.user).toBeNull();
+    expect((await w.rani.get(b('my-time'))).status).toBe(401);
+    expect(await starts(7, w.staff.rani)).toEqual([]);
+    const list = (await w.manager.get(b('reassign'))).body.visits;
+    const row = list.find((v: any) => v.id === id);
+    expect(row).toMatchObject({ reason: 'staff_ended', staffId: w.staff.rani });
+    // Mira is free at that time and takes over. The time stays and the client hears about it.
+    const free = (await w.manager.get(b(`reassign/${id}/${w.staff.rani}`))).body.people;
+    expect(free.map((p: any) => p.id)).toEqual([w.staff.mira]);
+    expect((await w.manager.post(b(`reassign/${id}/${w.staff.rani}`), { toStaffId: w.staff.mira, version: row.version })).status).toBe(200);
+    expect((await w.manager.get(b('reassign'))).body.visits.some((v: any) => v.id === id)).toBe(false);
+    const v = await sql('SELECT v.starts, i.staff_id FROM visits v JOIN visit_items i ON i.visit_id = v.id WHERE v.id = ?', id);
+    expect(v[0]).toEqual({ starts: at(7, '10:00'), staff_id: w.staff.mira });
+    await drain(now() + 5);
+    expect(await sql("SELECT kind FROM notifications WHERE visit_id = ? AND kind LIKE 'staff_changed%'", id)).toEqual([{ kind: 'staff_changed_desk' }]);
+    // History stays under the same name.
+    expect((await sql('SELECT status, name FROM staff WHERE id = ?', w.staff.rani))[0]).toEqual({ status: 'ended', name: 'Rani' });
+  });
+  it('someone who returns starts without roles', async () => {
+    expect((await w.manager.post(b(`team/${w.staff.rani}/staying`))).body.returned).toBe(true);
+    expect(await sql('SELECT role FROM grants WHERE user_id = ?', w.rani.userId)).toEqual([]);
+    expect((await w.owner.put(`/v1/access/users/${w.rani.userId}/grants`, { grants: [{ role: 'practitioner', branchId: w.branch }] })).status).toBe(200);
+    expect((await starts(7, w.staff.rani)).length).toBeGreaterThan(0);
+  });
+  it('a future last day keeps access until it has passed', async () => {
+    const early = await book(16, '10:00', w.staff.mira);
+    const late = await book(18, '10:00', w.staff.mira);
+    const r = await w.owner.post(b(`team/${w.staff.mira}/leaving`), { lastDay: day(17) });
+    expect(r.body).toMatchObject({ ended: false });
+    expect([await open(early), await open(late)].map((x) => x.length)).toEqual([0, 1]);
+    expect((await starts(17, w.staff.mira)).length).toBeGreaterThan(0);
+    expect(await starts(18, w.staff.mira)).toEqual([]);
+    expect((await w.mira.get('/v1/session')).body.user.kind).toBe('staff');
+    const ctx: any = { env, db: new Db(env.DB), actor: { kind: 'system', id: 'system' }, requestId: 'r', now: at(18, '01:00'), locale: 'id' };
+    await runAllJobs(ctx);
+    expect((await w.mira.get('/v1/session')).body.user).toBeNull();
+    expect((await sql('SELECT status FROM staff WHERE id = ?', w.staff.mira))[0].status).toBe('ended');
+  });
+  it('managers cannot end owners, themselves or people with wider roles, and the desk cannot end anyone', async () => {
+    const boss = await member('boss', [{ role: 'manager', branchId: w.branch }]);
+    const listed = await w.manager.get(b('team-accounts'));
+    expect(listed.body.accounts.map((a: any) => a.id)).toContain(boss.userId);
+    const staffId = (await w.manager.post(b(`team-accounts/${boss.userId}`))).body.id;
+    expect((await w.manager.post(b(`team/${staffId}/leaving`), { lastDay: day(1) })).status).toBe(403);
+    expect((await boss.post(b(`team/${staffId}/leaving`), { lastDay: day(1) })).body.code).toBe('needs_other_person');
+    expect((await w.desk.post(b(`team/${staffId}/leaving`), { lastDay: day(1) })).status).toBe(403);
+    expect((await w.owner.post(b(`team/${staffId}/leaving`), { lastDay: day(1), now: true })).status).toBe(200);
+    expect((await w.owner.post(`/v1/access/users/${w.owner.userId}/end`)).body.code).toBe('needs_other_person');
+    expect((await w.manager.post(`/v1/access/users/${w.finance.userId}/end`)).status).toBe(403);
+    expect((await w.owner.post(`/v1/access/users/${w.finance.userId}/end`)).status).toBe(200);
+    expect((await w.finance.get('/v1/session')).body.user).toBeNull();
+  });
+});

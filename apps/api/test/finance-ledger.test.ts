@@ -1,0 +1,246 @@
+import { addDays } from '@tbl/domain';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { openDay, pass } from './care-helpers.ts';
+import { balance, booksBalance, cart, doneVisit, draft, issue, journal, ok, openDrawer, payWith, product, rate, retail, sale, sold, url } from './finance-helpers.ts';
+import { at, day, key, member, now, sql, type World, world } from './helpers.ts';
+
+let w: World;
+let serum: string;
+beforeAll(async () => {
+  openDay();
+  w = await world();
+  serum = await retail(w, 50_000, 60);
+  await openDrawer(w);
+  await rate(w, 1000, { applies: 'product' });
+  await rate(w, 3000);
+});
+const lastMonth = () => addDays(`${day(0).slice(0, 7)}-01`, -1);
+const later = async (days: number) => {
+  pass(days * 1440);
+  await sql('UPDATE sessions SET expires_at = ?, seen_at = ?', now() + 40_000, now());
+};
+
+describe('TBL-069 ledger', () => {
+  it('posts only balanced journals and never changes them', async () => {
+    await sold(w, { lines: [product(serum)] });
+    expect(await booksBalance()).toBe(true);
+    const lines = (d: number, c: number) => ({
+      date: day(0),
+      memo: 'Setoran modal',
+      entries: [
+        { account: '1010', debit: d, credit: 0 },
+        { account: '3000', debit: 0, credit: c },
+      ],
+    });
+    expect((await w.finance.post(url(w, 'journals'), lines(100, 90))).body.code).toBe('journal_unbalanced');
+    expect((await w.manager.post(url(w, 'journals'), lines(100, 100))).status).toBe(403);
+    await journal(w, lines(1_000_000, 1_000_000));
+    await expect(sql("UPDATE entries SET debit = 5 WHERE account = '1010'")).rejects.toThrow('journal_immutable');
+    await expect(sql('DELETE FROM journals')).rejects.toThrow();
+    const book = ok(await w.finance.get(url(w, `ledger?from=${day(0)}&to=${day(0)}`)));
+    expect(book.balances.reduce((a: number, b: any) => a + b.debit - b.credit, 0)).toBe(0);
+    const manual = book.journals.find((j: any) => j.sourceType === 'manual');
+    const reversals = await Promise.all([1, 2].map(() => w.finance.post(url(w, `journals/${manual.id}/reverse`), { reason: 'Salah' })));
+    expect(reversals.map((r) => r.status).sort()).toEqual([201, 409]);
+    const automatic = book.journals.find((j: any) => j.sourceType === 'invoice');
+    expect((await w.finance.post(url(w, `journals/${automatic.id}/reverse`), { reason: 'x' })).body.code).toBe('reverse_at_source');
+    expect(await booksBalance()).toBe(true);
+  });
+
+  it('imports a statement once, so fees and bank receipts are never doubled', async () => {
+    const one = await draft(w, { lines: [product(serum, 2)] });
+    await issue(w, one);
+    await payWith(w, one.id, 'qris', 'QR-300');
+    const clearing = await balance(w, '1100');
+    const body = {
+      provider: 'Bank Merchant',
+      method: 'qris',
+      statementId: 'ST-2026-01',
+      date: day(0),
+      lines: [
+        { reference: 'QR-300', gross: 100_000, fee: 700 },
+        { reference: 'QR-404', gross: 20_000, fee: 140 },
+      ],
+    };
+    const k = key();
+    const first = await w.finance.post(url(w, 'settlements'), body, k);
+    expect(first.body).toMatchObject({ matched: 1, exceptions: 1, fee: 840, net: 119_160 });
+    expect((await w.finance.post(url(w, 'settlements'), body, k)).status).toBe(200);
+    expect((await w.finance.post(url(w, 'settlements'), { ...body, provider: 'bank merchant' })).body.code).toBe('settlement_imported');
+    expect((await w.owner.post(url(w, 'settlements'), { ...body, statementId: 'ST-2', lines: [body.lines[0]] })).body).toMatchObject({ matched: 0, exceptions: 1 });
+    expect((await sql("SELECT SUM(e.debit) AS n FROM entries e JOIN journals j ON j.id = e.journal_id WHERE e.account = '5300' AND j.source_id = ?", first.body.id))[0].n).toBe(
+      840,
+    );
+    const bank = await balance(w, '1010');
+    const match = { bankReference: 'BANK-1', amount: 119_160, date: day(0) };
+    expect((await w.finance.post(url(w, `settlements/${first.body.id}/bank`), { ...match, amount: 1 })).body.code).toBe('bank_amount_differs');
+    const matches = await Promise.all([1, 2].map(() => w.finance.post(url(w, `settlements/${first.body.id}/bank`), match)));
+    expect(matches.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await balance(w, '1010')).toBe(bank + 119_160);
+    expect(await balance(w, '1100')).toBe(clearing - 120_000);
+    const [open] = ok(await w.finance.get(url(w, 'settlements'))).exceptions.filter((e: any) => e.reference === 'QR-404');
+    ok(await w.finance.post(url(w, `settlement-lines/${open.id}/resolve`), { tenderId: null, note: 'Milik outlet lain' }));
+    expect(await booksBalance()).toBe(true);
+  });
+
+  it('closes a finished month for good and still adds up afterwards', async () => {
+    const date = lastMonth();
+    await journal(w, {
+      date,
+      memo: 'Saldo awal',
+      entries: [
+        { account: '1010', debit: 500_000, credit: 0 },
+        { account: '3000', debit: 0, credit: 500_000 },
+      ],
+    });
+    const month = date.slice(0, 7);
+    const read = async () => ok(await w.finance.get(url(w, `ledger?from=${day(0)}&to=${day(0)}`))).balances;
+    const before = await read();
+    expect((await w.finance.post(url(w, 'periods/close'), { month: day(0).slice(0, 7) })).body.code).toBe('month_not_over');
+    ok(await w.finance.post(url(w, 'periods/close'), { month }));
+    expect(await read()).toEqual(before);
+    const late = await w.finance.post(url(w, 'journals'), {
+      date,
+      memo: 'Terlambat',
+      entries: [
+        { account: '1010', debit: 1, credit: 0 },
+        { account: '3000', debit: 0, credit: 1 },
+      ],
+    });
+    expect(late.body.code).toBe('period_closed');
+    await expect(sql("UPDATE periods SET state = 'open'")).rejects.toThrow('period_closed');
+  });
+
+  it('exports a safe file and leaves a trace', async () => {
+    await journal(w, {
+      date: day(0),
+      memo: '=HYPERLINK("x")',
+      entries: [
+        { account: '1010', debit: 5, credit: 0 },
+        { account: '3000', debit: 0, credit: 5 },
+      ],
+    });
+    const file = await w.finance.get(url(w, `ledger.csv?from=${day(0)}&to=${day(0)}`));
+    expect(file.headers.get('content-type')).toContain('text/csv');
+    expect(file.body).toContain(`'=HYPERLINK`);
+    expect(file.body).not.toMatch(/(^|,)"?=HYPERLINK/m);
+    expect((await sql("SELECT COUNT(*) AS n FROM audit WHERE action = 'export.csv'"))[0].n).toBe(1);
+    const other = await member('ubud', [{ role: 'finance', branchId: w.other }]);
+    for (const c of [w.desk, w.manager, w.rani, other]) expect((await c.get(url(w, `ledger.csv?from=${day(0)}&to=${day(0)}`))).status).toBe(403);
+  });
+});
+
+describe('TBL-079 expenses', () => {
+  const bill = (extra: object = {}) => ({
+    date: day(0),
+    account: '6100',
+    supplier: 'PLN',
+    description: 'Listrik',
+    amount: 750_000,
+    paidFrom: '1010',
+    reference: `EXP-${key()}`,
+    ...extra,
+  });
+  it('posts an approved expense once, and only after another person approved it', async () => {
+    const id = ok(await w.finance.post(url(w, 'expenses'), bill())).id;
+    const before = await balance(w, '6100');
+    expect((await w.finance.post(url(w, `expenses/${id}/decide`), { approve: true, version: 1 })).body.code).toBe('second_person_required');
+    expect((await w.manager.post(url(w, `expenses/${id}/decide`), { approve: true, version: 1 })).status).toBe(403);
+    expect(await balance(w, '6100')).toBe(before);
+    const k = key();
+    const r = await Promise.all([1, 2].map(() => w.owner.post(url(w, `expenses/${id}/decide`), { approve: true, version: 1 })));
+    expect(r.map((x) => x.status).sort()).toEqual([200, 409]);
+    expect((await w.owner.post(url(w, `expenses/${id}/decide`), { approve: true, version: 2 }, k)).body.code).toBe('already_decided');
+    expect(await balance(w, '6100')).toBe(before + 750_000);
+    await expect(sql('UPDATE expenses SET amount = 1 WHERE id = ?', id)).rejects.toThrow('invoice_immutable');
+  });
+
+  it('refuses an invoice that already came in as stock, and one entered twice', async () => {
+    const supplier = ok(await w.stock.post('/v1/stock/suppliers', { name: 'Salon Supply' })).id;
+    const order = ok(await w.stock.post(url(w, 'stock/orders'), { supplierId: supplier, lines: [{ productId: serum, qty: 10, cost: 200_000 }] })).id;
+    await sql(
+      "INSERT INTO receipts (id, order_id, branch_id, reference, invoice_reference, lines, total, received_by, at) VALUES ('rcv_1', ?, ?, 'rcv_1', 'inv-88', '[]', 0, 'x', ?)",
+      order,
+      w.branch,
+      now(),
+    );
+    expect((await w.finance.post(url(w, 'expenses'), bill({ reference: 'INV-88' }))).body.code).toBe('expense_is_stock');
+    // Entered first, received later: approval checks again.
+    const id = ok(await w.stock.post(url(w, 'expenses'), bill({ reference: 'INV-89', supplier: 'Salon Supply' }))).id;
+    await sql(
+      "INSERT INTO receipts (id, order_id, branch_id, reference, invoice_reference, lines, total, received_by, at) VALUES ('rcv_2', ?, ?, 'rcv_2', 'INV-89', '[]', 0, 'x', ?)",
+      order,
+      w.branch,
+      now(),
+    );
+    expect((await w.owner.post(url(w, `expenses/${id}/decide`), { approve: true, version: 1 })).body.code).toBe('expense_is_stock');
+    ok(await w.finance.post(url(w, 'expenses'), bill({ reference: 'SEWA-1' })));
+    expect((await w.finance.post(url(w, 'expenses'), bill({ reference: 'sewa-1', supplier: 'pln' }))).body.code).toBe('expense_repeated');
+    expect((await w.finance.post(url(w, 'expenses'), bill({ account: '1200' }))).status).toBe(422);
+    expect((await w.desk.post(url(w, 'expenses'), bill())).status).toBe(403);
+  });
+});
+
+describe('TBL-067 and TBL-078 payouts', () => {
+  it('locks statements, shows each person only their own, and moves later refunds to the next period', async () => {
+    const from = day(0);
+    // A pool that does not divide evenly.
+    const v = await doneVisit(w, at(1, '10:00'));
+    const s = ok(await w.manager.post(url(w, 'sales'), { visitId: v.id }));
+    const open = await sale(w, s.id);
+    const splits = { [open.lines[0].key]: [w.staff.rani, w.staff.mira].map((staffId, i) => ({ staffId, weight: i + 1 })) };
+    const discounts = [{ id: 'd', lineKey: null, type: 'fixed', value: 99_999, reason: 'Uji bulat' }];
+    const d = ok(await w.manager.put(url(w, `sales/${s.id}/cart`), { ...cart({ splits, discounts, tips: [{ staffId: w.staff.mira, amount: 5000 }] }), version: open.version }));
+    await issue(w, d);
+    await payWith(w, d.id, 'card', 'APPR-1');
+    const pool = Math.round((200_001 * 3000) / 10_000);
+    const parts = await sql("SELECT amount FROM earnings WHERE kind = 'commission' AND invoice_line_id IN (SELECT id FROM invoice_lines WHERE invoice_id = ?)", d.id);
+    expect(parts.reduce((a, p) => a + p.amount, 0)).toBe(pool);
+
+    const period = ok(await w.finance.post(url(w, 'payouts'), { dateFrom: from, dateTo: from })).id;
+    expect((await w.finance.post(url(w, 'payouts'), { dateFrom: from, dateTo: day(3) })).body.code).toBe('period_overlaps');
+    expect((await w.finance.post(url(w, `payouts/${period}/lock`))).body.code).toBe('period_not_over');
+    await later(1);
+    const preview = ok(await w.finance.get(url(w, `payouts/${period}`))).statements;
+    const locks = await Promise.all([w.finance, w.owner].map((c) => c.post(url(w, `payouts/${period}/lock`))));
+    expect(locks.map((r) => r.status).sort()).toEqual([200, 409]);
+    const locked = ok(await w.finance.get(url(w, `payouts/${period}`)));
+    expect(locked.statements.map((x: any) => x.total)).toEqual(preview.map((x: any) => x.total));
+    await expect(sql('UPDATE payout_statements SET total = 1')).rejects.toThrow('period_locked');
+    await expect(sql('UPDATE earnings SET amount = 1 WHERE period_id IS NOT NULL')).rejects.toThrow('period_locked');
+
+    // The refund comes after the lock.
+    const r = ok(await w.desk.get(url(w, `sales/${d.id}/refundable`)));
+    const back = ok(
+      await w.desk.post(url(w, `sales/${d.id}/refunds`), {
+        lines: [{ lineId: r.lines[0].id, amount: 200_001 }],
+        parts: [{ tenderId: r.payments[0].id, amount: 200_001 }],
+        tip: 0,
+        restock: [],
+        reason: 'Keluhan',
+      }),
+    );
+    ok(await w.manager.post(url(w, `refunds/${back.ids[0]}/decide`), { approve: true }));
+    ok(await w.desk.post(url(w, `refunds/${back.ids[0]}/payout`), { sent: true, reference: 'APPR-1R' }));
+    const reversed = await sql("SELECT SUM(amount) AS n, COUNT(period_id) AS inside, MIN(source) AS source FROM earnings WHERE kind = 'commission_reversal'");
+    expect(reversed[0]).toMatchObject({ n: -pool, inside: 0 });
+    expect(reversed[0].source).toContain(back.ids[0]);
+    expect(ok(await w.finance.get(url(w, `payouts/${period}`)))).toEqual(locked);
+    const next = ok(await w.finance.post(url(w, 'payouts'), { dateFrom: day(0), dateTo: day(0) })).id;
+    expect(ok(await w.finance.get(url(w, `payouts/${next}`))).statements.reduce((a: number, x: any) => a + x.commission, 0)).toBe(-pool);
+
+    const own = ok(await w.rani.get(url(w, 'my-earnings')));
+    expect(own.statements).toHaveLength(1);
+    const mine = own.statements[0];
+    expect(ok(await w.rani.get(url(w, `payouts/${period}/statements/${mine.id}`))).total).toBe(mine.total);
+    expect((await w.mira.get(url(w, `payouts/${period}/statements/${mine.id}`))).status).toBe(403);
+    for (const c of [w.rani, w.manager, w.desk]) expect((await c.get(url(w, `payouts/${period}`))).status).toBe(403);
+    expect(JSON.stringify(own)).not.toContain(w.staff.mira);
+
+    ok(await w.finance.post(url(w, `payouts/${period}/paid`)));
+    expect((await w.finance.post(url(w, `payouts/${period}/paid`))).body.code).toBe('invalid_transition');
+    const csv = await w.finance.get(url(w, `payouts/${period}/export.csv`));
+    expect(csv.body).toContain('Rani');
+    expect(await booksBalance()).toBe(true);
+  });
+});

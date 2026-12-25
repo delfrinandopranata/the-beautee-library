@@ -1,0 +1,90 @@
+import { DropdownMenu as M, Tabs as T } from 'radix-ui';
+import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react';
+import { cn } from '@/lib/cn';
+
+export function Tabs({
+  label,
+  tabs,
+  value,
+  onValue,
+  children,
+}: {
+  label: string;
+  tabs: { value: string; label: ReactNode }[];
+  value: string;
+  onValue(v: string): void;
+  children: ReactNode;
+}) {
+  const strip = useRef<HTMLDivElement>(null);
+  // On a phone the strip scrolls, so a tab opened from a link is brought into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the strip moves when another tab becomes active
+  useEffect(() => {
+    const list = strip.current;
+    const on = list?.querySelector<HTMLElement>('[data-state=active]');
+    if (list && on) list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - on.clientWidth) / 2;
+  }, [value]);
+  return (
+    <T.Root value={value} onValueChange={onValue}>
+      <T.List ref={strip} aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+        {tabs.map((t) => (
+          <T.Trigger
+            key={t.value}
+            value={t.value}
+            className="min-h-11 shrink-0 border-b-3 border-transparent px-4 font-bold text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground"
+          >
+            {t.label}
+          </T.Trigger>
+        ))}
+      </T.List>
+      {children}
+    </T.Root>
+  );
+}
+export const TabPanel = (props: ComponentProps<typeof T.Content>) => <T.Content {...props} />;
+
+export function Menu({ trigger, children, align = 'end' }: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'end' }) {
+  return (
+    <M.Root>
+      <M.Trigger asChild>{trigger}</M.Trigger>
+      <M.Portal>
+        <M.Content
+          align={align}
+          sideOffset={6}
+          collisionPadding={8}
+          className="z-50 max-h-[70dvh] min-w-52 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+        >
+          {children}
+        </M.Content>
+      </M.Portal>
+    </M.Root>
+  );
+}
+export function MenuItem({ className, ...props }: ComponentProps<typeof M.Item>) {
+  return (
+    <M.Item
+      className={cn(
+        'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-secondary [&_svg]:size-5',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+export const MenuLabel = (props: ComponentProps<typeof M.Label>) => <M.Label className="px-3 py-2 text-sm text-muted-foreground" {...props} />;
+export const MenuSeparator = () => <M.Separator className="my-1 h-px bg-border" />;
+export function MenuRadio({ value, onValue, options }: { value: string; onValue(v: string): void; options: { value: string; label: ReactNode }[] }) {
+  return (
+    <M.RadioGroup value={value} onValueChange={onValue}>
+      {options.map((o) => (
+        <M.RadioItem
+          key={o.value}
+          value={o.value}
+          className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 outline-none data-[highlighted]:bg-secondary"
+        >
+          {o.label}
+          <M.ItemIndicator aria-hidden>✓</M.ItemIndicator>
+        </M.RadioItem>
+      ))}
+    </M.RadioGroup>
+  );
+}

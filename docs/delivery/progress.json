@@ -1,497 +1,1532 @@
 {
   "TBL-001": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-001",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-002": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "git clone, pnpm install --frozen-lockfile, pnpm check, reference, rules, wording and script tests, with an empty environment",
+        "result": "Install, reference, rules, wording and the other script tests passed at 9b89059, where the secret scan refused two example values. They were removed, and `pnpm check` and the scan test passed at d0bd6d8",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-002",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-003": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "node --test scripts/*.test.mjs scripts/deploy/*.test.mjs",
+        "result": "Passed. A preview that names the production database is refused by id and by name",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-003",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-003",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-004": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "node --test scripts/migrations.test.mjs and the API tests, which start from an empty database",
+        "result": "Passed",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-004",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-004",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-005": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "16 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-005",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-006": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "11 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-006",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-007": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-007",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-008": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-008",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-009": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "16 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-009",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-010": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-010",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-011": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test passed. 2 checks left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-011",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-012": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests passed. Waits for TBL-011",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-012",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-013": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-012",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-013",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-014": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Waits for TBL-012",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-014",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-015": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "8 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-015",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-016": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-016",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-017": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test passed. Waits for TBL-012",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-017",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-018": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-018",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-019": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "GitHub run 51681530564 at 870665f, E2E_BROWSERS=all",
+        "result": "21 of 21 guest flow tests passed in Firefox, WebKit and WebKit as iPhone 15. Passed in both attempts, and the second attempt passed as a whole",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-019",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "10 related tests passed. 2 checks left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-019",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-020": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "9 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-020",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-021": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-011, TBL-017",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-021",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-022": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "13 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-022",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-023": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-023",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-024": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "15 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-024",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-025": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-025",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-026": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-026",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-027": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-027",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-028": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-028",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-029": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-029",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-030": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-030",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-031": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-031",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-032": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-032",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-033": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-033",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-034": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "9 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-034",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-035": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-035",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-036": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-036",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-037": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-037",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-038": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "8 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-038",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-039": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-039",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-040": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "12 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-040",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-041": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-013, TBL-017",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-041",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-042": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "10 related tests passed. Waits for TBL-041",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-042",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-043": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-041",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-043",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-044": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Waits for TBL-043",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-044",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-045": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Waits for TBL-014",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-045",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-046": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Waits for TBL-014",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-046",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-047": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "6 related tests passed. Waits for TBL-045",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-047",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-048": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Waits for TBL-042",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-048",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-049": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Waits for TBL-047",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-049",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-050": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Waits for TBL-049",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-050",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-051": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-046, TBL-047",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-051",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-052": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-049, TBL-050, TBL-051",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-052",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-053": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-051, TBL-052",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-053",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-054": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-046, TBL-053",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-054",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-055": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-053",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-055",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-056": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "8 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-056",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-057": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-053",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-057",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-058": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-053",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-058",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-059": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test passed. Waits for TBL-053, TBL-057, TBL-058",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-059",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-060": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-059",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-060",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-061": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "11 related tests passed. Waits for TBL-059",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-061",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-062": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "13 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-062",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-063": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "9 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-063",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-064": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-064",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-065": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. Waits for TBL-061",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-065",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-066": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "10 related tests passed. Waits for TBL-063, TBL-065",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-066",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-067": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Waits for TBL-061, TBL-066",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-067",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-068": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Waits for TBL-063, TBL-066",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-068",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-069": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "9 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-069",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-070": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "11 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-070",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-071": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-071",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-072": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Waits for TBL-053",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-072",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-073": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-073",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-074": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-074",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-075": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Waits for TBL-046",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-075",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-076": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-076",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-077": {
-    "status": "open",
-    "evidence": [],
+    "status": "verified",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Acceptance shown",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-077",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-078": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Waits for TBL-067",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-078",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-079": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-069",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-079",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-080": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "3 related tests passed. Waits for TBL-057, TBL-068, TBL-075",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-080",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-081": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "11 related tests passed. Waits for TBL-042, TBL-048, TBL-050",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-081",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-082": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "10 related tests passed. Waits for TBL-066, TBL-081",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-082",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-083": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "8 related tests passed. Waits for TBL-065, TBL-081",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-083",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-084": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "12 related tests passed. Waits for TBL-044, TBL-050, TBL-081",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-084",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-085": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "15 related tests passed. Waits for TBL-059, TBL-060, TBL-082",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-085",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-086": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "8 related tests passed. Waits for TBL-069, TBL-072, TBL-079",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-086",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-087": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Waits for TBL-053",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-087",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-088": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "7 related tests passed. Waits for TBL-059, TBL-081",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-088",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-089": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "4 related tests passed. Waits for TBL-067, TBL-072, TBL-086",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-089",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-090": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "5 related tests passed. Waits for TBL-086, TBL-087, TBL-088, TBL-089",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-090",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-091": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "14 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-091",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-092": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "ops.test.ts: an unexpected failure is logged with its request and without the values",
+        "result": "Passed",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-092",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "39 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-092",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-093": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "12 related tests passed. Waits for TBL-018, TBL-063",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-093",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-094": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "17 related tests passed. 2 checks left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-094",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-095": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "ops.test.ts: an unexpected failure is logged with its request and without the values",
+        "result": "Passed",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-095",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "13 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-095",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-096": {
-    "status": "open",
-    "evidence": [],
+    "status": "active",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "1 related test passed. 2 checks left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-096",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-097": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. 2 checks left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-097",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-098": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "22 related tests passed. 1 check left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-098",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-099": {
-    "status": "open",
-    "evidence": [],
+    "status": "implemented",
+    "evidence": [
+      {
+        "revision": "466b0d8aaa366488c5412485aaad52954657324b",
+        "command": "pnpm test and pnpm e2e",
+        "result": "2 related tests passed. 2 checks left outside these tests",
+        "artifact": "docs/delivery/evidence/2026-12-24-review.md#tbl-099",
+        "environment": "Local container, Node 24, Chromium",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": null
   },
   "TBL-100": {

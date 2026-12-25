@@ -1,0 +1,225 @@
+import { as, BASE } from './env.ts';
+import { bill, type Colleague, colleague, doneVisit, enter, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { PASSWORD, proof, Visitor } from './salon.ts';
+
+let who: Colleague;
+test.beforeAll(async () => {
+  who = await colleague('Intan Honor');
+});
+
+test.describe('finance office', () => {
+  test.use(as('finance'));
+
+  test('TBL-069: journals must balance before they post, and the trial balance downloads', async ({ page }) => {
+    await page.goto('/team/ledger');
+    await page.getByRole('button', { name: 'Post a journal' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Description').fill('Owner adds bank money');
+    await sheet.getByLabel('Account').nth(0).selectOption('1010');
+    await sheet.getByLabel('Amount').nth(0).fill('500000');
+    await sheet.getByLabel('Account').nth(1).selectOption('3000');
+    await sheet.getByLabel('Amount').nth(1).fill('400000');
+    await expect(sheet.getByText('Debits and credits differ by Rp100.000.')).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Send for approval' })).toBeDisabled();
+    await sheet.getByLabel('Amount').nth(1).fill('500000');
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Send for approval' }).click();
+    await expect(sheet).toBeHidden();
+    // It waits for a second person, and only then reaches the books.
+    const asked = page.getByRole('listitem').filter({ hasText: 'Owner adds bank money' });
+    await expect(asked).toContainText('Waiting for another person');
+    await checkPage(page);
+    const owner = await person('owner');
+    const { requests } = await owner.get(`${outlet()}/ledger?from=${today()}&to=${today()}`);
+    await owner.post(`${outlet()}/book-requests/${requests[0].id}/decide`, { approve: true });
+    await page.reload();
+    await page.getByRole('tab', { name: 'Journals' }).click();
+    const row = page.getByRole('listitem').filter({ hasText: 'Owner adds bank money' });
+    await checkPage(page);
+    await row.getByRole('button', { name: 'Reverse' }).click();
+    await page.getByLabel('Reason').fill('Typed twice');
+    await page.getByRole('dialog').getByRole('button', { name: 'Reverse' }).click();
+    await expect(row.first()).toContainText('Reversed');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^ledger-.*\.csv$/);
+  });
+
+  test('TBL-069: a provider statement is matched once and the bank receipt closes it', async ({ page }) => {
+    const b = await bill([product(await retail('Toner', 100_000))]);
+    const reference = `QS${Date.now()}`;
+    await pay(b.id, 'qris', reference);
+    await page.goto('/team/settlements');
+    const add = async (statement: string) => {
+      await page.getByRole('button', { name: 'Import statement' }).click();
+      const sheet = page.getByRole('dialog');
+      await sheet.getByLabel('Provider').fill('Bank Test');
+      await sheet.getByLabel('Statement number').fill(statement);
+      await sheet.getByLabel('Transactions').fill(`Reference;Amount;Fee\n${reference};100.000;700`);
+      await expect(sheet.getByText('Rp99.300 should reach the bank.')).toBeVisible();
+      await sheet.getByRole('button', { name: 'Save statement' }).click();
+      return sheet;
+    };
+    const statement = `ST${Date.now()}`;
+    await expect(await add(statement)).toBeHidden();
+    const again = await add(statement);
+    await expect(page.getByText('This statement was already imported.')).toBeVisible();
+    await again.getByRole('button', { name: 'Close' }).click();
+    const row = page.getByRole('listitem').filter({ hasText: statement });
+    await row.getByRole('button', { name: 'Match with bank' }).click();
+    await page.getByLabel('Amount on the statement').fill('99300');
+    await page.getByLabel('Statement reference').fill(`BK${Date.now()}`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Money received' }).click();
+    await expect(row).toContainText('In the bank');
+    await checkPage(page);
+  });
+
+  test('TBL-067: a commission rate starts on a date and a period previews what each person earned', async ({ page }) => {
+    await page.goto('/team/commission');
+    await page.getByRole('button', { name: 'Set a rate' }).click();
+    await page.getByLabel('Rate in percent').fill('40');
+    await checkPage(page);
+    await page.getByRole('button', { name: 'Save rate' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: 'All services' })).toContainText('40%');
+    const v = await doneVisit(who, 'Ratna Commission');
+    await bill([], { visitId: v.id, tips: [{ staffId: who.staffId, amount: 15_000 }] });
+    await page.goto('/team/payouts');
+    await expect(page.getByRole('listitem').filter({ hasText: who.name })).toContainText('tips Rp15.000');
+    await page.getByRole('button', { name: 'New period' }).click();
+    await page.getByLabel('From').fill(today());
+    await page.getByLabel('To', { exact: true }).fill(today());
+    await page.getByRole('dialog').getByRole('button', { name: 'New period' }).click();
+    await page.getByRole('main').getByRole('link').filter({ hasText: 'Open' }).first().click();
+    await expect(page.getByRole('button', { name: 'Lock period' })).toBeDisabled();
+    await expect(page.getByRole('row', { name: new RegExp(who.name) })).toContainText('15.000');
+    await checkPage(page);
+  });
+});
+
+test('TBL-078: a practitioner sees only their own earnings', async ({ browser }) => {
+  const own = await (await browser.newContext()).newPage();
+  await enter(own, who.api);
+  await own.setViewportSize({ width: 390, height: 844 });
+  await own.goto('/team/my-earnings');
+  await expect(own.getByRole('heading', { name: 'My earnings' })).toBeVisible();
+  await expect(own.getByRole('listitem').filter({ hasText: 'Haircut' }).first()).toBeVisible();
+  await checkPage(own);
+  const rani = await (await browser.newContext(as('practitioner'))).newPage();
+  await rani.goto('/team/my-earnings');
+  await expect(rani.getByText('New commission and tips will appear here.')).toBeVisible();
+  await own.context().close();
+  await rani.context().close();
+  await expect(who.api.get(`${outlet()}/payouts`)).rejects.toThrow('403');
+});
+
+test('TBL-079: an expense waits for a different person and posts once', async ({ browser }) => {
+  const what = `Electricity ${Date.now()}`;
+  const manager = await (await browser.newContext(as('manager'))).newPage();
+  await manager.goto('/team/expenses');
+  await manager.getByRole('button', { name: 'Add an expense' }).click();
+  await manager.getByLabel('Category').selectOption({ index: 1 });
+  await manager.getByLabel('What it was for').fill(what);
+  await manager.getByLabel('Amount').fill('350000');
+  await manager.getByLabel('Receipt number').fill(`PLN${Date.now()}`);
+  await checkPage(manager);
+  await manager.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(manager.getByRole('listitem').filter({ hasText: what })).toContainText('Waiting for another person');
+  const finance = await (await browser.newContext(as('finance'))).newPage();
+  await finance.goto('/team/expenses');
+  const row = finance.getByRole('listitem').filter({ hasText: what });
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await finance.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
+  await expect(row).toContainText('Posted to the ledger');
+  await checkPage(finance);
+  await manager.context().close();
+  await finance.context().close();
+});
+
+test.describe('prepaid value', () => {
+  test.use(as('manager'));
+
+  test('TBL-029 and TBL-070: a package is created, sold and shown with what is left', async ({ page }) => {
+    await storedValue(true);
+    const name = `Three haircuts ${Date.now()}`;
+    await page.goto('/team/plans');
+    await page.getByRole('button', { name: 'New package' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Name in Indonesian').fill(`Tiga potong ${name}`);
+    await sheet.getByLabel('Name in English').fill(name);
+    await sheet.getByRole('checkbox', { name: 'Haircut' }).click();
+    await sheet.getByLabel('Number of visits').fill('3');
+    await sheet.getByLabel('Package price').fill('480000');
+    await sheet.getByLabel('Valid for how many days').fill('90');
+    await expect(sheet.getByText('Rp160.000 for each visit')).toBeVisible();
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Save draft' }).click();
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await row.getByRole('button', { name: 'Start selling' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Start selling' }).click();
+    await expect(row).toContainText('On sale');
+    // Messages fade in and out, so measure colours once they are gone.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
+    await checkPage(page);
+
+    const { packages } = await (await person('manager')).get('/v1/plans');
+    const client = `Wulan ${Date.now()}`;
+    await doneVisit(who, client, 'brows');
+    const b = await bill([plan('package', packages.find((p: { nameEn: string }) => p.nameEn === name).id)], { clientId: await findClient(client) });
+    await pay(b.id, 'card');
+    await page.goto('/team/prepaid');
+    await page.getByLabel('Name or phone number').fill(client);
+    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: new RegExp(client) }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toContainText('3 of 3 visits left');
+    await expect(page.getByText('Differs from the ledger')).toHaveCount(0);
+    await checkPage(page);
+  });
+
+  test('TBL-070: a gift code is shown once, after payment, and must be handed over', async ({ page }) => {
+    await storedValue(true);
+    const b = await bill([gift(150_000)]);
+    await page.goto(`/team/till/${b.id}`);
+    await page.getByRole('button', { name: 'Card' }).click();
+    await page.getByRole('button', { name: 'Continue to checking' }).click();
+    await page.getByLabel('Terminal approval number').fill(`AP${Date.now()}`);
+    await page.getByRole('checkbox').click();
+    await page.getByRole('button', { name: 'Money received' }).click();
+    const codes = page.getByRole('dialog', { name: 'The gift code is ready' });
+    await expect(codes).toContainText('Worth Rp150.000');
+    await expect(codes.getByRole('button', { name: 'Close' }).last()).toBeDisabled();
+    await checkPage(page);
+    await codes.getByRole('checkbox').click();
+    await codes.getByRole('button', { name: 'Close' }).last().click();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: b.number })).toBeVisible();
+    await expect(codes).toHaveCount(0);
+  });
+});
+
+test('TBL-070: a client sees the credit the salon gave them in their account', async ({ browser }) => {
+  await storedValue(true);
+  const name = `Citra ${Date.now()}`;
+  const handle = `citra-${Date.now()}@example.test`;
+  const client = await new Visitor(BASE).open();
+  const { clientId } = await client.post('/v1/account/register', { handle, name, proof: await proof(client, handle, PASSWORD), locale: 'en' });
+  await (await person('manager')).post(`${outlet()}/credits`, { clientId, amount: 75_000, reason: 'Apology', validDays: 90 });
+  const context = await browser.newContext({ storageState: client.storage(), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/account');
+  await page.getByRole('link', { name: 'Packages and credit' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Credit from the salon' })).toContainText('Rp75.000');
+  await checkPage(page);
+  await context.close();
+});
+
+test.describe('till settings', () => {
+  test.use(as('owner'));
+  test('TBL-063: only a complete static QRIS text is accepted', async ({ page }) => {
+    await page.goto('/team/till-settings');
+    await page.getByLabel('Text of the salon’s static QRIS code').fill('000201010211broken');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('This is not a complete static QRIS text.')).toBeVisible();
+    await checkPage(page);
+  });
+});

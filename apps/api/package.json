@@ -1,0 +1,29 @@
+{
+  "name": "@tbl/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "types": "wrangler types",
+    "typecheck": "wrangler types > /dev/null && tsc -p .",
+    "test": "vitest run",
+    "build": "wrangler deploy --dry-run --outdir dist"
+  },
+  "dependencies": {
+    "@tbl/data": "workspace:*",
+    "@tbl/domain": "workspace:*",
+    "@tbl/i18n": "workspace:*",
+    "hono": "5.0.5",
+    "otpauth": "9.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

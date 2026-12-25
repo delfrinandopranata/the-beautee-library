@@ -1,0 +1,217 @@
+import { addDays, toLocal } from '../../packages/domain/src/index.ts';
+import { colleague, enter } from './care-scene.ts';
+import { as, salon } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { api, at, book, day, now } from './ops-helpers.ts';
+
+const outlet = () => `/v1/branches/${salon().branch}`;
+const weekStart = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+
+test('leave is asked for, approved by a manager and its visit goes to someone else', async ({ page, browser }) => {
+  const away = await colleague('Lina Cuti');
+  const other = await colleague('Wulan Ganti');
+  const visit = await book(at(21, '10:00'), 'cut', away.staffId, 'Dewi Kartika');
+  await enter(page, away.api);
+  await page.goto('/team/time');
+  await page.getByRole('button', { name: 'Ask for leave' }).click();
+  const ask = page.getByRole('dialog');
+  await ask.getByLabel('First day').fill(day(21));
+  await checkPage(page);
+  await ask.getByRole('button', { name: 'Ask for leave' }).click();
+  await expect(page.getByText('Waiting', { exact: true })).toBeVisible();
+
+  const boss = await browser.newContext(as('manager'));
+  const manager = await boss.newPage();
+  await manager.goto('/team/attendance');
+  await manager.getByRole('listitem').filter({ hasText: 'Lina Cuti asks for leave' }).getByRole('button', { name: 'Answer' }).click();
+  await expect(manager.getByRole('dialog').getByText('1 visit needs a decision')).toBeVisible();
+  await checkPage(manager);
+  await manager.getByRole('dialog').getByRole('button', { name: 'Approve leave' }).click();
+  await expect(manager.getByRole('dialog')).toHaveCount(0);
+
+  const front = await browser.newContext(as('desk'));
+  const desk = await front.newPage();
+  await desk.goto('/team/reassign');
+  const row = desk.getByRole('listitem').filter({ hasText: 'With Lina Cuti' });
+  await expect(row).toContainText('On leave');
+  await checkPage(desk);
+  await expect(row.getByRole('link', { name: 'Open visit' })).toHaveAttribute('href', `/team/calendar?visit=${visit}`);
+  await row.getByRole('button', { name: 'Choose someone else' }).click();
+  await desk.getByRole('dialog').getByText('Wulan Ganti').click();
+  await desk.getByRole('dialog').getByRole('button', { name: 'Give to this person' }).click();
+  await expect(row).toHaveCount(0);
+  expect(other.staffId).toBeTruthy();
+  await boss.close();
+  await front.close();
+});
+
+test('clocking in, correcting the entry and clocking out', async ({ page, browser }) => {
+  const who = await colleague('Yuni Jam');
+  await enter(page, who.api);
+  await page.goto('/team/time');
+  await page.getByRole('button', { name: 'Clock in' }).click();
+  await expect(page.getByText(/^At work since/)).toBeVisible();
+  await page.getByRole('button', { name: /^Correct .* Clocked in$/ }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Date').fill(day(-1));
+  await form.getByLabel('Time').fill('23:30');
+  await form.getByLabel('Reason').fill('Lupa menekan tombol');
+  await form.getByRole('button', { name: 'Ask for the correction' }).click();
+  await expect(page.getByText(/^Change to: Clocked in/)).toBeVisible();
+
+  const boss = await browser.newContext(as('manager'));
+  const manager = await boss.newPage();
+  await manager.goto('/team/attendance');
+  await manager
+    .getByRole('listitem')
+    .filter({ hasText: 'Yuni Jam' })
+    .getByRole('button', { name: /Accept/ })
+    .click();
+  await expect(manager.getByRole('listitem').filter({ hasText: 'Lupa menekan tombol' })).toHaveCount(0);
+  await page.reload();
+  // The first entry stays readable next to the corrected time.
+  await expect(page.getByText(/Now reads/)).toBeVisible();
+  await page.getByRole('button', { name: 'Clock out' }).click();
+  await expect(page.getByText('You are not clocked in')).toBeVisible();
+  await checkPage(page);
+  await boss.close();
+});
+
+test.describe('as manager', () => {
+  test.use(as('manager'));
+
+  test('a day off in the roster flags the visit it uncovers', async ({ page }) => {
+    const who = await colleague('Citra Jadwal');
+    await book(at(22, '10:00'), 'cut', who.staffId, 'Maya Putri');
+    await page.goto('/team/roster');
+    await expect(page.getByRole('table')).toBeVisible();
+    await checkPage(page);
+    const weeks = (Date.parse(weekStart(day(22))) - Date.parse(weekStart(day(0)))) / 604_800_000;
+    for (let i = 0; i < weeks; i++) await page.getByRole('button', { name: 'Next week' }).click();
+    const weekday = (new Date(`${day(22)}T00:00:00Z`).getUTCDay() + 6) % 7;
+    await page
+      .getByRole('button', { name: /Change Citra Jadwal/ })
+      .nth(weekday)
+      .click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByText('Day off', { exact: true }).click();
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Save this day' }).click();
+    await expect(page.getByText('1 visit needs a decision')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Change Citra Jadwal/ }).nth(weekday)).toContainText('this day only');
+  });
+
+  test('a last day moves later visits to the list and ends access', async ({ page }) => {
+    const who = await colleague('Putri Pamit');
+    await book(at(23, '10:00'), 'cut', who.staffId, 'Intan Permata');
+    await page.goto(`/team/people/${who.staffId}`);
+    await checkPage(page);
+    await page.getByRole('button', { name: 'Set a last day' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByText('End access now').click();
+    await sheet.getByRole('button', { name: 'End access now' }).last().click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'End access now' }).click();
+    await expect(page.getByText('Has left the team')).toBeVisible();
+    await expect(who.api.get(`${outlet()}/my-time`)).rejects.toThrow(/401/);
+    await page.goto('/team/reassign');
+    await expect(page.getByRole('listitem').filter({ hasText: 'With Putri Pamit' })).toContainText('Has left');
+  });
+
+  test('a broken chair is taken out of use, then put back after a repair', async ({ page }) => {
+    const { id } = await (await api('manager')).post(`${outlet()}/units`, { kind: 'device', name: 'Steamer uji' });
+    await page.goto(`/team/equipment/${id}`);
+    await page.getByRole('button', { name: 'Report a fault' }).click();
+    await page.getByRole('dialog').getByLabel('What is wrong?').fill('Tidak mau panas');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Save record|Report a fault/ })
+      .click();
+    await expect(page.getByText('Out of use', { exact: true })).toBeVisible();
+    await checkPage(page);
+    await page.getByRole('button', { name: 'Record a check' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByText('Repair', { exact: true }).click();
+    await sheet.getByLabel('What was done or found?').fill('Elemen pemanas diganti');
+    await sheet.getByRole('checkbox', { name: /Back in use/ }).check();
+    await sheet.getByRole('button', { name: 'Save record' }).click();
+    await expect(page.getByText('Ready', { exact: true })).toBeVisible();
+    await page.goto('/team/equipment');
+    await checkPage(page);
+  });
+});
+
+test.describe('as owner', () => {
+  test.use(as('owner'));
+  test('an invitation gives a one-time link that can be cancelled', async ({ page }) => {
+    await page.goto('/team/access');
+    await checkPage(page);
+    await page.getByRole('button', { name: 'Invite to sign in' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Name', { exact: true }).fill('Bella Uji');
+    await sheet.getByLabel('Email').fill('bella-uji@example.test');
+    await sheet
+      .getByRole('group', { name: 'Kemang' })
+      .getByRole('checkbox', { name: /Reception/ })
+      .check();
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Make the link' }).click();
+    await expect(sheet.getByLabel('Link')).toHaveValue(/\/team\/invite#.{20,}/);
+    await sheet.getByRole('button', { name: 'Close' }).last().click();
+    await page.getByRole('button', { name: 'Cancel link for Bella Uji' }).click();
+    await expect(page.getByText('Invitation for bella-uji@example.test')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Manage account of Farah Aulia' }).click();
+    await page.getByRole('menuitem', { name: 'Password reset link' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Link')).toHaveValue(/\/team\/reset#.{20,}/);
+  });
+
+  test('closing needs a reason for what is open, and the next morning starts with the message', async ({ page }) => {
+    const owner = await api('owner');
+    const second = `/v1/branches/${salon().second}`;
+    await owner.post(`${second}/drawers`, { opening: 0 });
+    const today = toLocal(now(), 'Asia/Makassar').date;
+    await page.goto('/team');
+    await page.getByRole('combobox', { name: 'Outlet' }).selectOption({ label: 'Ubud' });
+    const sign = page.getByRole('button', { name: 'Sign the closing' });
+    // Today's drawer is no reason to hold up yesterday's closing.
+    await page.goto(`/team/open-close/${addDays(today, -1)}`);
+    await expect(page.getByText('The cash drawer is closed')).toBeVisible();
+    await page.getByLabel('Message for the next shift').fill('Tolong pesan handuk bersih.');
+    await checkPage(page);
+    await sign.click();
+    await expect(page.getByText('Outlet closed').first()).toBeVisible();
+
+    await page.goto('/team/open-close');
+    await expect(page.getByText('Tolong pesan handuk bersih.')).toBeVisible();
+    await expect(page.getByText('First read the message from the last closing, above.')).toBeVisible();
+    await page.getByRole('button', { name: 'I have read this' }).click();
+    await expect(page.getByText(/^Read by Ayu Lestari/)).toBeVisible();
+    await checkPage(page);
+
+    await page.getByRole('tab', { name: 'Closing' }).click();
+    await expect(page.getByText('The cash drawer is still open')).toBeVisible();
+    await expect(sign).toBeDisabled();
+    for (const why of await page.getByLabel('Why carry on anyway?').all()) await why.fill('Dihitung besok pagi bersama manajer');
+    await checkPage(page);
+    await sign.click();
+    await expect(page.getByText('Outlet closed').first()).toBeVisible();
+  });
+});
+
+test.describe('as reception', () => {
+  test.use(as('desk'));
+  test('everyone can see where they are signed in', async ({ page }) => {
+    await page.goto('/team/security');
+    await expect(page.getByText('This device')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Make new codes' })).toBeVisible();
+    await checkPage(page);
+  });
+  test('reception cannot open access or team hours', async ({ page }) => {
+    await page.goto('/team/security');
+    await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible();
+    for (const name of ['Access & roles', 'Team hours']) await expect(page.getByRole('link', { name })).toHaveCount(0);
+    const desk = await api('desk');
+    await expect(desk.get('/v1/access')).rejects.toThrow(/403/);
+    await expect(desk.get(`${outlet()}/attendance?from=${day(-7)}&to=${day(-1)}`)).rejects.toThrow(/403/);
+  });
+});

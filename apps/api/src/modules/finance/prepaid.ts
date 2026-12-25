@@ -1,0 +1,326 @@
+import * as z from 'zod';
+import { type Ctx, client, need } from '../../core/context.ts';
+import { newId } from '../../core/crypto.ts';
+import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
+import { conflict, invalid, notFound } from '../../core/errors.ts';
+import { type App, id, money, obj, read, required, version, write } from '../../core/router.ts';
+import { clientHere } from '../accounts.ts';
+import { featureOn } from '../branches.ts';
+import { getItems, getVisit, type VisitRow } from '../visits.ts';
+import { newGiftCode } from './collect.ts';
+import { itemParams, needAny, outlet } from './common.ts';
+import { ACCOUNT, journalWrites } from './ledger.ts';
+import { refundWaits } from './prepaid-rules.ts';
+
+interface Terms {
+  serviceIds: string[];
+  branchIds: string[];
+}
+
+/** Packages, membership and credit of one client, with what is still available. */
+export async function entitlements(ctx: Ctx, clientId: string) {
+  const [packages, memberships, credits] = await ctx.db.many([
+    sql`SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits, p.expires_at AS expiresAt, p.state, p.version, p.terms,
+          (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state = 'used') AS used, (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state = 'reserved') AS reserved
+        FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ${clientId} ORDER BY p.expires_at DESC LIMIT 50`,
+    sql`SELECT m.id, l.name_id AS nameId, l.name_en AS nameEn, m.state, m.starts_at AS startsAt, m.ends_at AS endsAt, m.version, m.terms FROM memberships m JOIN membership_plans l ON l.id = m.plan_id
+        WHERE m.client_id = ${clientId} ORDER BY m.starts_at DESC LIMIT 12`,
+    sql`SELECT a.id, a.kind, a.code_hint AS hint, a.expires_at AS expiresAt, a.state, a.branch_id AS branchId, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance
+        FROM credit_accounts a WHERE a.client_id = ${clientId} ORDER BY a.created_at DESC LIMIT 50`,
+  ]);
+  return {
+    packages: (packages as { terms: string }[]).map(({ terms, ...p }) => ({ ...p, serviceIds: json<Terms>(terms, { serviceIds: [], branchIds: [] }).serviceIds })),
+    memberships: (memberships as { terms: string }[]).map(({ terms, ...m }) => {
+      const t = json<{ serviceDiscountBps?: number; id?: string; en?: string }>(terms, {});
+      return { ...m, discountBps: t.serviceDiscountBps ?? 0, terms: { id: t.id ?? '', en: t.en ?? '' } };
+    }),
+    credits,
+  };
+}
+
+/** Active packages of the client that cover a service in this outlet on the day of the visit, the first to expire on top. */
+export function usablePackages(ctx: Ctx, v: Pick<VisitRow, 'client_id' | 'branch_id' | 'starts'>, serviceId: string) {
+  return ctx.db.all<{ id: string; nameId: string; nameEn: string; left: number }>({
+    sql: `SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
+    FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ? AND p.state = 'active' AND p.expires_at > ? AND NOT ${refundWaits('p.invoice_line_id')}
+      AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.serviceIds') WHERE value = ?) AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.branchIds') WHERE value = ?)
+      AND (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') < p.visits ORDER BY p.expires_at, p.id LIMIT 5`,
+    args: [v.client_id, Math.max(v.starts, ctx.now), serviceId, v.branch_id],
+  });
+}
+
+/** Set one package visit aside for a service. The database refuses it when none is left, and nothing is used while the package is being refunded. */
+export function reserveWrites(ctx: Ctx, visitId: string, itemId: string, packageId: string): (Statement | Guard)[] {
+  return [
+    guard('package_unavailable', { sql: `NOT EXISTS (SELECT 1 FROM packages p WHERE p.id = ? AND ${refundWaits('p.invoice_line_id')})`, args: [packageId] }),
+    insert('package_uses', { id: newId('use'), package_id: packageId, visit_id: visitId, item_id: itemId, state: 'reserved', created_at: ctx.now }),
+  ];
+}
+
+export function prepaidRoutes(app: App): void {
+  read(app, {
+    path: '/v1/me/prepaid',
+    tag: 'prepaid',
+    summary: 'The signed-in client’s own packages, membership and credit',
+    access: 'client',
+    handler: async (ctx) => entitlements(ctx, client(ctx).clientId),
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/prepaid/:id',
+    tag: 'prepaid',
+    summary: 'Packages, membership and credit of a client, for the desk',
+    access: 'staff',
+    params: itemParams,
+    handler: async (ctx, { params }) => {
+      need(ctx, 'pos.sell', params.branchId);
+      await clientHere(ctx, params.branchId, params.id);
+      return entitlements(ctx, params.id);
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/visits/:id/packages',
+    tag: 'prepaid',
+    summary: 'Package visits set aside for a visit, and packages that could still be used for it',
+    access: 'staff',
+    params: itemParams,
+    handler: async (ctx, { params }) => {
+      needAny(ctx, ['visits.read', 'pos.sell'], params.branchId);
+      const v = await getVisit(ctx, params.id, params.branchId);
+      const [items, uses] = await Promise.all([
+        getItems(ctx, v.id),
+        ctx.db.all<{
+          id: string;
+          itemId: string;
+          state: string;
+        }>(sql`SELECT u.id, u.item_id AS itemId, u.state, l.name_id AS nameId, l.name_en AS nameEn FROM package_uses u JOIN packages p ON p.id = u.package_id
+          JOIN package_plans l ON l.id = p.plan_id WHERE u.visit_id = ${v.id} AND u.state <> 'released'`),
+      ]);
+      return {
+        items: await Promise.all(
+          items.map(async (i) => {
+            const use = uses.find((u) => u.itemId === i.id) ?? null;
+            return { id: i.id, title: { id: i.title_id, en: i.title_en }, use, options: use || !v.client_id ? [] : await usablePackages(ctx, v, i.service_id) };
+          }),
+        ),
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/visits/:id/packages',
+    tag: 'prepaid',
+    summary: 'Use a package visit for one service of a visit. It stays reserved until the service is finished',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({ itemId: id, packageId: id }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'visits.write', params.branchId);
+      const v = await getVisit(ctx, params.id, params.branchId);
+      if (!['confirmed', 'arrived', 'in_service', 'completed'].includes(v.state)) throw conflict('invalid_transition');
+      const item = (await getItems(ctx, v.id)).find((i) => i.id === body.itemId);
+      if (!item) throw notFound();
+      if (!(await usablePackages(ctx, v, item.service_id)).some((p) => p.id === body.packageId)) throw conflict('package_unavailable');
+      return {
+        status: 201,
+        body: { ok: true },
+        write: [
+          guard('invalid_transition', sql`(SELECT state FROM visits WHERE id = ${v.id}) IN ('confirmed','arrived','in_service','completed')`),
+          guard('invoice_issued', sql`NOT EXISTS (SELECT 1 FROM invoices WHERE visit_id = ${v.id} AND state <> 'void' AND state <> 'draft')`),
+          guard('package_reserved', sql`NOT EXISTS (SELECT 1 FROM package_uses WHERE item_id = ${item.id} AND state <> 'released')`),
+          ...reserveWrites(ctx, v.id, item.id, body.packageId),
+        ],
+        audit: { action: 'package.reserve', target: v.id, branchId: v.branch_id, detail: { packageId: body.packageId } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/package-uses/:id/release',
+    tag: 'prepaid',
+    summary: 'Give a reserved package visit back to the client’s package',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({}),
+    handler: async (ctx, { params }) => {
+      need(ctx, 'visits.write', params.branchId);
+      const row = await ctx.db.one<{ package_id: string }>(
+        sql`SELECT u.package_id FROM package_uses u JOIN visits v ON v.id = u.visit_id WHERE u.id = ${params.id} AND v.branch_id = ${params.branchId}`,
+      );
+      if (!row) throw notFound();
+      return {
+        body: { ok: true },
+        write: [
+          guard('invalid_transition', sql`(SELECT state FROM package_uses WHERE id = ${params.id}) = 'reserved'`),
+          // Whether a late cancellation by the salon costs the package visit is not for the desk to decide.
+          guard('waiver_open', sql`NOT EXISTS (SELECT 1 FROM fee_waivers f JOIN package_uses u ON u.visit_id = f.visit_id WHERE u.id = ${params.id} AND f.state = 'pending')`),
+          sql`UPDATE package_uses SET state = 'released', decided_at = ${ctx.now} WHERE id = ${params.id}`,
+        ],
+        audit: { action: 'package.release', target: row.package_id, branchId: params.branchId },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/packages/:id/freeze',
+    tag: 'prepaid',
+    summary: 'Pause a package or continue it. Paused days are added to the end',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({ frozen: z.boolean(), reason: required(200), version }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'pos.adjust', params.branchId);
+      const p = await ctx.db.one<{ state: string; frozen_at: number | null }>(
+        sql`SELECT state, frozen_at FROM packages WHERE id = ${params.id} AND EXISTS (SELECT 1 FROM json_each(terms, '$.branchIds') WHERE value = ${params.branchId})`,
+      );
+      if (!p) throw notFound();
+      if (p.state !== (body.frozen ? 'active' : 'frozen')) throw conflict('invalid_transition');
+      return {
+        body: { state: body.frozen ? 'frozen' : 'active' },
+        write: [
+          guard('stale_version', sql`(SELECT version FROM packages WHERE id = ${params.id}) = ${body.version}`),
+          ...(body.frozen
+            ? [
+                guard('package_reserved', sql`NOT EXISTS (SELECT 1 FROM package_uses WHERE package_id = ${params.id} AND state = 'reserved')`),
+                sql`UPDATE packages SET state = 'frozen', frozen_at = ${ctx.now}, version = version + 1 WHERE id = ${params.id}`,
+              ]
+            : [
+                sql`UPDATE packages SET state = 'active', expires_at = expires_at + MAX(0, ${ctx.now} - frozen_at), frozen_at = NULL, version = version + 1 WHERE id = ${params.id}`,
+              ]),
+        ],
+        audit: { action: body.frozen ? 'package.freeze' : 'package.unfreeze', target: params.id, branchId: params.branchId },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/memberships/:id/state',
+    tag: 'prepaid',
+    summary: 'Pause, continue or cancel a membership. Money is only given back through a refund',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({ action: z.enum(['freeze', 'unfreeze', 'cancel']), reason: required(200), version }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'pos.adjust', params.branchId);
+      const m = await ctx.db.one<{ state: string }>(sql`SELECT state FROM memberships WHERE id = ${params.id} AND json_extract(terms, '$.branchId') = ${params.branchId}`);
+      if (!m) throw notFound();
+      const from = { freeze: ['active'], unfreeze: ['frozen'], cancel: ['active', 'frozen'] }[body.action];
+      if (!from.includes(m.state)) throw conflict('invalid_transition');
+      const step = {
+        freeze: sql`UPDATE memberships SET state = 'frozen', frozen_at = ${ctx.now}, version = version + 1 WHERE id = ${params.id}`,
+        unfreeze: sql`UPDATE memberships SET state = 'active', ends_at = ends_at + MAX(0, ${ctx.now} - frozen_at), terms = json_set(terms, '$.pausedSeconds', COALESCE(json_extract(terms, '$.pausedSeconds'), 0) + MAX(0, ${ctx.now} - frozen_at)), frozen_at = NULL, version = version + 1 WHERE id = ${params.id}`,
+        cancel: sql`UPDATE memberships SET state = 'cancelled', version = version + 1 WHERE id = ${params.id}`,
+      }[body.action];
+      return {
+        body: { ok: true },
+        write: [guard('stale_version', sql`(SELECT version FROM memberships WHERE id = ${params.id}) = ${body.version}`), step],
+        audit: { action: `membership.${body.action}`, target: params.id, branchId: params.branchId },
+      };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/stored-value',
+    tag: 'prepaid',
+    summary: 'Everything the salon owes in prepaid value, compared with the ledger',
+    access: 'staff',
+    params: () => z.object({ branchId: id }),
+    handler: async (ctx, { params }) => {
+      needAny(ctx, ['plans.manage', 'ledger.read'], params.branchId);
+      const [credits, sums, ledger] = (await ctx.db.many([
+        sql`SELECT a.id, a.kind, a.code_hint AS hint, a.state, a.expires_at AS expiresAt, a.created_at AS at, c.name AS client, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance
+            FROM credit_accounts a LEFT JOIN clients c ON c.id = a.client_id WHERE a.branch_id = ${params.branchId} ORDER BY a.created_at DESC LIMIT 200`,
+        sql`SELECT (SELECT COALESCE(SUM(e.amount), 0) FROM credit_accounts a JOIN credit_entries e ON e.account_id = a.id WHERE a.branch_id = ${params.branchId}) AS credit,
+            (SELECT COALESCE(SUM(m.price - m.recognised), 0) FROM memberships m WHERE json_extract(m.terms, '$.branchId') = ${params.branchId}) AS membership`,
+        sql`SELECT e.account, SUM(e.credit - e.debit) AS amount FROM entries e JOIN journals j ON j.id = e.journal_id WHERE e.account IN ('2110','2120','2130') AND j.branch_id = ${params.branchId} GROUP BY e.account`,
+      ])) as [unknown[], { credit: number; membership: number }[], { account: string; amount: number }[]];
+      const inLedger = (code: string) => ledger.find((l) => l.account === code)?.amount ?? 0;
+      return {
+        enabled: await featureOn(ctx, params.branchId, 'stored_value'),
+        credits,
+        totals: {
+          credit: { owed: sums[0]?.credit ?? 0, ledger: inLedger(ACCOUNT.credit) },
+          membership: { owed: sums[0]?.membership ?? 0, ledger: inLedger(ACCOUNT.membership) },
+          packages: { ledger: inLedger(ACCOUNT.packages) },
+        },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/credits',
+    tag: 'prepaid',
+    summary: 'Give a client goodwill credit. It becomes a debt of the salon right away',
+    access: 'staff',
+    params: () => z.object({ branchId: id }),
+    body: () => obj({ clientId: id, amount: money.min(1).max(100_000_000), reason: required(200), validDays: z.number().int().min(1).max(1095).nullable().default(null) }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'credit.issue', params.branchId);
+      if (!(await featureOn(ctx, params.branchId, 'stored_value'))) throw conflict('stored_value_off');
+      const [{ date }] = await Promise.all([outlet(ctx, params.branchId), clientHere(ctx, params.branchId, body.clientId)]);
+      const accountId = newId('crd');
+      return {
+        status: 201,
+        body: { id: accountId },
+        write: [
+          insert('credit_accounts', {
+            id: accountId,
+            kind: 'goodwill',
+            client_id: body.clientId,
+            branch_id: params.branchId,
+            expires_at: body.validDays ? ctx.now + body.validDays * 86_400 : null,
+            created_by: actor.id,
+            created_at: ctx.now,
+          }),
+          insert('credit_entries', { id: newId('cre'), account_id: accountId, amount: body.amount, source: 'issue', at: ctx.now }),
+          ...journalWrites(ctx, {
+            branchId: params.branchId,
+            date,
+            source: { type: 'goodwill', id: accountId },
+            memo: body.reason,
+            entries: [
+              [ACCOUNT.goodwill, body.amount],
+              [ACCOUNT.credit, -body.amount],
+            ],
+          }),
+        ],
+        audit: { action: 'credit.issue', target: accountId, branchId: params.branchId, detail: { amount: body.amount } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/credits/:id/state',
+    tag: 'prepaid',
+    summary: 'Block or unblock a gift or credit balance, or replace a lost gift code',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({ action: z.enum(['freeze', 'unfreeze', 'new_code']), reason: required(200) }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'credit.issue', params.branchId);
+      const a = await ctx.db.one<{ kind: string; state: string }>(sql`SELECT kind, state FROM credit_accounts WHERE id = ${params.id} AND branch_id = ${params.branchId}`);
+      if (!a) throw notFound();
+      const audit = { action: `credit.${body.action}`, target: params.id, branchId: params.branchId };
+      if (body.action === 'new_code') {
+        if (a.kind !== 'gift') throw invalid('invalid_transition');
+        const next = await newGiftCode();
+        return {
+          secret: true,
+          body: { code: next.code },
+          write: [sql`UPDATE credit_accounts SET code_hash = ${next.hash}, code_hint = ${next.hint} WHERE id = ${params.id}`],
+          audit,
+        };
+      }
+      const [from, to] = body.action === 'freeze' ? ['active', 'frozen'] : ['frozen', 'active'];
+      return {
+        body: { state: to },
+        write: [
+          guard('invalid_transition', sql`(SELECT state FROM credit_accounts WHERE id = ${params.id}) = ${from ?? ''}`),
+          sql`UPDATE credit_accounts SET state = ${to ?? ''} WHERE id = ${params.id}`,
+        ],
+        audit,
+      };
+    },
+  });
+}

@@ -1,0 +1,453 @@
+import { useQuery } from '@tanstack/react-query';
+import { toInstant } from '@tbl/domain';
+import { Ellipsis, MonitorSmartphone, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { PageHeader } from '@/components/chrome';
+import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
+import { StateBadge, type VisitState } from '@/components/visits';
+import { ApiFailure, get } from '@/lib/api';
+import { type Bilingual, useI18n } from '@/lib/i18n';
+import { useBranch, useSession } from '@/lib/session';
+import { useAction } from '@/lib/use-action';
+import { type DeskReadiness, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
+import { onSubmit, type Person, PersonPicker } from './lookup.tsx';
+import { ServicePicker } from './services.tsx';
+import { FormsLine, LinkBox, useCheckIn } from './visit-actions.tsx';
+import { VisitDrawer } from './visit-drawer.tsx';
+
+interface Ticket {
+  id: string;
+  number: number;
+  name: string;
+  state: 'waiting' | 'called';
+  at: number;
+  services: Bilingual[];
+  selections: Selection[];
+  estimate: number | null;
+  byHand: boolean;
+}
+interface Queue {
+  asOf: number;
+  capacity: { people: { working: number; free: number }; places: { working: number; free: number } };
+  tickets: Ticket[];
+}
+interface Arrival {
+  id: string;
+  code: string;
+  state: VisitState;
+  starts: number;
+  ends: number;
+  arrivedAt: number | null;
+  client: string | null;
+  titleId: string;
+  titleEn: string;
+  staff: string | null;
+  readiness: DeskReadiness;
+}
+
+export default function ArrivalsPage() {
+  const { t } = useI18n();
+  const b = useBranch();
+  const { can } = useSession();
+  const [adding, setAdding] = useState(false);
+  const [visit, setVisit] = useState<string | null>(null);
+  const walkIns = b.features.includes('walk_ins');
+  return (
+    <>
+      <PageHeader
+        title={t('desk.arrivals')}
+        actions={
+          walkIns &&
+          can('visits.write') && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> {t('desk.queue_add')}
+            </Button>
+          )
+        }
+      />
+      <div className="grid items-start gap-10 xl:grid-cols-2">
+        <Expected onVisit={setVisit} />
+        {walkIns ? <WalkIns onVisit={setVisit} /> : <Note>{t('desk.walk_ins_off')}</Note>}
+      </div>
+      <AddGuest open={adding} onClose={() => setAdding(false)} />
+      <VisitDrawer visitId={visit} wish={null} onClose={() => setVisit(null)} />
+    </>
+  );
+}
+
+function Expected({ onVisit }: { onVisit(id: string): void }) {
+  const { t, pick, time } = useI18n();
+  const b = useBranch();
+  const { can } = useSession();
+  const [q, setQ] = useState('');
+  const checkIn = useCheckIn();
+  const list = useQuery({ queryKey: ['arrivals', b.id], queryFn: () => get<{ asOf: number; visits: Arrival[] }>(`/v1/branches/${b.id}/arrivals`), refetchInterval: 60_000 });
+  return (
+    <section className="grid gap-4">
+      <h2>{t('desk.expected')}</h2>
+      <Field label={t('desk.expected_search')}>
+        <Input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+      </Field>
+      <Loaded query={list}>
+        {({ asOf, visits }) => {
+          const wanted = q.trim().toLowerCase();
+          const shown = visits.filter((v) => !wanted || v.code.toLowerCase() === wanted.replace(/\s/g, '') || (v.client ?? '').toLowerCase().includes(wanted));
+          if (!shown.length) return <Empty title={t(wanted ? 'desk.expected_no_match' : 'desk.expected_empty')} />;
+          return (
+            <ul className="border-t border-border">
+              {shown.map((v) => {
+                const late = v.state === 'confirmed' && asOf > v.starts + 300;
+                return (
+                  <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-2">
+                    <button
+                      type="button"
+                      onClick={() => onVisit(v.id)}
+                      className="grid min-w-0 flex-1 basis-56 grid-cols-[3.75rem_1fr] gap-x-3 rounded-md py-1 text-left hover:bg-secondary"
+                    >
+                      <span className="tabular text-lg font-bold">{time(v.starts, b.timeZone)}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">{v.client ?? v.code}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {pick({ id: v.titleId, en: v.titleEn })}
+                          {v.staff ? `, ${v.staff}` : ''}
+                        </span>
+                        {late && <span className="block text-sm font-bold text-attention">{t('desk.late', { n: Math.floor((asOf - v.starts) / 60) })}</span>}
+                        {v.state === 'arrived' && v.arrivedAt && <span className="block text-sm">{t('desk.waiting_since', { time: time(v.arrivedAt, b.timeZone) })}</span>}
+                        {v.state !== 'in_service' && <FormsLine readiness={v.readiness} />}
+                      </span>
+                    </button>
+                    {v.state === 'confirmed' && can('visits.write') ? (
+                      <Button variant="outline" onClick={() => checkIn.ask(v.id, v.client ?? v.code)}>
+                        {t('desk.check_in')}
+                      </Button>
+                    ) : (
+                      <StateBadge state={v.state} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        }}
+      </Loaded>
+      {checkIn.dialog}
+    </section>
+  );
+}
+
+function WalkIns({ onVisit }: { onVisit(id: string): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const list = useQuery({ queryKey: ['queue', b.id], queryFn: () => get<Queue>(`/v1/branches/${b.id}/queue`), refetchInterval: 45_000 });
+  const branches = useQuery({ queryKey: ['public-branches'], queryFn: () => get<{ branches: { id: string; slug: string }[] }>('/v1/catalog'), staleTime: 3_600_000 });
+  const [starting, setStarting] = useState<Ticket | null>(null);
+  const slug = branches.data?.branches.find((x) => x.id === b.id)?.slug;
+  return (
+    <section className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2>{t('desk.queue')}</h2>
+        {slug && (
+          <a className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4" href={`/queue/${slug}`} target="_blank" rel="noreferrer">
+            <MonitorSmartphone className="size-5" aria-hidden /> {t('desk.queue_board')}
+          </a>
+        )}
+      </div>
+      <Loaded query={list}>
+        {(q) => (
+          <>
+            <p className="text-muted-foreground">
+              {t('desk.capacity', { people: q.capacity.people.free, staff: q.capacity.people.working, places: q.capacity.places.free, all: q.capacity.places.working })}
+            </p>
+            {q.tickets.length ? (
+              <ol className="border-t border-border">
+                {q.tickets.map((x) => (
+                  <TicketRow key={x.id} ticket={x} first={q.tickets.find((y) => y.state === 'waiting')?.id === x.id} onStart={() => setStarting(x)} />
+                ))}
+              </ol>
+            ) : (
+              <Empty title={t('desk.queue_empty')}>{t('desk.queue_empty_hint')}</Empty>
+            )}
+          </>
+        )}
+      </Loaded>
+      {starting && <StartDialog ticket={starting} onClose={() => setStarting(null)} onVisit={onVisit} />}
+    </section>
+  );
+}
+
+function TicketRow({ ticket: x, first, onStart }: { ticket: Ticket; first: boolean; onStart(): void }) {
+  const { t, pick, time } = useI18n();
+  const b = useBranch();
+  const { can } = useSession();
+  const [dialog, setDialog] = useState<'skip' | 'estimate' | null>(null);
+  const base = `/v1/branches/${b.id}/queue/${x.id}`;
+  const act = useAction({ refresh: [['queue', b.id]], success: null });
+  const call = async () => {
+    if (!first) return setDialog('skip');
+    // Another desk may have put someone back in line a moment ago.
+    await act.runAsync({ path: `${base}/call`, body: {} }).catch((e) => {
+      if (e instanceof ApiFailure && e.code === 'earlier_waiting') setDialog('skip');
+    });
+  };
+  const wait = x.estimate === null ? t('desk.estimate_none') : t(x.byHand ? 'desk.estimate_by_hand' : 'desk.estimate', { time: time(x.estimate, b.timeZone) });
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3">
+      <span className="tabular w-10 shrink-0 font-serif text-3xl font-bold">{x.number}</span>
+      <span className="min-w-0 flex-1 basis-44">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-bold">{x.name}</span>
+          {x.state === 'called' && <Badge tone="success">{t('desk.queue_called')}</Badge>}
+        </span>
+        <span className="block text-sm text-muted-foreground">{x.services.length ? x.services.map(pick).join(', ') : t('desk.queue_no_service')}</span>
+        <span className="tabular block text-sm">
+          {t('desk.queue_since', { time: time(x.at, b.timeZone) })}. {wait}.
+        </span>
+      </span>
+      {can('visits.write') && (
+        <span className="flex gap-2">
+          {x.state === 'waiting' ? (
+            <Button variant={first ? 'default' : 'outline'} busy={act.busy} onClick={call}>
+              {t('desk.queue_call')}
+            </Button>
+          ) : (
+            <Button onClick={onStart}>{t('desk.queue_start')}</Button>
+          )}
+          <Menu
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={t('desk.queue_more', { name: x.name })}>
+                <Ellipsis aria-hidden />
+              </Button>
+            }
+          >
+            {x.state === 'waiting' && <MenuItem onSelect={onStart}>{t('desk.queue_start')}</MenuItem>}
+            {x.state === 'called' && <MenuItem onSelect={() => act.run({ path: `${base}/return` })}>{t('desk.queue_return')}</MenuItem>}
+            <MenuItem onSelect={() => setDialog('estimate')}>{t('desk.queue_estimate')}</MenuItem>
+            <MenuItem onSelect={() => act.run({ path: `${base}/leave` })}>{t('desk.queue_leave')}</MenuItem>
+          </Menu>
+        </span>
+      )}
+      {dialog === 'skip' && <SkipDialog ticket={x} onClose={() => setDialog(null)} />}
+      {dialog === 'estimate' && <EstimateDialog ticket={x} onClose={() => setDialog(null)} />}
+    </li>
+  );
+}
+
+/** Someone earlier is still waiting, so calling this guest first is a deliberate choice with a reason. */
+function SkipDialog({ ticket, onClose }: { ticket: Ticket; onClose(): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const [why, setWhy] = useState<'away' | 'no_capacity' | null>(null);
+  const call = useAction({ refresh: [['queue', b.id]], success: null, onDone: onClose });
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      side="center"
+      title={t('desk.skip_title', { name: ticket.name })}
+      description={t('desk.skip_hint')}
+      footer={
+        <Button disabled={!why} busy={call.busy} onClick={() => call.run({ path: `/v1/branches/${b.id}/queue/${ticket.id}/call`, body: { skipReason: why } })}>
+          {t('desk.queue_call')}
+        </Button>
+      }
+    >
+      <Choices<'away' | 'no_capacity'>
+        label={t('common.reason')}
+        value={why}
+        onValue={setWhy}
+        options={[
+          { value: 'away', label: t('desk.skip_away') },
+          { value: 'no_capacity', label: t('desk.skip_capacity') },
+        ]}
+      />
+    </Sheet>
+  );
+}
+
+function EstimateDialog({ ticket, onClose }: { ticket: Ticket; onClose(): void }) {
+  const { t, time } = useI18n();
+  const b = useBranch();
+  const today = useToday();
+  const [at, setAt] = useState(ticket.estimate ? time(ticket.estimate, b.timeZone) : '');
+  const save = useAction({ refresh: [['queue', b.id]], onDone: onClose });
+  const path = `/v1/branches/${b.id}/queue/${ticket.id}/estimate`;
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      side="center"
+      title={t('desk.queue_estimate')}
+      description={t('desk.estimate_hint')}
+      footer={
+        <>
+          {ticket.byHand && (
+            <Button variant="outline" onClick={() => save.run({ path, body: { at: null } })}>
+              {t('desk.estimate_auto')}
+            </Button>
+          )}
+          <Button type="submit" form="estimate-form" busy={save.busy} disabled={!at}>
+            {t('desk.estimate_save')}
+          </Button>
+        </>
+      }
+    >
+      <form id="estimate-form" onSubmit={onSubmit(() => save.run({ path, body: { at: toInstant(today, Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5)), b.timeZone) } }))}>
+        <Field label={t('desk.estimate_time')}>
+          <Input type="time" required value={at} onChange={(e) => setAt(e.target.value)} />
+        </Field>
+      </form>
+    </Sheet>
+  );
+}
+
+function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const catalog = useDeskCatalog();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [selections, setSelections] = useState<Selection[]>([]);
+  const [number, setNumber] = useState<number | null>(null);
+  const add = useAction<{ number: number }>({ refresh: [['queue', b.id]], success: null, onDone: (r) => setNumber(r.number) });
+  useEffect(() => {
+    if (!open) return;
+    setName('');
+    setPhone('');
+    setSelections([]);
+    setNumber(null);
+  }, [open]);
+  const ok = name.trim() && (!selections.length || selectionReady(selections, catalog.data?.services ?? []));
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t('desk.queue_add')}
+      description={t('desk.queue_add_hint')}
+      footer={
+        number === null ? (
+          <Button type="submit" form="queue-form" busy={add.busy} disabled={!ok}>
+            {t('desk.queue_give')}
+          </Button>
+        ) : (
+          <Button onClick={onClose}>{t('common.close')}</Button>
+        )
+      }
+    >
+      {number !== null ? (
+        <div role="status" className="grid gap-2">
+          <p>{t('desk.queue_number_for', { name: name.trim() })}</p>
+          <p className="tabular font-serif text-6xl font-bold">{number}</p>
+          <p className="text-muted-foreground">{t('desk.queue_number_hint')}</p>
+        </div>
+      ) : (
+        <form
+          id="queue-form"
+          className="grid gap-5"
+          onSubmit={onSubmit(() => add.run({ path: `/v1/branches/${b.id}/queue`, body: { name: name.trim(), phone: phone.trim(), selections } }))}
+        >
+          <Field label={t('common.name')}>
+            <Input required maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label={t('common.phone')} optional>
+            <Input type="tel" maxLength={20} autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+          <ServicePicker value={selections} onValue={setSelections} />
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+/** Seat a guest now. The person and the chair are reserved in the same step as the visit. */
+function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(): void; onVisit(id: string): void }) {
+  const { t, time, problem } = useI18n();
+  const b = useBranch();
+  const today = useToday();
+  const catalog = useDeskCatalog();
+  const [selections, setSelections] = useState(x.selections);
+  const [person, setPerson] = useState<Person | null>(null);
+  const [linking, setLinking] = useState(false);
+  const [explained, setExplained] = useState(false);
+  const [done, setDone] = useState<{ visitId: string; token: string; ends: number } | null>(null);
+  const start = useAction<{ visitId: string; token: string; ends: number }>({
+    refresh: visitLists(b.id),
+    success: null,
+    quiet: true,
+    onDone: setDone,
+  });
+  const noRoom = start.error instanceof ApiFailure && ['slot_unavailable', 'resource_conflict'].includes(start.error.code);
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t('desk.start_title', { name: x.name })}
+      description={done ? undefined : t('desk.start_hint')}
+      footer={
+        done ? (
+          <Button
+            onClick={() => {
+              onClose();
+              onVisit(done.visitId);
+            }}
+          >
+            {t('desk.open_visit')}
+          </Button>
+        ) : (
+          <Button type="submit" form="start-form" busy={start.busy} disabled={!explained || !selectionReady(selections, catalog.data?.services ?? [])}>
+            {t('desk.queue_start')}
+          </Button>
+        )
+      }
+    >
+      {done ? (
+        <div className="grid gap-4">
+          <Note tone="success" live>
+            {t('desk.start_done', { time: time(done.ends, b.timeZone) })}
+          </Note>
+          <LinkBox path={`/visit#${done.token}`} label={t('desk.link_for', { name: x.name })} />
+        </div>
+      ) : (
+        <form
+          id="start-form"
+          className="grid gap-5"
+          onSubmit={onSubmit(() =>
+            start.run({
+              path: `/v1/branches/${b.id}/queue/${x.id}/start`,
+              body: { selections, clientId: person?.kind === 'known' ? person.client.id : null, phone: '', termsExplained: true },
+            }),
+          )}
+        >
+          {start.error && (
+            <Note tone="attention" live title={noRoom ? t('desk.start_no_room') : undefined}>
+              {noRoom ? (
+                <>
+                  <p>{t('desk.start_no_room_hint')}</p>
+                  <Link className="underline underline-offset-4" to={`/team/calendar?view=day&date=${today}`}>
+                    {t('desk.see_in_calendar')}
+                  </Link>
+                </>
+              ) : (
+                problem(start.error)
+              )}
+            </Note>
+          )}
+          <ServicePicker value={selections} onValue={setSelections} />
+          {linking || person ? (
+            <div className="grid gap-2">
+              <p className="font-bold">{t('desk.start_known')}</p>
+              <PersonPicker knownOnly value={person} onValue={setPerson} />
+            </div>
+          ) : (
+            <div>
+              <Button variant="link" onClick={() => setLinking(true)}>
+                {t('desk.start_known')}
+              </Button>
+            </div>
+          )}
+          <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(v) => setExplained(v === true)} />
+        </form>
+      )}
+    </Sheet>
+  );
+}
