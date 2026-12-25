@@ -85,15 +85,16 @@ export function LinkRow({ to, title, detail, end }: { to: string; title: ReactNo
   );
 }
 
-export function Row({ title, detail, end, children }: { title: ReactNode; detail?: ReactNode; end?: ReactNode; children?: ReactNode }) {
+/** `amount` is for rows that end in money: it stays beside the title on a phone, and on the right when it does not fit there. */
+export function Row({ title, detail, end, amount, children }: { title: ReactNode; detail?: ReactNode; end?: ReactNode; amount?: boolean; children?: ReactNode }) {
   return (
     <li className="px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-44">
+      <div className={cn('flex flex-wrap justify-between gap-x-4 gap-y-2', amount ? 'items-center' : 'items-start')}>
+        <div className={cn('min-w-0 flex-1', amount ? 'basis-32' : 'basis-44')}>
           <p className="font-bold">{title}</p>
           {detail && <div className="text-sm text-muted-foreground">{detail}</div>}
         </div>
-        {end && <div className="flex flex-wrap items-center gap-2">{end}</div>}
+        {end && <div className={cn('flex flex-wrap items-center gap-2', amount && 'ml-auto justify-end')}>{end}</div>}
       </div>
       {children}
     </li>

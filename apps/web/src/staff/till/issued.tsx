@@ -71,9 +71,9 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
           {s.payer && <Note className="mb-6">{t('pos.group_payer', { payer: s.payer.name })}</Note>}
           {owes && sells && !s.voidRequest && (
             <Section title={t('pos.take_payment', { amount: money(s.totals.due) })}>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 {WAYS.map((w) => (
-                  <Button key={w} size="lg" variant={w === 'cash' ? 'default' : 'outline'} onClick={() => setWay(w)}>
+                  <Button key={w} size="lg" variant={w === 'cash' ? 'default' : 'outline'} className={w === 'cash' ? 'col-span-2' : undefined} onClick={() => setWay(w)}>
                     {t(CHANNEL_LABEL[w])}
                   </Button>
                 ))}
@@ -86,6 +86,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                 {pending.map((p) => (
                   <Row
                     key={p.id}
+                    amount
                     title={t(CHANNEL_LABEL[p.channel])}
                     detail={<span className="tabular">{time(p.at, zone)}</span>}
                     end={
@@ -120,6 +121,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
               {s.lines.map((l) => (
                 <Row
                   key={l.id}
+                  amount
                   title={pick(l.title)}
                   detail={
                     <span className="tabular">
@@ -138,6 +140,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                 {done.map((p) => (
                   <Row
                     key={p.id}
+                    amount
                     title={t(p.deposit ? 'pos.deposit_by' : CHANNEL_LABEL[p.channel], { way: t(CHANNEL_LABEL[p.channel]) })}
                     detail={
                       <span className="tabular">
@@ -178,6 +181,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
                 {s.refunds.map((r) => (
                   <Row
                     key={r.id}
+                    amount
                     title={r.number}
                     detail={`${date(r.at, zone, 'short')} ${time(r.at, zone)}`}
                     end={<span className="tabular font-bold">−{money(r.amount)}</span>}

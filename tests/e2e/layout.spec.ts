@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bookVisit } from './care-scene.ts';
+import { bookVisit, outlet, person } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { bill, ensureDrawer, pay, product, retail } from './finance-scene.ts';
 import { checkPage, expect, expectUncovered, test } from './fixtures.ts';
@@ -215,6 +215,21 @@ test.describe('team pages', () => {
     await expect(expectUncovered(cash())).rejects.toThrow(/planted-cover/);
     await page.evaluate(() => document.querySelector('.planted-cover')?.remove());
     await expectUncovered(cash());
+  });
+
+  test('TBL-020 TBL-061 an open bill keeps its button on the screen, and can be discarded', async ({ page }) => {
+    const desk = await person('desk');
+    const { id } = await desk.post(`${outlet()}/sales`, { visitId: null });
+    const { version } = await desk.get(`${outlet()}/sales/${id}`);
+    const lines = [product(await retail('Masker keratin untuk rambut kering', 1_285_000), 3)];
+    await desk.put(`${outlet()}/sales/${id}/cart`, { clientId: null, lines, splits: {}, promo: null, tips: [], discounts: [], version });
+    await everySize(page, `/team/till/${id}`, () => page.getByRole('button', { name: 'Terbitkan tagihan' }).filter({ visible: true }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    const discard = page.getByRole('button', { name: 'Hapus tagihan ini' });
+    await expectUncovered(discard);
+    await discard.click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Hapus tagihan ini' }).click();
+    await expect(page).toHaveURL(/\/team\/till$/);
   });
 
   test('TBL-015 a payment panel keeps its button above the keyboard', async ({ page }) => {
