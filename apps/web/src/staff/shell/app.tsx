@@ -1,5 +1,5 @@
 import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck, UserRound } from 'lucide-react';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { Missing } from '@/components/page';
@@ -10,6 +10,7 @@ import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { GROUPS, type StaffRoute, staffRoutes } from '../routes.tsx';
 import { Bell } from './bell.tsx';
+import { Jump, JumpPanel, useGo } from './jump.tsx';
 import { IdleLock, lockNow } from './lock.tsx';
 
 type NavRoute = StaffRoute & { nav: NonNullable<StaffRoute['nav']> };
@@ -111,6 +112,8 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
   const { t } = useI18n();
   const { session, refresh } = useSession();
   const [more, setMore] = useState(false);
+  const closeMenu = useCallback(() => setMore(false), []);
+  const go = useGo(more, closeMenu);
   const { pathname } = useLocation();
   const logout = useAction({ success: null, onDone: refresh });
   // Recent browsers return a promise from scrollTo, which React would take for a clean-up function.
@@ -151,6 +154,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
               )}
             </div>
             <div className="flex items-center">
+              {nav.length > 0 && <Jump nav={nav} />}
               <Bell />
               <Preferences />
               <Menu
@@ -228,7 +232,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
         )}
       </div>
       <Sheet open={more} onOpenChange={setMore} title={t('common.menu')}>
-        <Groups nav={nav} onPick={() => setMore(false)} />
+        {nav.length > 0 && <JumpPanel nav={nav} go={go} close={closeMenu} idle={<Groups nav={nav} onPick={closeMenu} />} />}
       </Sheet>
     </div>
   );

@@ -87,8 +87,8 @@ export default function CalendarPage() {
                 </Link>
               </Button>
             )}
-            <Button variant="outline" onClick={() => setFinding(true)}>
-              <Search aria-hidden /> {t('desk.find_open')}
+            <Button variant="outline" className="max-sm:size-11 max-sm:p-0" onClick={() => setFinding(true)}>
+              <Search aria-hidden /> <span className="max-sm:sr-only">{t('desk.find_open')}</span>
             </Button>
             {mayBlock && (
               <Button variant="outline" onClick={() => setBlocking(true)}>

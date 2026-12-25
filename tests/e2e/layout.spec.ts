@@ -46,9 +46,13 @@ test.describe('client pages', () => {
     const s = salon();
     await page.goto(`/book?pick=${s.service.brows}..&step=time`);
     await page.setViewportSize(WITH_KEYBOARD);
-    await page.getByRole('button', { name: 'Next week' }).click();
     // Other tests take the first free time.
     const late = page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').last();
+    // This week's times are on the page until next week's are asked for, and must not be taken for them.
+    await expect(late).toBeVisible();
+    const nextWeek = page.waitForResponse('**/v1/availability');
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await nextWeek;
     await expectUncovered(late);
     await late.click();
     const take = page.getByRole('button', { name: /^Take / });
