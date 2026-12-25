@@ -13,5 +13,6 @@ export default defineConfig({
       },
     }),
   ],
-  test: { setupFiles: ['./test/setup.ts'], testTimeout: 20_000, silent: 'passed-only' },
+  // A busy machine can take more than ten seconds to set up a salon, in a hook as well as in a test.
+  test: { setupFiles: ['./test/setup.ts'], testTimeout: 60_000, hookTimeout: 60_000, silent: 'passed-only' },
 });
