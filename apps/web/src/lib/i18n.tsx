@@ -28,12 +28,14 @@ interface I18n {
   priceRange(min: number, max: number): string;
   number(n: number): string;
   /** All dates are formatted in the outlet's zone, never the device's. */
-  date(instant: number, zone: string, style?: 'full' | 'medium' | 'short' | 'weekday'): string;
+  date(instant: number, zone: string, style?: DateStyle): string;
   time(instant: number, zone: string): string;
   zone(zone: string): string;
-  localDate(date: string, style?: 'full' | 'medium' | 'short' | 'weekday'): string;
+  localDate(date: string, style?: DateStyle): string;
   problem(error: unknown): string;
 }
+
+type DateStyle = 'full' | 'medium' | 'short' | 'weekday' | 'dayname';
 
 const Context = createContext<I18n | null>(null);
 
@@ -99,6 +101,7 @@ const STYLES = {
   medium: { weekday: 'short', day: 'numeric', month: 'short' },
   short: { day: 'numeric', month: 'short' },
   weekday: { weekday: 'long' },
+  dayname: { weekday: 'short' },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export function firstLocale(): Locale {

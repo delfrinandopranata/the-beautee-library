@@ -66,6 +66,33 @@ test.describe('client pages', () => {
     await expectUncovered(page.getByRole('button', { name: 'Confirm visit' }));
   });
 
+  test('TBL-015 a phone shows the week in one row and the first start times without scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/book?pick=${salon().service.brows}..&step=time`);
+    await page.getByRole('button', { name: 'Next week' }).click();
+    const week = page.getByRole('radiogroup', { name: 'Day' }).getByRole('radio');
+    await expect(week).toHaveCount(7);
+    expect(new Set(await week.evaluateAll((days) => days.map((d) => d.getBoundingClientRect().top))).size).toBe(1);
+    const first = page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first();
+    await expect(first).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    const dock = await page.locator('[data-dock]').boundingBox();
+    const time = await first.boundingBox();
+    expect((time?.y ?? 0) + (time?.height ?? 0)).toBeLessThan(dock?.y ?? 0);
+    await checkPage(page);
+  });
+
+  test('TBL-015 with text at twice the size the bar at the bottom leaves most of the page free', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of ['/services/balayage', `/book?pick=${salon().service.colour}..`]) {
+      await page.goto(path);
+      await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+      const dock = page.locator('[data-dock]');
+      await expect(dock).toBeVisible();
+      expect((await dock.boundingBox())?.height, path).toBeLessThan(844 * 0.4);
+    }
+  });
+
   test('TBL-015 text at twice the size keeps every page inside the screen', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ['/', '/services/balayage', '/book', '/account']) {

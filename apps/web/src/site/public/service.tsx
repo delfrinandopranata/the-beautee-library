@@ -126,10 +126,10 @@ function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service
         )}
       </div>
       {c.branch?.onlineBooking && (
-        <div data-dock className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-safe md:hidden">
-          <p className="min-w-0">
+        <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-safe md:hidden">
+          <p className="min-w-0 flex-1 basis-16">
             <span className="tabular block font-bold">{price(s)}</span>
-            <span className="block text-sm text-muted-foreground">{duration(t, s.minutes)}</span>
+            <span className="block text-sm text-muted-foreground @max-[14rem]:hidden">{duration(t, s.minutes)}</span>
           </p>
           <Button asChild size="lg" className="shrink-0">
             <Link to={add(null)}>{t('site.book_this')}</Link>
