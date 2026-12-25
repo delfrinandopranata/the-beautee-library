@@ -1,7 +1,7 @@
 import { CURRENCIES, cashFor, likelyCash } from '@tbl/domain';
 import qrcode from 'qrcode-generator';
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
+import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note, PartFailed } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -128,6 +128,7 @@ function CreditChoice({
   );
   return (
     <>
+      <PartFailed query={query} part={t('pos.credit_of', { name: s.client?.name ?? '' })} />
       {own.length > 0 && (
         <Choices
           label={t('pos.credit_of', { name: s.client?.name ?? '' })}

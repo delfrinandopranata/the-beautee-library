@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { type Query, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useSyncExternalStore } from 'react';
+import { ApiFailure } from '@/lib/api';
 
 function subscribe(fn: () => void) {
   addEventListener('online', fn);
@@ -9,6 +11,26 @@ function subscribe(fn: () => void) {
   };
 }
 export const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine);
+
+/** Badges that refresh in the background say nothing about the page. */
+const background = (q: Query) => q.queryKey[0] === 'session' || q.queryKey[0] === 'notices' || q.queryKey[2] === 'count';
+const failing = (e: unknown) => e instanceof ApiFailure && (e.status === 0 || e.status >= 500);
+/** On the page, still showing an earlier answer because the last question for a new one failed on the way or on the server. */
+const outdated = (q: Query) => q.isActive() && q.state.data !== undefined && failing(q.state.error) && !background(q);
+
+/** Since when the page shows old information, and a way to ask again. Lists such as the queue refresh by themselves, so nobody would notice. */
+export function useOutdated(): { since: number | null; retry(): Promise<void> } {
+  const queries = useQueryClient();
+  const cache = queries.getQueryCache();
+  const since = useSyncExternalStore(
+    useCallback((fn) => cache.subscribe(fn), [cache]),
+    () => {
+      const old = cache.getAll().filter(outdated);
+      return old.length ? Math.floor(Math.min(...old.map((q) => q.state.dataUpdatedAt)) / 1000) : null;
+    },
+  );
+  return { since, retry: () => queries.refetchQueries({ predicate: outdated }) };
+}
 
 const updates = new EventTarget();
 let waiting: ServiceWorker | null = null;

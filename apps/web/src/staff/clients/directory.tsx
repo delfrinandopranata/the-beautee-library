@@ -3,7 +3,7 @@ import { CalendarClock, CopyCheck } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Field, Input, Loaded, Select } from '@/components/ui';
+import { Badge, Button, Choices, Empty, Field, Input, Loaded, PartFailed, Select } from '@/components/ui';
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -81,6 +81,7 @@ export default function ClientsPage() {
             </Field>
           )}
         </form>
+        <PartFailed className="mb-4" query={tags} part={t('crm.tags')} />
         <Choices
           layout="chips"
           label={t('crm.show')}

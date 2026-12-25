@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { Button, Checkbox, Field, Input, Select, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -46,11 +46,13 @@ export function InviteForm({
   person,
   unlinked = [],
   start,
+  notice,
   onClose,
 }: {
   person?: { id: string; name: string };
   unlinked?: { id: string; name: string }[];
   start?: { role: Role; branchId: string };
+  notice?: ReactNode;
   onClose(): void;
 }) {
   const { t, date, time } = useI18n();
@@ -92,6 +94,7 @@ export function InviteForm({
         />
       ) : (
         <form id="invite" onSubmit={submit} className="grid gap-5">
+          {notice}
           {!person && unlinked.length > 0 && (
             <Field label={t('people.on_list_already')} hint={t('people.on_list_already_hint')}>
               <Select

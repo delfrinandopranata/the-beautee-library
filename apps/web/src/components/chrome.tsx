@@ -5,8 +5,10 @@ import { toast } from 'sonner';
 import { Button, Menu, MenuLabel, MenuRadio, MenuSeparator } from '@/components/ui';
 import { reconciling } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
-import { applyUpdate, useOnline, useUpdate } from '@/lib/offline';
+import { applyUpdate, useOnline, useOutdated, useUpdate } from '@/lib/offline';
+import { useSession } from '@/lib/session';
 import { type Theme, useTheme } from '@/lib/theme';
 
 /** The wordmark is drawn for light and dark paper, so the theme picks one. A lazy picture that is hidden is not fetched. */
@@ -50,8 +52,16 @@ export function Preferences() {
 
 /** Connection loss, reconciling and updates, announced politely. */
 export function StatusStrip() {
-  const { t } = useI18n();
+  const { t, date, time } = useI18n();
+  const zone = useSession().branch?.timeZone ?? homeZone();
   const online = useOnline();
+  const { since, retry } = useOutdated();
+  const [asking, setAsking] = useState(false);
+  const again = async () => {
+    setAsking(true);
+    await retry();
+    setAsking(false);
+  };
   const update = useUpdate();
   const [checking, setChecking] = useState(false);
   const was = useRef(online);
@@ -76,6 +86,14 @@ export function StatusStrip() {
     <div role="status" className="no-print">
       {!online && <p className="bg-attention-soft px-4 py-2 text-center font-bold text-attention">{t('common.offline')}</p>}
       {online && checking && <p className="bg-secondary px-4 py-2 text-center text-secondary-foreground">{t('common.checking')}</p>}
+      {online && since !== null && (
+        <p className="flex flex-wrap items-center justify-center gap-x-3 bg-attention-soft px-4 py-1 text-center font-bold text-attention">
+          {t('common.outdated', { date: date(since, zone), time: time(since, zone) })}{' '}
+          <Button variant="link" className="text-attention" busy={asking} onClick={again}>
+            {t('common.retry')}
+          </Button>
+        </p>
+      )}
       {update && (
         <p className="flex flex-wrap items-center justify-center gap-3 bg-secondary px-4 py-1 text-secondary-foreground">
           {t('site.update')}{' '}

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, Trash2, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Field, Input, Loaded, Note, Select, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Empty, Field, Input, Loaded, Note, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -177,6 +177,7 @@ function SendForm({ outlets, onClose }: { outlets: Data['outlets']; onClose(): v
             ))}
           </Select>
         </Field>
+        <PartFailed query={products} part={t('pos.products')} />
         <ProductPicker label={t('stock.add_line')} products={(products.data?.products ?? []).filter((p) => p.usable > 0)} onPick={add} hint={t('stock.only_in_stock')} />
         {lines.length > 0 && (
           <ul className="divide-y divide-border border-y border-border">

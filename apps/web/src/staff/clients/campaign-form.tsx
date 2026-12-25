@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { toInstant, toLocal } from '@tbl/domain';
 import { type FormEvent, useEffect, useId, useState } from 'react';
-import { Button, Choices, Field, Input, Loading, Select, Sheet, Textarea } from '@/components/ui';
+import { Button, Choices, Field, Input, Loaded, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
 import { ask, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -113,13 +113,17 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
               ))}
             </Select>
           </Field>
+          <PartFailed className="sm:col-span-2" query={services} part={t('desk.services')} />
+          <PartFailed className="sm:col-span-2" query={tags} part={t('crm.tags')} />
           <Field label={t('crm.seg_gap')} hint={t('crm.seg_gap_hint')}>
             <NumberInput value={gap} onValue={setGap} unit={t('crm.days')} />
           </Field>
         </fieldset>
         <section aria-live="polite" className="rounded-xl border border-border p-4">
           <h3 className="mb-2">{t('crm.audience')}</h3>
-          {audience.data ? <AudienceView a={audience.data} /> : <Loading rows={1} />}
+          <Loaded query={audience} rows={1}>
+            {(a) => <AudienceView a={a} />}
+          </Loaded>
         </section>
         <Field label={t('crm.message_id')} hint={t('crm.message_hint')}>
           <Textarea required lang="id" maxLength={400} value={messageId} onChange={(e) => setMessageId(e.target.value)} />
@@ -127,7 +131,8 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
         <Field label={t('crm.message_en')}>
           <Textarea required lang="en" maxLength={400} value={messageEn} onChange={(e) => setMessageEn(e.target.value)} />
         </Field>
-        <Field label={t('crm.attach_code')} hint={live.length ? undefined : t('crm.no_live_code')}>
+        <PartFailed query={promos} part={t('crm.attach_code')} />
+        <Field label={t('crm.attach_code')} hint={promos.data && !live.length ? t('crm.no_live_code') : undefined}>
           <Select value={promotionId} onChange={(e) => setPromotion(e.target.value)} disabled={!live.length}>
             <option value="">{t('crm.no_code')}</option>
             {live.map((p) => (

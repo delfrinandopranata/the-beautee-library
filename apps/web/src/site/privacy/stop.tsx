@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Button, Failed, Loading, Note } from '@/components/ui';
-import { ask } from '@/lib/api';
+import { ask, unanswered } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 
@@ -27,6 +27,7 @@ export function StopMessages({ token }: { token: string }) {
   const q = useQuery({ queryKey: ['opt-out', token], queryFn: () => ask<{ on: boolean }>('/v1/opt-out/check', { token }), retry: false });
   const stop = useAction({ success: null, quiet: true, onDone: () => setDone(true) });
   if (q.isPending) return <Loading rows={1} />;
+  if (unanswered(q.error)) return <Failed className="mb-8" error={q.error} onRetry={() => q.refetch()} />;
   if (q.error)
     return (
       <Note tone="attention" live className="mb-8" title={t('privacy.stop_broken')}>

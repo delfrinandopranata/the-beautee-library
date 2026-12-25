@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, Note, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
+import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, Note, PartFailed, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -49,6 +49,7 @@ export default function Purchases() {
         ]}
       >
         <TabPanel value="orders">
+          <PartFailed className="mb-6" query={stock} part={t('pos.products')} />
           {low.length > 0 && (
             <Note
               tone="attention"

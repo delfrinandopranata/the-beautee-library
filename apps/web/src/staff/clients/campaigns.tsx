@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleSlash, Clock, FilePen, type LucideIcon, Send } from 'lucide-react';
 import { useState } from 'react';
-import { Badge, Button, Confirm, Empty, Facts, Loaded, Loading, Note, Sheet, type Tone } from '@/components/ui';
+import { Badge, Button, Confirm, Empty, Facts, Loaded, Note, Sheet, type Tone } from '@/components/ui';
 import { ask, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -166,7 +166,9 @@ function CampaignSheet({ c, days, onClose, onEdit }: { c: Campaign; days: number
         {c.state === 'draft' ? (
           <section>
             <h3 className="mb-2">{t('crm.audience')}</h3>
-            {audience.data ? <AudienceView a={audience.data} /> : <Loading rows={1} />}
+            <Loaded query={audience} rows={1}>
+              {(a) => <AudienceView a={a} />}
+            </Loaded>
             <p className="mt-3 text-muted-foreground">
               {c.sendAt && c.sendAt > Date.now() / 1000 ? t('crm.goes_at', { date: day(c.sendAt), time: time(c.sendAt, branch.timeZone) }) : t('crm.goes_after_approval')}{' '}
               {t('crm.quiet_respected')}

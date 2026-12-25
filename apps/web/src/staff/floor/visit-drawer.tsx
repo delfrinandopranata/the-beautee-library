@@ -45,7 +45,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
   const { can } = useSession();
   const today = useToday();
   const zone = b.timeZone;
-  const lanes = useCalendar(today, 1).data?.lanes ?? [];
+  const calendar = useCalendar(today, 1);
   const checkIn = useCheckIn();
   const [dialog, setDialog] = useState<'move' | 'client' | 'no_show' | 'link' | 'code' | null>(null);
   useEffect(() => {
@@ -196,7 +196,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
       {v.partyId && <PartyPanel partyId={v.partyId} visitId={v.id} />}
       <History visit={v} />
 
-      <MoveDialog visit={v} lanes={lanes} open={dialog === 'move'} wish={wish} onClose={close} onStale={reload} />
+      <MoveDialog visit={v} calendar={calendar} open={dialog === 'move'} wish={wish} onClose={close} onStale={reload} />
       {checkIn.dialog}
       <CloseDialog visit={v} reason={dialog === 'client' || dialog === 'no_show' ? dialog : null} onClose={close} onStale={reload} />
       <LinkDialog visit={v} open={dialog === 'link'} onClose={close} />

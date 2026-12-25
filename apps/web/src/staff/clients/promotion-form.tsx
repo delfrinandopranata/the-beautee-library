@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { dayBounds, toLocal } from '@tbl/domain';
 import { type FormEvent, useId, useState } from 'react';
-import { Button, Checkbox, Choices, Field, Input, Loading, MoneyInput, Note, Sheet, Table } from '@/components/ui';
+import { Button, Checkbox, Choices, Field, Input, Loading, MoneyInput, Note, PartFailed, Sheet, Table } from '@/components/ui';
 import { ask } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -186,7 +186,8 @@ export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onCl
                   onCheckedChange={(on) => setPicked((x) => (on ? [...(x ?? []), s.id] : (x ?? []).filter((y) => y !== s.id)))}
                 />
               ))}
-              {!picked.length && <p className="text-muted-foreground sm:col-span-2">{t('crm.pick_service')}</p>}
+              <PartFailed className="sm:col-span-2" query={services} part={t('desk.services')} />
+              {services.data && !picked.length && <p className="text-muted-foreground sm:col-span-2">{t('crm.pick_service')}</p>}
             </div>
           )}
         </fieldset>
@@ -214,7 +215,7 @@ function Contribution(terms: { type: Promo['type']; value: number; cap: number |
     queryKey: ['promo-preview', branch.id, settled],
     queryFn: () => ask<{ items: PreviewItem[]; days: number }>(at('promotions/preview'), JSON.parse(settled)),
   });
-  if (!q.data) return <Loading rows={1} />;
+  if (!q.data) return q.error ? <PartFailed query={q} part={t('crm.preview')} /> : <Loading rows={1} />;
   const loss = q.data.items.filter((i) => i.contribution !== null && i.contribution < 0);
   return (
     <section>

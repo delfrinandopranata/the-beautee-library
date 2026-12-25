@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Facts } from '@/components/ui';
+import { Facts, PartFailed } from '@/components/ui';
 import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
@@ -17,7 +17,8 @@ export function RewardsCard() {
   const { session } = useSession();
   const q = useQuery({ queryKey: ['my-rewards'], queryFn: () => get<MyRewards>('/v1/me/rewards'), enabled: session?.user?.kind === 'client', retry: false });
   const w = q.data;
-  if (!w || (!w.enabled && !w.credit.length && !w.history.length)) return null;
+  if (!w) return <PartFailed query={q} part={t('crm.my_rewards')} />;
+  if (!w.enabled && !w.credit.length && !w.history.length) return null;
   const day = (at: number, zone = homeZone()) => date(at, zone, 'medium');
   return (
     <section className="mt-2">

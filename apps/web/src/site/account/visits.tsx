@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Confirm, Empty, Field, Input, Loaded, Loading } from '@/components/ui';
+import { Badge, Button, Confirm, Empty, Field, Input, Loaded, Loading, PartFailed } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { WishText, type WishValue } from '@/components/wish';
 import { get } from '@/lib/api';
@@ -136,7 +136,7 @@ function Waiting() {
   const [leaving, setLeaving] = useState<Entry | null>(null);
   const leave = useAction({ refresh: [['my-waitlist']], success: 'account.waitlist_left', onDone: () => setLeaving(null) });
   const items = q.data?.items ?? [];
-  if (!items.length) return null;
+  if (!items.length) return <PartFailed query={q} part={t('account.waitlist')} />;
   return (
     <section>
       <h2 className="mb-3">{t('account.waitlist')}</h2>
