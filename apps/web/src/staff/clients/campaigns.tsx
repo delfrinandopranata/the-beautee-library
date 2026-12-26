@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleSlash, Clock, FilePen, type LucideIcon, Send } from 'lucide-react';
 import { useState } from 'react';
-import { More } from '@/components/page';
 import { Badge, Button, Confirm, Empty, Facts, Loaded, Note, Sheet, type Tone } from '@/components/ui';
 import { ask, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { longer, useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { List, Row } from '../stock/parts.tsx';
 import { CampaignForm } from './campaign-form.tsx';
 import { useDay, useOutlet } from './data.ts';

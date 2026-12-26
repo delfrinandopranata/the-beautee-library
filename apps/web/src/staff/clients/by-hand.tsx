@@ -3,12 +3,12 @@ import { Mail, MessageCircle, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { More } from '@/components/page';
 import { Badge, Button, Empty, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { longer, useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { List, Row } from '../stock/parts.tsx';
 import { type Contact, useDay, useOutlet } from './data.ts';
 

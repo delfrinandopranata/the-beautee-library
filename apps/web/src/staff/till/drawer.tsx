@@ -2,12 +2,12 @@ import { ArrowDownToLine, ArrowUpFromLine, CircleCheck, Hourglass } from 'lucide
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { More } from '@/components/page';
 import { Badge, Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
-import { useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
 import { FormSheet } from './draft-sheets.tsx';

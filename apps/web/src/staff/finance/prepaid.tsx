@@ -1,12 +1,12 @@
 import { CircleCheck, Ellipsis, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { More } from '@/components/page';
 import { Badge, Button, Empty, Field, Input, Loaded, Menu, MenuItem, MoneyInput } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
-import { useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { ClientSearch } from '../till/add-items.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';

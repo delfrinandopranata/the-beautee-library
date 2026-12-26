@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, Trash2, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { More } from '@/components/page';
 import { Badge, Button, Empty, Field, Input, Loaded, Note, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
-import { longer, useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { AmountInput, List, type Product, ProductPicker, Row, Section, type Unit, useAmount, useToday } from './parts.tsx';
 import { productsQuery } from './products.tsx';
 

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { get } from '@/lib/api';
 import type { Bilingual, MessageKey } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
-import { longer } from '@/lib/shown';
+import { longer } from '../shown.ts';
 
 export type Channel = 'cash' | 'qris' | 'card' | 'transfer' | 'credit';
 export interface Share {

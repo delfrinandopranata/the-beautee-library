@@ -2,14 +2,15 @@ import { CalendarPlus, Lock, Mail, MessageCircle, Phone, X } from 'lucide-react'
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { LoadedPage, More } from '@/components/page';
+import { LoadedPage } from '@/components/page';
 import { Badge, Button, Empty, Facts, Note } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
-import { type Shown, useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { type Shown, useShown } from '../shown.ts';
 import { BackLink, List, Section } from '../stock/parts.tsx';
 import { type Profile, useDay, useOutlet, useProfile } from './data.ts';
 import { Points } from './points.tsx';

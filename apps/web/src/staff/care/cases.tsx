@@ -3,12 +3,12 @@ import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { More } from '@/components/page';
 import { Badge, Button, Empty, Field, Input, Loaded, Select, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
-import { longer, useShown } from '@/lib/shown';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { useCareAction, workKey } from './data.ts';
 import { Lines } from './parts.tsx';
 
