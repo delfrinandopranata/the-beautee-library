@@ -1,5 +1,5 @@
 import { DropdownMenu as M, Tabs as T } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 
 export function Tabs({
@@ -23,9 +23,28 @@ export function Tabs({
     const on = list?.querySelector<HTMLElement>('[data-state=active]');
     if (list && on) list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - on.clientWidth) / 2;
   }, [value]);
+  const [hidden, setHidden] = useState('');
+  // A strip that is cut off fades out on that side, so nobody takes the tabs in view for all of them.
+  const look = useCallback(() => {
+    const s = strip.current;
+    if (s) setHidden(`${s.scrollLeft > 4 ? 'before' : ''} ${s.scrollLeft + s.clientWidth < s.scrollWidth - 4 ? 'after' : ''}`);
+  }, []);
+  useEffect(() => {
+    const s = strip.current;
+    if (!s) return;
+    const sizes = new ResizeObserver(look);
+    for (const e of [s, ...s.children]) sizes.observe(e);
+    return () => sizes.disconnect();
+  }, [look]);
   return (
     <T.Root value={value} onValueChange={onValue}>
-      <T.List ref={strip} aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+      <T.List
+        ref={strip}
+        aria-label={label}
+        data-hidden={hidden}
+        onScroll={look}
+        className="mb-5 flex scroll-px-10 gap-1 overflow-x-auto border-b border-border [mask-image:linear-gradient(to_right,transparent,#000_var(--before),#000_calc(100%-var(--after)),transparent)] [--after:0px] [--before:0px] data-[hidden~=after]:[--after:2.5rem] data-[hidden~=before]:[--before:2.5rem]"
+      >
         {tabs.map((t) => (
           <T.Trigger
             key={t.value}

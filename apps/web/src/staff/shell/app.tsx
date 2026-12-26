@@ -64,7 +64,23 @@ export default function StaffApp() {
               {open.map((r) => (
                 <Route key={r.path} path={r.path} element={<r.component />} />
               ))}
-              <Route path="*" element={<Missing title={t('staff.not_here')}>{t('staff.not_here_hint')}</Missing>} />
+              <Route
+                path="*"
+                element={
+                  <Missing
+                    title={t('staff.not_here')}
+                    action={
+                      nav[0] && (
+                        <Button asChild>
+                          <Link to={`/team/${nav[0].path}`}>{t(nav[0].nav.label)}</Link>
+                        </Button>
+                      )
+                    }
+                  >
+                    {t('staff.not_here_hint')}
+                  </Missing>
+                }
+              />
             </Routes>
           </Suspense>
         </Frame>
@@ -147,6 +163,8 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
     if (top < 0 || top + on.clientHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2;
   }, [pathname]);
   const bar = nav.slice(0, 4);
+  // A page without its own place in the bar is found under Menu, so Menu is the one that stands out.
+  const inMenu = !bar.some((r) => `${pathname}/`.startsWith(`/team/${r.path}/`));
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <SkipLink />
@@ -243,9 +261,15 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
               <button
                 type="button"
                 onClick={() => setMore(true)}
-                className="flex min-h-14 min-w-[52px] shrink-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground"
+                className={cn(
+                  'flex min-h-14 min-w-[52px] shrink-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                  inMenu && 'text-foreground min-[15rem]:font-bold',
+                )}
               >
-                <MenuIcon className="size-[min(1.5rem,28px)]" aria-hidden /> {t('common.menu')}
+                <span className={cn('rounded-full px-[12px] py-0.5', inMenu && 'bg-secondary')}>
+                  <MenuIcon className="size-5" aria-hidden />
+                </span>
+                {t('common.menu')}
               </button>
             </div>
           </nav>

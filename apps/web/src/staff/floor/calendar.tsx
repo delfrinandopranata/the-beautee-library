@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays, weekday } from '@tbl/domain';
-import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Search, TriangleAlert } from 'lucide-react';
+import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Choices, Failed, Field, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { dateOr } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -59,6 +60,7 @@ export default function CalendarPage() {
   const [finding, setFinding] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [release, setRelease] = useState<Block | null>(null);
+  const [choosing, setChoosing] = useState(filtering(filters));
   const set = (change: Record<string, string | null>, replace = true) =>
     setParams(
       (p) => {
@@ -121,7 +123,17 @@ export default function CalendarPage() {
             className="min-w-0 flex-[1_1_9rem] px-2 sm:w-auto sm:flex-none sm:px-3"
           />
         </div>
-        <Choices layout="chips" label={t('desk.view')} value={view} onValue={(v) => set({ view: v })} options={VIEWS.map((v) => ({ value: v, label: t(`desk.view.${v}`) }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Choices layout="chips" label={t('desk.view')} value={view} onValue={(v) => set({ view: v })} options={VIEWS.map((v) => ({ value: v, label: t(`desk.view.${v}`) }))} />
+          <Button
+            variant="outline"
+            className={cn('max-sm:size-11 max-sm:p-0', filtering(filters) && 'border-primary bg-secondary')}
+            aria-expanded={choosing}
+            onClick={() => setChoosing(!choosing)}
+          >
+            <SlidersHorizontal aria-hidden /> <span className="max-sm:sr-only">{t(filtering(filters) ? 'desk.filters_on' : 'desk.filters')}</span>
+          </Button>
+        </div>
       </div>
       <h2 className="mb-3" aria-live="polite">
         {heading}
@@ -132,7 +144,7 @@ export default function CalendarPage() {
           const { closure } = hoursOn(c, date);
           return (
             <>
-              <FilterBar calendar={c} filters={filters} onFilter={(f) => set(f)} />
+              {choosing && <FilterBar calendar={c} filters={filters} onFilter={(f) => set(f)} />}
               {closure && view !== 'week' && (
                 <Note tone="attention" className="mb-4">
                   <Closure closure={closure} />
@@ -202,44 +214,40 @@ const filtering = (f: Filters) => Boolean(f.staff || f.unit || f.status !== 'ope
 
 function FilterBar({ calendar, filters, onFilter }: { calendar: Calendar; filters: Filters; onFilter(f: Record<string, string>): void }) {
   const { t } = useI18n();
-  const active = filtering(filters);
   return (
-    <details className="group mb-4" open={active || undefined}>
-      <summary className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{t(active ? 'desk.filters_on' : 'desk.filters')}</summary>
-      <div className="mt-2 grid gap-3 sm:grid-cols-3">
-        <Field label={t('desk.practitioner')}>
-          <Select value={filters.staff} onChange={(e) => onFilter({ staff: e.target.value })}>
-            <option value="">{t('common.all')}</option>
-            {calendar.lanes
-              .filter((l) => l.kind === 'person')
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-          </Select>
-        </Field>
-        <Field label={t('desk.place')}>
-          <Select value={filters.unit} onChange={(e) => onFilter({ unit: e.target.value })}>
-            <option value="">{t('common.all')}</option>
-            {calendar.lanes.filter(isPlace).map((l) => (
+    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <Field label={t('desk.practitioner')}>
+        <Select value={filters.staff} onChange={(e) => onFilter({ staff: e.target.value })}>
+          <option value="">{t('common.all')}</option>
+          {calendar.lanes
+            .filter((l) => l.kind === 'person')
+            .map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
               </option>
             ))}
-          </Select>
-        </Field>
-        <Field label={t('common.status')}>
-          <Select value={filters.status} onChange={(e) => onFilter({ status: e.target.value === 'open' ? '' : e.target.value })}>
-            {STATUS.map((s) => (
-              <option key={s} value={s}>
-                {t(`desk.status.${s}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-    </details>
+        </Select>
+      </Field>
+      <Field label={t('desk.place')}>
+        <Select value={filters.unit} onChange={(e) => onFilter({ unit: e.target.value })}>
+          <option value="">{t('common.all')}</option>
+          {calendar.lanes.filter(isPlace).map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={t('common.status')}>
+        <Select value={filters.status} onChange={(e) => onFilter({ status: e.target.value === 'open' ? '' : e.target.value })}>
+          {STATUS.map((s) => (
+            <option key={s} value={s}>
+              {t(`desk.status.${s}`)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </div>
   );
 }
 
