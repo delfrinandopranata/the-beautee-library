@@ -5,6 +5,8 @@ import { Badge, Button, Empty, Field, Input, Loaded, Menu, MenuItem, MoneyInput 
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { ClientSearch } from '../till/add-items.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
@@ -16,6 +18,7 @@ import { type Entitled, EntitlementLists, type Entitlements } from './entitled.t
 type Ask = { title: MessageKey; hint: MessageKey; path: string; body(reason: string): unknown };
 interface Owed {
   enabled: boolean;
+  more: boolean;
   credits: { id: string; kind: 'gift' | 'goodwill' | 'referral'; hint: string; state: 'active' | 'frozen' | 'closed'; balance: number; client: string | null; at: number }[];
   totals: { credit: { owed: number; ledger: number }; membership: { owed: number; ledger: number }; packages: { ledger: number } };
 }
@@ -163,7 +166,8 @@ function Outlet() {
   const { can } = useSession();
   const { timeZone } = useBranch();
   const at = useOutletPath();
-  const query = useOutletQuery<Owed>('stored-value');
+  const shown = useShown();
+  const query = useOutletQuery<Owed>('stored-value', 'stored-value', { shown: shown.n });
   const [ask, setAsk] = useState<Ask | null>(null);
   const [fresh, setFresh] = useState<{ id: string; balance: number } | null>(null);
   const [codes, setCodes] = useState<GiftCode[]>([]);
@@ -246,6 +250,7 @@ function Outlet() {
                   ))}
                 </List>
               )}
+              <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
             </Section>
             {ask && <ReasonSheet title={t(ask.title)} description={t(ask.hint)} action={t(ask.title)} path={ask.path} body={ask.body} onClose={() => setAsk(null)} />}
             {fresh && (

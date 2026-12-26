@@ -5,7 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { onEvent } from '../../core/jobs.ts';
-import { type App, id, lazy, obj, read, required, text, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
 import { tellClient } from '../reminders.ts';
 import { clientVisit } from '../visits.ts';
@@ -148,7 +148,7 @@ export function reviewRoutes(app: App): void {
     summary: 'Reviews to answer, publish or hide',
     access: 'staff',
     params: () => z.object({ branchId: id }),
-    query: () => z.object({ show: z.enum(['waiting', 'published', 'hidden', 'private']).default('waiting') }),
+    query: () => z.object({ show: z.enum(['waiting', 'published', 'hidden', 'private']).default('waiting'), shown: shown(50) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'reviews.moderate', params.branchId);
       const where = {
@@ -157,7 +157,7 @@ export function reviewRoutes(app: App): void {
         hidden: "r.private = 0 AND r.state = 'hidden'",
         private: 'r.private = 1',
       }[query.show];
-      const [items, counts] = (await ctx.db.many([
+      const [found, counts] = (await ctx.db.many([
         compose(
           `SELECT r.id, r.rating, r.body, r.display_name AS displayName, r.state, r.private = 1 AS private, r.created_at AS at, v.code, v.starts, c.id AS clientId, c.name AS client,
             (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff,
@@ -166,12 +166,14 @@ export function reviewRoutes(app: App): void {
           FROM reviews r JOIN visits v ON v.id = r.visit_id JOIN clients c ON c.id = r.client_id WHERE ${where} AND `,
           sql`r.branch_id = ${params.branchId} ORDER BY r.created_at `,
           query.show === 'waiting' ? '' : 'DESC',
-          ' LIMIT 50',
+          sql` LIMIT ${query.shown + 1}`,
         ),
         sql`SELECT private, state, COUNT(*) AS n FROM reviews WHERE branch_id = ${params.branchId} GROUP BY private, state`,
       ])) as [({ decision: string | null } & Record<string, unknown>)[], { private: number; state: string; n: number }[]];
       const n = (p: number, s?: string) => counts.filter((c) => c.private === p && (!s || c.state === s)).reduce((a, c) => a + c.n, 0);
+      const { rows: items, more } = cut(found, query.shown);
       return {
+        more,
         items: items.map((r) => ({ ...r, private: r.private === 1, decision: r.decision ? JSON.parse(r.decision) : null })),
         counts: { waiting: n(0, 'pending'), published: n(0, 'approved'), hidden: n(0, 'hidden'), private: n(1) },
       };

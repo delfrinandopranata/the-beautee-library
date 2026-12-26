@@ -120,7 +120,7 @@ test.describe('by hand', () => {
   test('the list says when quiet hours are on', async ({ page }) => {
     // The clock decides whether quiet hours are on, so the answer is set here. The API side is in limits-sending.test.ts.
     const item = { id: 'x', kind: 'birthday', clientId: 'x', name: 'Maya', phone: '+628120000000', email: '', contact: 'whatsapp', readyAt: at(0, '08:00'), text: 'Hai' };
-    await page.route('**/outreach/by-hand', (r) => r.fulfill({ json: { quietUntil: at(1, '08:00'), items: [item] } }));
+    await page.route('**/outreach/by-hand?*', (r) => r.fulfill({ json: { quietUntil: at(1, '08:00'), items: [item] } }));
     await page.goto('/team/follow-up');
     await expect(page.getByText(/Quiet hours are on until 08[:.]00/)).toBeVisible();
     await everyLook(page, 'by-hand');

@@ -6,6 +6,8 @@ import { Badge, Button, Choices, Empty, Field, Input, Loaded, Note, Sheet } from
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { BackLink } from '../stock/parts.tsx';
 import { useDay, useOutlet } from './data.ts';
 import { Moved } from './profile.tsx';
@@ -32,7 +34,8 @@ export default function DuplicatesPage() {
   const { t } = useI18n();
   const { branch, at } = useOutlet();
   const [review, setReview] = useState<Pair | null>(null);
-  const q = useQuery({ queryKey: ['duplicates', branch.id], queryFn: () => get<{ items: Pair[] }>(at('duplicates')) });
+  const shown = useShown(40);
+  const q = useQuery({ ...longer(['duplicates', branch.id], shown.n), queryFn: () => get<{ items: Pair[]; more: boolean }>(at(`duplicates?shown=${shown.n}`)) });
   const dismiss = useAction({ refresh: [['duplicates', branch.id]], success: 'crm.kept_apart' });
   return (
     <div className="max-w-4xl">
@@ -70,6 +73,7 @@ export default function DuplicatesPage() {
           )
         }
       </Loaded>
+      {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
       {review && <Merge pair={review} onClose={() => setReview(null)} />}
     </div>
   );

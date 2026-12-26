@@ -3,7 +3,7 @@ import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, type Statement, sql } from '../../core/db.ts';
 import { invalid } from '../../core/errors.ts';
-import { type App, id, lazy, obj, read, required, version, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, obj, read, required, shown, version, write } from '../../core/router.ts';
 import { branchClient, type ClientRow, compose, live, phoneKey, seenAt } from './shared.ts';
 
 const at = lazy(() => z.object({ branchId: id }));
@@ -96,7 +96,8 @@ export function duplicateRoutes(app: App): void {
     summary: 'Pairs of records that may be the same person. Nothing is merged without a review',
     access: 'staff',
     params: at,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(40) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'clients.merge', params.branchId);
       const live = (alias: string) => `${alias}.merged_into IS NULL AND ${alias}.anonymized_at IS NULL`;
       const pair = (why: string, on: string) =>
@@ -105,7 +106,9 @@ export function duplicateRoutes(app: App): void {
           seenAt('a.id', params.branchId),
           ' AND ',
           seenAt('b.id', params.branchId),
-          ' AND NOT EXISTS (SELECT 1 FROM duplicate_dismissals d WHERE d.a = a.id AND d.b = b.id) LIMIT 40)',
+          ' AND NOT EXISTS (SELECT 1 FROM duplicate_dismissals d WHERE d.a = a.id AND d.b = b.id) LIMIT ',
+          sql`${query.shown + 1}`,
+          ')',
         );
       const rows = await ctx.db.all<{ a: string; b: string; why: string }>(
         compose(
@@ -114,14 +117,15 @@ export function duplicateRoutes(app: App): void {
           pair('email', "a.email <> '' AND b.email <> '' AND b.email = a.email"),
         ),
       );
-      const pairs = new Map<string, { a: string; b: string; why: string[] }>();
+      const all = new Map<string, { a: string; b: string; why: string[] }>();
       for (const r of rows) {
         const k = `${r.a}|${r.b}`;
-        const seen = pairs.get(k);
+        const seen = all.get(k);
         if (seen) seen.why.push(r.why);
-        else pairs.set(k, { a: r.a, b: r.b, why: [r.why] });
+        else all.set(k, { a: r.a, b: r.b, why: [r.why] });
       }
-      const ids = [...new Set([...pairs.values()].flatMap((p) => [p.a, p.b]))];
+      const { rows: pairs, more } = cut([...all.values()], query.shown);
+      const ids = [...new Set(pairs.flatMap((p) => [p.a, p.b]))];
       const people = await ctx.db.all<{
         id: string;
         name: string;
@@ -140,7 +144,8 @@ export function duplicateRoutes(app: App): void {
       );
       const by = new Map(people.map((p) => [p.id, { ...p, account: p.account === 1 }]));
       return {
-        items: [...pairs.values()].flatMap((p) => {
+        more,
+        items: pairs.flatMap((p) => {
           const a = by.get(p.a);
           const b = by.get(p.b);
           return a && b ? [{ a, b, why: p.why, sameName: a.name.trim().toLowerCase() === b.name.trim().toLowerCase() }] : [];

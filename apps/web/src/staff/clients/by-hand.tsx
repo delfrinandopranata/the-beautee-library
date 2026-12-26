@@ -7,6 +7,8 @@ import { Badge, Button, Empty, Field, Loaded, Note, Sheet, Textarea } from '@/co
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { List, Row } from '../stock/parts.tsx';
 import { type Contact, useDay, useOutlet } from './data.ts';
 
@@ -28,7 +30,12 @@ export default function ByHandPage() {
   const { branch, at } = useOutlet();
   const day = useDay();
   const [open, setOpen] = useState<Item | null>(null);
-  const q = useQuery({ queryKey: ['by-hand', branch.id], queryFn: () => get<{ quietUntil: number | null; items: Item[] }>(at('outreach/by-hand')), refetchInterval: 120_000 });
+  const shown = useShown();
+  const q = useQuery({
+    ...longer(['by-hand', branch.id], shown.n),
+    queryFn: () => get<{ quietUntil: number | null; more: boolean; items: Item[] }>(at(`outreach/by-hand?shown=${shown.n}`)),
+    refetchInterval: 120_000,
+  });
   return (
     <div className="max-w-3xl">
       <PageHeader title={t('crm.by_hand')} description={t('crm.by_hand_hint')} />
@@ -64,6 +71,7 @@ export default function ByHandPage() {
           )
         }
       </Loaded>
+      {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
       {open && <PassOn key={open.id} item={open} onClose={() => setOpen(null)} />}
     </div>
   );

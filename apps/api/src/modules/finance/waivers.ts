@@ -8,11 +8,11 @@ import { depositEvents } from './collect.ts';
 import { itemParams } from './common.ts';
 
 /** Late cancellations by the salon that still need someone to agree that no fee is due. */
-export const waiverList = (branchId: string) => sql`
+export const waiverList = (branchId: string, most: number) => sql`
   SELECT v.id, v.code, v.state, v.starts, w.fee AS amount, w.requested_at AS at, c.name AS client, u.name AS requestedBy,
     (SELECT json_extract(e.detail, '$.note') FROM visit_events e WHERE e.visit_id = v.id AND e.kind = 'cancelled' ORDER BY e.id DESC LIMIT 1) AS note
   FROM fee_waivers w JOIN visits v ON v.id = w.visit_id LEFT JOIN clients c ON c.id = v.client_id LEFT JOIN users u ON w.requested_by = 'staff:' || u.id
-  WHERE w.branch_id = ${branchId} AND w.state = 'pending' ORDER BY w.requested_at LIMIT 100`;
+  WHERE w.branch_id = ${branchId} AND w.state = 'pending' ORDER BY w.requested_at LIMIT ${most}`;
 
 export function waiverRoutes(app: App): void {
   write(app, {

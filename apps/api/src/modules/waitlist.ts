@@ -6,7 +6,7 @@ import { newId, sha256 } from '../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, invalid, notFound } from '../core/errors.ts';
 import { type OutboxEvent, onEvent } from '../core/jobs.ts';
-import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, version, write } from '../core/router.ts';
+import { type App, cut, id, instant, lazy, localDate, minuteOfDay, obj, read, shown, version, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
 import { consentWrites, contact, DEPOSIT_HOLD_SECONDS, newClient, quoteView } from './booking.ts';
 import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
@@ -258,14 +258,14 @@ export function waitlistRoutes(app: App): void {
     },
   });
 
-  const listFor = (now: number, where: string, args: (string | number)[]): Statement => ({
+  const listFor = (now: number, where: string, args: (string | number)[], most = 100): Statement => ({
     sql: `SELECT w.id, w.branch_id AS branchId, w.client_id AS clientId, w.selections, w.date_from AS dateFrom, w.date_to AS dateTo, w.minute_from AS minuteFrom, w.minute_to AS minuteTo, w.weekdays, w.state,
         w.created_at AS at, w.version, c.name AS client, b.name AS branch, b.time_zone AS timeZone, o.id AS offerId, o.starts AS offerStarts, o.expires_at AS offerExpires,
         (SELECT json_group_array(json_object('id', sv.name_id, 'en', sv.name_en)) FROM json_each(w.selections) j JOIN service_versions sv ON sv.id = (SELECT id FROM service_versions WHERE service_id = json_extract(j.value, '$.serviceId') AND state = 'published' ORDER BY number DESC LIMIT 1)) AS services,
         (SELECT name FROM staff WHERE id = w.preferred_staff_id) AS staff
       FROM waitlist w JOIN clients c ON c.id = w.client_id JOIN branches b ON b.id = w.branch_id LEFT JOIN waitlist_offers o ON o.waitlist_id = w.id AND o.state = 'open'
-      WHERE ${where} AND w.state IN ('waiting','offered') AND w.date_to >= date(?, 'unixepoch', '-1 day') ORDER BY w.created_at, w.id LIMIT 100`,
-    args: [...args, now],
+      WHERE ${where} AND w.state IN ('waiting','offered') AND w.date_to >= date(?, 'unixepoch', '-1 day') ORDER BY w.created_at, w.id LIMIT ?`,
+    args: [...args, now, most],
   });
   type Listed = Record<string, unknown> & {
     dateTo: string;
@@ -276,7 +276,7 @@ export function waitlistRoutes(app: App): void {
     offerId: string | null;
     offerExpires: number | null;
   };
-  const shown = (ctx: Ctx, rows: Listed[]) =>
+  const listed = (ctx: Ctx, rows: Listed[]) =>
     // Wishes whose last day is over are no longer waiting for anything.
     rows
       .filter((r) => r.dateTo >= toLocal(ctx.now, r.timeZone).date)
@@ -295,7 +295,7 @@ export function waitlistRoutes(app: App): void {
     access: 'client',
     handler: async (ctx) => {
       const rows = await ctx.db.all<Listed>(listFor(ctx.now, 'w.client_id = ?', [client(ctx).clientId]));
-      return { items: shown(ctx, rows).map(({ client: _c, clientId: _i, ...r }: Record<string, unknown>) => r) };
+      return { items: listed(ctx, rows).map(({ client: _c, clientId: _i, ...r }: Record<string, unknown>) => r) };
     },
   });
 
@@ -493,9 +493,11 @@ export function waitlistRoutes(app: App): void {
     summary: 'The waiting list in the order people joined',
     access: 'staff',
     params: desk,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'visits.read', params.branchId);
-      return { items: shown(ctx, await ctx.db.all<Listed>(listFor(ctx.now, 'w.branch_id = ?', [params.branchId]))) };
+      const { rows, more } = cut(await ctx.db.all<Listed>(listFor(ctx.now, 'w.branch_id = ?', [params.branchId], query.shown + 1)), query.shown);
+      return { items: listed(ctx, rows), more };
     },
   });
 

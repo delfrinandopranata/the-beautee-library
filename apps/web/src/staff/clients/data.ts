@@ -4,6 +4,7 @@ import type { VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { longer } from '../shown.ts';
 
 export type Contact = 'whatsapp' | 'email' | 'phone' | 'inbox' | 'none';
 export const CONTACTS: readonly Contact[] = ['whatsapp', 'email', 'phone', 'inbox', 'none'];
@@ -34,6 +35,8 @@ export interface Profile {
   account: boolean;
   timeZone: string;
   marketing: { granted: boolean; at: number } | null;
+  /** There are older ones than these. */
+  more: { visits: boolean; notes: boolean };
   visits: { id: string; code: string; state: VisitState; starts: number; source: VisitSource; completedAt: number | null; items: Bilingual[]; staff: string | null }[];
   completed: number;
   rebookDue: number | null;
@@ -71,9 +74,9 @@ export function useOutlet() {
   return { branch: b, at: (path: string) => `/v1/branches/${b.id}/${path}` };
 }
 
-export function useProfile(id: string) {
+export function useProfile(id: string, shown = 50) {
   const { branch, at } = useOutlet();
-  return useQuery({ queryKey: ['client', branch.id, id], queryFn: () => get<Profile>(at(`clients/${id}`)), staleTime: 60_000 });
+  return useQuery({ ...longer(['client', branch.id, id], shown), queryFn: () => get<Profile>(at(`clients/${id}?shown=${shown}`)), staleTime: 60_000 });
 }
 export function useTags() {
   const { branch, at } = useOutlet();

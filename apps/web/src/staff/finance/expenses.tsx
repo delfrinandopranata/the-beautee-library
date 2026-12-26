@@ -5,6 +5,8 @@ import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, 
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
@@ -34,6 +36,9 @@ interface Data {
   /** Nobody else could approve an expense. */
   alone: boolean;
   expenses: Expense[];
+  more: boolean;
+  /** Everything approved in the period, also what the list does not show. */
+  spent: number;
   accounts: { code: string; nameId: string; nameEn: string }[];
 }
 
@@ -42,7 +47,8 @@ export default function Expenses() {
   const { can } = useSession();
   const [range, setRange] = useMonthRange();
   const [adding, setAdding] = useState(false);
-  const query = useOutletQuery<Data>(`expenses:${range.from}:${range.to}`, `expenses?from=${range.from}&to=${range.to}`);
+  const shown = useShown(100, `${range.from}:${range.to}`);
+  const query = useOutletQuery<Data>(`expenses:${range.from}:${range.to}`, `expenses?from=${range.from}&to=${range.to}`, { shown: shown.n });
   return (
     <>
       <PageHeader
@@ -61,7 +67,6 @@ export default function Expenses() {
         {(d) => {
           const waiting = d.expenses.filter((e) => e.state === 'submitted');
           const decided = d.expenses.filter((e) => e.state !== 'submitted');
-          const spent = decided.reduce((a, e) => a + (e.state === 'approved' ? e.amount : 0), 0);
           return (
             <>
               {waiting.length > 0 && (
@@ -74,7 +79,7 @@ export default function Expenses() {
                 </Section>
               )}
               {decided.length > 0 && (
-                <Section title={t('fin.approved_total', { amount: money(spent) })}>
+                <Section title={t('fin.approved_total', { amount: money(d.spent) })}>
                   <List>
                     {decided.map((e) => (
                       <Item key={e.id} expense={e} alone={d.alone} />
@@ -82,6 +87,7 @@ export default function Expenses() {
                   </List>
                 </Section>
               )}
+              <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
               {d.expenses.length === 0 && <Empty title={t('fin.no_expenses')}>{t('fin.no_expenses_hint')}</Empty>}
               {adding && <ExpenseSheet data={d} onClose={() => setAdding(false)} />}
             </>

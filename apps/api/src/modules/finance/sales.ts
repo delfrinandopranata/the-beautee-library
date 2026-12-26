@@ -5,7 +5,7 @@ import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
-import { type App, id, money, obj, read, version, write } from '../../core/router.ts';
+import { type App, cut, id, money, obj, read, shown, version, write } from '../../core/router.ts';
 import { clientHere } from '../accounts.ts';
 import { featureOn, getBranch } from '../branches.ts';
 import { compose, seenAt } from '../crm/shared.ts';
@@ -213,33 +213,36 @@ export function saleRoutes(app: App): void {
     summary: 'What needs payment now: finished visits, open sales and requests that wait for a second person',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       needAny(ctx, ['pos.sell', 'ledger.read'], params.branchId);
       const { branch: b, settings: s, date } = await outlet(ctx, params.branchId);
       const [ready, open, recent, requests, drawers, features] = await ctx.db.many([
         sql`SELECT v.id, v.code, v.starts, v.completed_at AS completedAt, v.quote_total AS total, c.name AS client,
             (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer FROM visits v INDEXED BY visit_unbilled LEFT JOIN clients c ON c.id = v.client_id
           WHERE v.branch_id = ${b.id} AND v.state = 'completed' AND v.billed = 0 AND +v.starts > ${ctx.now - 14 * 86_400} AND +v.starts <= ${ctx.now + 86_400}
-            AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state <> 'void') ORDER BY v.starts DESC LIMIT 50`,
+            AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.visit_id = v.id AND i.state <> 'void') ORDER BY v.starts DESC LIMIT ${query.shown + 1}`,
         sql`SELECT i.id, i.number, i.state, i.created_at AS at, i.total - i.prepaid AS total, c.name AS client,
             (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer, v.code, CASE WHEN i.void_by IS NOT NULL THEN i.close_as END AS closing,
             (SELECT COALESCE(SUM(amount), 0) FROM tenders t WHERE t.invoice_id = i.id AND t.state IN ('verified','disputed')) + (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.invoice_id = i.id AND e.kind = 'applied') AS paid,
             i.state = 'draft' AND EXISTS (SELECT 1 FROM json_each(i.cart, '$.discounts') d WHERE json_extract(d.value, '$.approvedBy') IS NULL) AS waiting
           FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
-          WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') ORDER BY i.created_at DESC LIMIT 50`,
+          WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') ORDER BY i.created_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT i.id, i.number, i.state, i.total, i.written_off AS writtenOff, i.issued_at AS at, c.name AS client,
             (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
-          WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY +i.number DESC LIMIT 100`,
+          WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY +i.number DESC LIMIT ${query.shown + 1}`,
         sql`SELECT COUNT(*) AS n FROM refunds WHERE branch_id = ${b.id} AND state = 'pending'`,
         sql`SELECT id, state, opening, opened_at AS openedAt FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed'`,
         sql`SELECT 1 FROM branch_features WHERE branch_id = ${b.id} AND feature = 'stored_value' AND enabled = 1`,
       ]);
+      const [toBill, unpaid, done] = [cut(ready ?? [], query.shown), cut(open as { waiting: number }[], query.shown), cut(recent ?? [], query.shown)];
       return {
         asOf: ctx.now,
         date,
-        ready,
-        open: (open as { waiting: number }[]).map((o) => ({ ...o, waiting: o.waiting === 1 })),
-        recent,
+        ready: toBill.rows,
+        open: unpaid.rows.map((o) => ({ ...o, waiting: o.waiting === 1 })),
+        recent: done.rows,
+        more: { ready: toBill.more, open: unpaid.more, recent: done.more },
         refundRequests: (requests as { n: number }[])[0]?.n ?? 0,
         drawer: drawers?.[0] ?? null,
         storedValue: (features?.length ?? 0) > 0,

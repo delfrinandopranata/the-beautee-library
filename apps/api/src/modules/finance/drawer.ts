@@ -4,7 +4,7 @@ import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, money, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, cut, id, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone } from './two-people.ts';
@@ -60,21 +60,24 @@ export function drawerRoutes(app: App): void {
     summary: 'The current drawer, without the expected amount until it is counted, and earlier shifts',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(30) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'drawer.operate', params.branchId);
-      const [current, moves, past, last] = await ctx.db.many([
+      const [current, moves, closed, last] = await ctx.db.many([
         sql`SELECT d.id, d.state, d.opening, d.business_date AS date, d.opened_at AS openedAt, d.version, d.expected, d.counted, d.variance, d.note, d.counted_by = ${ctx.actor.id} AS mine, u.name AS openedBy, k.name AS countedBy
           FROM drawers d LEFT JOIN users u ON d.opened_by = 'staff:' || u.id LEFT JOIN users k ON d.counted_by = 'staff:' || k.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed'`,
         sql`SELECT m.id, m.kind, m.amount, m.reason, m.account, a.name_id AS accountId, a.name_en AS accountEn, m.at, u.name AS actor FROM cash_moves m JOIN drawers d ON d.id = m.drawer_id JOIN accounts a ON a.code = m.account
           LEFT JOIN users u ON m.actor = 'staff:' || u.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed' ORDER BY m.at, m.id LIMIT 200`,
-        sql`SELECT id, business_date AS date, opened_at AS openedAt, closed_at AS closedAt, counted, variance, alone = 1 AS alone FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC LIMIT 30`,
+        sql`SELECT id, business_date AS date, opened_at AS openedAt, closed_at AS closedAt, counted, variance, alone = 1 AS alone FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT counted FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC, opened_at DESC LIMIT 1`,
       ]);
+      const past = cut(closed ?? [], query.shown);
       const now = (current as (Record<string, unknown> & { mine: number })[])[0];
       return {
         current: now ? { ...now, mine: now.mine === 1 } : null,
         moves,
-        past,
+        past: past.rows,
+        more: past.more,
         alone: now?.state === 'counted' && now.mine === 1 && (await isAlone(ctx, 'drawer.approve', params.branchId)),
         lastCounted: (last as { counted: number }[])[0]?.counted ?? 0,
         accounts: await ctx.db.all(

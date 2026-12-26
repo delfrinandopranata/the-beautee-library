@@ -5,6 +5,8 @@ import { asTyped, Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInpu
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
@@ -47,6 +49,7 @@ interface Data {
   statements: Statement[];
   exceptions: Problem[];
   open: OpenPayment[];
+  more: { statements: boolean; exceptions: boolean; open: boolean };
 }
 
 export default function Settlements() {
@@ -56,8 +59,10 @@ export default function Settlements() {
   const [adding, setAdding] = useState(false);
   const [bank, setBank] = useState<Statement | null>(null);
   const [fix, setFix] = useState<Problem | null>(null);
-  const query = useOutletQuery<Data>('settlements');
+  const shown = useShown(200);
+  const query = useOutletQuery<Data>('settlements', 'settlements', { shown: shown.n });
   const manages = can('ledger.manage');
+  const more = (is: boolean) => <More more={is} shown={shown} busy={query.isPlaceholderData} />;
   return (
     <>
       <PageHeader title={t('fin.settlements')} description={t('fin.settlements_lead')} actions={manages && <Button onClick={() => setAdding(true)}>{t('fin.import')}</Button>} />
@@ -88,6 +93,7 @@ export default function Settlements() {
                     />
                   ))}
                 </List>
+                {more(d.more.exceptions)}
               </Section>
             )}
             <Section title={t('fin.statements')}>
@@ -125,6 +131,7 @@ export default function Settlements() {
               ) : (
                 <Empty title={t('fin.no_statements')}>{t('fin.no_statements_hint')}</Empty>
               )}
+              {more(d.more.statements)}
             </Section>
             {d.open.length > 0 && (
               <Section title={t('fin.not_settled')} hint={t('fin.not_settled_hint')}>
@@ -138,6 +145,7 @@ export default function Settlements() {
                     />
                   ))}
                 </List>
+                {more(d.more.open)}
               </Section>
             )}
           </>

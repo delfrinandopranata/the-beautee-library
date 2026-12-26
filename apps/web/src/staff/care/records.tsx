@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { LockKeyhole } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
@@ -10,6 +10,8 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { type CareNote, carePath, type History, type NoteKind, PRIVATE, useCareAction, workKey } from './data.ts';
 import { Line, Lines, Section } from './parts.tsx';
 import { PhotoPanel } from './photos.tsx';
@@ -22,12 +24,13 @@ const KINDS: readonly NoteKind[] = ['formula', 'outcome', 'note'];
 export function Records({ clientId, visitId, page }: { clientId: string; visitId: string | null; page?: boolean }) {
   const { t } = useI18n();
   const b = useBranch();
+  const shown = useShown(50, clientId);
   const q = useQuery({
-    queryKey: [...workKey(b.id), 'private', 'history', clientId],
-    queryFn: () => get<History>(`/v1/branches/${b.id}/care/clients/${clientId}/history`),
+    ...longer([...workKey(b.id), 'private', 'history', clientId], shown.n),
+    queryFn: () => get<History>(`/v1/branches/${b.id}/care/clients/${clientId}/history?shown=${shown.n}`),
     ...PRIVATE,
   });
-  const show = (h: History) => <Pages h={h} visitId={visitId} page={page ?? false} />;
+  const show = (h: History) => <Pages h={h} visitId={visitId} page={page ?? false} more={<More more={h.more} shown={shown} busy={q.isPlaceholderData} />} />;
   if (!page) return <Loaded query={q}>{show}</Loaded>;
   return (
     <LoadedPage query={q} title={t('care.records.title')}>
@@ -41,7 +44,7 @@ export default function ClientRecordsPage() {
   return <Records clientId={clientId} visitId={null} page />;
 }
 
-function Pages({ h, visitId, page }: { h: History; visitId: string | null; page: boolean }) {
+function Pages({ h, visitId, page, more }: { h: History; visitId: string | null; page: boolean; more: ReactNode }) {
   const { t, pick, date } = useI18n();
   const b = useBranch();
   const preferences = usePreferences(h.preferences);
@@ -121,6 +124,7 @@ function Pages({ h, visitId, page }: { h: History; visitId: string | null; page:
               ))}
             </Lines>
           )}
+          {more}
         </Section>
         {page && <PhotoPanel clientId={h.clientId} visitId={null} allowed={null} />}
       </div>

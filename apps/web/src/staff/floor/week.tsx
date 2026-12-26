@@ -62,7 +62,7 @@ export function Week({
                         className="flex min-h-11 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary lg:flex-wrap"
                       >
                         <span className="tabular font-bold">{time(v.starts, timeZone)}</span>
-                        <span className="min-w-0 flex-1 truncate lg:order-last lg:basis-full">{v.client ?? v.code}</span>
+                        <span className="min-w-0 flex-1 break-words lg:order-last lg:truncate lg:basis-full">{v.client ?? v.code}</span>
                         {v.attention ? (
                           <TriangleAlert className="size-4 shrink-0 text-attention lg:ml-auto" aria-label={t('desk.needs_attention')} />
                         ) : (

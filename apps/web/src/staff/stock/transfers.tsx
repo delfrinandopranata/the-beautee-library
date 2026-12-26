@@ -7,6 +7,8 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { AmountInput, List, type Product, ProductPicker, Row, Section, type Unit, useAmount, useToday } from './parts.tsx';
 import { productsQuery } from './products.tsx';
 
@@ -37,6 +39,7 @@ interface Transfer {
 interface Data {
   outlets: { id: string; name: string }[];
   transfers: Transfer[];
+  more: boolean;
 }
 
 export default function Transfers() {
@@ -44,7 +47,8 @@ export default function Transfers() {
   const { packs } = useAmount();
   const branch = useBranch();
   const [open, setOpen] = useState<Transfer | 'send' | null>(null);
-  const query = useQuery({ queryKey: ['stock', branch.id, 'transfers'], queryFn: () => get<Data>(`/v1/branches/${branch.id}/stock/transfers`) });
+  const shown = useShown();
+  const query = useQuery({ ...longer(['stock', branch.id, 'transfers'], shown.n), queryFn: () => get<Data>(`/v1/branches/${branch.id}/stock/transfers?shown=${shown.n}`) });
   const outlets = query.data?.outlets ?? [];
   const row = (x: Transfer) => {
     const incoming = x.toId === branch.id;
@@ -106,6 +110,7 @@ export default function Transfers() {
                   <List>{done.map(row)}</List>
                 </Section>
               )}
+              <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
             </>
           );
         }}

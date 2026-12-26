@@ -4,7 +4,7 @@ import { need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, text, write } from '../../core/router.ts';
+import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
@@ -45,18 +45,21 @@ export function transferRoutes(app: App): void {
     summary: 'Stock on its way to or from this outlet, and what arrived recently',
     access: 'staff',
     params: branchParam,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'stock.manage', params.branchId);
-      const [rows, outlets] = (await ctx.db.many([
+      const [found, outlets] = (await ctx.db.many([
         sql`SELECT t.id, t.from_branch AS fromId, t.to_branch AS toId, a.name AS fromName, b.name AS toName, t.lines, t.state, t.note, t.sent_at AS sentAt, t.received_at AS receivedAt,
               s.name AS sentBy, r.name AS receivedBy
             FROM transfers t JOIN branches a ON a.id = t.from_branch JOIN branches b ON b.id = t.to_branch LEFT JOIN users s ON s.id = t.sent_by LEFT JOIN users r ON r.id = t.received_by
-            WHERE t.from_branch = ${params.branchId} OR t.to_branch = ${params.branchId} ORDER BY t.state = 'received', t.sent_at DESC LIMIT 60`,
+            WHERE t.from_branch = ${params.branchId} OR t.to_branch = ${params.branchId} ORDER BY t.state = 'received', t.sent_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT id, name FROM branches WHERE id <> ${params.branchId} AND status <> 'closed' ORDER BY name`,
       ])) as [{ lines: string }[], unknown[]];
+      const { rows, more } = cut(found, query.shown);
       const lots = await ctx.db.all<Named>(names(JSON.stringify(rows.flatMap((r) => json<TransferLine[]>(r.lines, []).map((l) => ({ lotId: l.lotId }))))));
       return {
         outlets,
+        more,
         transfers: rows.map((r) => ({
           ...r,
           lines: json<TransferLine[]>(r.lines, []).map((l) => {

@@ -5,6 +5,8 @@ import { Badge, Button, Confirm, Empty, Facts, Loaded, Note, Sheet, type Tone } 
 import { ask, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { List, Row } from '../stock/parts.tsx';
 import { CampaignForm } from './campaign-form.tsx';
 import { useDay, useOutlet } from './data.ts';
@@ -65,7 +67,11 @@ export function Campaigns() {
   const day = useDay();
   const [form, setForm] = useState<Campaign | 'new' | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ['campaigns', branch.id], queryFn: () => get<{ items: Campaign[]; attributionDays: number }>(at('campaigns')) });
+  const shown = useShown();
+  const q = useQuery({
+    ...longer(['campaigns', branch.id], shown.n),
+    queryFn: () => get<{ items: Campaign[]; more: boolean; attributionDays: number }>(at(`campaigns?shown=${shown.n}`)),
+  });
   const chosen = q.data?.items.find((c) => c.id === open);
   return (
     <>
@@ -106,6 +112,7 @@ export function Campaigns() {
           )
         }
       </Loaded>
+      {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
       {form && <CampaignForm campaign={form === 'new' ? null : form} onClose={() => setForm(null)} />}
       {chosen && !form && <CampaignSheet c={chosen} days={q.data?.attributionDays ?? 14} onClose={() => setOpen(null)} onEdit={() => setForm(chosen)} />}
     </>

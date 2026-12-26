@@ -7,6 +7,7 @@ import { Badge, Button, Choices, Empty, Field, Input, Loaded, PartFailed, Select
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { ShowMore } from '../more.tsx';
 import { LinkRow, List } from '../stock/parts.tsx';
 import { type ClientRow, useDay, useOutlet, useTags } from './data.ts';
 import { recallHere, rememberHere } from './memory.ts';
@@ -102,11 +103,7 @@ export default function ClientsPage() {
                   <Row key={c.id} client={c} />
                 ))}
               </List>
-              {list.hasNextPage && (
-                <Button variant="outline" className="mt-4" busy={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-                  {t('crm.more')}
-                </Button>
-              )}
+              <ShowMore more={list.hasNextPage} busy={list.isFetchingNextPage} onMore={() => list.fetchNextPage()} />
             </div>
           ) : (
             <Empty title={t(filtered ? 'crm.none_found' : 'crm.empty')}>{t(filtered ? 'crm.none_found_hint' : 'crm.empty_hint')}</Empty>
