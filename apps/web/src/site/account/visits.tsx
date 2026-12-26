@@ -18,8 +18,9 @@ interface Listed {
   ends: number;
   holdExpires: number | null;
   branch: string;
+  branchSlug: string;
   timeZone: string;
-  items: { serviceId: string; title: Bilingual; staffId: string | null; staff: string | null }[];
+  items: { serviceId: string; title: Bilingual; staffId: string | null; staff: string | null; optionIds: string[] }[];
 }
 interface Visits {
   upcoming: Listed[];
@@ -106,7 +107,7 @@ function Rows({ visits, past }: { visits: Listed[]; past?: boolean }) {
             <StateBadge state={v.state} deposit={v.holdExpires !== null} />
             {past && v.items.length > 0 && (
               <Button asChild variant="outline">
-                <Link to={bookAgain(v.items)}>{t('account.book_again')}</Link>
+                <Link to={bookAgain(v.branchSlug, v.items)}>{t('account.book_again')}</Link>
               </Button>
             )}
           </span>

@@ -6,6 +6,7 @@ import { Button, Empty, Field, Input, Loading } from '@/components/ui';
 import { setVisitToken } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { type Pick, writePlan } from '../book/plan.ts';
 
 export { Spread as Page } from '@/components/page';
 
@@ -141,7 +142,5 @@ export function SignInNeeded({ title, next, children }: { title: string; next: s
   );
 }
 
-export const bookAgain = (items: readonly { serviceId: string; staffId: string | null }[]) => {
-  const [first] = items;
-  return first ? `/book?service=${first.serviceId}${first.staffId ? `&staff=${first.staffId}` : ''}` : '/book';
-};
+/** The whole visit again, at the same outlet. What is no longer offered is left out on the booking page. */
+export const bookAgain = (branch: string, items: readonly Pick[]) => `/book?${writePlan({ branch, picks: [...items], date: '' })}`;

@@ -45,14 +45,15 @@ interface VisitListRow {
   total: number;
   total_max: number;
   branch: string;
+  slug: string;
   zone: string;
   items: string;
 }
 
 function visitQuery(clientId: string, clause: string, args: (string | number)[], order: string, limit: number): Statement {
   return {
-    sql: `SELECT v.id, v.code, v.state, v.starts, v.ends, v.hold_expires, v.quote_total AS total, v.quote_max AS total_max, b.name AS branch, b.time_zone AS zone,
-        (SELECT json_group_array(json_object('serviceId', i.service_id, 'title', json_object('id', i.title_id, 'en', i.title_en), 'staffId', i.staff_id, 'staff', s.name))
+    sql: `SELECT v.id, v.code, v.state, v.starts, v.ends, v.hold_expires, v.quote_total AS total, v.quote_max AS total_max, b.name AS branch, b.slug, b.time_zone AS zone,
+        (SELECT json_group_array(json_object('serviceId', i.service_id, 'title', json_object('id', i.title_id, 'en', i.title_en), 'staffId', i.staff_id, 'staff', s.name, 'optionIds', json(i.options)))
            FROM (SELECT * FROM visit_items WHERE visit_id = v.id ORDER BY seq) i LEFT JOIN staff s ON s.id = i.staff_id) AS items
       FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ? AND ${clause} ORDER BY v.starts ${order}, v.id ${order} LIMIT ?`,
     args: [clientId, ...args, limit],
@@ -68,8 +69,9 @@ const listed = (v: VisitListRow) => ({
   total: v.total,
   totalMax: v.total_max,
   branch: v.branch,
+  branchSlug: v.slug,
   timeZone: v.zone,
-  items: json<{ serviceId: string; title: { id: string; en: string }; staffId: string | null; staff: string | null }[]>(v.items, []),
+  items: json<{ serviceId: string; title: { id: string; en: string }; staffId: string | null; staff: string | null; optionIds: string[] }[]>(v.items, []),
 });
 
 /** Move visits, and what belongs to each of them, from one client record to the account. */

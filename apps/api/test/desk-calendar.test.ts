@@ -45,6 +45,18 @@ describe('calendar operations (TBL-046)', () => {
     expect(seen.history.find((h: any) => h.kind === 'moved').detail.reason).toBe('Rani is ill');
   });
 
+  it('a visit says which options it had and when it is due again, so it can be booked once more (TBL-036)', async () => {
+    const chosen = [w.option.long ?? '', w.option.gloss ?? ''];
+    const a = (await bookDesk(w, at(5, '09:00'), [pick(w.service.colour, w.staff.rani, chosen), pick(w.service.cut, w.staff.rani)])).body;
+    const seen = (await w.desk.get(path(`/visits/${a.visitId}`))).body;
+    expect(seen.items.map((i: any) => i.optionIds)).toEqual([chosen, []]);
+    // Colour is due after 42 days and a haircut after 35, and the first of them counts.
+    expect(seen.rebookDays).toBe(35);
+    const c = await guest();
+    c.visitToken = a.token;
+    expect((await c.get(`/v1/visits/${a.visitId}`)).body.items[0].optionIds).toEqual(chosen);
+  });
+
   it('returns lanes, opening hours, closures and downtime in one answer', async () => {
     await w.manager.post(path('/closures'), { dateFrom: day(6), dateTo: day(6), reasonId: 'Libur', reasonEn: 'Holiday' });
     const c = await calendar(at(3, '00:00'), at(7, '00:00'));

@@ -1,0 +1,93 @@
+import { at, book, day, outlet, phone } from './desk-scene.ts';
+import { as, salon } from './env.ts';
+import { bill, type Colleague, colleague, doneVisit, pay, person } from './finance-scene.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+
+test.use({ ...as('desk'), viewport: { width: 390, height: 844 } });
+
+let who: Colleague;
+test.beforeAll(async () => {
+  who = await colleague('Nila Lagi');
+});
+
+test('the next visit is booked from the paid bill, with the same service on the day it is due (TBL-036, TBL-061)', async ({ page }) => {
+  const v = await doneVisit(who, 'Citra Lagi');
+  const b = await bill([], { visitId: v.id });
+  await page.goto(`/team/till/${b.id}`);
+  await expect(page.getByRole('heading', { name: b.number })).toBeVisible();
+  // First the bill is paid, then the next visit is offered.
+  await expect(page.getByRole('link', { name: 'Book the next visit' })).toHaveCount(0);
+  await pay(b.id, 'card');
+  await page.reload();
+  const next = page.getByRole('link', { name: 'Book the next visit' });
+  await expect(next).toBeVisible();
+  await checkPage(page);
+  await next.click();
+  await expect(page.getByText('on the day the client is due back')).toBeVisible();
+  await expect(page.getByLabel('Practitioner')).toHaveValue(who.staffId);
+  // A haircut is due again after five weeks.
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(new Date(Date.now() + (7 * 3600 + 35 * 86_400) * 1000).toISOString().slice(0, 10));
+  await checkPage(page);
+  const bar = page.locator('[data-dock]');
+  await expect(bar).toContainText('Choose a time');
+  await page.getByRole('radiogroup', { name: 'Free times' }).getByRole('radio').last().click();
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await bar.getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Citra Lagi is booked' })).toBeVisible();
+  // The next client starts with an empty page.
+  await page.getByRole('button', { name: 'New visit' }).click();
+  await expect(page.getByLabel('Service', { exact: true })).toBeVisible();
+  await expect(page.getByText('The same services as')).toHaveCount(0);
+});
+
+test('booking again keeps every service, option and practitioner, for reception and for the client (TBL-036, TBL-043)', async ({ page, browser }) => {
+  const desk = await person('desk');
+  const { services } = await desk.get(`${outlet()}/desk/services`);
+  const { service } = salon();
+  const option = (en: string) => services.find((s: { id: string }) => s.id === service.colour).options.find((o: { name: { en: string } }) => o.name.en === en).id;
+  const a = await desk.post(`${outlet()}/visits`, {
+    selections: [
+      { serviceId: service.colour, optionIds: [option('Long'), option('Gloss')], staffId: who.staffId },
+      { serviceId: service.brows, optionIds: [], staffId: who.staffId },
+    ],
+    start: at(18, '09:00'),
+    contact: { name: 'Rara Dua', phone: phone(), email: '', preference: 'whatsapp' },
+    source: 'reception',
+    termsExplained: true,
+  });
+  const seen = await desk.get(`${outlet()}/visits/${a.visitId}`);
+  await desk.post(`${outlet()}/visits/${a.visitId}/close`, { reason: 'client', exempt: false, note: '', version: seen.version, acceptFee: 0 });
+
+  await page.goto(`/team/calendar/new?again=${a.visitId}`);
+  await expect(page.getByRole('radio', { name: /^Long/ })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /^Gloss/ })).toBeChecked();
+  await expect(page.getByLabel('Practitioner')).toHaveCount(2);
+  for (const n of [0, 1]) await expect(page.getByLabel('Practitioner').nth(n)).toHaveValue(who.staffId);
+  // A cancelled visit gives no day to come back on, so the page starts today.
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(day(0));
+  // Nothing was typed yet, so leaving asks nothing.
+  await page.getByRole('link', { name: 'Back to the calendar' }).click();
+  await expect(page.getByRole('heading', { name: 'Calendar', level: 1 })).toBeVisible();
+
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  const guest = await context.newPage();
+  await guest.goto(`/visit#${a.token}`);
+  await guest.getByRole('link', { name: 'Book again' }).click();
+  await expect(guest.getByRole('heading', { name: 'Choose your services' })).toBeVisible();
+  await expect(guest.getByText('Rp1.040.000').filter({ visible: true }).first()).toBeVisible();
+  await context.close();
+});
+
+test('reception writes to the client and opens their page from a visit (TBL-036, TBL-093)', async ({ page }) => {
+  const a = await book('Wina Kontak', at(17, '13:00'), 'brows', 'mira');
+  await page.goto(`/team/calendar?visit=${a.id}`);
+  const panel = page.getByRole('dialog', { name: 'Wina Kontak' });
+  await expect(panel.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/6281\d+$/);
+  await expect(panel.getByRole('link', { name: /^\+62/ })).toHaveAttribute('href', /^tel:\+62/);
+  // It is still to come, so there is no next one to book yet.
+  await expect(panel.getByRole('link', { name: 'Book the next visit' })).toHaveCount(0);
+  await checkPage(page);
+  await panel.getByRole('link', { name: 'Client page' }).click();
+  await expect(page.getByRole('heading', { name: 'Wina Kontak', level: 1 })).toBeVisible();
+});

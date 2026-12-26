@@ -119,3 +119,6 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | A row of tabs that does not fit | It fades out on the side where there is more | A cut through the last word, or nothing at all when the cut fell between two tabs | None | TBL-013 |
 | A page without a place in the bar at the bottom | Menu stands out, since the page is found there | Nothing in the bar standing out | None | TBL-013 |
 | An address of the team that does not exist or is not for this role | A button leads to the first page of the person's own menu | Only a sentence that names the menu | None | TBL-013 |
+| The next visit after a finished or paid one | One button copies the client, the services with their options and the practitioner, and opens the day on which the first service is due again. It stands on the paid bill and on a visit that is under way or over | Choosing everything again on an empty page | Reception still picks the time and explains the terms | TBL-036, TBL-061 |
+| Book again, for a client | It keeps every service, option and practitioner, at the same outlet. What is no longer offered is left out | Only the first service, without its options | None | TBL-043 |
+| The client's number on a visit | It can be called or written to in WhatsApp, and the client's page is one tap away | Only a call | None | TBL-036, TBL-093 |

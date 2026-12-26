@@ -471,11 +471,19 @@ export function bookingRoutes(app: App): void {
           sql`SELECT id, CASE WHEN source LIKE 'hours:%' THEN 'hours' WHEN source LIKE 'horizon:%' THEN 'horizon' ELSE reason END AS reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
           { sql: `SELECT ${movedFee('?')} AS fee`, args: [v.id] },
+          sql`SELECT MIN(s.rebook_days) AS days FROM visit_items i JOIN service_versions s ON s.id = i.service_version_id WHERE i.visit_id = ${v.id}`,
         ]),
         clientView(ctx, v),
         readiness(ctx, v),
       ]);
-      const [client, events, attention, units, moved] = rest as [Record<string, unknown>[], { detail: string }[], unknown[], unknown[], { fee: number }[]];
+      const [client, events, attention, units, moved, rebook] = rest as [
+        Record<string, unknown>[],
+        { detail: string }[],
+        unknown[],
+        unknown[],
+        { fee: number }[],
+        { days: number | null }[],
+      ];
       const open = can(ctx, 'visits.override', v.branch_id) ? null : (moved[0]?.fee ?? 0);
       const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
         const o = cancelOutcome({ policy: view.policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: view.deposit.verified, reason, exempt });
@@ -497,6 +505,7 @@ export function bookingRoutes(app: App): void {
           title: { id: i.title_id, en: i.title_en },
           staffId: i.staff_id,
           preferredStaffId: i.preferred_staff_id,
+          optionIds: json<string[]>(i.options, []),
           staff: i.staff_name,
           starts: i.starts,
           ends: i.ends,
@@ -504,6 +513,8 @@ export function bookingRoutes(app: App): void {
           priceMax: i.price_max,
           priceType: i.price_type,
         })),
+        /** After how many days the first of these services is due again. */
+        rebookDays: rebook[0]?.days ?? null,
         client: client[0] ? { ...client[0], account: client[0].account === 1 } : null,
         outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
         // The fee that a manager has to waive when reception cancels on behalf of the salon, or for the client after a late move.

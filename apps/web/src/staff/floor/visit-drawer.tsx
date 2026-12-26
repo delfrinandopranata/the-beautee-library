@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightLeft, Ellipsis, HeartHandshake, KeyRound, Link2, ReceiptText, UserRoundX, XCircle } from 'lucide-react';
+import { ArrowRightLeft, CalendarPlus, Ellipsis, HeartHandshake, KeyRound, Link2, ReceiptText, UserRound, UserRoundX, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Facts, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
@@ -8,7 +8,8 @@ import { get } from '@/lib/api';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { useCalendar, useDeskVisit, useToday, type VisitDetail, visitLists } from './data.ts';
+import { contactLink, PhoneLinks } from '../phone-links.tsx';
+import { bookNext, useCalendar, useDeskVisit, useToday, type VisitDetail, visitLists } from './data.ts';
 import { onSubmit } from './lookup.tsx';
 import { MoveDialog } from './move.tsx';
 import { SeriesPanel } from './series.tsx';
@@ -94,6 +95,13 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
               </Link>
             </Button>
           )}
+          {write && v.client && ['in_service', 'completed', 'cancelled', 'no_show', 'expired'].includes(v.state) && (
+            <Button asChild variant="outline">
+              <Link to={bookNext(v.id)}>
+                <CalendarPlus aria-hidden /> {t('desk.next_visit')}
+              </Link>
+            </Button>
+          )}
           {movable && (
             <Button variant="outline" onClick={() => setDialog('move')}>
               <ArrowRightLeft aria-hidden /> {t('desk.move')}
@@ -171,19 +179,16 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
       {v.client && (
         <section className="grid gap-2">
           <h3>{t('desk.client')}</h3>
+          <div className="flex flex-wrap gap-x-5">
+            {v.client.phone ? <PhoneLinks phone={v.client.phone} /> : <p className="text-muted-foreground">{t('desk.no_phone')}</p>}
+            {can('clients.read') && (
+              <Link className={contactLink} to={`/team/clients/${v.client.id}`}>
+                <UserRound className="size-5" aria-hidden /> {t('desk.open_client')}
+              </Link>
+            )}
+          </div>
           <Facts
             items={[
-              {
-                key: 'phone',
-                label: t('common.phone'),
-                value: v.client.phone ? (
-                  <a className="tabular underline underline-offset-4" href={`tel:${v.client.phone.replace(/[^\d+]/g, '')}`}>
-                    {v.client.phone}
-                  </a>
-                ) : (
-                  t('desk.no_phone')
-                ),
-              },
               { key: 'contact', label: t('desk.contact_by'), value: t(`desk.contact.${v.client.contact}` as 'desk.contact.whatsapp') },
               { key: 'source', label: t('desk.source'), value: t(`desk.source.${v.source}` as 'desk.source.online') },
             ]}

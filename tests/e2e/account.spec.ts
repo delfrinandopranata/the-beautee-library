@@ -97,7 +97,7 @@ test('the cost of cancelling and the other way out come first (TBL-037, TBL-043)
   await dialog.getByRole('button', { name: 'Cancel the visit' }).click();
   await expect(page.getByRole('heading', { name: 'This visit was cancelled' })).toBeVisible();
   await settled(page);
-  await expect(page.getByRole('link', { name: 'Book again' })).toHaveAttribute('href', /\/book\?service=svc_.+&staff=st_/);
+  await expect(page.getByRole('link', { name: 'Book again' })).toHaveAttribute('href', /\/book\?branch=kemang&pick=svc_[^.]+\.st_/);
   await checkPage(page);
 });
 
