@@ -1,7 +1,7 @@
 import { CircleCheck, Hourglass, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
+import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -27,6 +27,10 @@ interface Expense {
   version: number;
   mine: boolean;
   alone: boolean;
+  /** Why it was rejected. */
+  reason: string;
+  /** Rejected by the sender. */
+  withdrawn: boolean;
   submittedBy: string | null;
   decidedBy: string | null;
   journalId: string | null;
@@ -102,9 +106,13 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
   const { t, money, pick, localDate } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
-  const [ask, setAsk] = useState<'approve' | 'reject' | null>(null);
+  const [ask, setAsk] = useState<'approve' | 'reject' | 'withdraw' | null>(null);
+  const [reason, setReason] = useState('');
   const run = useAction({ refresh: useMoneyKeys(), onDone: () => setAsk(null) });
-  const decides = can('expenses.approve') && e.state === 'submitted';
+  const waits = e.state === 'submitted';
+  const approves = waits && can('expenses.approve') && (!e.mine || alone);
+  const rejects = waits && can('expenses.approve') && !e.mine;
+  const decide = (approve: boolean) => run.run({ path: at(`expenses/${e.id}/decide`), body: { approve, reason: reason.trim(), version: e.version } });
   return (
     <Row
       title={e.description}
@@ -113,8 +121,13 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
           <span className="block">{[localDate(e.date), pick({ id: e.accountId, en: e.accountEn }), e.supplier, e.reference].filter(Boolean).join(', ')}</span>
           <span className="block">
             {t(e.paidFrom === '1010' ? 'fin.paid_bank' : 'fin.paid_later')}, {t('fin.sent_by', { name: e.submittedBy ?? '' })}
-            {e.decidedBy && `, ${t(e.state === 'approved' ? 'fin.approved_by' : 'fin.rejected_by', { name: e.decidedBy })}`}
+            {e.decidedBy && !e.withdrawn && `, ${t(e.state === 'approved' ? 'fin.approved_by' : 'fin.rejected_by', { name: e.decidedBy })}`}
           </span>
+          {e.reason && (
+            <span className="block">
+              {t('common.reason')}: {e.reason}
+            </span>
+          )}
           {e.journalId && <span className="block">{t('fin.in_ledger')}</span>}
         </>
       }
@@ -127,33 +140,51 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
               {t('fin.state.approved')}
             </Badge>
           )}
-          {e.state === 'rejected' && <Badge icon={XCircle}>{t('fin.state.rejected')}</Badge>}
-          {e.state === 'submitted' && (!decides || (e.mine && !alone)) && (
+          {e.state === 'rejected' && <Badge icon={XCircle}>{t(e.withdrawn ? 'fin.state.withdrawn' : 'fin.state.rejected')}</Badge>}
+          {waits && !approves && (
             <Badge tone="attention" icon={Hourglass}>
               {t('pos.waits_other')}
             </Badge>
           )}
-          {decides && (
-            <>
-              <Button variant="outline" onClick={() => setAsk('reject')}>
-                {t('fin.reject')}
-              </Button>
-              {(!e.mine || alone) && <Button onClick={() => setAsk('approve')}>{t('fin.approve')}</Button>}
-            </>
+          {waits && e.mine && (
+            <Button variant="outline" onClick={() => setAsk('withdraw')}>
+              {t('fin.withdraw')}
+            </Button>
           )}
+          {rejects && (
+            <Button variant="outline" onClick={() => setAsk('reject')}>
+              {t('fin.reject')}
+            </Button>
+          )}
+          {approves && <Button onClick={() => setAsk('approve')}>{t('fin.approve')}</Button>}
         </>
       }
     >
       <Confirm
-        open={ask !== null}
+        open={ask === 'approve' || ask === 'withdraw'}
         onOpenChange={(o) => !o && setAsk(null)}
-        destructive={ask === 'reject'}
-        title={t(ask === 'reject' ? 'fin.reject_title' : 'fin.approve_title', { amount: money(e.amount) })}
-        body={t(ask === 'reject' ? 'fin.reject_body' : 'fin.approve_body')}
-        action={t(ask === 'reject' ? 'fin.reject' : 'fin.approve')}
+        destructive={ask === 'withdraw'}
+        title={t(ask === 'withdraw' ? 'fin.withdraw_title' : 'fin.approve_title', { amount: money(e.amount) })}
+        body={t(ask === 'withdraw' ? 'fin.reject_body' : 'fin.approve_body')}
+        action={t(ask === 'withdraw' ? 'fin.withdraw' : 'fin.approve')}
         busy={run.busy}
-        onConfirm={() => run.run({ path: at(`expenses/${e.id}/decide`), body: { approve: ask === 'approve', version: e.version } })}
+        onConfirm={() => decide(ask === 'approve')}
       />
+      {ask === 'reject' && (
+        <FormSheet
+          title={t('fin.reject_title', { amount: money(e.amount) })}
+          description={e.description}
+          action={t('fin.reject')}
+          busy={run.busy}
+          disabled={!reason.trim()}
+          onClose={() => setAsk(null)}
+          onSave={() => decide(false)}
+        >
+          <Field label={t('common.reason')} hint={t('fin.reject_reason_hint')}>
+            <Textarea maxLength={300} value={reason} onChange={(x) => setReason(x.target.value)} />
+          </Field>
+        </FormSheet>
+      )}
     </Row>
   );
 }

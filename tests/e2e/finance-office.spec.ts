@@ -136,6 +136,46 @@ test('TBL-079: an expense waits for a different person and posts once', async ({
   await finance.context().close();
 });
 
+test('TBL-079: finance starts at what needs attention, and the sender reads why an expense was rejected', async ({ browser }) => {
+  const what = `Parkir ${Date.now()}`;
+  const send = async (text: string) => {
+    await stock.getByRole('button', { name: 'Add an expense' }).click();
+    await stock.getByLabel('Category').selectOption({ index: 1 });
+    await stock.getByLabel('What it was for').fill(text);
+    await stock.getByLabel('Amount').fill('20000');
+    await stock.getByRole('button', { name: 'Send for approval' }).click();
+    await expect(stock.getByRole('listitem').filter({ hasText: text })).toContainText('Waiting for another person');
+  };
+  const stock = await (await browser.newContext(as('stock'))).newPage();
+  await stock.goto('/team/expenses');
+  await send(what);
+  await send(`Salah ${what}`);
+  const wrong = stock.getByRole('listitem').filter({ hasText: `Salah ${what}` });
+  await wrong.getByRole('button', { name: 'Withdraw' }).click();
+  await stock.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click();
+  await expect(wrong).toContainText('Withdrawn');
+  await checkPage(stock);
+
+  const finance = await (await browser.newContext({ ...as('finance'), viewport: { width: 390, height: 844 } })).newPage();
+  await finance.goto('/team');
+  await expect(finance.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
+  const bar = finance.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
+  expect(await bar.evaluateAll((all) => all.map((a) => a.getAttribute('href')))).toEqual(['/team/overview', '/team/expenses', '/team/settlements', '/team/ledger']);
+  await finance.getByRole('link', { name: /to approve/ }).click();
+  const row = finance.getByRole('listitem').filter({ hasText: what }).filter({ hasNotText: 'Salah' });
+  await row.getByRole('button', { name: 'Reject' }).click();
+  const sheet = finance.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  await sheet.getByLabel('Reason').fill('Nota tidak terbaca');
+  await checkPage(finance);
+  await sheet.getByRole('button', { name: 'Reject' }).click();
+  await expect(row).toContainText('Rejected');
+  await stock.reload();
+  await expect(stock.getByRole('listitem').filter({ hasText: 'Nota tidak terbaca' })).toContainText(what);
+  await finance.context().close();
+  await stock.context().close();
+});
+
 test.describe('prepaid value', () => {
   test.use(as('manager'));
 

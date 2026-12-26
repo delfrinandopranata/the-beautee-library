@@ -22,7 +22,7 @@ export function expenseRoutes(app: App): void {
       if (q.from > q.to) throw invalid('date_order');
       const [expenses, accounts, sums] = await ctx.db.many([
         sql`SELECT x.id, x.date, x.account, a.name_id AS accountId, a.name_en AS accountEn, x.supplier, x.description, x.amount, x.paid_from AS paidFrom, x.invoice_reference AS reference, x.state, x.version,
-              x.created_by = ${ctx.actor.id} AS mine, x.alone, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId
+              x.created_by = ${ctx.actor.id} AS mine, x.alone, x.reason, x.state = 'rejected' AND x.decided_by = x.created_by AS withdrawn, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId
             FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON x.created_by = 'staff:' || u.id LEFT JOIN users d ON x.decided_by = 'staff:' || d.id
               LEFT JOIN journals j ON j.source_type = 'expense' AND j.source_id = x.id
             WHERE x.branch_id = ${params.branchId} AND (x.state = 'submitted' OR x.date BETWEEN ${q.from} AND ${q.to}) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ${q.shown + 1}`,
@@ -30,8 +30,8 @@ export function expenseRoutes(app: App): void {
         sql`SELECT COALESCE(SUM(amount), 0) AS spent FROM expenses WHERE branch_id = ${params.branchId} AND state = 'approved' AND date BETWEEN ${q.from} AND ${q.to}`,
       ]);
       const { date } = await outlet(ctx, params.branchId);
-      const list = cut(expenses as { mine: number; alone: number; state: string }[], q.shown);
-      const rows = list.rows.map((e) => ({ ...e, mine: e.mine === 1, alone: e.alone === 1 }));
+      const list = cut(expenses as { mine: number; alone: number; withdrawn: number; state: string }[], q.shown);
+      const rows = list.rows.map((e) => ({ ...e, mine: e.mine === 1, alone: e.alone === 1, withdrawn: e.withdrawn === 1 }));
       const waits = rows.some((e) => e.mine && e.state === 'submitted') && can(ctx, 'expenses.approve', params.branchId);
       return {
         today: date,
@@ -98,12 +98,13 @@ export function expenseRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/expenses/:id/decide',
     tag: 'expenses',
-    summary: 'Another person approves an expense, which posts it once, or rejects it',
+    summary: 'Another person approves an expense, which posts it once, or rejects it with a reason. The sender may withdraw it',
     access: 'staff',
     params: itemParams,
-    body: () => obj({ approve: z.boolean(), version }),
+    body: () => obj({ approve: z.boolean(), reason: text(300).default(''), version }),
     handler: async (ctx, { params, body }) => {
-      const actor = need(ctx, 'expenses.approve', params.branchId);
+      const actor = ctx.actor;
+      needAny(ctx, ['expenses.submit', 'expenses.approve'], params.branchId);
       const x = await ctx.db.one<{
         date: string;
         account: string;
@@ -116,6 +117,9 @@ export function expenseRoutes(app: App): void {
         description: string;
       }>(sql`SELECT * FROM expenses WHERE id = ${params.id} AND branch_id = ${params.branchId}`);
       if (!x) throw notFound();
+      const withdraws = !body.approve && x.created_by === actor.id;
+      if (!withdraws) need(ctx, 'expenses.approve', params.branchId);
+      if (!withdraws && !body.approve && !body.reason) throw conflict('reason_required');
       if (x.state !== 'submitted') throw conflict('already_decided');
       const by = await approval(ctx, 'expenses.approve', params.branchId, body.approve ? x.created_by : null);
       return {
@@ -126,7 +130,7 @@ export function expenseRoutes(app: App): void {
           ...(body.approve
             ? [stockGuard(params.branchId, { reference: x.invoice_reference, supplier: x.supplier, amount: x.amount, date: x.date }), periodGuard(params.branchId, x.date)]
             : []),
-          sql`UPDATE expenses SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.id}, alone = ${by.alone}, version = version + 1 WHERE id = ${params.id}`,
+          sql`UPDATE expenses SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.id}, alone = ${by.alone}, reason = ${body.approve ? '' : body.reason}, version = version + 1 WHERE id = ${params.id}`,
           ...(body.approve
             ? journalWrites(ctx, {
                 branchId: params.branchId,
@@ -140,7 +144,12 @@ export function expenseRoutes(app: App): void {
               })
             : []),
         ],
-        audit: { action: body.approve ? 'expense.approve' : 'expense.reject', target: params.id, branchId: params.branchId, detail: { amount: x.amount, ...by.detail } },
+        audit: {
+          action: body.approve ? 'expense.approve' : withdraws ? 'expense.withdraw' : 'expense.reject',
+          target: params.id,
+          branchId: params.branchId,
+          detail: { amount: x.amount, ...by.detail },
+        },
       };
     },
   });

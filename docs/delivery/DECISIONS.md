@@ -130,3 +130,8 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | A product that runs low | It can be ordered from the shelf, all low products at once, or from its own page. A line of the order says what is left | Only from Purchases, without what is left | None | TBL-073, TBL-074 |
 | What is already ordered | It counts for the reorder level from the moment the order is written, also before approval, and the shelf shows it | Low products stayed on the list to order until they arrived, so they could be ordered twice | An order that never comes has to be finished by hand before the product is suggested again | TBL-073, TBL-074 |
 | A product with nothing left | It says so, also when nobody set a reorder level | Only a zero | None | TBL-074 |
+| The bar at the bottom for whoever keeps the books | Overview, Expenses, Settlements and Ledger. They start on the overview, which says what waits | Till first, where the finance role can sell nothing | None | TBL-013, TBL-069 |
+| What waits for finance | Expenses to approve and payments on a statement that match nothing are listed under Needs attention. Nobody is reminded of their own expense, unless there is no one else who could approve it | Only found by opening each page | None | TBL-079, TBL-086 |
+| Rejecting an expense | It needs a reason, which the sender can read | A rejection without a word | Older rejections have no reason | TBL-079 |
+| An expense sent by mistake | The sender withdraws it while it waits, without a reason | Only someone who approves expenses could reject it | None | TBL-079 |
+| The provider of a statement | Filled in from the newest statement of the same way to pay | Typed again each time | None | TBL-069 |
