@@ -42,7 +42,9 @@ test('reception passes the request on, and its link opens the review form withou
   const name = `Gita Titip ${Date.now()}`;
   const v = await finished(who, name);
   const desk = await person('desk');
-  await later(async () => (await desk.get(`${outlet()}/handoffs`)).items.some((n: { kind: string; visitId: string }) => n.kind === 'visit_feedback' && n.visitId === v.id));
+  await later(async () =>
+    (await desk.get(`${outlet()}/handoffs?shown=500`)).items.some((n: { kind: string; visitId: string }) => n.kind === 'visit_feedback' && n.visitId === v.id),
+  );
   const office = await browser.newContext({ storageState: `${AUTH}/desk.json`, viewport: { width: 1280, height: 860 } });
   await office.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
   const reception = await office.newPage();
@@ -51,6 +53,14 @@ test('reception passes the request on, and its link opens the review form withou
     .getByRole('listitem')
     .filter({ hasText: name })
     .filter({ hasText: /Ask how .+ was/ });
+  // These requests come after every message about a visit still to come, and the other tests leave many of those.
+  const more = reception.getByRole('button', { name: 'Show more' });
+  await expect(row.or(more).first()).toBeVisible();
+  while (!(await row.isVisible())) {
+    const before = await reception.getByRole('listitem').count();
+    await more.click();
+    await expect.poll(() => reception.getByRole('listitem').count()).toBeGreaterThan(before);
+  }
   await row.getByRole('button', { name: 'Prepare the message' }).click();
   const text = await reception
     .getByRole('dialog', { name: `Message for ${name}` })
