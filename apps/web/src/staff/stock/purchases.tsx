@@ -2,16 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, Note, PartFailed, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
+import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, PartFailed, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { More } from '../more.tsx';
 import { longer, useShown } from '../shown.ts';
+import { LowNote } from './low-note.tsx';
 import { OrderForm } from './order-form.tsx';
 import { OrderBadge, type OrderState, type Supplier } from './order-parts.tsx';
-import { LinkRow, List, type Product, Row, Section, useToday } from './parts.tsx';
+import { LinkRow, List, Row, Section, useToday } from './parts.tsx';
 import { productsQuery } from './products.tsx';
 
 interface OrderRow {
@@ -30,16 +31,15 @@ export default function Purchases() {
   const branch = useBranch();
   const [params, setParams] = useSearchParams();
   const view = params.get('view') === 'suppliers' ? 'suppliers' : 'orders';
-  const [form, setForm] = useState<Product[] | null>(null);
+  const [form, setForm] = useState(false);
   const go = useNavigate();
   const stock = useQuery(productsQuery(branch.id));
-  const low = stock.data?.products.filter((p) => p.low) ?? [];
   return (
     <>
       <PageHeader
         title={t('stock.purchases')}
         description={t('stock.purchases_hint')}
-        actions={view === 'orders' && <Button onClick={() => setForm([])}>{t('stock.new_order')}</Button>}
+        actions={view === 'orders' && <Button onClick={() => setForm(true)}>{t('stock.new_order')}</Button>}
       />
       <Tabs
         label={t('stock.purchases')}
@@ -52,30 +52,14 @@ export default function Purchases() {
       >
         <TabPanel value="orders">
           <PartFailed className="mb-6" query={stock} part={t('pos.products')} />
-          {low.length > 0 && (
-            <Note
-              tone="attention"
-              className="mb-6"
-              title={t('stock.low_now', { n: low.length })}
-              action={
-                <Button variant="outline" onClick={() => setForm(low)}>
-                  {t('stock.order_low')}
-                </Button>
-              }
-            >
-              {low
-                .slice(0, 5)
-                .map((p) => p.name)
-                .join(', ')}
-            </Note>
-          )}
+          <LowNote products={stock.data?.products ?? []} />
           <Orders />
         </TabPanel>
         <TabPanel value="suppliers">
           <Suppliers />
         </TabPanel>
       </Tabs>
-      {form && <OrderForm start={form} onClose={() => setForm(null)} onSaved={(id) => go(`/team/purchases/${id}`)} />}
+      {form && <OrderForm onClose={() => setForm(false)} onSaved={(id) => go(`/team/purchases/${id}`)} />}
     </>
   );
 }

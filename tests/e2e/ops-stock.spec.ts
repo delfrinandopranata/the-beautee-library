@@ -77,6 +77,59 @@ test('a product is added, ordered, approved by someone else and received in part
   await boss.close();
 });
 
+test('the keeper starts at the shelf and orders what is used up, once', async ({ browser }) => {
+  await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Rak Kosong', contact: '', terms: '' });
+  const id = await newProduct('Masker habis', 'E2E-LOW', 0);
+  await (await api('stock')).put(`${outlet()}/stock/products/${id}/reorder`, { qty: 1000 });
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/team');
+  await expect(page.getByRole('heading', { name: 'Products & stock', level: 1 })).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
+  expect(await bar.evaluateAll((all) => all.map((a) => a.getAttribute('href')))).toEqual(['/team/stock', '/team/purchases', '/team/transfers', '/team/counts']);
+  const row = page.getByRole('list', { name: 'All products' }).getByRole('link', { name: /Masker habis/ });
+  await expect(row).toContainText('None left');
+  await checkPage(page);
+  // Everything that is low goes on one order, with what is left of it beside the question how much.
+  await page.getByRole('button', { name: 'Order what is low' }).click();
+  const order = page.getByRole('dialog', { name: 'New order' });
+  await expect(order.getByRole('listitem').filter({ hasText: 'Masker habis' })).toContainText('0 ml ready to use in this outlet');
+  await checkPage(page);
+  await page.keyboard.press('Escape');
+
+  await row.click();
+  await page.getByRole('button', { name: 'Order this product' }).click();
+  await order.getByLabel('Supplier').selectOption({ label: 'Toko Rak Kosong' });
+  await order.getByLabel(/Quantity: full packs/).fill('2');
+  await order.getByLabel('Cost for this quantity').fill('300000');
+  await order.getByRole('button', { name: 'Save order' }).click();
+  await expect(page.getByText('This order is waiting for another manager or the owner')).toBeVisible();
+  await page.goto(`/team/stock/${id}`);
+  await expect(page.getByText('On order', { exact: true })).toBeVisible();
+  await checkPage(page);
+  // It is still used up, but no longer among what has to be ordered.
+  await page.goto('/team/stock');
+  await expect(row).toContainText(/2[.,]000 ml ordered/);
+  await expect(row).toContainText('None left');
+  await expect(
+    page
+      .getByText(/running low$/)
+      .locator('..')
+      .filter({ hasText: 'Masker habis' }),
+  ).toHaveCount(0);
+  await context.close();
+});
+
+test('the bar at the bottom of the finance role holds the pages about money', async ({ browser }) => {
+  const context = await browser.newContext({ ...as('finance'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/team');
+  const bar = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
+  await expect(bar.first()).toBeVisible();
+  expect(await bar.evaluateAll((all) => all.map((a) => a.getAttribute('href')))).not.toContain('/team/time');
+  await context.close();
+});
+
 test('a counted difference changes the stock only after someone else accepts it', async ({ browser }) => {
   const id = await newProduct('Toner hitung', 'E2E-CNT', 1000);
   const keeper = await browser.newContext(as('stock'));

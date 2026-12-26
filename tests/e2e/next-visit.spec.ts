@@ -105,7 +105,7 @@ test('the day sheet ticks who has arrived and who has paid (TBL-094)', async ({ 
   await checkPage(page);
 });
 
-test('a practitioner clocks in from their day and finds the next visit from an empty one (TBL-051, TBL-074)', async ({ browser }) => {
+test('a practitioner clocks in from their day and finds the next visit from an empty one (TBL-051, TBL-077)', async ({ browser }) => {
   const mine = await colleague('Oki Masuk');
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();

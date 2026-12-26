@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Ban, CalendarClock, TriangleAlert, Truck } from 'lucide-react';
+import { Ban, CalendarClock, PackageOpen, ShoppingBasket, TriangleAlert, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -7,6 +7,7 @@ import { Badge, Button, Choices, Empty, Field, Input, Loaded } from '@/component
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { LowNote } from './low-note.tsx';
 import { type AttentionLot, exact, LinkRow, List, matches, type Product, type ProductList, Section, useAmount } from './parts.tsx';
 import { ProductForm } from './product-form.tsx';
 
@@ -45,6 +46,7 @@ export default function Products() {
 function Shelf({ data }: { data: ProductList }) {
   const { t } = useI18n();
   const go = useNavigate();
+  const { can } = useSession();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('active');
   const [all, setAll] = useState(false);
@@ -54,6 +56,7 @@ function Shelf({ data }: { data: ProductList }) {
   if (data.products.length === 0) return <Empty title={t('stock.empty')}>{t('stock.empty_hint')}</Empty>;
   return (
     <>
+      {can('stock.manage') && <LowNote products={data.products} />}
       {data.attention.length > 0 && <Attention lots={data.attention} today={data.today} />}
       <Section title={t('stock.all_products')}>
         <div className="mb-4 grid gap-4">
@@ -121,10 +124,17 @@ function ProductRow({ p }: { p: Product }) {
             </Badge>
           )}
           {p.arriving > 0 && <Badge icon={Truck}>{t('stock.arriving', { amount: amount(p.arriving, p.baseUnit) })}</Badge>}
-          {p.low && (
-            <Badge tone="attention" icon={TriangleAlert}>
-              {t('stock.low')}
+          {p.ordered > 0 && <Badge icon={ShoppingBasket}>{t('stock.already_ordered', { amount: amount(p.ordered, p.baseUnit) })}</Badge>}
+          {p.status === 'active' && p.usable + p.held === 0 ? (
+            <Badge tone="attention" icon={PackageOpen}>
+              {t('stock.none_left')}
             </Badge>
+          ) : (
+            p.low && (
+              <Badge tone="attention" icon={TriangleAlert}>
+                {t('stock.low')}
+              </Badge>
+            )
           )}
           <span className="tabular font-bold">{amount(p.usable, p.baseUnit)}</span>
         </>

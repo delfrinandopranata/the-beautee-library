@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Ban, CalendarClock } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
 import { Badge, Button, Choices, Empty, Facts, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
@@ -9,6 +9,7 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { OrderForm } from './order-form.tsx';
 import { AmountInput, BackLink, List, type Product, Row, Section, useAmount, useToday } from './parts.tsx';
 import { ProductForm } from './product-form.tsx';
 
@@ -33,14 +34,16 @@ interface Move {
   actor: string | null;
 }
 interface Detail {
-  product: Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'lotTracked' | 'status' | 'version' | 'reorderAt'> & { used: boolean };
+  product: Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'lotTracked' | 'status' | 'version' | 'reorderAt' | 'ordered'> & {
+    used: boolean;
+  };
   lots: Lot[];
   moves: Move[];
   showsCost: boolean;
   elsewhere: { name: string; qty: number }[];
   next: string | null;
 }
-type Open = { sheet: 'edit' | 'opening' | 'reorder' } | { sheet: 'remove' | 'state'; lot: Lot } | null;
+type Open = { sheet: 'edit' | 'opening' | 'reorder' | 'order' } | { sheet: 'remove' | 'state'; lot: Lot } | null;
 
 export default function ProductPage() {
   const { productId = '' } = useParams();
@@ -58,6 +61,7 @@ function View({ d, title }: { d: Detail; title: string }) {
   const { t, money, localDate } = useI18n();
   const { amount, packs } = useAmount();
   const { can } = useSession();
+  const go = useNavigate();
   const [open, setOpen] = useState<Open>(null);
   const p = d.product;
   const manage = can('stock.manage');
@@ -73,9 +77,12 @@ function View({ d, title }: { d: Detail; title: string }) {
         description={t('stock.on_shelf', { amount: packs(total, p.baseUnit, p.packSize) })}
         actions={
           manage && (
-            <Button variant="outline" onClick={() => setOpen({ sheet: 'edit' })}>
-              {t('stock.edit_product')}
-            </Button>
+            <>
+              {p.status === 'active' && <Button onClick={() => setOpen({ sheet: 'order' })}>{t('stock.order_this')}</Button>}
+              <Button variant="outline" onClick={() => setOpen({ sheet: 'edit' })}>
+                {t('stock.edit_product')}
+              </Button>
+            </>
           )
         }
       />
@@ -158,6 +165,7 @@ function View({ d, title }: { d: Detail; title: string }) {
                 { key: 'sku', label: t('stock.sku'), value: p.sku },
                 ...(p.barcode ? [{ key: 'barcode', label: t('stock.barcode'), value: p.barcode }] : []),
                 { key: 'reorder', label: t('stock.reorder_at'), value: p.reorderAt === null ? t('stock.not_watched') : packs(p.reorderAt, p.baseUnit, p.packSize) },
+                ...(p.ordered > 0 ? [{ key: 'ordered', label: t('stock.on_order'), value: packs(p.ordered, p.baseUnit, p.packSize) }] : []),
                 ...d.elsewhere.map((e) => ({ key: e.name, label: e.name, value: amount(e.qty, p.baseUnit) })),
               ]}
             />
@@ -169,6 +177,7 @@ function View({ d, title }: { d: Detail; title: string }) {
           </Section>
         </aside>
       </div>
+      {open?.sheet === 'order' && <OrderForm start={[p]} onClose={close} onSaved={(id) => go(`/team/purchases/${id}`)} />}
       {open?.sheet === 'edit' && <ProductForm product={p} onClose={close} />}
       {open?.sheet === 'reorder' && <Reorder p={p} onClose={close} />}
       {open?.sheet === 'opening' && <Opening p={p} onClose={close} />}
