@@ -9,6 +9,7 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { useRange } from '../range.ts';
 import { List, NumberInput, Row, Section, useToday } from '../stock/parts.tsx';
 import { type Affected, AffectedVisits, monday, useHours } from './parts.tsx';
 import { type ClockEntry, type ClockKind, CorrectionForm, DecisionBadge, EntryText, type LeaveKind, type LeaveState } from './time-parts.tsx';
@@ -58,16 +59,19 @@ export default function AttendancePage() {
   const { hours } = useHours();
   const branch = useBranch();
   const today = useToday();
-  const [from, setFrom] = useState(() => addDays(monday(today), -7));
-  const [to, setTo] = useState(() => addDays(monday(today), -1));
+  // Last week, since that is the one to approve.
+  const [{ from, to }, setRange] = useRange(addDays(monday(today), -1), (end) => monday(end));
+  const change = (next: { from?: string; to?: string }) => {
+    const r = { from: next.from ?? from, to: next.to ?? to };
+    // A cleared field keeps the date it had.
+    if (r.from && r.to) setRange(r.from > r.to ? { from: r.from, to: r.from } : r);
+  };
   const [person, setPerson] = useState<string | null>(null);
   const [leave, setLeave] = useState<LeaveRequest | null>(null);
   const [affected, setAffected] = useState<Affected[]>([]);
-  const valid = Boolean(from && to) && from <= to;
   const query = useQuery({
     queryKey: ['attendance', branch.id, from, to],
     queryFn: () => get<Attendance>(`/v1/branches/${branch.id}/attendance?from=${from}&to=${to}`),
-    enabled: valid,
     // The dates stand among the results, so those stay while other dates load, but not those of another outlet.
     placeholderData: (d, before) => (before?.queryKey[1] === branch.id ? d : undefined),
   });
@@ -82,6 +86,12 @@ export default function AttendancePage() {
           const asked = d.leave.filter((l) => l.state === 'requested');
           const coming = d.leave.filter((l) => l.state === 'approved');
           const open = d.people.find((p) => p.id === person);
+          const approved = (p: Sheets) => p.approved.some((a) => a.dateFrom <= from && a.dateTo >= to);
+          const toCheck = (p: Sheets) => p.days.length > 0 && !approved(p);
+          // Who still has to be checked comes first, then who is done, then who did not work.
+          const rank = (p: Sheets) => (toCheck(p) ? 0 : p.days.length > 0 || approved(p) ? 1 : 2);
+          const people = [...d.people].sort((a, b) => rank(a) - rank(b));
+          const left = people.filter(toCheck).length;
           const span = (l: LeaveRequest) => (l.dateFrom === l.dateTo ? localDate(l.dateFrom) : t('people.week_range', { from: localDate(l.dateFrom), to: localDate(l.dateTo) }));
           return (
             <>
@@ -135,10 +145,10 @@ export default function AttendancePage() {
               <Section title={t('people.timesheets')} hint={t('people.timesheets_hint')}>
                 <div className="mb-4 flex flex-wrap items-end gap-4">
                   <Field label={t('people.from')}>
-                    <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+                    <Input type="date" value={from} onChange={(e) => change({ from: e.target.value })} />
                   </Field>
                   <Field label={t('people.to')}>
-                    <Input type="date" value={to} min={from} max={addDays(from || today, 31)} onChange={(e) => setTo(e.target.value)} />
+                    <Input type="date" value={to} min={from} max={addDays(from, 31)} onChange={(e) => change({ to: e.target.value })} />
                   </Field>
                   <Button variant="outline" asChild>
                     <a href={`/v1/branches/${branch.id}/timesheets/export?from=${from}&to=${to}`} download>
@@ -159,41 +169,44 @@ export default function AttendancePage() {
                       {t('people.empty_hint')}
                     </Empty>
                   ) : (
-                    <List label={t('people.timesheets')}>
-                      {d.people.map((p) => {
-                        const done = p.approved.some((a) => a.dateFrom <= from && a.dateTo >= to);
-                        return (
-                          <li key={p.id}>
-                            <button
-                              type="button"
-                              disabled={query.isPlaceholderData}
-                              onClick={() => setPerson(p.id)}
-                              className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-secondary"
-                            >
-                              <span className="min-w-0 flex-1 basis-44">
-                                <span className="block font-bold">{p.name}</span>
-                                <span className="block text-sm text-muted-foreground">
-                                  {p.days.length === 0 ? t('people.no_hours') : t('people.hours_line', { hours: hours(p.worked), days: p.days.length })}
-                                  {p.overtime > 0 && ` ${t('people.overtime_line', { hours: hours(p.overtime) })}`}
+                    <>
+                      {rank(people[0] as Sheets) < 2 && <p className="mb-3 font-bold">{left > 0 ? t('people.sheets_left', { n: left }) : t('people.sheets_done')}</p>}
+                      <List label={t('people.timesheets')}>
+                        {people.map((p) => {
+                          const done = approved(p);
+                          return (
+                            <li key={p.id}>
+                              <button
+                                type="button"
+                                disabled={query.isPlaceholderData}
+                                onClick={() => setPerson(p.id)}
+                                className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-secondary"
+                              >
+                                <span className="min-w-0 flex-1 basis-44">
+                                  <span className="block font-bold">{p.name}</span>
+                                  <span className="block text-sm text-muted-foreground">
+                                    {p.days.length === 0 ? t('people.no_hours') : t('people.hours_line', { hours: hours(p.worked), days: p.days.length })}
+                                    {p.overtime > 0 && ` ${t('people.overtime_line', { hours: hours(p.overtime) })}`}
+                                  </span>
                                 </span>
-                              </span>
-                              <span className="flex flex-wrap gap-2">
-                                {p.open && (
-                                  <Badge tone="attention" icon={TriangleAlert}>
-                                    {t('people.no_clock_out')}
-                                  </Badge>
-                                )}
-                                {done && (
-                                  <Badge tone="success" icon={CircleCheck}>
-                                    {t('people.approved')}
-                                  </Badge>
-                                )}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </List>
+                                <span className="flex flex-wrap gap-2">
+                                  {p.open && (
+                                    <Badge tone="attention" icon={TriangleAlert}>
+                                      {t('people.no_clock_out')}
+                                    </Badge>
+                                  )}
+                                  {done && (
+                                    <Badge tone="success" icon={CircleCheck}>
+                                      {t('people.approved')}
+                                    </Badge>
+                                  )}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </List>
+                    </>
                   )}
                 </div>
               </Section>

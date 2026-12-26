@@ -15,7 +15,6 @@ test.describe('the owner', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Change history' })).toBeVisible();
     const row = page.getByRole('listitem').filter({ hasText: v.code });
     await expect(row.first()).toContainText('Nadia Putri');
-    await expect(row.first()).toContainText(/Support reference req_/);
     await checkPage(page);
     // The history names the visit, never the client or their number.
     await expect(page.getByText('Laras Riwayat')).toHaveCount(0);
@@ -31,6 +30,7 @@ test.describe('the owner', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Ayu Lestari' })).toHaveCount(0);
     await row.first().getByRole('button', { name: 'Everything about this' }).click();
     await expect(page.getByText('Only changes to one thing are shown.')).toBeVisible();
+    await expect(row.first()).toContainText(/Support reference req_/);
     await page.getByRole('button', { name: 'Show everything' }).click();
     await row
       .first()
