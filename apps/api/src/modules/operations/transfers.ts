@@ -198,7 +198,7 @@ export function transferRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'stock.manage', params.branchId);
       const lots = await ctx.db.all(sql`
-        SELECT l.id AS lotId, l.code, l.expires_on AS expiresOn, p.id AS productId, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize
+        SELECT l.id AS lotId, l.code, l.expires_on AS expiresOn, p.id AS productId, p.name, p.sku, p.barcode, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize
         FROM stock_levels s JOIN lots l ON l.id = s.lot_id JOIN products p ON p.id = s.product_id
         WHERE s.branch_id = ${params.branchId} AND (s.qty > 0 OR (p.status = 'active' AND EXISTS (
           SELECT 1 FROM stock_moves m WHERE m.branch_id = s.branch_id AND m.product_id = s.product_id AND m.at > ${ctx.now - 30 * 86_400} AND m.lot_id = s.lot_id)))
@@ -245,17 +245,21 @@ export function transferRoutes(app: App): void {
       obj({
         reason: text(300).default(''),
         lines: z
-          .array(obj({ lotId: id, counted: z.number().int().min(0).max(10_000_000) }))
+          // When this lot was counted. Someone may walk along the shelves for hours before handing in.
+          .array(obj({ lotId: id, counted: z.number().int().min(0).max(10_000_000), at: z.number().int().min(0).optional() }))
           .min(1)
           .max(600),
       }),
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'stock.manage', params.branchId);
-      const wanted = JSON.stringify(body.lines.map((l) => l.lotId));
+      const wanted = JSON.stringify(body.lines.map((l) => ({ lotId: l.lotId, at: Math.max(ctx.now - 43_200, Math.min(ctx.now, l.at ?? ctx.now)) })));
       if (new Set(body.lines.map((l) => l.lotId)).size !== body.lines.length) throw invalid('lot_repeated');
+      // What the shelf held when each lot was counted. What was sold or used since then is no difference.
       const levels = await ctx.db.all<{ lot_id: string; product_id: string; qty: number; cost_per_1000: number | null }>(sql`
-        SELECT s.lot_id, s.product_id, s.qty, l.cost_per_1000 FROM stock_levels s JOIN lots l ON l.id = s.lot_id
-        WHERE s.branch_id = ${params.branchId} AND s.lot_id IN (SELECT value FROM json_each(${wanted}))`);
+        SELECT s.lot_id, s.product_id, l.cost_per_1000,
+          s.qty - COALESCE((SELECT SUM(m.qty) FROM stock_moves m
+            WHERE m.branch_id = s.branch_id AND m.product_id = s.product_id AND m.lot_id = s.lot_id AND m.kind <> 'count' AND m.at > j.value ->> 'at'), 0) AS qty
+        FROM json_each(${wanted}) j JOIN stock_levels s ON s.lot_id = j.value ->> 'lotId' AND s.branch_id = ${params.branchId} JOIN lots l ON l.id = s.lot_id`);
       const lines = body.lines.map((l): CountLine => {
         const s = levels.find((x) => x.lot_id === l.lotId);
         if (!s) throw notFound();

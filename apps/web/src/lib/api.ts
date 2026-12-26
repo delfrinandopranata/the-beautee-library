@@ -69,7 +69,7 @@ export interface SessionView {
   user:
     | null
     | { kind: 'client'; name: string; clientId: string }
-    | { kind: 'staff'; name: string; staffId: string | null; owner: boolean; roles: { role: string; branchId: string | null }[]; locked: boolean };
+    | { kind: 'staff'; id: string; name: string; staffId: string | null; owner: boolean; roles: { role: string; branchId: string | null }[]; locked: boolean };
   branches: SessionBranch[];
 }
 

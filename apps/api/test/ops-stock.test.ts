@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Ctx } from '../src/core/context.ts';
 import { Db } from '../src/core/db.ts';
 import { returnWrites, sellWrites } from '../src/modules/operations/stock.ts';
@@ -218,6 +218,27 @@ describe('transfers and counts', () => {
     expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).status).toBe(200);
     expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).body.code).toBe('already_decided');
     expect(await shelf(id)).toBe(80);
+  });
+  it('leaves out of the differences what moved between counting a lot and handing in', async () => {
+    const id = await product({ barcode: '8991234500017' });
+    const lot = await opening(id, 'D', 100);
+    const line = (await w.stock.get(at('count-sheet'))).body.lots.find((l: any) => l.lotId === lot);
+    expect(line).toMatchObject({ barcode: '8991234500017' });
+    // Counted at 100, then ten were spilled, and the count is handed in half an hour later.
+    const counted = Math.floor(Date.now() / 1000);
+    await w.stock.post(at(`lots/${lot}/remove`), { kind: 'waste', qty: 10, reason: 'Spilled' });
+    vi.setSystemTime((counted + 1800) * 1000);
+    expect((await w.stock.post(at('counts'), { lines: [{ lotId: lot, counted: 100, at: counted - 1 }] })).body.differences).toBe(0);
+    // Counted after the spill, ten too many are missing.
+    const c = (await w.stock.post(at('counts'), { lines: [{ lotId: lot, counted: 80, at: counted + 1740 }] })).body;
+    expect(c.differences).toBe(1);
+    expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).status).toBe(200);
+    expect(await shelf(id)).toBe(80);
+    // A correction of the records is no movement on the shelf: 80 were there all along.
+    expect((await w.stock.post(at('counts'), { lines: [{ lotId: lot, counted: 80, at: counted + 100 }] })).body.differences).toBe(0);
+    // A device whose clock runs ahead counts as now.
+    expect((await w.stock.post(at('counts'), { lines: [{ lotId: lot, counted: 80, at: counted + 90_000 }] })).body.differences).toBe(0);
+    vi.useRealTimers();
   });
 });
 

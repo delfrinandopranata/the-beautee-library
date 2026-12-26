@@ -91,12 +91,8 @@ function Orders() {
                 )}
               </>
             }
-            end={
-              <>
-                <OrderBadge state={o.state} />
-                <span className="tabular font-bold">{money(o.total)}</span>
-              </>
-            }
+            end={<OrderBadge state={o.state} />}
+            amount={money(o.total)}
           />
         );
         const open = orders.filter((o) => !done(o));

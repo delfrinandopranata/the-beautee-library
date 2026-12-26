@@ -76,15 +76,17 @@ export function List({ children, label, className }: { children: ReactNode; labe
   );
 }
 
-export function LinkRow({ to, title, detail, end }: { to: string; title: ReactNode; detail?: ReactNode; end?: ReactNode }) {
+/** `amount` stays at the right of every row, so a column of figures can be read at a glance. What else is at the end goes below the title on a phone. */
+export function LinkRow({ to, title, detail, end, amount }: { to: string; title: ReactNode; detail?: ReactNode; end?: ReactNode; amount?: ReactNode }) {
   return (
     <li>
       <Link to={to} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-secondary">
-        <span className="min-w-0 flex-1 basis-44">
+        <span className={cn('min-w-0 flex-1', amount ? 'basis-32' : 'basis-44')}>
           <span className="block font-bold">{title}</span>
           {detail && <span className="block text-sm text-muted-foreground">{detail}</span>}
         </span>
-        {end && <span className="flex flex-wrap items-center gap-2">{end}</span>}
+        {end && <span className={cn('flex flex-wrap items-center gap-2 empty:hidden', amount && 'order-last basis-full sm:order-none sm:basis-auto')}>{end}</span>}
+        {amount && <span className="tabular ml-auto text-right font-bold">{amount}</span>}
       </Link>
     </li>
   );

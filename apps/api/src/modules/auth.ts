@@ -99,7 +99,15 @@ export async function sessionView(ctx: Ctx) {
       .filter((b) => b.permissions.length > 0);
     return {
       ...base,
-      user: { kind: 'staff' as const, name: actor.name, staffId: actor.staffId, owner: actor.grants.some((g) => g.role === 'owner'), roles: actor.grants, locked: actor.locked },
+      user: {
+        kind: 'staff' as const,
+        id: actor.userId,
+        name: actor.name,
+        staffId: actor.staffId,
+        owner: actor.grants.some((g) => g.role === 'owner'),
+        roles: actor.grants,
+        locked: actor.locked,
+      },
       branches,
     };
   }
