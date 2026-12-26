@@ -142,3 +142,5 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | A client who joins the waiting list again | For the same services on overlapping dates their place is changed and they keep their turn. The desk is told that the client already waits | A second place, which brought two offers for one visit | A guest without an account is not recognised, because names and numbers are never matched | TBL-038 |
 | The way to the waiting list | It also stands under the free times, for someone whom none of them suits | Only on a day without any free time | None | TBL-038 |
 | After a signed-in client books or takes an offer | The visit opens in their account | The page of the private link, with a warning to keep it private | None | TBL-043 |
+| Several services on the waiting list | The guest waits for one time that fits all the services they chose, and changes them on the booking page | Only the first one was taken along, without a word | None | TBL-038 |
+| Order of the desk's messages | Offers first, then by the time of the visit. Asking how a visit was comes last | Past visits stood above those still to come | None | TBL-044, TBL-085 |

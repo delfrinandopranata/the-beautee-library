@@ -45,7 +45,7 @@ export function priceOf(s: Service, optionIds: readonly string[]) {
 }
 
 /** Variation groups that still need a choice before times can be searched. */
-export function missingGroups(s: Service, optionIds: readonly string[]): string[] {
+export function missingGroups(s: { options: readonly { id: string; groupKey: string | null; required: boolean }[] }, optionIds: readonly string[]): string[] {
   const groups = [...new Set(s.options.filter((o) => o.required && o.groupKey).map((o) => o.groupKey as string))];
   return groups.filter((g) => !s.options.some((o) => o.groupKey === g && optionIds.includes(o.id)));
 }

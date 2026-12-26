@@ -205,6 +205,23 @@ test('a guest joins the waiting list with permission (TBL-038)', async ({ page }
   await checkPage(page);
 });
 
+test('someone who chose several services waits for one time that fits them all (TBL-038)', async ({ page }) => {
+  const s = salon();
+  await page.goto(`/book?branch=kemang&pick=${s.service.brows}.&pick=${s.service.cut}.&date=${day(28)}&step=time`);
+  await page.getByRole('link', { name: 'Join the waiting list' }).click();
+  await expect(page.getByText('You wait for one time that fits all of these services.')).toBeVisible();
+  await expect(page.getByLabel('Service', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Name', { exact: true }).fill('Puspa Berdua');
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('The salon may contact me about free times').click();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Join the list' }).click();
+  await expect(page.getByRole('heading', { name: 'You are on the list' })).toBeVisible();
+  const { items } = await (await member('desk')).get(`${outlet()}/waitlist`);
+  const mine = items.filter((i: { client: string }) => i.client === 'Puspa Berdua').at(-1);
+  expect(mine.services.map((x: { en: string }) => x.en)).toEqual(['Brow shaping', 'Haircut']);
+});
+
 test('a signed-in client waits once per service, and a visit they book opens in their account (TBL-038, TBL-043)', async ({ page }) => {
   const s = salon();
   await page.setViewportSize({ width: 390, height: 844 });
