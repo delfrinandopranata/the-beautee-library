@@ -27,3 +27,12 @@ export function notice(ctx: Ctx, to: Recipient, n: { kind: string; key: string; 
     created_at: ctx.now,
   });
 }
+
+/**
+ * Tell the member of the team who asked for something how it was decided. `askedBy` is who asked, as the record
+ * keeps it ("staff:…"). Nobody is told of their own decision.
+ */
+export function answer(ctx: Ctx, askedBy: string | null, n: { kind: string; key: string; branchId: string; visitId?: string; params?: Record<string, SqlValue> }): Statement[] {
+  if (!askedBy?.startsWith('staff:') || askedBy === ctx.actor.id) return [];
+  return [notice(ctx, { audience: 'staff', userId: askedBy.slice('staff:'.length) }, { ...n, key: `answer:${n.key}` })];
+}

@@ -6,6 +6,7 @@ import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
+import { answer } from '../notices.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { costOf, type Move, moveWrites } from './stock.ts';
@@ -328,6 +329,7 @@ export function transferRoutes(app: App): void {
             : []),
           sql`UPDATE stock_counts SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.userId}, decided_at = ${ctx.now}, reason = trim(reason || char(10) || ${body.reason}) WHERE id = ${params.id}`,
           ...(body.approve ? [...moveWrites(ctx, moves), ...(await postMoves(ctx, params.branchId, { type: 'stock_count', id: params.id }, moves))] : []),
+          ...answer(ctx, `staff:${c.counted_by}`, { kind: body.approve ? 'count_approved' : 'count_rejected', key: `count:${params.id}`, branchId: params.branchId }),
         ],
         audit: { action: body.approve ? 'count.approve' : 'count.reject', target: params.id, branchId: params.branchId, detail: { differences: moves.length } },
       };

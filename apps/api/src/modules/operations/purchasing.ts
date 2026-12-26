@@ -5,6 +5,7 @@ import { type Guard, guard, insert, json, type Statement, sql } from '../../core
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, lazy, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { notExpensed } from '../finance/expenses.ts';
+import { answer } from '../notices.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { type Move, moveWrites } from './stock.ts';
@@ -238,6 +239,12 @@ export function purchaseRoutes(app: App): void {
         write: [
           guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id} AND state = 'draft' AND created_by = ${o.created_by}) = ${body.version}`),
           sql`UPDATE purchase_orders SET state = 'approved', approved_by = ${actor.userId}, approved_at = ${ctx.now}, version = version + 1 WHERE id = ${o.id}`,
+          ...answer(ctx, `staff:${o.created_by}`, {
+            kind: 'order_approved',
+            key: `order:${o.id}:approved`,
+            branchId: params.branchId,
+            params: { number: o.number, orderId: o.id },
+          }),
         ],
         audit: { action: 'order.approve', target: o.id, branchId: params.branchId, detail: { total: o.total } },
       };
@@ -261,6 +268,14 @@ export function purchaseRoutes(app: App): void {
         write: [
           guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id}) = ${body.version}`),
           sql`UPDATE purchase_orders SET state = ${state}, note = trim(note || char(10) || ${body.reason}), version = version + 1 WHERE id = ${o.id}`,
+          ...(state === 'cancelled'
+            ? answer(ctx, `staff:${o.created_by}`, {
+                kind: 'order_cancelled',
+                key: `order:${o.id}:cancelled`,
+                branchId: params.branchId,
+                params: { number: o.number, orderId: o.id },
+              })
+            : []),
         ],
         audit: { action: 'order.finish', target: o.id, branchId: params.branchId, detail: { state } },
       };

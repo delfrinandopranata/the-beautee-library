@@ -38,7 +38,7 @@ export function EndRequest({ sale: s }: { sale: IssuedSale }) {
           )}
           {can('pos.sell') && (
             <Button variant="outline" busy={run.busy} onClick={() => run.run({ path: at(`sales/${s.id}/void-request`), body: { version: s.version, reason: null } })}>
-              {t('pos.void_withdraw')}
+              {t(!asked.mine && can('refunds.approve') ? 'fin.reject' : 'pos.void_withdraw')}
             </Button>
           )}
         </span>

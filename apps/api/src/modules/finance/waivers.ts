@@ -3,6 +3,7 @@ import { need } from '../../core/context.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { type App, obj, required, write } from '../../core/router.ts';
+import { answer } from '../notices.ts';
 import { depositHeld, getVisit, heldGuard } from '../visits.ts';
 import { depositEvents } from './collect.ts';
 import { itemParams } from './common.ts';
@@ -25,7 +26,7 @@ export function waiverRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.override', params.branchId);
       const v = await getVisit(ctx, params.id, params.branchId);
-      const w = await ctx.db.one<{ fee: number; state: string }>(sql`SELECT fee, state FROM fee_waivers WHERE visit_id = ${v.id}`);
+      const w = await ctx.db.one<{ fee: number; state: string; requested_by: string }>(sql`SELECT fee, state, requested_by FROM fee_waivers WHERE visit_id = ${v.id}`);
       if (!w) throw notFound();
       if (w.state !== 'pending') throw conflict('already_decided');
       const free = body.decision === 'approve';
@@ -49,6 +50,7 @@ export function waiverRoutes(app: App): void {
             kind: free ? 'fee_waived' : 'fee_kept',
             detail: JSON.stringify({ fee: w.fee, note: body.reason }),
           }),
+          ...answer(ctx, w.requested_by, { kind: free ? 'fee_waived' : 'fee_kept', key: `waiver:${v.id}`, branchId: v.branch_id, visitId: v.id }),
         ],
         audit: { action: free ? 'visit.fee_waived' : 'visit.fee_kept', target: v.id, branchId: v.branch_id, detail: { fee: w.fee, withheld } },
       };

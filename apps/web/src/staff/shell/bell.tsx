@@ -11,6 +11,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { attentionQuery } from '../insight/attention-query.ts';
+import { placeOf } from './notice-places.ts';
 
 interface Inbox {
   items: Notice[];
@@ -57,8 +58,6 @@ function Notices() {
     close();
     navigate(path);
   };
-  const target = (n: Notice) =>
-    n.visitId ? (can('visits.read') ? `/team/calendar?visit=${n.visitId}` : can('care.read') || can('stages.work') ? `/team/care/${n.visitId}` : null) : null;
   return (
     <>
       <Button variant="ghost" size="icon" className="relative" aria-label={count ? t('desk.bell_count', { count: shown }) : t('desk.bell')} onClick={() => setOpen(true)}>
@@ -108,7 +107,7 @@ function Notices() {
               <ul>
                 {items.map((n) => {
                   const zone = n.timeZone ?? b.timeZone;
-                  const to = target(n);
+                  const to = placeOf(n, b.id, can);
                   const body = (
                     <>
                       <span className={cn('block', n.unread && 'font-bold')}>

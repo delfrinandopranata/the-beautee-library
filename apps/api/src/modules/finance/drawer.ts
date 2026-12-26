@@ -5,6 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
+import { answer } from '../notices.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone } from './two-people.ts';
@@ -238,9 +239,15 @@ export function drawerRoutes(app: App): void {
         : [
             sql`UPDATE drawers SET state = 'open', expected = NULL, counted = NULL, variance = NULL, counted_by = NULL, counted_at = NULL, note = ${note}, version = version + 1 WHERE id = ${d.id}`,
           ];
+      const told = answer(ctx, d.counted_by, {
+        kind: body.accept ? 'drawer_accepted' : 'drawer_recount',
+        key: `drawer:${d.id}:${d.version}`,
+        branchId: params.branchId,
+        params: { drawerId: d.id },
+      });
       return {
         body: { state: body.accept ? 'closed' : 'open' },
-        write: [guard('stale_version', sql`(SELECT version FROM drawers WHERE id = ${d.id} AND state = 'counted') = ${body.version}`), ...by.guard, ...step],
+        write: [guard('stale_version', sql`(SELECT version FROM drawers WHERE id = ${d.id} AND state = 'counted') = ${body.version}`), ...by.guard, ...step, ...told],
         audit: { action: body.accept ? 'drawer.close' : 'drawer.recount', target: d.id, branchId: params.branchId, detail: { variance: d.variance, ...by.detail } },
       };
     },

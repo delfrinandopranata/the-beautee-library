@@ -5,6 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { type App, obj, write } from '../../core/router.ts';
+import { answer } from '../notices.ts';
 import { itemParams, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone, stillAlone } from './two-people.ts';
@@ -163,6 +164,7 @@ export function bookRequestRoutes(app: App): void {
           ...by.guard,
           sql`UPDATE book_requests SET state = ${body.approve ? 'approved' : 'declined'}, alone = ${by.alone}, decided_by = ${actor.id}, decided_at = ${ctx.now} WHERE id = ${r.id}`,
           ...posting,
+          ...answer(ctx, r.created_by, { kind: `${r.kind}_${body.approve ? 'approved' : 'declined'}`, key: `book:${r.id}`, branchId: r.branch_id }),
         ],
         audit: {
           action: (body.approve ? DONE : DECLINED)[r.kind],
