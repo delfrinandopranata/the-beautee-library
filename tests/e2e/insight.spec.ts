@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { as } from './env.ts';
-import { expect, test } from './fixtures.ts';
+import { as, salon } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { day } from './ops-helpers.ts';
 import { type Colleague, checkQuiet, colleague, finished, paid, tick } from './relations-scene.ts';
 
 let who: Colleague;
@@ -99,4 +100,21 @@ test.describe('at the desk', () => {
     await page.goto('/team/overview');
     await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0);
   });
+});
+
+test('TBL-086 a manager finds what waits for a decision behind the bell of any page', async ({ browser }) => {
+  const who = await colleague('Lia Cuti');
+  await who.api.post(`/v1/branches/${salon().branch}/leave`, { kind: 'annual', from: day(24), to: day(24) });
+  const context = await browser.newContext({ ...as('manager'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/team/calendar');
+  await page.getByRole('button', { name: /^Notices/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Notices' });
+  await expect(panel.getByText(/^\d+ leave requests?$/)).toBeVisible();
+  await checkPage(page);
+  await panel.getByRole('button', { name: 'Open overview' }).click();
+  await page.getByRole('link', { name: /leave requests?/ }).click();
+  await expect(page.getByRole('heading', { name: 'Team hours', level: 1 })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Lia Cuti' }).first()).toBeVisible();
+  await context.close();
 });
