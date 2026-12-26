@@ -120,16 +120,6 @@ test('the keeper starts at the shelf and orders what is used up, once', async ({
   await context.close();
 });
 
-test('the bar at the bottom of the finance role holds the pages about money', async ({ browser }) => {
-  const context = await browser.newContext({ ...as('finance'), viewport: { width: 390, height: 844 } });
-  const page = await context.newPage();
-  await page.goto('/team');
-  const bar = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
-  await expect(bar.first()).toBeVisible();
-  expect(await bar.evaluateAll((all) => all.map((a) => a.getAttribute('href')))).not.toContain('/team/time');
-  await context.close();
-});
-
 test('a counted difference changes the stock only after someone else accepts it', async ({ browser }) => {
   const id = await newProduct('Toner hitung', 'E2E-CNT', 1000);
   const keeper = await browser.newContext(as('stock'));

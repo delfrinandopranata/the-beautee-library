@@ -151,19 +151,21 @@ export default function Settlements() {
           </>
         )}
       </Loaded>
-      {adding && <ImportSheet onClose={() => setAdding(false)} />}
+      {adding && <ImportSheet before={query.data?.statements ?? []} onClose={() => setAdding(false)} />}
       {bank && <BankSheet statement={bank} onClose={() => setBank(null)} />}
       {fix && <ResolveSheet problem={fix} payments={query.data?.open ?? []} onClose={() => setFix(null)} />}
     </>
   );
 }
 
-function ImportSheet({ onClose }: { onClose(): void }) {
+function ImportSheet({ before, onClose }: { before: Statement[]; onClose(): void }) {
   const { t, money, currency } = useI18n();
   const at = useOutletPath();
   const today = useToday();
   const [method, setMethod] = useState<'qris' | 'card'>('qris');
-  const [provider, setProvider] = useState('');
+  // Most salons have one provider per way to pay, so the one of the newest statement is filled in.
+  const [typed, setProvider] = useState<string | null>(null);
+  const provider = typed ?? before.find((s) => s.method === method)?.provider ?? '';
   const [statementId, setStatementId] = useState('');
   const [date, setDate] = useState(today);
   const [text, setText] = useState('');

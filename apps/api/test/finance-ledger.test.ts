@@ -155,6 +155,30 @@ describe('TBL-079 expenses', () => {
     await expect(sql('UPDATE expenses SET amount = 1 WHERE id = ?', id)).rejects.toThrow('invoice_immutable');
   });
 
+  it('tells the sender why it was rejected, and lets the sender take it back', async () => {
+    const id = ok(await w.manager.post(url(w, 'expenses'), bill())).id;
+    const decide = (c: typeof w.owner, body: object, of = id) => c.post(url(w, `expenses/${of}/decide`), { approve: false, version: 1, ...body });
+    const row = async (c: typeof w.owner, of = id) => ok(await c.get(url(w, `expenses?from=${day(0)}&to=${day(0)}`))).expenses.find((e: any) => e.id === of);
+    const waiting = async (c: typeof w.owner) => ok(await c.get(url(w, 'reports/attention'))).items.find((i: any) => i.kind === 'expenses')?.n ?? 0;
+    const [forOwner, forFinance] = [await waiting(w.owner), await waiting(w.finance)];
+    expect((await decide(w.finance, {})).body.code).toBe('reason_required');
+    expect((await decide(w.stock, { reason: 'Bukan milik saya' })).status).toBe(403);
+    expect((await decide(w.desk, { reason: 'x' })).status).toBe(403);
+    ok(await decide(w.finance, { reason: 'Nota tidak terbaca' }));
+    expect(await row(w.manager)).toMatchObject({ state: 'rejected', reason: 'Nota tidak terbaca', withdrawn: false });
+    expect([await waiting(w.owner), await waiting(w.finance)]).toEqual([forOwner - 1, forFinance - 1]);
+
+    const own = ok(await w.finance.post(url(w, 'expenses'), bill())).id;
+    // It waits for the owner, not for the person who sent it.
+    expect([await waiting(w.owner), await waiting(w.finance), await waiting(w.manager)]).toEqual([forOwner, forFinance - 1, 0]);
+    ok(await decide(w.finance, {}, own));
+    expect(await row(w.finance, own)).toMatchObject({ state: 'rejected', reason: '', withdrawn: true });
+    const kept = ok(await w.stock.post(url(w, 'expenses'), bill())).id;
+    expect((await decide(w.stock, { approve: true }, kept)).status).toBe(403);
+    ok(await decide(w.stock, {}, kept));
+    expect(await waiting(w.owner)).toBe(forOwner - 1);
+  });
+
   it('refuses an invoice that already came in as stock, and one entered twice', async () => {
     const supplier = ok(await w.stock.post('/v1/stock/suppliers', { name: 'Salon Supply' })).id;
     const order = ok(await w.stock.post(url(w, 'stock/orders'), { supplierId: supplier, lines: [{ productId: serum, qty: 10, cost: 200_000 }] })).id;

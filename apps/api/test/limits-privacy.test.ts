@@ -18,7 +18,7 @@ const ERASED = `birthday_consents.document care_grants.purpose care_notes.body c
 const KEPT = `consents.document invoices.snapshot memberships.terms packages.terms privacy_requests.outcome receipts.reference refunds.reference settlement_lines.reference settlements.bank_reference
   tenders.reference tenders.merchant`;
 /** Typed by the team about their own work, with nothing that says which client is meant. */
-const UNLINKED = `access_reviews.note launch_confirmations.who blocks.reason book_requests.note cash_moves.reason clock_events.reason clock_requests.reason drawers.note earnings.note equipment_logs.note expenses.description
+const UNLINKED = `access_reviews.note launch_confirmations.who blocks.reason book_requests.note cash_moves.reason clock_events.reason clock_requests.reason drawers.note earnings.note equipment_logs.note expenses.description expenses.reason
   lots.note purchase_orders.note receipts.discrepancy roster_exceptions.note saved_reports.name saved_reports.definition stock_counts.reason transfers.note expenses.supplier`;
 /** Written by the program from fixed words, ids, dates and codes. Nobody can type here. */
 const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail audit.request_id audit.target blocks.source book_requests.date book_requests.entries campaign_sends.reason care_notes.author care_notes.thread_id

@@ -5,6 +5,7 @@ import { type App, id, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { byHand } from '../crm/outreach.ts';
 import { compose } from '../crm/shared.ts';
+import { isAlone } from '../finance/two-people.ts';
 import { addUp, type Sums } from './ledger-groups.ts';
 import { before, type Range, rangeOf, rangeQuery, ratio } from './range.ts';
 
@@ -139,6 +140,7 @@ export function overviewRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'reports.sales', params.branchId);
       const b = params.branchId;
+      const alone = can(ctx, 'expenses.approve', b) && (await isAlone(ctx, 'expenses.approve', b)) ? 1 : 0;
       const lists = [
         ['visits_decide', 'visits.read', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM interventions WHERE branch_id = ${b} AND state = 'open'`],
         ['waivers', 'visits.override', sql`SELECT COUNT(*) AS n, MIN(requested_at) AS since FROM fee_waivers WHERE branch_id = ${b} AND state = 'pending'`],
@@ -161,6 +163,17 @@ export function overviewRoutes(app: App): void {
           'privacy.manage',
           sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM privacy_requests q WHERE q.state IN ('open','verified')
             AND (q.branch_id = ${b} OR EXISTS (SELECT 1 FROM visits v WHERE v.client_id = q.client_id AND v.branch_id = ${b}))`,
+        ],
+        // One's own expense waits for someone else, unless there is nobody else.
+        [
+          'expenses',
+          'expenses.approve',
+          sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM expenses WHERE branch_id = ${b} AND state = 'submitted' AND (created_by <> ${ctx.actor.id} OR ${alone})`,
+        ],
+        [
+          'settlements',
+          'ledger.manage',
+          sql`SELECT COUNT(*) AS n, MIN(s.created_at) AS since FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id WHERE s.branch_id = ${b} AND l.state = 'exception'`,
         ],
         ['messages', 'clients.write', compose('SELECT COUNT(*) AS n, MIN(o.ready_at) AS since ', byHand(b, ctx.now))],
       ] as const;

@@ -142,14 +142,16 @@ function OutletPicker() {
 
 const CLIENT_WORK = ['my-day', 'time', 'resets', 'stock'];
 const STOCK_WORK = ['stock', 'purchases', 'transfers', 'counts'];
+const MONEY_WORK = ['overview', 'expenses', 'settlements', 'ledger'];
 
 /**
  * The four pages in the bar at the bottom; the first one is also where the person starts. Whoever works with clients needs their own
- * day, their hours and clean places all day long, and whoever only keeps the stock needs the shelf. Anyone else has the first pages of the menu.
+ * day, their hours and clean places all day long, and whoever only keeps the stock needs the shelf. The books come before the till for
+ * whoever keeps them. Anyone else has the first pages of the menu.
  */
 function barOf(nav: NavRoute[]): NavRoute[] {
   const has = (path: string) => nav.some((r) => r.path === path);
-  const first = has('calendar') ? [] : has('my-day') ? CLIENT_WORK : has('purchases') ? STOCK_WORK : [];
+  const first = has('calendar') ? [] : has('my-day') ? CLIENT_WORK : has('purchases') ? STOCK_WORK : has('ledger') ? MONEY_WORK : [];
   const own = first.flatMap((path) => nav.find((r) => r.path === path) ?? []);
   return [...own, ...nav.filter((r) => !own.includes(r))].slice(0, 4);
 }
