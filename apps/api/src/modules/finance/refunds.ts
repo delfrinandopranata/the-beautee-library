@@ -6,6 +6,7 @@ import { newId, randomCode } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, lazy, money, obj, read, required, shown, text, write } from '../../core/router.ts';
+import { answer } from '../notices.ts';
 import { returnWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
 import { depositEvents, getInvoice, type InvoiceRow, type LineRow, linesOf } from './collect.ts';
@@ -299,16 +300,26 @@ export function refundRoutes(app: App): void {
       const by = await approval(ctx, 'refunds.approve', params.branchId, r.created_by);
       const open = guard('already_decided', sql`EXISTS (SELECT 1 FROM refunds WHERE id = ${r.id} AND state = 'pending' AND approved_by = '')`);
       const audit = { action: body.approve ? 'refund.approve' : 'refund.decline', target: r.id, branchId: r.branch_id, detail: { amount: r.amount, ...by.detail } };
+      const told = answer(ctx, r.created_by, {
+        kind: body.approve ? 'refund_approved' : 'refund_declined',
+        key: `refund:${r.id}`,
+        branchId: r.branch_id,
+        params: { amount: r.amount },
+      });
       if (!body.approve)
-        return { body: { state: 'failed' }, write: [open, ...by.guard, sql`UPDATE refunds SET state = 'failed', settled_at = ${ctx.now} WHERE id = ${r.id}`], audit };
+        return {
+          body: { state: 'failed' },
+          write: [open, ...by.guard, sql`UPDATE refunds SET state = 'failed', settled_at = ${ctx.now} WHERE id = ${r.id}`, ...told],
+          audit,
+        };
       const t = await getTender(ctx, r.tender_id, r.branch_id);
       if (t.method === 'cash' || t.method === 'credit') {
         const done = await settle(ctx, r, { approver: actor.id, alone: by.alone, reference: null, payout: 'original' });
-        return { ...done, write: [...by.guard, ...done.write], audit };
+        return { ...done, write: [...by.guard, ...done.write, ...told], audit };
       }
       return {
         body: { state: 'pending', approved: true },
-        write: [open, ...by.guard, sql`UPDATE refunds SET approved_by = ${actor.id}, alone = ${by.alone}, approved_at = ${ctx.now} WHERE id = ${r.id}`],
+        write: [open, ...by.guard, sql`UPDATE refunds SET approved_by = ${actor.id}, alone = ${by.alone}, approved_at = ${ctx.now} WHERE id = ${r.id}`, ...told],
         audit,
       };
     },
@@ -332,6 +343,7 @@ export function refundRoutes(app: App): void {
           write: [
             guard('invalid_transition', sql`(SELECT state FROM refunds WHERE id = ${r.id}) = 'pending'`),
             sql`UPDATE refunds SET state = 'failed', settled_at = ${ctx.now} WHERE id = ${r.id}`,
+            ...answer(ctx, r.created_by, { kind: 'refund_unsent', key: `refund:${r.id}:unsent`, branchId: r.branch_id, params: { amount: r.amount } }),
           ],
           audit,
         };

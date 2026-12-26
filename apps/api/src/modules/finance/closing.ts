@@ -4,6 +4,7 @@ import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insertMany, json, type Statement, sql } from '../../core/db.ts';
 import { conflict } from '../../core/errors.ts';
 import { type App, obj, required, version, write } from '../../core/router.ts';
+import { answer } from '../notices.ts';
 import { returnWrites } from '../operations/stock.ts';
 import { collected, getInvoice, type InvoiceRow, linesOf } from './collect.ts';
 import { itemParams, outlet } from './common.ts';
@@ -117,6 +118,9 @@ export function closingRoutes(app: App): void {
           versionGuard(inv, body.version),
           ...(body.reason && body.as === 'void' ? [nothingKept(inv.id)] : []),
           sql`UPDATE invoices SET void_reason = ${body.reason}, void_by = ${body.reason ? actor.id : null}, close_as = ${body.reason ? body.as : 'void'}, version = version + 1 WHERE id = ${inv.id}`,
+          ...(body.reason
+            ? []
+            : answer(ctx, inv.void_by, { kind: 'sale_kept', key: `sale:${inv.id}:${inv.version}`, branchId: inv.branch_id, params: { number: inv.number, saleId: inv.id } })),
         ],
         audit: { action: body.reason ? asked : withdrawn, target: inv.id, branchId: inv.branch_id },
       };
@@ -147,6 +151,7 @@ export function closingRoutes(app: App): void {
           stopWaiting(inv.id, 'invoice void'),
           sql`UPDATE promo_uses SET released_at = ${ctx.now} WHERE invoice_id = ${inv.id} AND released_at IS NULL`,
           ...(inv.state === 'issued' ? await undoAll(ctx, inv, date) : await cancelRest(ctx, inv, date)),
+          ...answer(ctx, inv.void_by, { kind: 'sale_voided', key: `sale:${inv.id}:${inv.version}`, branchId: inv.branch_id, params: { number: inv.number, saleId: inv.id } }),
         ],
         audit: { action: 'invoice.void', target: inv.id, branchId: inv.branch_id, detail: { total: inv.total, ...by.detail } },
       };
@@ -184,6 +189,7 @@ export function closingRoutes(app: App): void {
               [ACCOUNT.receivable, -due],
             ],
           }),
+          ...answer(ctx, inv.void_by, { kind: 'sale_written_off', key: `sale:${inv.id}:${inv.version}`, branchId: inv.branch_id, params: { number: inv.number, saleId: inv.id } }),
         ],
         audit: { action: 'invoice.write_off', target: inv.id, branchId: inv.branch_id, detail: { amount: due, ...by.detail } },
       };

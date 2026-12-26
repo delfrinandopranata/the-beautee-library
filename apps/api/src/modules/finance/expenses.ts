@@ -5,6 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
+import { answer } from '../notices.ts';
 import { branchParams, itemParams, needAny, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone } from './two-people.ts';
@@ -143,6 +144,12 @@ export function expenseRoutes(app: App): void {
                 ],
               })
             : []),
+          ...answer(ctx, x.created_by, {
+            kind: body.approve ? 'expense_approved' : 'expense_rejected',
+            key: `expense:${params.id}`,
+            branchId: params.branchId,
+            params: { amount: x.amount },
+          }),
         ],
         audit: {
           action: body.approve ? 'expense.approve' : withdraws ? 'expense.withdraw' : 'expense.reject',

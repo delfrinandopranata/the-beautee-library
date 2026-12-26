@@ -170,7 +170,15 @@ test('TBL-079: finance starts at what needs attention, and the sender reads why 
   await checkPage(finance);
   await sheet.getByRole('button', { name: 'Reject' }).click();
   await expect(row).toContainText('Rejected');
-  await stock.reload();
+  // The answer comes to the sender, on whatever page they are.
+  await stock.goto('/team/stock');
+  await stock.getByRole('button', { name: /^Notices/ }).click();
+  await stock
+    .getByRole('dialog', { name: 'Notices' })
+    .getByRole('button', { name: /expense of .* you sent was rejected/ })
+    .first()
+    .click();
+  await expect(stock.getByRole('heading', { name: 'Expenses', level: 1 })).toBeVisible();
   await expect(stock.getByRole('listitem').filter({ hasText: 'Nota tidak terbaca' })).toContainText(what);
   await finance.context().close();
   await stock.context().close();

@@ -48,6 +48,9 @@ describe('a late cancellation recorded as the salon’s own', () => {
     const k = key();
     expect(ok(await decide(w.manager, id, 'approve', k))).toEqual({ fee: 0, refundable: 50_000, withheld: 0 });
     ok(await decide(w.manager, id, 'approve', k));
+    // Reception hears the answer once, although the request was repeated.
+    const told = ok(await w.desk.get('/v1/me/notices')).items;
+    expect(told.filter((x: { kind: string }) => x.kind === 'fee_waived')).toMatchObject([{ visitId: id }]);
     expect((await decide(w.manager, id, 'refuse')).body.code).toBe('already_decided');
     expect(await deposits(id)).toEqual([{ kind: 'released', amount: 50_000 }]);
     expect(await waiver(id)).toEqual([{ state: 'approved', fee: FEE, requested_by: 'staff:usr_desk', decided_by: 'staff:usr_manager' }]);

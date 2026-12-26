@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { placeOf } from './notice-places.ts';
+
+const all = () => true;
+const n = (kind: string, params = {}, visitId: string | null = null) => ({ kind, params, visitId, branchId: 'a' });
+
+describe('where a notice leads', () => {
+  it('opens the page of the request', () => {
+    expect(placeOf(n('sale_voided', { saleId: 'inv_1' }), 'a', all)).toBe('/team/till/inv_1');
+    expect(placeOf(n('refund_declined'), 'a', all)).toBe('/team/refunds');
+    expect(placeOf(n('fee_kept', {}, 'vis_1'), 'a', all)).toBe('/team/calendar?visit=vis_1');
+  });
+  it('leads nowhere without the permission, in another outlet, or for a kind without a page', () => {
+    expect(placeOf(n('order_approved', { orderId: 'o' }), 'a', () => false)).toBeNull();
+    expect(placeOf(n('order_approved', { orderId: 'o' }), 'b', all)).toBeNull();
+    expect(placeOf(n('unit_fault'), 'a', all)).toBeNull();
+  });
+});
