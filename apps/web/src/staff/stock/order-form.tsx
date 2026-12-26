@@ -8,12 +8,14 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import type { Order, Supplier } from './order-parts.tsx';
-import { AmountInput, type Product, ProductPicker } from './parts.tsx';
+import { AmountInput, type Product, ProductPicker, useAmount } from './parts.tsx';
 import { productsQuery } from './products.tsx';
 
 type Line = { productId: string; name: string; baseUnit: Product['baseUnit']; packSize: number; qty: number | null; cost: number | null };
 
-export function OrderForm({ order, start = [], onClose, onSaved }: { order?: Order; start?: Product[]; onClose(): void; onSaved?(id: string): void }) {
+type Start = Pick<Product, 'id' | 'name' | 'baseUnit' | 'packSize'>;
+
+export function OrderForm({ order, start = [], onClose, onSaved }: { order?: Order; start?: Start[]; onClose(): void; onSaved?(id: string): void }) {
   const { t } = useI18n();
   const branch = useBranch();
   const products = useQuery(productsQuery(branch.id));
@@ -49,7 +51,7 @@ function Form({
   onSaved,
 }: {
   order?: Order;
-  start: Product[];
+  start: Start[];
   suppliers: Supplier[];
   products: Product[];
   title: string;
@@ -57,6 +59,7 @@ function Form({
   onSaved?(id: string): void;
 }) {
   const { t, money } = useI18n();
+  const { packs } = useAmount();
   const branch = useBranch();
   const [supplierId, setSupplier] = useState(order?.supplier.id ?? (suppliers.length === 1 ? (suppliers[0]?.id ?? '') : ''));
   const [expectedOn, setExpected] = useState(order?.expectedOn ?? '');
@@ -127,20 +130,31 @@ function Form({
         />
         {lines.length > 0 && (
           <ul className="divide-y divide-border border-y border-border">
-            {lines.map((l) => (
-              <li key={l.productId} className="grid gap-3 py-4">
-                <div className="flex items-center justify-between gap-3">
-                  <h3>{l.name}</h3>
-                  <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: l.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
-                    <Trash2 aria-hidden />
-                  </Button>
-                </div>
-                <AmountInput label={t('stock.quantity')} value={l.qty} onValue={(qty) => change(l.productId, { qty })} unit={l.baseUnit} packSize={l.packSize} />
-                <Field label={t('stock.line_cost')} className="max-w-60">
-                  <MoneyInput value={l.cost} onValue={(cost) => change(l.productId, { cost })} />
-                </Field>
-              </li>
-            ))}
+            {lines.map((l) => {
+              const p = products.find((x) => x.id === l.productId);
+              return (
+                <li key={l.productId} className="grid gap-3 py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3>{l.name}</h3>
+                      {p && (
+                        <p className="text-sm text-muted-foreground">
+                          {t('stock.on_shelf', { amount: packs(p.usable, p.baseUnit, p.packSize) })}
+                          {!order && p.ordered > 0 && <span className="block">{t('stock.already_ordered', { amount: packs(p.ordered, p.baseUnit, p.packSize) })}</span>}
+                        </p>
+                      )}
+                    </div>
+                    <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: l.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </div>
+                  <AmountInput label={t('stock.quantity')} value={l.qty} onValue={(qty) => change(l.productId, { qty })} unit={l.baseUnit} packSize={l.packSize} />
+                  <Field label={t('stock.line_cost')} className="max-w-60">
+                    <MoneyInput value={l.cost} onValue={(cost) => change(l.productId, { cost })} />
+                  </Field>
+                </li>
+              );
+            })}
           </ul>
         )}
         <Field label={t('common.note')} optional>

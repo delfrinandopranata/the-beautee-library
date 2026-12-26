@@ -53,6 +53,7 @@ export default function StaffApp() {
     );
   const open = staffRoutes.filter((r) => r.permissions.some(can));
   const nav = open.filter((r): r is NavRoute => Boolean(r.nav)).sort((a, b) => GROUPS.indexOf(a.nav.group) - GROUPS.indexOf(b.nav.group) || a.nav.order - b.nav.order);
+  const start = barOf(nav)[0];
   return (
     <KeptSession value={kept}>
       <IdleLock key={who} ended={ended}>
@@ -60,7 +61,7 @@ export default function StaffApp() {
           <Suspense fallback={<Loading />}>
             {/* A new outlet starts every page afresh. */}
             <Routes key={branch.id}>
-              <Route index element={nav[0] ? <Navigate to={nav[0].path} replace /> : <Empty title={t('staff.no_access')}>{t('staff.no_access_hint')}</Empty>} />
+              <Route index element={start ? <Navigate to={start.path} replace /> : <Empty title={t('staff.no_access')}>{t('staff.no_access_hint')}</Empty>} />
               {open.map((r) => (
                 <Route key={r.path} path={r.path} element={<r.component />} />
               ))}
@@ -70,9 +71,9 @@ export default function StaffApp() {
                   <Missing
                     title={t('staff.not_here')}
                     action={
-                      nav[0] && (
+                      start && (
                         <Button asChild>
-                          <Link to={`/team/${nav[0].path}`}>{t(nav[0].nav.label)}</Link>
+                          <Link to={`/team/${start.path}`}>{t(start.nav.label)}</Link>
                         </Button>
                       )
                     }
@@ -139,7 +140,19 @@ function OutletPicker() {
   );
 }
 
-const OWN = ['my-day', 'time', 'resets', 'stock'];
+const CLIENT_WORK = ['my-day', 'time', 'resets', 'stock'];
+const STOCK_WORK = ['stock', 'purchases', 'transfers', 'counts'];
+
+/**
+ * The four pages in the bar at the bottom; the first one is also where the person starts. Whoever works with clients needs their own
+ * day, their hours and clean places all day long, and whoever only keeps the stock needs the shelf. Anyone else has the first pages of the menu.
+ */
+function barOf(nav: NavRoute[]): NavRoute[] {
+  const has = (path: string) => nav.some((r) => r.path === path);
+  const first = has('calendar') ? [] : has('my-day') ? CLIENT_WORK : has('purchases') ? STOCK_WORK : [];
+  const own = first.flatMap((path) => nav.find((r) => r.path === path) ?? []);
+  return [...own, ...nav.filter((r) => !own.includes(r))].slice(0, 4);
+}
 
 function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }) {
   const { t } = useI18n();
@@ -164,9 +177,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
     const top = on.getBoundingClientRect().top - list.getBoundingClientRect().top;
     if (top < 0 || top + on.clientHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2;
   }, [pathname]);
-  // Whoever works with clients needs their own day, their hours and clean places all day long. Anyone else has the first pages of the menu.
-  const own = nav.some((r) => r.path === 'calendar') ? [] : OWN.flatMap((path) => nav.find((r) => r.path === path) ?? []);
-  const bar = [...own, ...nav.filter((r) => !own.includes(r))].slice(0, 4);
+  const bar = barOf(nav);
   // A page without its own place in the bar is found under Menu, so Menu is the one that stands out.
   const inMenu = !bar.some((r) => `${pathname}/`.startsWith(`/team/${r.path}/`));
   return (

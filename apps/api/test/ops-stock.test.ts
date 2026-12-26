@@ -113,6 +113,28 @@ describe('purchases and receiving', () => {
     expect(o.lines[0]).toMatchObject({ received: 2000, due: 0 });
     expect(o.receipts.map((r: any) => r.total)).toEqual([200_000, 300_000]);
   });
+  it('shows what open orders still have to bring, until it arrives or the order is cancelled', async () => {
+    const id = await product();
+    const due = async (branch = w.branch) => {
+      const list = (await w.owner.get(at('products', branch))).body.products.find((p: any) => p.id === id).ordered;
+      expect((await w.owner.get(at(`products/${id}`, branch))).body.product.ordered).toBe(list);
+      return list;
+    };
+    expect(await due()).toBe(0);
+    const draft = (await w.stock.post(at('orders'), { supplierId: supplier, lines: [{ productId: id, qty: 500, cost: 50_000 }] })).body.id;
+    expect(await due()).toBe(500);
+    const order = await ordered(id, 2000, 400_000);
+    expect(await due()).toBe(2500);
+    const got = (reference: string, version: number, qty: number) =>
+      w.stock.post(at(`orders/${order}/receive`), { reference, version, lines: [{ productId: id, qty, cost: 1000, lotCode: 'L' }] });
+    expect((await got('SJ-1', 2, 700)).status).toBe(201);
+    expect(await due()).toBe(1800);
+    expect((await got('SJ-2', 3, 1300)).body.state).toBe('received');
+    expect(await due()).toBe(500);
+    expect((await w.stock.post(at(`orders/${draft}/finish`), { version: 1, reason: 'Salah' })).status).toBe(200);
+    expect(await due()).toBe(0);
+    expect(await due(w.other)).toBe(0);
+  });
   it('two people receiving at once cannot exceed the order', async () => {
     const id = await product();
     const order = await ordered(id, 1000, 100_000);

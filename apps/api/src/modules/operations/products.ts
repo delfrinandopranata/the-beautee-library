@@ -32,6 +32,20 @@ const product = lazy(() =>
   }).refine((p) => p.kind !== 'retail' || p.price !== null, { path: ['price'], message: 'required' }),
 );
 
+interface Due {
+  productId: string;
+  qty: number;
+}
+/** What open orders of an outlet still have to bring, also while they wait for approval, so that nobody orders it twice. */
+const onOrder = (branchId: string) => sql`
+  SELECT productId, SUM(qty) AS qty FROM (
+    SELECT json_extract(j.value, '$.productId') AS productId, json_extract(j.value, '$.qty') AS qty
+    FROM purchase_orders o, json_each(o.lines) j WHERE o.branch_id = ${branchId} AND o.state IN ('draft','approved','partial')
+    UNION ALL
+    SELECT json_extract(j.value, '$.productId'), -json_extract(j.value, '$.qty')
+    FROM purchase_orders o JOIN receipts r ON r.order_id = o.id, json_each(r.lines) j WHERE o.branch_id = ${branchId} AND o.state = 'partial'
+  ) GROUP BY productId HAVING SUM(qty) > 0`;
+
 export function productRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/stock/products',
@@ -43,7 +57,7 @@ export function productRoutes(app: App): void {
       need(ctx, 'stock.read', params.branchId);
       const b = await getBranch(ctx, params.branchId);
       const today = toLocal(ctx.now, b.time_zone).date;
-      const [products, soon, transit] = (await ctx.db.many([
+      const [products, soon, transit, due] = (await ctx.db.many([
         sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, p.price, p.lot_tracked AS lotTracked, p.status, p.version,
               COALESCE(q.usable, 0) AS usable, COALESCE(q.held, 0) AS held, q.expires AS nextExpiry, r.qty AS reorderAt
             FROM products p
@@ -61,13 +75,15 @@ export function productRoutes(app: App): void {
             WHERE s.branch_id = ${b.id} AND s.qty > 0 AND (l.state <> 'ok' OR l.expires_on <= ${addDays(today, EXPIRING_DAYS)}) ORDER BY l.expires_on LIMIT 100`,
         sql`SELECT json_extract(j.value, '$.productId') AS productId, SUM(json_extract(j.value, '$.sent')) AS qty
             FROM transfers t, json_each(t.lines) j WHERE t.to_branch = ${b.id} AND t.state = 'in_transit' GROUP BY 1`,
-      ])) as [{ id: string; usable: number; reorderAt: number | null; status: string; lotTracked: number }[], unknown[], { productId: string; qty: number }[]];
+        onOrder(b.id),
+      ])) as [{ id: string; usable: number; reorderAt: number | null; status: string; lotTracked: number }[], unknown[], Due[], Due[]];
       return {
         today,
         products: products.map((p) => ({
           ...p,
           lotTracked: p.lotTracked === 1,
           arriving: transit.find((t) => t.productId === p.id)?.qty ?? 0,
+          ordered: due.find((d) => d.productId === p.id)?.qty ?? 0,
           low: p.status === 'active' && p.reorderAt !== null && p.usable <= p.reorderAt,
         })),
         attention: soon,
@@ -86,7 +102,7 @@ export function productRoutes(app: App): void {
       need(ctx, 'stock.read', params.branchId);
       const costs = can(ctx, 'stock.manage', params.branchId);
       const before = Number(query.cursor ?? 0) || 9_999_999_999_999;
-      const [found, lots, moves, elsewhere] = (await ctx.db.many([
+      const [found, lots, moves, elsewhere, due] = (await ctx.db.many([
         sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, p.price, p.lot_tracked AS lotTracked, p.status, p.version,
               (SELECT qty FROM reorder_points WHERE product_id = p.id AND branch_id = ${params.branchId}) AS reorderAt,
               EXISTS (SELECT 1 FROM lots WHERE product_id = p.id) AS used
@@ -98,13 +114,14 @@ export function productRoutes(app: App): void {
             WHERE m.branch_id = ${params.branchId} AND m.product_id = ${params.id} AND m.rowid < ${before} ORDER BY m.rowid DESC LIMIT ${query.limit + 1}`,
         sql`SELECT b.name, SUM(s.qty) AS qty FROM stock_levels s JOIN lots l ON l.id = s.lot_id JOIN branches b ON b.id = s.branch_id
             WHERE s.product_id = ${params.id} AND s.branch_id <> ${params.branchId} AND l.state = 'ok' AND s.qty > 0 GROUP BY b.id ORDER BY b.name`,
-      ])) as [Record<string, unknown>[], Record<string, unknown>[], { cursor: number; cost: number | null }[], unknown[]];
+        onOrder(params.branchId),
+      ])) as [Record<string, unknown>[], Record<string, unknown>[], { cursor: number; cost: number | null }[], unknown[], Due[]];
       const p = found[0];
       if (!p) throw notFound();
       const more = moves.length > query.limit;
       const shown = moves.slice(0, query.limit);
       return {
-        product: { ...p, lotTracked: p.lotTracked === 1, used: p.used === 1 },
+        product: { ...p, lotTracked: p.lotTracked === 1, used: p.used === 1, ordered: due.find((d) => d.productId === p.id)?.qty ?? 0 },
         lots: lots.map((l) => (costs ? l : { ...l, costPer1000: null })),
         moves: shown.map((m) => (costs ? m : { ...m, cost: null })),
         showsCost: costs,

@@ -27,6 +27,8 @@ export interface Product {
   nextExpiry: string | null;
   reorderAt: number | null;
   arriving: number;
+  /** Still due on open orders, approved or not. */
+  ordered: number;
   low: boolean;
 }
 export interface AttentionLot {
@@ -44,6 +46,9 @@ export interface ProductList {
   products: Product[];
   attention: AttentionLot[];
 }
+
+/** Low, and what is ordered or on the way will not lift it above its reorder level. */
+export const toOrder = (p: Product) => p.low && p.usable + p.arriving + p.ordered <= (p.reorderAt ?? 0);
 
 /** The date on the wall of the outlet, whatever the device says. */
 export const useToday = () => toLocal(Math.floor(Date.now() / 1000), useBranch().timeZone).date;
