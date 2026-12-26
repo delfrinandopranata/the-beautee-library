@@ -6,6 +6,7 @@ import { ask, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { useDeskCatalog } from '../floor/data.ts';
+import { MOST_SHOWN } from '../shown.ts';
 import { NumberInput } from '../stock/parts.tsx';
 import { type Audience, AudienceView, type Campaign, type CampaignKind, type Segment } from './campaigns.tsx';
 import { useOutlet, useTags } from './data.ts';
@@ -22,7 +23,7 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
   const form = useId();
   const services = useDeskCatalog();
   const tags = useTags();
-  const promos = useQuery({ queryKey: ['promotions', branch.id], queryFn: () => get<{ items: Promo[] }>(at('promotions')) });
+  const promos = useQuery({ queryKey: ['promotions', branch.id, MOST_SHOWN], queryFn: () => get<{ items: Promo[] }>(at(`promotions?shown=${MOST_SHOWN}`)) });
   const local = c?.sendAt ? toLocal(c.sendAt, branch.timeZone) : null;
   const [name, setName] = useState(c?.name ?? '');
   const [kind, setKind] = useState<CampaignKind>(c?.kind ?? 'rebooking');

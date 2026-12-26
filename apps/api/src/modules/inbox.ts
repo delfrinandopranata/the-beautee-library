@@ -3,7 +3,7 @@ import { type Ctx, can, client, need, staff } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
 import { guard, insert, json, type SqlValue, type Statement, sql } from '../core/db.ts';
 import { conflict, notFound } from '../core/errors.ts';
-import { type App, id, lazy, obj, page, read, write } from '../core/router.ts';
+import { type App, cut, id, lazy, obj, page, read, shown, write } from '../core/router.ts';
 import { getVisit, newLink } from './visits.ts';
 
 interface NoticeRow {
@@ -113,14 +113,16 @@ export function inboxRoutes(app: App): void {
     summary: 'Messages waiting to be passed on to clients. Outdated ones are left out',
     access: 'staff',
     params: () => z.object({ branchId: id }),
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'visits.write', params.branchId);
-      const rows = await ctx.db.all<NoticeRow & { contact: string }>({
+      const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY COALESCE(v.starts, 0), n.id LIMIT 100`,
-        args: [params.branchId],
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY COALESCE(v.starts, 0), n.id LIMIT ?`,
+        args: [params.branchId, query.shown + 1],
       });
-      return { items: rows.map((n) => ({ ...noticeView(n, true), contact: n.contact })) };
+      const { rows, more } = cut(found, query.shown);
+      return { items: rows.map((n) => ({ ...noticeView(n, true), contact: n.contact })), more };
     },
   });
 

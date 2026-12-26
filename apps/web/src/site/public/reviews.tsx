@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Star } from 'lucide-react';
+import { useState } from 'react';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
+import { ShowMore } from '@/staff/more';
 
 interface Reviews {
   timeZone: string;
@@ -9,13 +11,20 @@ interface Reviews {
   count: number;
   waiting: number;
   hidden: { reason: string; n: number }[];
+  more: boolean;
   items: { rating: number; body: string; name: string; at: number; services: Bilingual[] }[];
 }
 
 /** Published reviews with the full count, including how many are hidden, so nothing is quietly left out. */
 export function PublicReviews({ branch }: { branch: string }) {
   const { t, pick, date, number } = useI18n();
-  const q = useQuery({ queryKey: ['reviews', branch], queryFn: () => get<Reviews>(`/v1/reviews?branch=${branch}&limit=6`), staleTime: 300_000 });
+  const [n, setN] = useState(6);
+  const q = useQuery({
+    queryKey: ['reviews', branch, n],
+    queryFn: () => get<Reviews>(`/v1/reviews?branch=${branch}&limit=${n}`),
+    staleTime: 300_000,
+    placeholderData: (before) => before,
+  });
   const r = q.data;
   if (!r || r.average === null) return null;
   const hidden = r.hidden.reduce((a, h) => a + h.n, 0);
@@ -36,10 +45,11 @@ export function PublicReviews({ branch }: { branch: string }) {
               ))}
             </p>
             {x.body && <blockquote className="mt-1 whitespace-pre-line">{x.body}</blockquote>}
-            <p className="mt-1 text-sm text-muted-foreground">{[x.name || t('site.a_client'), x.services.map(pick).join(', '), date(x.at, r.timeZone, 'short')].filter(Boolean).join(', ')}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{[x.name || t('site.a_client'), x.services.map(pick).join(', '), date(x.at, r.timeZone)].filter(Boolean).join(', ')}</p>
           </li>
         ))}
       </ul>
+        <ShowMore more={r.more && n < 200} busy={q.isPlaceholderData} {...(r.more ? { end: t('common.shown_first', { n: 200 }) } : {})} onMore={() => setN(n < 50 ? 50 : 200)} />
     </section>
   );
 }

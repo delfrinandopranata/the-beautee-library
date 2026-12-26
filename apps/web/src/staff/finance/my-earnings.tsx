@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
 import { Empty, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { Section } from '../stock/parts.tsx';
 import { useOutletQuery } from '../till/data.ts';
 import { Parts, PeriodBadge, type PeriodState } from './payouts.tsx';
@@ -12,12 +14,14 @@ interface Mine {
   open: { commission: number; adjustments: number; tips: number; total: number } | null;
   entries: EarningEntry[];
   statements: { id: string; periodId: string; dateFrom: string; dateTo: string; state: PeriodState; total: number }[];
+  more: { entries: boolean; statements: boolean };
 }
 
 /** Only ever the signed-in person's own amounts. */
 export default function MyEarnings() {
   const { t, money, localDate } = useI18n();
-  const query = useOutletQuery<Mine>('my-earnings');
+  const shown = useShown();
+  const query = useOutletQuery<Mine>('my-earnings', 'my-earnings', { shown: shown.n });
   const [open, setOpen] = useState<Mine['statements'][number] | null>(null);
   return (
     <>
@@ -36,6 +40,7 @@ export default function MyEarnings() {
                   </p>
                 )}
                 {d.entries.length > 0 ? <Entries entries={d.entries} /> : <p>{t('fin.no_earnings_mine')}</p>}
+                <More more={d.more.entries} shown={shown} busy={query.isPlaceholderData} />
               </Section>
               {d.statements.length > 0 && (
                 <Section title={t('fin.my_statements')}>
@@ -58,6 +63,7 @@ export default function MyEarnings() {
                       </li>
                     ))}
                   </ul>
+                  <More more={d.more.statements} shown={shown} busy={query.isPlaceholderData} />
                 </Section>
               )}
             </>

@@ -171,7 +171,7 @@ test.describe('the books', () => {
     await expect(page.getByRole('listitem').filter({ hasText: memo })).toContainText('approved by');
     await everyWay(page);
 
-    await page.route('**/v1/**/payouts', async (route) => {
+    await page.route('**/v1/**/payouts?*', async (route) => {
       const response = await route.fetch();
       const json = await response.json();
       const request = { id: 'adj_sample', date: today(), amount: -25_000, staff: 'Ayu Batas', note: 'Correction', requestedBy: 'Finance', mine: false, entries: [] };

@@ -6,6 +6,7 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { longer, useShown } from '../shown.ts';
 import { NumberInput, Section } from '../stock/parts.tsx';
 import { useDay, useOutlet, type Wallet } from './data.ts';
 import { PointsHistory } from './points-history.tsx';
@@ -21,7 +22,8 @@ export function Points({ clientId }: { clientId: string }) {
   const { branch, at } = useOutlet();
   const day = useDay();
   const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ['client-points', branch.id, clientId], queryFn: () => get<DeskWallet>(at(`clients/${clientId}/points`)) });
+  const shown = useShown(30, clientId);
+  const q = useQuery({ ...longer(['client-points', branch.id, clientId], shown.n), queryFn: () => get<DeskWallet>(at(`clients/${clientId}/points?shown=${shown.n}`)) });
   const w = q.data;
   if (!w && q.error) return <Failed className="mb-8" part={t('crm.points')} error={q.error} onRetry={() => q.refetch()} />;
   if (!w || (!w.history.length && (!w.enabled || !w.policy))) return null;
@@ -45,7 +47,7 @@ export function Points({ clientId }: { clientId: string }) {
         ]}
       />
       {w.enabled && w.points > 0 && !w.visits.length && <p className="mt-2 text-muted-foreground">{t('crm.points_when')}</p>}
-      <PointsHistory history={w.history} day={day} />
+      <PointsHistory wallet={w} shown={shown} busy={q.isPlaceholderData} day={day} />
       {open && w.policy && <Redeem wallet={w} clientId={clientId} onClose={() => setOpen(false)} />}
     </Section>
   );

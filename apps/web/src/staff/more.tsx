@@ -27,7 +27,7 @@ export function ShowMore({ more, busy, end, onMore }: { more: boolean; busy: boo
           {t('common.show_more')}
         </Button>
       ) : (
-        <p tabIndex={-1} role="status" className="text-muted-foreground">
+        <p tabIndex={-1} role="status" className="w-fit text-muted-foreground">
           {end ?? t('common.shown_all')}
         </p>
       )}

@@ -27,7 +27,7 @@ interface I18n {
   dial(phone: string): string;
   priceRange(min: number, max: number): string;
   number(n: number): string;
-  /** All dates are formatted in the outlet's zone, never the device's. */
+  /** All dates are formatted in the outlet's zone, never the device's. The medium style adds the year to a day more than half a year away. */
   date(instant: number, zone: string, style?: DateStyle): string;
   time(instant: number, zone: string): string;
   zone(zone: string): string;
@@ -104,6 +104,8 @@ const STYLES = {
   dayname: { weekday: 'short' },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
+const HALF_A_YEAR = 182 * 86_400_000;
+
 export function firstLocale(): Locale {
   const saved = recall('locale');
   if (saved === 'id' || saved === 'en') return saved;
@@ -142,7 +144,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const tag = tags[locale];
     const t: T = (key, params) => local(translate(locale, key, params), currency);
     const money = (n: number) => formatMoney(n, currency);
-    const onDay = (date: string, style: keyof typeof STYLES) => new Intl.DateTimeFormat(tag, { ...STYLES[style], timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+    const onDay = (date: string, style: keyof typeof STYLES) => {
+      const day = new Date(`${date}T00:00:00Z`);
+      // Without its year, a day long ago or far ahead reads like one of these weeks.
+      const far = style === 'medium' && Math.abs(day.getTime() - Date.now()) > HALF_A_YEAR;
+      return new Intl.DateTimeFormat(tag, { ...STYLES[style], ...(far ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(day);
+    };
     return {
       locale,
       setLocale,

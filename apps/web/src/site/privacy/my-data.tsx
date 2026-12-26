@@ -113,7 +113,7 @@ function Fields({ row, part, within }: { row: Row; part: string; within?: string
     if (typeof v === 'boolean') return t(v ? 'common.yes' : 'common.no');
     if (k === 'granted' || k === 'payer') return t(v ? 'common.yes' : 'common.no');
     if (typeof v === 'number') {
-      if (TIME.test(k)) return `${date(v, zone, 'medium')} ${new Date(v * 1000).getUTCFullYear()}, ${time(v, zone)}`;
+      if (TIME.test(k)) return `${date(v, zone, 'short')} ${new Date(v * 1000).getUTCFullYear()}, ${time(v, zone)}`;
       return MONEY.has(k) && part !== 'points' ? money(v) : number(v);
     }
     const word = `privacy.value.${String(v)}`;

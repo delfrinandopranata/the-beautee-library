@@ -4,6 +4,8 @@ import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
@@ -13,6 +15,7 @@ export type PeriodState = 'open' | 'locked' | 'paid';
 interface Data {
   today: string;
   periods: { id: string; dateFrom: string; dateTo: string; state: PeriodState; total: number }[];
+  more: boolean;
   open: { staffId: string; staff: string; commission: number; adjustments: number; tips: number; total: number }[];
   staff: { id: string; name: string }[];
   nextFrom: string | null;
@@ -34,7 +37,8 @@ export function PeriodBadge({ state }: { state: PeriodState }) {
 
 export default function Payouts() {
   const { t, money, localDate } = useI18n();
-  const query = useOutletQuery<Data>('payouts');
+  const shown = useShown();
+  const query = useOutletQuery<Data>('payouts', 'payouts', { shown: shown.n });
   const [sheet, setSheet] = useState<'period' | 'adjust' | null>(null);
   return (
     <>
@@ -92,6 +96,7 @@ export default function Payouts() {
               ) : (
                 <Empty title={t('fin.no_periods')}>{t('fin.no_periods_hint')}</Empty>
               )}
+              <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
             </Section>
             {sheet === 'period' && <PeriodSheet from={d.nextFrom ?? `${d.today.slice(0, 7)}-01`} onClose={() => setSheet(null)} />}
             {sheet === 'adjust' && <AdjustSheet data={d} onClose={() => setSheet(null)} />}

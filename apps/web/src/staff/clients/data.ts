@@ -64,6 +64,8 @@ export interface Wallet {
   points: number;
   nextExpiry: number | null;
   history: { id: string; kind: 'earn' | 'redeem' | 'expire' | 'reverse'; amount: number; at: number; expiresAt: number | null }[];
+  /** The history goes further back than what is shown. */
+  more: boolean;
   policy: PointsPolicy | null;
   enabled: boolean;
 }

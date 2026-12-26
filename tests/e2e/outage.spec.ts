@@ -57,7 +57,7 @@ test.describe('the owner', () => {
 
   test('TBL-093 a campaign whose lists cannot be loaded says so', async ({ page }) => {
     await page.goto('/team/marketing');
-    const back = await cut(page, /\/(promotions|client-tags|desk\/services)$/);
+    const back = await cut(page, /\/(promotions|client-tags|desk\/services)(\?|$)/);
     await page.getByRole('button', { name: 'New campaign' }).click();
     const sheet = page.getByRole('dialog', { name: 'New campaign' });
     await expect(sheet.getByText('Discount code could not be loaded')).toBeVisible({ timeout: 10_000 });

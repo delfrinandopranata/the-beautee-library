@@ -1,7 +1,9 @@
 import { useI18n } from '@/lib/i18n';
+import { More } from '../more.tsx';
+import type { Shown } from '../shown.ts';
 import type { Wallet } from './data.ts';
 
-export function PointsHistory({ history, day }: { history: Wallet['history']; day(at: number): string }) {
+export function PointsHistory({ wallet: { history, more }, shown, busy, day }: { wallet: Wallet; shown: Shown; busy: boolean; day(at: number): string }) {
   const { t, number } = useI18n();
   if (!history.length) return null;
   return (
@@ -17,6 +19,7 @@ export function PointsHistory({ history, day }: { history: Wallet['history']; da
           </li>
         ))}
       </ul>
+      <More more={more} shown={shown} busy={busy} />
     </details>
   );
 }

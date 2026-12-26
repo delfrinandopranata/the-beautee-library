@@ -6,7 +6,7 @@ import { newId, randomCode } from '../../core/crypto.ts';
 import { guard, sql } from '../../core/db.ts';
 import { ApiError, conflict } from '../../core/errors.ts';
 import { type Delivery, onEvent } from '../../core/jobs.ts';
-import { type App, id, lazy, obj, read, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, obj, read, shown, write } from '../../core/router.ts';
 import { featureOn, getBranch } from '../branches.ts';
 import { clientVisit, type VisitRow } from '../visits.ts';
 import { creditWrites, takeBack } from './credit.ts';
@@ -131,15 +131,16 @@ export function referralRoutes(app: App): void {
     summary: 'Referrals at an outlet and why some earned nothing',
     access: 'staff',
     params: () => z.object({ branchId: id }),
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'marketing.manage', params.branchId);
-      return {
-        items: await ctx.db.all(sql`
+      const found = await ctx.db.all(sql`
           SELECT r.id, r.state, r.reason, r.created_at AS at, r.decided_at AS decidedAt, a.id AS referrerId, a.name AS referrer, b.id AS referredId, b.name AS referred,
             (SELECT SUM(amount) FROM credit_entries e WHERE e.account_id = r.credit_account_id AND e.amount > 0 AND e.source LIKE 'referral:%') AS reward
           FROM referrals r JOIN clients a ON a.id = r.referrer_id JOIN clients b ON b.id = r.referred_id
-          WHERE r.branch_id = ${params.branchId} ORDER BY r.created_at DESC, r.id DESC LIMIT 100`),
-      };
+          WHERE r.branch_id = ${params.branchId} ORDER BY r.created_at DESC, r.id DESC LIMIT ${query.shown + 1}`);
+      const { rows: items, more } = cut(found, query.shown);
+      return { items, more };
     },
   });
 }
