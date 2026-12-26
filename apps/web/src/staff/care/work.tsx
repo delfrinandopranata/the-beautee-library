@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { toLocal } from '@tbl/domain';
 import { CircleAlert, TabletSmartphone, UserRoundCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -52,6 +53,8 @@ function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {
   const b = useBranch();
   const queries = useQueryClient();
   const [tab, setTab] = useState('work');
+  const day = toLocal(w.starts, w.timeZone).date;
+  const today = toLocal(w.now, w.timeZone).date;
   const photos = w.privateOpen && w.photos.state === 'on';
   const open = ['confirmed', 'arrived', 'in_service'].includes(w.state);
   const panel = (
@@ -71,7 +74,7 @@ function Screen({ w, receivedAt }: { w: Work; receivedAt: number }) {
   return (
     <>
       <PageHeader
-        back={can('visits.own') ? <Back to="/team/my-day">{t('care.day.title')}</Back> : undefined}
+        back={can('visits.own') ? <Back to={day === today ? '/team/my-day' : `/team/my-day?date=${day}`}>{t('care.day.title')}</Back> : undefined}
         title={w.client ?? t('care.no_name')}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
