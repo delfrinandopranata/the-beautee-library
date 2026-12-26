@@ -1,11 +1,12 @@
 import { LockKeyhole, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Table, TabPanel, Tabs } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { List, Row, Section } from '../stock/parts.tsx';
+import { BackLink, LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
 import { AloneBadge } from '../till/ending.tsx';
@@ -29,10 +30,13 @@ interface Journal {
   /** Who entered it, when someone else approved it. */
   requestedBy: string | null;
   alone: boolean;
+  /** The bill or visit it was posted for. */
+  postedFor: { invoiceId: string | null; visitId: string | null; ref: string } | null;
   entries: { account: string; debit: number; credit: number }[];
 }
+type Balanced = Account & { opening: number; debit: number; credit: number };
 interface Ledger {
-  balances: (Account & { opening: number; debit: number; credit: number })[] | null;
+  balances: Balanced[] | null;
   journals: Journal[];
   next: string | null;
   accounts: Account[];
@@ -61,14 +65,103 @@ const SOURCES = [
   'deposit_kept',
   'sale_cancel',
   'write_off',
+  'goods',
+  'opening_stock',
+  'receipt',
+  'usage',
+  'stock',
+  'stock_count',
+  'transfer_in',
+  'transfer_out',
+  'reward',
 ] as const;
 
+const TABS = ['balance', 'journals', 'months'];
+
+/** "1.325.000 Dr": which side a balance is on, instead of a minus sign that means something else for each account. */
+function useSigned() {
+  const { t } = useI18n();
+  const digits = useDigits();
+  return (n: number) => (n === 0 ? digits(0) : `${digits(Math.abs(n))} ${t(n > 0 ? 'fin.dr' : 'fin.cr')}`);
+}
+
+/** The address of the ledger with other settings. The dates stay as they are. */
+function useLedgerLink() {
+  const [params] = useSearchParams();
+  return (change: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(change)) {
+      if (value === null) next.delete(key);
+      else next.set(key, value);
+    }
+    return `/team/ledger?${next}`;
+  };
+}
+
 export default function LedgerPage() {
+  const [params] = useSearchParams();
+  const account = params.get('account');
+  return account && /^\d{1,8}$/.test(account) ? <AccountPage key={account} code={account} /> : <Books />;
+}
+
+/** Everything behind the balance of one account. */
+function AccountPage({ code }: { code: string }) {
+  const { t, pick } = useI18n();
+  const digits = useDigits();
+  const signed = useSigned();
+  const link = useLedgerLink();
+  const [range, setRange] = useMonthRange();
+  const query = useOutletQuery<Ledger>(`ledger:${range.from}:${range.to}:account:${code}`, `ledger?from=${range.from}&to=${range.to}&account=${code}`);
+  const known = query.data?.accounts.find((a) => a.code === code);
+  const balance = query.data?.balances?.find((b) => b.code === code);
+  const figures = balance && [
+    { label: t('fin.opening'), value: signed(balance.opening) },
+    { label: t('fin.debit'), value: digits(balance.debit) },
+    { label: t('fin.credit'), value: digits(balance.credit) },
+    { label: t('fin.closing'), value: signed(balance.opening + balance.debit - balance.credit) },
+  ];
+  return (
+    <>
+      <BackLink to={link({ account: null, tab: null })}>{t('fin.trial_balance')}</BackLink>
+      <PageHeader title={known ? pick({ id: known.nameId, en: known.nameEn }) : t('fin.account')} description={t('fin.account_lead')} />
+      <RangeFields range={range} onRange={setRange} />
+      <Loaded query={query}>
+        {(d) => (
+          <>
+            {figures && (
+              <dl className="mb-6 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-card px-4 py-3 sm:grid-cols-4">
+                {figures.map((f) => (
+                  <div key={f.label}>
+                    <dt className="text-sm text-muted-foreground">{f.label}</dt>
+                    <dd className="tabular font-bold">{f.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <Journals key={`${range.from}${range.to}`} first={d} range={range} account={code} />
+          </>
+        )}
+      </Loaded>
+    </>
+  );
+}
+
+function Books() {
   const { t } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
   const [range, setRange] = useMonthRange();
-  const [tab, setTab] = useState('balance');
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab') ?? '';
+  const tab = TABS.includes(asked) ? asked : 'balance';
+  const setTab = (value: string) =>
+    setParams(
+      (now) => {
+        now.set('tab', value);
+        return now;
+      },
+      { replace: true },
+    );
   const [sheet, setSheet] = useState<'journal' | 'close' | null>(null);
   const query = useOutletQuery<Ledger>(`ledger:${range.from}:${range.to}`, `ledger?from=${range.from}&to=${range.to}`);
   const manages = can('ledger.manage');
@@ -139,25 +232,28 @@ export default function LedgerPage() {
 function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
   const { t, pick } = useI18n();
   const digits = useDigits();
+  const signed = useSigned();
+  const link = useLedgerLink();
   if (!rows.length) return <Empty title={t('fin.no_postings')}>{t('fin.no_postings_hint')}</Empty>;
   const debit = rows.reduce((a, r) => a + r.debit, 0);
   const credit = rows.reduce((a, r) => a + r.credit, 0);
-  const signed = (n: number) => (n === 0 ? digits(0) : `${digits(Math.abs(n))} ${t(n > 0 ? 'fin.dr' : 'fin.cr')}`);
   return (
     <>
+      <p className="mb-3 text-muted-foreground">{t('fin.balance_open')}</p>
       {/* A phone has no room for five columns, so the closing balance leads there. */}
       <div className="sm:hidden">
         <List label={t('fin.trial_balance')}>
           {rows.map((r) => (
-            <Row
+            <LinkRow
               key={r.code}
+              to={link({ account: r.code, tab: null })}
               title={pick({ id: r.nameId, en: r.nameEn })}
               detail={
                 <span className="tabular">
                   {t('fin.debit')} {digits(r.debit)}, {t('fin.credit')} {digits(r.credit)}
                 </span>
               }
-              end={<span className="tabular font-bold">{signed(r.opening + r.debit - r.credit)}</span>}
+              amount={signed(r.opening + r.debit - r.credit)}
             />
           ))}
         </List>
@@ -177,7 +273,10 @@ function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
         {rows.map((r) => (
           <tr key={r.code}>
             <th scope="row" className="min-w-44 font-normal">
-              <span className="text-muted-foreground">{r.code}</span> {pick({ id: r.nameId, en: r.nameEn })}
+              <span className="text-muted-foreground">{r.code}</span>{' '}
+              <Link to={link({ account: r.code, tab: null })} className="-my-2.5 inline-block py-2.5 underline underline-offset-4">
+                {pick({ id: r.nameId, en: r.nameEn })}
+              </Link>
             </th>
             <td className="whitespace-nowrap text-right">{signed(r.opening)}</td>
             <td className="whitespace-nowrap text-right">{digits(r.debit)}</td>
@@ -198,16 +297,38 @@ function Balance({ rows }: { rows: NonNullable<Ledger['balances']> }) {
   );
 }
 
-function Journals({ first, range }: { first: Ledger; range: Range }) {
-  const { t, localDate } = useI18n();
+/** The bill it was posted for, or the visit. Whoever may not open it reads the number. */
+function PostedFor({ of }: { of: NonNullable<Journal['postedFor']> }) {
+  const { can } = useSession();
+  const to = of.invoiceId ? `/team/till/${of.invoiceId}` : can('visits.read') ? `/team/calendar?visit=${of.visitId}` : null;
+  return to ? (
+    <Link to={to} className="whitespace-nowrap underline underline-offset-4">
+      {of.ref}
+    </Link>
+  ) : (
+    of.ref
+  );
+}
+
+/** With an account, each row says what the journal did to that account. Without one, it shows the whole journal. */
+function Journals({ first, range, account }: { first: Ledger; range: Range; account?: string }) {
+  const { t, pick, localDate } = useI18n();
+  const signed = useSigned();
   const { can } = useSession();
   const at = useOutletPath();
   const [pages, setPages] = useState<string[]>([]);
   const [reverse, setReverse] = useState<Journal | null>(null);
   const before = pages.at(-1);
-  const more = useOutletQuery<Ledger>(`ledger:${range.from}:${range.to}:${before}`, `ledger?from=${range.from}&to=${range.to}&before=${before}`, { enabled: Boolean(before) });
+  const more = useOutletQuery<Ledger>(
+    `ledger:${range.from}:${range.to}:${account ?? ''}:${before}`,
+    `ledger?from=${range.from}&to=${range.to}&before=${before}${account ? `&account=${account}` : ''}`,
+    { enabled: Boolean(before) },
+  );
   const page = before ? more.data : first;
-  if (!first.journals.length) return <Empty title={t('fin.no_postings')}>{t('fin.no_postings_hint')}</Empty>;
+  if (!first.journals.length) return <Empty title={t(account ? 'fin.account_gone' : 'fin.no_postings')}>{t('fin.no_postings_hint')}</Empty>;
+  const names = new Map(first.accounts.map((a) => [a.code, pick({ id: a.nameId, en: a.nameEn })]));
+  const moved = (j: Journal) => j.entries.reduce((a, e) => a + (e.account === account ? e.debit - e.credit : 0), 0);
+  const against = (j: Journal) => [...new Set(j.entries.filter((e) => e.account !== account).map((e) => names.get(e.account)))].join(', ');
   const source = (s: string) => {
     const known = SOURCES.find((x) => x === s);
     return t(known ? `fin.source.${known}` : 'fin.source.other');
@@ -221,9 +342,20 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
               <Row
                 key={j.id}
                 title={source(j.sourceType)}
-                detail={[localDate(j.date), j.requestedBy && !j.alone ? t('pos.refund_people', { asked: j.requestedBy, approved: j.actor ?? '' }) : j.actor, j.memo]
-                  .filter(Boolean)
-                  .join(', ')}
+                detail={
+                  <>
+                    {j.postedFor && (
+                      <>
+                        <PostedFor of={j.postedFor} />,{' '}
+                      </>
+                    )}
+                    {[localDate(j.date), j.requestedBy && !j.alone ? t('pos.refund_people', { asked: j.requestedBy, approved: j.actor ?? '' }) : j.actor, j.memo]
+                      .filter(Boolean)
+                      .join(', ')}
+                    {account && <span className="block">{t('fin.against', { names: against(j) })}</span>}
+                  </>
+                }
+                figure={account && signed(moved(j))}
                 end={
                   <>
                     {j.alone && <AloneBadge />}
@@ -240,7 +372,7 @@ function Journals({ first, range }: { first: Ledger; range: Range }) {
                   </>
                 }
               >
-                <Entries caption={source(j.sourceType)} entries={j.entries} accounts={first.accounts} />
+                {!account && <Entries caption={source(j.sourceType)} entries={j.entries} accounts={first.accounts} />}
               </Row>
             ))}
           </List>

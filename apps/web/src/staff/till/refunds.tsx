@@ -115,7 +115,7 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
             {r.state === 'succeeded' ? `${r.number}, ` : ''}
             {r.late === 1 && `${t('pos.late_of')} `}
             {r.invoiceId ? (
-              <Link className="underline underline-offset-4" to={`/team/till/${r.invoiceId}`}>
+              <Link className="whitespace-nowrap underline underline-offset-4" to={`/team/till/${r.invoiceId}`}>
                 {r.invoice}
               </Link>
             ) : (
@@ -129,11 +129,14 @@ function Line({ refund: r, end }: { refund: Refund; end: React.ReactNode }) {
           </span>
         </>
       }
+      figure={
+        <>
+          {money(r.amount)}
+          <span className="block text-sm font-normal text-muted-foreground">{t(CHANNEL_LABEL[r.channel])}</span>
+        </>
+      }
       end={
         <>
-          <span className="tabular font-bold">
-            {money(r.amount)} <span className="font-normal text-muted-foreground">({t(CHANNEL_LABEL[r.channel])})</span>
-          </span>
           {r.alone && <AloneBadge />}
           {end}
         </>

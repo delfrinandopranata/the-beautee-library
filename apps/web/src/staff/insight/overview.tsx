@@ -165,7 +165,7 @@ function Report({ d }: { d: Overview }) {
               }
             >
               {t('insight.future_visits', { n: number(d.future.visits) })}
-              {d.future.estimateHigh > 0 && ` ${t('insight.future_estimates', { range: priceRange(d.future.estimateLow, d.future.estimateHigh) })}`}
+              {d.future.estimateHigh > 0 && `. ${t('insight.future_estimates', { range: priceRange(d.future.estimateLow, d.future.estimateHigh) })}`}
             </Line>
           </Lines>
         </Section>

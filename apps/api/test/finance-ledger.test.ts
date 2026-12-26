@@ -47,6 +47,23 @@ describe('TBL-069 ledger', () => {
     expect(await booksBalance()).toBe(true);
   });
 
+  it('opens one account, and each posting names the bill it was made for', async () => {
+    const bill = await sold(w, { lines: [product(serum)] });
+    const read = async (query: string) => ok(await w.finance.get(url(w, `ledger?from=${day(0)}&to=${day(0)}${query}`)));
+    const book = await read('&account=4100');
+    expect(book.journals.length).toBeGreaterThan(0);
+    // The postings add up to the balance that was pressed.
+    const moved = book.journals.flatMap((j: any) => j.entries.filter((e: any) => e.account === '4100')).reduce((a: number, e: any) => a + e.debit - e.credit, 0);
+    const total = book.balances.find((b: any) => b.code === '4100');
+    expect(moved).toBe(total.debit - total.credit);
+    const mine = (await read('')).journals.filter((j: any) => j.postedFor?.invoiceId === bill);
+    expect(mine.map((j: any) => j.sourceType).sort()).toEqual(['goods', 'invoice', 'tender']);
+    const [{ number }] = await sql('SELECT number FROM invoices WHERE id = ?', bill);
+    expect(mine.every((j: any) => j.postedFor.ref === number)).toBe(true);
+    // A journal typed by hand belongs to no bill.
+    expect((await read('')).journals.filter((j: any) => j.sourceType === 'manual').every((j: any) => j.postedFor === null)).toBe(true);
+  });
+
   it('imports a statement once, so fees and bank receipts are never doubled', async () => {
     const one = await draft(w, { lines: [product(serum, 2)] });
     await issue(w, one);

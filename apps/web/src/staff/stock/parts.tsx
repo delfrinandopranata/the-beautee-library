@@ -92,16 +92,38 @@ export function LinkRow({ to, title, detail, end, amount }: { to: string; title:
   );
 }
 
-/** `amount` is for rows that end in money: it stays beside the title on a phone, and on the right when it does not fit there. */
-export function Row({ title, detail, end, amount, children }: { title: ReactNode; detail?: ReactNode; end?: ReactNode; amount?: boolean; children?: ReactNode }) {
+/**
+ * `amount` is for rows that end in money: it stays beside the title on a phone, and on the right when it does not fit there.
+ * `figure` is that money on its own, for rows that also have a mark or buttons. Those go below it on a phone.
+ */
+export function Row({
+  title,
+  detail,
+  end,
+  amount,
+  figure,
+  children,
+}: {
+  title: ReactNode;
+  detail?: ReactNode;
+  end?: ReactNode;
+  amount?: boolean;
+  figure?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <li className="px-4 py-3">
       <div className={cn('flex flex-wrap justify-between gap-x-4 gap-y-2', amount ? 'items-center' : 'items-start')}>
-        <div className={cn('min-w-0 flex-1', amount ? 'basis-32' : 'basis-44')}>
+        <div className={cn('min-w-0 flex-1', amount || figure ? 'basis-32' : 'basis-44')}>
           <p className="font-bold">{title}</p>
           {detail && <div className="text-sm text-muted-foreground">{detail}</div>}
         </div>
-        {end && <div className={cn('flex flex-wrap items-center gap-2', amount && 'ml-auto justify-end')}>{end}</div>}
+        {end && (
+          <div className={cn('flex flex-wrap items-center gap-2 empty:hidden', amount && 'ml-auto justify-end', figure && 'order-last basis-full sm:order-none sm:basis-auto')}>
+            {end}
+          </div>
+        )}
+        {figure && <div className="tabular ml-auto text-right font-bold">{figure}</div>}
       </div>
       {children}
     </li>

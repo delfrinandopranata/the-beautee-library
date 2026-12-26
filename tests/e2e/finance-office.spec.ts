@@ -46,6 +46,35 @@ test.describe('finance office', () => {
     expect((await download).suggestedFilename()).toMatch(/^ledger-.*\.csv$/);
   });
 
+  test('TBL-069: an account opens to its postings, which lead to the bill, and going back keeps the dates', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const b = await bill([product(await retail('Mist', 77_000))]);
+    await pay(b.id, 'qris', `QL${Date.now()}`);
+    await page.goto('/team/ledger');
+    await page.getByLabel('From').fill(today());
+    await expect(page).toHaveURL(new RegExp(`from=${today()}`));
+    await page.getByRole('link', { name: /^QRIS clearing/ }).click();
+    await expect(page.getByRole('heading', { name: 'QRIS clearing', level: 1 })).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: '77.000 Dr' }).first();
+    await expect(row).toContainText('Payment');
+    await expect(row).toContainText('Against Client receivables');
+    await expect(page.getByText('Closing', { exact: true })).toBeVisible();
+    await checkPage(page);
+    await row.getByRole('link', { name: /^INV-/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/team/till/${b.id}`));
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'QRIS clearing', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Trial balance' }).click();
+    await expect(page.getByLabel('From')).toHaveValue(today());
+    // The chosen tab is still open after a look at a bill.
+    await page.getByRole('tab', { name: 'Journals' }).click();
+    await page.getByRole('listitem').filter({ hasText: 'Invoice' }).getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/team\/till\//);
+    await page.goBack();
+    await expect(page.getByRole('tab', { name: 'Journals' })).toHaveAttribute('aria-selected', 'true');
+    await checkPage(page);
+  });
+
   test('TBL-069: a provider statement is matched once and the bank receipt closes it', async ({ page }) => {
     const b = await bill([product(await retail('Toner', 100_000))]);
     const reference = `QS${Date.now()}`;

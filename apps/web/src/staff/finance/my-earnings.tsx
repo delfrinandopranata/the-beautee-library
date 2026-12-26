@@ -49,16 +49,16 @@ export default function MyEarnings() {
                       <li key={s.id}>
                         <button
                           type="button"
-                          className="flex min-h-14 w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left hover:bg-secondary"
+                          className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-secondary"
                           onClick={() => setOpen(s)}
                         >
-                          <span className="font-bold">
+                          <span className="min-w-0 flex-1 basis-32 font-bold">
                             {localDate(s.dateFrom, 'short')} – {localDate(s.dateTo, 'short')} {s.dateTo.slice(0, 4)}
                           </span>
-                          <span className="flex items-center gap-3">
+                          <span className="order-last basis-full sm:order-none sm:basis-auto">
                             <PeriodBadge state={s.state} />
-                            <span className="tabular font-bold">{money(s.total)}</span>
                           </span>
+                          <span className="tabular ml-auto font-bold">{money(s.total)}</span>
                         </button>
                       </li>
                     ))}
