@@ -19,7 +19,7 @@ interface Leave {
   days: number;
   state: LeaveState;
 }
-type MyTime =
+export type MyTime =
   | { onTeamList: false }
   | {
       onTeamList: true;

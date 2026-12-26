@@ -122,3 +122,7 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | The next visit after a finished or paid one | One button copies the client, the services with their options and the practitioner, and opens the day on which the first service is due again. It stands on the paid bill and on a visit that is under way or over | Choosing everything again on an empty page | Reception still picks the time and explains the terms | TBL-036, TBL-061 |
 | Book again, for a client | It keeps every service, option and practitioner, at the same outlet. What is no longer offered is left out | Only the first service, without its options | None | TBL-043 |
 | The client's number on a visit | It can be called or written to in WhatsApp, and the client's page is one tap away | Only a call | None | TBL-036, TBL-093 |
+| The bar at the bottom for a practitioner | My day, My hours, Clean-up and Products & stock | The first four pages of the menu, with Record access, which is rarely needed, and without My hours | None | TBL-013, TBL-074 |
+| Clocking in | It can also be done from My day, by someone who works today and has not clocked in yet | Only on My hours | None | TBL-074 |
+| My day without visits | It names the day of the next one and opens it | Only that there are none | None | TBL-051 |
+| The boxes on the day sheet | Arrived and Paid are ticked where the app already knew it, so nobody is asked to pay twice | Always empty boxes | A sheet printed earlier does not know what came later, which its time says | TBL-094 |

@@ -9,6 +9,7 @@ import { StateBadge } from '@/components/visits';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { ClockIn } from '../people/clock-in.tsx';
 import { type DayVisit, type MyDay, workKey } from './data.ts';
 
 export default function MyDayPage() {
@@ -47,13 +48,20 @@ export default function MyDayPage() {
           </>
         }
       />
-      <Loaded query={q}>{(d) => <Day day={d} isToday={date === today} />}</Loaded>
+      <Loaded query={q}>
+        {(d) => (
+          <>
+            {date === today && d.shift.length > 0 && <ClockIn />}
+            <Day day={d} isToday={date === today} onDate={setPicked} />
+          </>
+        )}
+      </Loaded>
     </>
   );
 }
 
-function Day({ day, isToday }: { day: MyDay; isToday: boolean }) {
-  const { t, time } = useI18n();
+function Day({ day, isToday, onDate }: { day: MyDay; isToday: boolean; onDate(date: string): void }) {
+  const { t, time, date } = useI18n();
   if (!day.linked) return <Note tone="attention">{t('care.day.not_linked')}</Note>;
   const active = day.visits.filter((v) => v.state !== 'completed');
   const done = day.visits.filter((v) => v.state === 'completed');
@@ -62,7 +70,23 @@ function Day({ day, isToday }: { day: MyDay; isToday: boolean }) {
   const rest = active.filter((v) => v !== now);
   const shift = day.shift.map((s) => (s.end - s.start >= 86400 ? t('people.all_day').toLowerCase() : `${time(s.start, day.timeZone)}–${time(s.end, day.timeZone)}`)).join(', ');
   const lines = [...rest.map((v) => ({ at: v.starts, visit: v })), ...day.breaks.map((b) => ({ at: b.start, pause: b }))].sort((a, b) => a.at - b.at);
-  if (!day.visits.length) return <Empty title={t('care.day.empty')}>{shift ? t('care.day.shift', { hours: shift }) : t('care.day.off')}</Empty>;
+  if (!day.visits.length) {
+    const { next } = day;
+    return (
+      <Empty
+        title={t('care.day.empty')}
+        action={
+          next !== null && (
+            <Button variant="outline" onClick={() => onDate(toLocal(next, day.timeZone).date)}>
+              {t('care.day.next_on', { date: date(next, day.timeZone) })}
+            </Button>
+          )
+        }
+      >
+        {shift ? t('care.day.shift', { hours: shift }) : t('care.day.off')}
+      </Empty>
+    );
+  }
   return (
     <div className="grid gap-8">
       {now && <Next visit={now} zone={day.timeZone} />}

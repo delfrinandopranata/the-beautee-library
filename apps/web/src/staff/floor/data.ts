@@ -54,6 +54,8 @@ export interface Lane {
   condition: string;
 }
 export interface Calendar {
+  /** The visits that are paid in full, when the day sheet asked for them. */
+  paid?: string[];
   asOf: number;
   visits: CalendarVisit[];
   items: CalendarItem[];
@@ -193,11 +195,15 @@ export const visitLists = (branchId: string) => [
   ['handoffs', branchId],
 ];
 
-export function useCalendar(from: string, days: number) {
+export function useCalendar(from: string, days: number, paid = false) {
   const b = useBranch();
   const start = dayBounds(from, b.timeZone).start;
   const end = dayBounds(addDays(from, days - 1), b.timeZone).end;
-  return useQuery({ queryKey: [...calendarKey(b.id), from, days], queryFn: () => get<Calendar>(`/v1/branches/${b.id}/calendar?from=${start}&to=${end}`), refetchInterval: 60_000 });
+  return useQuery({
+    queryKey: [...calendarKey(b.id), from, days, paid],
+    queryFn: () => get<Calendar>(`/v1/branches/${b.id}/calendar?from=${start}&to=${end}${paid ? '&paid=1' : ''}`),
+    refetchInterval: 60_000,
+  });
 }
 
 export function useDeskVisit(id: string | null) {

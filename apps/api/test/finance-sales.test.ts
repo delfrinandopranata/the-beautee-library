@@ -288,3 +288,16 @@ describe('TBL-065 shared work', () => {
     await payCash(w, d.id);
   });
 });
+
+it('TBL-094 the day sheet knows which visits are paid in full, and the calendar is not asked', async () => {
+  const visits: { id: string }[] = [];
+  for (const hour of ['09:00', '12:00', '15:00']) visits.push(await doneVisit(w, start(hour, 6), [pick(w.service.cut, w.staff.mira)]));
+  const [full, part] = visits.map((v) => v.id);
+  for (const [id, amount] of [[full], [part, 50_000]] as [string, number?][]) {
+    const bill = await issue(w, await draft(w, {}, id));
+    await payCash(w, bill.id, amount);
+  }
+  const path = url(w, `calendar?from=${start('00:00', 6)}&to=${start('00:00', 7)}`);
+  expect(ok(await w.desk.get(`${path}&paid=1`)).paid).toEqual([full]);
+  expect(ok(await w.desk.get(path))).not.toHaveProperty('paid');
+});
