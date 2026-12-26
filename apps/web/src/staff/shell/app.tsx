@@ -139,6 +139,8 @@ function OutletPicker() {
   );
 }
 
+const OWN = ['my-day', 'time', 'resets', 'stock'];
+
 function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }) {
   const { t } = useI18n();
   const { session, refresh } = useSession();
@@ -162,7 +164,9 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
     const top = on.getBoundingClientRect().top - list.getBoundingClientRect().top;
     if (top < 0 || top + on.clientHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2;
   }, [pathname]);
-  const bar = nav.slice(0, 4);
+  // Whoever works with clients needs their own day, their hours and clean places all day long. Anyone else has the first pages of the menu.
+  const own = nav.some((r) => r.path === 'calendar') ? [] : OWN.flatMap((path) => nav.find((r) => r.path === path) ?? []);
+  const bar = [...own, ...nav.filter((r) => !own.includes(r))].slice(0, 4);
   // A page without its own place in the bar is found under Menu, so Menu is the one that stands out.
   const inMenu = !bar.some((r) => `${pathname}/`.startsWith(`/team/${r.path}/`));
   return (

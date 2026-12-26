@@ -414,7 +414,13 @@ export function bookingRoutes(app: App): void {
     summary: 'Visits, lanes and downtime for up to 14 days',
     access: 'staff',
     params: () => z.object({ branchId: id }),
-    query: () => z.object({ from: instant.or(z.coerce.number().int()), to: z.coerce.number().int() }),
+    query: () =>
+      z.object({
+        from: instant.or(z.coerce.number().int()),
+        to: z.coerce.number().int(),
+        /** The day sheet also says which visits are paid. A calendar that stays open does not ask for it. */
+        paid: z.literal('1').optional(),
+      }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'visits.read', params.branchId);
       const from = Number(query.from);
@@ -434,6 +440,12 @@ export function bookingRoutes(app: App): void {
         sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${params.branchId} ORDER BY weekday, opens`,
         sql`SELECT date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${params.branchId} AND date_to >= ${day(from - 86_400)} AND date_from <= ${day(to + 86_400)}`,
       ])) as [CalendarRow[], { visitId: string }[], { id: string }[], { id: string; name: string }[], unknown[], unknown[], unknown[], unknown[]];
+      const settled = query.paid
+        ? await ctx.db.all<{ id: string }>(
+            sql`SELECT v.id FROM visits v CROSS JOIN invoices i ON i.visit_id = v.id AND i.visit_id IS NOT NULL AND i.state <> 'void'
+                WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to} AND i.state = 'settled' LIMIT 1000`,
+          )
+        : [];
       const attention = new Set(flagged.map((x) => x.id));
       const names = new Map(people.map((p) => [p.id, p.name]));
       const busy = new Set(rows.filter((v) => OCCUPIES.includes(v.state)).map((v) => v.id));
@@ -446,6 +458,7 @@ export function bookingRoutes(app: App): void {
             .map(({ seq: _, ...i }) => ({ ...i, visitId: v.id, staff: names.get(i.staffId ?? '') ?? null })),
         ),
         claims: claims.filter((x) => busy.has(x.visitId)),
+        ...(query.paid && { paid: settled.map((x) => x.id) }),
         blocks,
         lanes,
         hours,

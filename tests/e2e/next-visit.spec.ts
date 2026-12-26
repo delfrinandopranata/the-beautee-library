@@ -1,6 +1,6 @@
 import { at, book, day, outlet, phone } from './desk-scene.ts';
 import { as, salon } from './env.ts';
-import { bill, type Colleague, colleague, doneVisit, pay, person } from './finance-scene.ts';
+import { bill, type Colleague, colleague, doneVisit, enter, pay, person } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
 test.use({ ...as('desk'), viewport: { width: 390, height: 844 } });
@@ -90,4 +90,45 @@ test('reception writes to the client and opens their page from a visit (TBL-036,
   await checkPage(page);
   await panel.getByRole('link', { name: 'Client page' }).click();
   await expect(page.getByRole('heading', { name: 'Wina Kontak', level: 1 })).toBeVisible();
+});
+
+test('the day sheet ticks who has arrived and who has paid (TBL-094)', async ({ page }) => {
+  const paid = await doneVisit(who, 'Lina Lunas');
+  const b = await bill([], { visitId: paid.id });
+  await pay(b.id, 'card');
+  await doneVisit(who, 'Mia Belum');
+  await page.goto('/team/day-sheet');
+  const row = (name: string) => page.getByRole('article', { name: 'Day sheet' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row('Lina Lunas')).toContainText('Arrived: YesPaid: Yes');
+  await expect(row('Mia Belum')).toContainText('Arrived: YesPaid');
+  await expect(row('Mia Belum')).not.toContainText('Paid: Yes');
+  await checkPage(page);
+});
+
+test('a practitioner clocks in from their day and finds the next visit from an empty one (TBL-051, TBL-074)', async ({ browser }) => {
+  const mine = await colleague('Oki Masuk');
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await enter(page, mine.api);
+  const start = at(6, '10:00');
+  await (await person('desk')).post(`${outlet()}/visits`, {
+    selections: [{ serviceId: salon().service.brows, optionIds: [], staffId: mine.staffId }],
+    start,
+    contact: { name: 'Pita Nanti', phone: phone(), email: '', preference: 'whatsapp' },
+    source: 'reception',
+    termsExplained: true,
+  });
+  await page.goto('/team/my-day');
+  await expect(page.getByText('No visits')).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
+  expect(await bar.evaluateAll((all) => all.map((a) => a.getAttribute('href')))).toEqual(['/team/my-day', '/team/time', '/team/resets', '/team/stock']);
+  await checkPage(page);
+  const clock = page.getByRole('region', { name: 'My hours' });
+  await clock.getByRole('button', { name: 'Clock in' }).click();
+  await expect(clock).toHaveCount(0);
+  await page.getByRole('button', { name: /^Next visit/ }).click();
+  await expect(page.getByText('Pita Nanti')).toBeVisible();
+  await page.getByRole('link', { name: 'My hours' }).click();
+  await expect(page.getByText(/^At work since/)).toBeVisible();
+  await context.close();
 });

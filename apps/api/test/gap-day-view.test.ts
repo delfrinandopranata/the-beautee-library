@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { booked, ok, openDay } from './care-helpers.ts';
-import { at, pick, type World, world } from './helpers.ts';
+import { at, day as localDay, pick, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -25,4 +25,14 @@ it('TBL-051 every visit of the day shows its place, request, hand-over note and 
   for (const v of visits) expect(v.units).toHaveLength(1);
   // The previous practitioner no longer sees any of it.
   expect(await day(w.mira)).toEqual([]);
+});
+
+it('TBL-051 an empty day says when the next visit is', async () => {
+  const day = async (n: number) => ok(await w.mira.get(`/v1/branches/${w.branch}/my-day?date=${localDay(n)}`));
+  expect((await day(2)).next).toBeNull();
+  const later = await booked(w, at(4, '13:00'), [pick(w.service.cut, w.staff.mira)]);
+  await booked(w, at(3, '13:00'), [pick(w.service.cut, w.staff.rani)]);
+  expect(await day(2)).toMatchObject({ visits: [], next: at(4, '13:00') });
+  // The day of the visit itself lists it, and asks for nothing more.
+  expect(await day(4)).toMatchObject({ visits: [{ id: later.id }], next: null });
 });

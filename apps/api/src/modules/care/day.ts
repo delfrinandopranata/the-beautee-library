@@ -29,7 +29,7 @@ export function dayRoutes(app: App): void {
       const actor = need(ctx, 'visits.own', params.branchId);
       const b = await getBranch(ctx, params.branchId);
       const date = query.date ?? toLocal(ctx.now, b.time_zone).date;
-      if (!actor.staffId) return { asOf: ctx.now, date, timeZone: b.time_zone, linked: false, visits: [], breaks: [], shift: [] };
+      if (!actor.staffId) return { asOf: ctx.now, date, timeZone: b.time_zone, linked: false, visits: [], breaks: [], shift: [], next: null };
       const { start, end } = dayBounds(date, b.time_zone);
       const me = actor.staffId;
       const [rows, items, units, notes, roster] = (await ctx.db.many([
@@ -67,11 +67,19 @@ export function dayRoutes(app: App): void {
       const active = rows.filter((v) => v.state !== 'completed');
       const ready = await readinessFor(ctx, active);
       const span = (r: { starts: number; ends: number }) => ({ start: toInstant(date, r.starts, b.time_zone), end: toInstant(date, r.ends, b.time_zone) });
+      // Only an empty day asks what comes after it.
+      const next = rows.length
+        ? null
+        : await ctx.db.one<{ at: number }>(
+            sql`SELECT i.starts AS at FROM visit_items i CROSS JOIN visits v ON v.id = i.visit_id AND +v.branch_id = ${b.id} AND +v.state = 'confirmed'
+                WHERE i.staff_id = ${me} AND i.starts >= ${Math.max(end, ctx.now)} ORDER BY i.starts LIMIT 1`,
+          );
       return {
         asOf: ctx.now,
         date,
         timeZone: b.time_zone,
         linked: true,
+        next: next?.at ?? null,
         visits: rows.map((v) => {
           const own = items.filter((i) => i.visit_id === v.id);
           const checks = ready.get(v.id)?.checks ?? [];

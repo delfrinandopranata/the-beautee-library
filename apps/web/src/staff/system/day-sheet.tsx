@@ -1,5 +1,5 @@
 import { addDays } from '@tbl/domain';
-import { Printer } from 'lucide-react';
+import { Check, Printer } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Empty, Field, Input, Loaded } from '@/components/ui';
@@ -11,6 +11,7 @@ import { useToday } from '../stock/parts.tsx';
 import { useWords } from './data.ts';
 
 const GONE = ['cancelled', 'no_show', 'expired', 'held'];
+const HERE = ['arrived', 'in_service', 'completed'];
 const STEPS = [1, 2, 3, 4, 5] as const;
 const LINES = Array.from({ length: 6 }, (_, i) => `line-${i}`);
 
@@ -21,7 +22,7 @@ export default function DaySheet() {
   const today = useToday();
   const [params, setParams] = useSearchParams();
   const date = dateOr(params.get('date'), today);
-  const query = useCalendar(date, 1);
+  const query = useCalendar(date, 1, true);
   return (
     <>
       <style>{'@media print { @page { size: A4; margin: 12mm } main { padding: 0 !important; max-width: none !important } }'}</style>
@@ -60,14 +61,26 @@ export default function DaySheet() {
   );
 }
 
+/** A box to tick with a pen. What the app already knew is ticked, so nobody is asked to pay twice. */
+function Tick({ on, label }: { on: boolean; label: string }) {
+  const { t } = useI18n();
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span aria-hidden className="inline-grid size-4 place-items-center border border-current">
+        {on && <Check className="size-3.5" strokeWidth={3} />}
+      </span>
+      <span className={on ? 'font-bold' : undefined}>{label}</span>
+      {on && <span className="sr-only">: {t('common.yes')}</span>}
+    </span>
+  );
+}
+
 function Paper({ calendar: c }: { calendar: Calendar }) {
   const { t, time, pick, priceRange, money } = useI18n();
   const { when } = useWords();
   const b = useBranch();
   const visits = c.visits.filter((v) => !GONE.includes(v.state));
   const lane = new Map(c.lanes.map((l) => [l.id, l]));
-  const tick = 'inline-flex items-center gap-1.5 whitespace-nowrap';
-  const box = <span aria-hidden className="inline-block size-4 border border-current" />;
   return (
     <>
       <p className="mt-1 text-sm text-muted-foreground">{t('system.sheet_as_of', { when: when(c.asOf) })}</p>
@@ -103,12 +116,8 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
                   </p>
                 </div>
                 <p className="col-start-2 mt-2 flex gap-5 sm:col-start-3 sm:mt-0 print:col-start-3 print:mt-0">
-                  <span className={tick}>
-                    {box} {t('system.sheet_arrived')}
-                  </span>
-                  <span className={tick}>
-                    {box} {t('system.sheet_paid')}
-                  </span>
+                  <Tick on={HERE.includes(v.state)} label={t('system.sheet_arrived')} />
+                  <Tick on={c.paid?.includes(v.id) ?? false} label={t('system.sheet_paid')} />
                 </p>
               </li>
             );

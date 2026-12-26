@@ -116,6 +116,8 @@ export interface MyDay {
   visits: DayVisit[];
   breaks: { kind: string; start: number; end: number }[];
   shift: { start: number; end: number }[];
+  /** When this person's first visit after an empty day starts. */
+  next: number | null;
 }
 
 export interface IntakeAnswers {
