@@ -211,6 +211,7 @@ export function VisitView({
               <p className="text-muted-foreground">
                 {v.canChange ? t('account.free_until', { date: date(cutoff, z), time: time(cutoff, z) }) : v.canCancel ? t('account.late_now') : t('account.started')}
               </p>
+              {!v.canChange && contact && <ContactLink branch={v.branch} />}
             </>
           )}
           {(over || v.state === 'completed') && (

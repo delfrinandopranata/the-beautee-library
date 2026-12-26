@@ -192,12 +192,36 @@ function checkWish(ctx: Ctx, b: BranchRow, w: { dateFrom: string; dateTo: string
   if (w.minuteFrom >= w.minuteTo) throw invalid('hours_order');
 }
 
-function entryInsert(
-  b: BranchRow,
-  clientId: string,
-  now: number,
-  w: { selections: Selection[]; dateFrom: string; dateTo: string; minuteFrom: number; minuteTo: number; weekdays: number[] },
-) {
+interface Wish {
+  selections: Selection[];
+  dateFrom: string;
+  dateTo: string;
+  minuteFrom: number;
+  minuteTo: number;
+  weekdays: number[];
+}
+const days = (w: Wish) => JSON.stringify([...new Set(w.weekdays)].sort());
+const firstStaff = (w: Wish) => w.selections.find((s) => s.staffId)?.staffId ?? null;
+
+/**
+ * The place this client already has for the same services on overlapping dates. A second one would bring them two
+ * offers for one visit. The guard holds while no other place was added meanwhile.
+ */
+async function sameWish(ctx: Ctx, b: BranchRow, clientId: string, w: Wish): Promise<{ entry: EntryRow | null; guard: Guard }> {
+  const rows = await ctx.db.all<EntryRow>(
+    sql`SELECT * FROM waitlist WHERE client_id = ${clientId} AND branch_id = ${b.id} AND state IN ('waiting','offered') AND date_from <= ${w.dateTo} AND date_to >= ${w.dateFrom} ORDER BY created_at, id`,
+  );
+  const services = (list: readonly Selection[]) => JSON.stringify(list.map((s) => s.serviceId).sort());
+  return {
+    entry: rows.find((r) => services(json<Selection[]>(r.selections, [])) === services(w.selections)) ?? null,
+    guard: guard(
+      'stale_version',
+      sql`(SELECT COUNT(*) FROM waitlist WHERE client_id = ${clientId} AND branch_id = ${b.id} AND state IN ('waiting','offered') AND date_from <= ${w.dateTo} AND date_to >= ${w.dateFrom}) = ${rows.length}`,
+    ),
+  };
+}
+
+function entryInsert(b: BranchRow, clientId: string, now: number, w: Wish) {
   const entryId = newId('wai');
   return {
     id: entryId,
@@ -206,12 +230,12 @@ function entryInsert(
       branch_id: b.id,
       client_id: clientId,
       selections: JSON.stringify(w.selections),
-      preferred_staff_id: w.selections.find((s) => s.staffId)?.staffId ?? null,
+      preferred_staff_id: firstStaff(w),
       date_from: w.dateFrom,
       date_to: w.dateTo,
       minute_from: w.minuteFrom,
       minute_to: w.minuteTo,
-      weekdays: JSON.stringify([...new Set(w.weekdays)].sort()),
+      weekdays: days(w),
       contact_ok: 1,
       created_at: now,
     }),
@@ -225,7 +249,8 @@ export function waitlistRoutes(app: App): void {
   write(app, {
     path: '/v1/waitlist',
     tag: 'waitlist',
-    summary: 'Join the waiting list. It asks for permission to be contacted, because an offer needs an answer in time',
+    summary:
+      'Join the waiting list. A client who already waits for the same services on overlapping dates changes that place and keeps their turn. It asks for permission to be contacted, because an offer needs an answer in time',
     access: 'guest',
     body: () => obj({ branchId: id, ...wish(), contact: contact().nullable().default(null), contactOk: z.literal(true), locale: z.enum(['id', 'en']).default('id') }),
     handler: async (ctx, { body }) => {
@@ -239,14 +264,30 @@ export function waitlistRoutes(app: App): void {
       const signedIn = ctx.actor.kind === 'client' ? ctx.actor.clientId : null;
       if (!signedIn && !body.contact) throw invalid('contact_required');
       if (body.contact && ['inbox', 'none'].includes(body.contact.preference) && !signedIn) throw invalid('waitlist_needs_contact');
+      const same = signedIn ? await sameWish(ctx, b, signedIn, body) : null;
+      if (same?.entry) {
+        const e = same.entry;
+        // An offer was made for the wishes as they are, so it is answered before they change.
+        if (e.state === 'offered') throw conflict('offer_waiting');
+        return {
+          body: { id: e.id, updated: true },
+          write: [
+            guard('stale_version', sql`(SELECT version FROM waitlist WHERE id = ${e.id} AND state = 'waiting') = ${e.version}`),
+            sql`UPDATE waitlist SET selections = ${JSON.stringify(body.selections)}, preferred_staff_id = ${firstStaff(body)}, date_from = ${body.dateFrom}, date_to = ${body.dateTo},
+              minute_from = ${body.minuteFrom}, minute_to = ${body.minuteTo}, weekdays = ${days(body)}, contact_ok = 1, version = version + 1 WHERE id = ${e.id}`,
+          ],
+          audit: { action: 'waitlist.change', target: e.id, branchId: b.id },
+        };
+      }
       const fresh = signedIn || !body.contact ? null : newClient(body.contact, 'waitlist', body.locale);
       const clientId = signedIn ?? fresh?.id ?? '';
       const entry = entryInsert(b, clientId, ctx.now, body);
       return {
         status: 201,
-        body: { id: entry.id },
+        body: { id: entry.id, updated: false },
         write: [
           ...(fresh ? [fresh.write] : []),
+          ...(same ? [same.guard] : []),
           guard(
             'waitlist_full',
             sql`(SELECT COUNT(*) FROM waitlist WHERE client_id = ${clientId} AND state IN ('waiting','offered') AND date_to >= ${toLocal(ctx.now, b.time_zone).date}) < 5`,
@@ -515,6 +556,8 @@ export function waitlistRoutes(app: App): void {
       checkWish(ctx, b, body);
       if (!body.clientId && !body.contact) throw invalid('contact_required');
       await Promise.all([priceSelections(ctx, b.id, body.selections), body.clientId ? clientHere(ctx, b.id, body.clientId) : null]);
+      const same = body.clientId ? await sameWish(ctx, b, body.clientId, body) : null;
+      if (same?.entry) throw conflict('already_waiting');
       const fresh = body.clientId || !body.contact ? null : newClient(body.contact, 'reception', body.locale ?? ctx.locale);
       const clientId = body.clientId ?? fresh?.id ?? '';
       const entry = entryInsert(b, clientId, ctx.now, body);
@@ -523,6 +566,7 @@ export function waitlistRoutes(app: App): void {
         body: { id: entry.id },
         write: [
           ...(fresh ? [fresh.write] : [guard('client_not_found', sql`EXISTS (SELECT 1 FROM clients WHERE id = ${clientId} AND merged_into IS NULL AND anonymized_at IS NULL)`)]),
+          ...(same ? [same.guard] : []),
           entry.write,
         ],
         audit: { action: 'waitlist.add', target: entry.id, branchId: b.id },

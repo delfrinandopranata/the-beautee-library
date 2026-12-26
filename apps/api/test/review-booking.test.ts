@@ -72,11 +72,11 @@ describe('waiting list', () => {
     expect(await list()).not.toContain('Lampau');
     // Five old wishes leave room for a new one.
     const me = await account('Nadia');
-    const join = () => me.post('/v1/waitlist', { branchId: w.branch, selections: [pick(w.service.cut)], dateFrom: day(9), dateTo: day(9), contactOk: true });
-    for (let i = 0; i < 5; i++) ok(await join());
-    expect((await join()).body.code).toBe('waitlist_full');
+    const join = (n: number) => me.post('/v1/waitlist', { branchId: w.branch, selections: [pick(w.service.cut)], dateFrom: day(n), dateTo: day(n), contactOk: true });
+    for (let i = 0; i < 5; i++) ok(await join(9 + i));
+    expect((await join(14)).body.code).toBe('waitlist_full');
     await sql('UPDATE waitlist SET date_from = ?, date_to = ? WHERE client_id = ?', day(-3), day(-1), me.clientId);
-    expect((await join()).status).toBe(201);
+    expect((await join(9)).status).toBe(201);
   });
 });
 

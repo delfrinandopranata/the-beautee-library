@@ -56,8 +56,8 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
   const [email, setEmail] = useState('');
   const [by, setBy] = useState<'whatsapp' | 'phone' | 'email'>('whatsapp');
   const [ok, setOk] = useState(false);
-  const [done, setDone] = useState(false);
-  const join = useAction({ success: null, quiet: true, refresh: [['my-waitlist']], onDone: () => setDone(true) });
+  const [done, setDone] = useState<'joined' | 'updated' | null>(null);
+  const join = useAction<{ updated: boolean }>({ success: null, quiet: true, refresh: [['my-waitlist']], onDone: (r) => setDone(r.updated ? 'updated' : 'joined') });
   const chosen = c.services.find((s) => s.id === service);
   const list = chosen?.options.filter((o) => options.includes(o.id)).map((o) => o.id) ?? [];
   const groups = [...new Set(chosen?.options.filter((o) => o.required && o.groupKey).map((o) => o.groupKey) ?? [])];
@@ -82,6 +82,7 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
     return (
       <div role="status" className="grid justify-items-start gap-3">
         <h2>{t('account.join_done')}</h2>
+        {done === 'updated' && <p className="max-w-prose">{t('account.join_updated')}</p>}
         <p className="max-w-prose">{t(client ? 'account.join_done_client' : 'account.join_done_guest')}</p>
         <Button asChild variant="outline">
           <Link to={client ? '/visits' : '/'}>{t(client ? 'account.my_visits' : 'account.to_services')}</Link>
