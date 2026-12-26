@@ -54,6 +54,41 @@ export async function trialBalance(ctx: Ctx, branchId: string, from: string, to:
     FROM rows r JOIN accounts a ON a.code = r.account GROUP BY a.code ORDER BY a.code`);
 }
 
+interface Posted {
+  sourceType: string;
+  sourceId: string;
+  /** What a reversal undoes. */
+  undoneType: string | null;
+  undoneId: string | null;
+}
+export interface PostedFor {
+  invoiceId: string | null;
+  visitId: string | null;
+  /** The number of the bill, or the code of the visit. */
+  ref: string;
+}
+
+/** The id of the bill, payment, refund or visit a journal was posted for. Other sources have no page of their own. */
+function recordOf(j: Posted): string | null {
+  const type = j.undoneType ?? j.sourceType;
+  const source = j.undoneId ?? j.sourceId;
+  // The cost of goods is filed under "sale:invoice:…", "sale_return:refund:…" or "sale_return:void:…".
+  if (type === 'goods') return source.split(':')[2] ?? null;
+  return ['invoice', 'tender', 'refund', 'sale_cancel', 'write_off', 'deposit_attach', 'deposit_kept'].includes(type) ? source : null;
+}
+
+/** The bill or visit behind each record. Ids carry their kind, so one look at every table finds the right one. */
+async function postedFor(ctx: Ctx, branchId: string, ids: readonly string[]): Promise<Map<string, PostedFor>> {
+  if (!ids.length) return new Map();
+  const rows = await ctx.db.all<PostedFor & { id: string }>(sql`
+    SELECT k.value AS id, i.id AS invoiceId, v.id AS visitId, COALESCE(i.number, v.code) AS ref FROM json_each(${JSON.stringify([...new Set(ids)])}) k
+      LEFT JOIN refunds f ON f.id = k.value LEFT JOIN tenders t ON t.id = COALESCE(f.tender_id, k.value)
+      LEFT JOIN invoices i ON i.id = COALESCE(f.invoice_id, t.invoice_id, k.value) AND i.branch_id = ${branchId}
+      LEFT JOIN visits v ON v.id = COALESCE(i.visit_id, t.visit_id, k.value) AND v.branch_id = ${branchId}
+    WHERE i.number IS NOT NULL OR v.id IS NOT NULL`);
+  return new Map(rows.map(({ id, ...r }) => [id, r]));
+}
+
 function checkRange(q: { from: string; to: string }): void {
   if (q.from > q.to) throw invalid('date_order');
   if (addDays(q.from, 366) < q.to) throw invalid('range_too_long');
@@ -73,11 +108,11 @@ export function bookRoutes(app: App): void {
       const [balances, journals, accounts, periods, waiting] = await Promise.all([
         q.before ? null : trialBalance(ctx, params.branchId, q.from, q.to),
         // Ids start with the time they were made, so they also give a stable order for paging.
-        ctx.db.all<{ id: string; entries: string; alone: number }>(sql`
-          SELECT j.id, j.date, j.source_type AS sourceType, j.source_id AS sourceId, j.memo, j.reverses, j.created_at AS at, u.name AS actor, w.name AS requestedBy, COALESCE(b.alone, 0) AS alone,
+        ctx.db.all<Posted & { id: string; entries: string; alone: number }>(sql`
+          SELECT j.id, j.date, j.source_type AS sourceType, j.source_id AS sourceId, j.memo, j.reverses, o.source_type AS undoneType, o.source_id AS undoneId, j.created_at AS at, u.name AS actor, w.name AS requestedBy, COALESCE(b.alone, 0) AS alone,
             EXISTS (SELECT 1 FROM journals r WHERE r.source_type = 'reversal' AND r.source_id = j.id) AS reversed,
             (SELECT json_group_array(json_array(account, debit, credit)) FROM entries e WHERE e.journal_id = j.id) AS entries
-          FROM journals j LEFT JOIN users u ON j.created_by = 'staff:' || u.id LEFT JOIN book_requests b ON j.source_type IN ('manual','earning_adjustment') AND b.id = j.source_id LEFT JOIN users w ON b.created_by = 'staff:' || w.id
+          FROM journals j LEFT JOIN journals o ON o.id = j.reverses LEFT JOIN users u ON j.created_by = 'staff:' || u.id LEFT JOIN book_requests b ON j.source_type IN ('manual','earning_adjustment') AND b.id = j.source_id LEFT JOIN users w ON b.created_by = 'staff:' || w.id
           WHERE j.branch_id = ${params.branchId} AND j.date BETWEEN ${q.from} AND ${q.to} AND (${q.before ?? null} IS NULL OR j.id < ${q.before ?? null})
             AND (${q.account ?? null} IS NULL OR EXISTS (SELECT 1 FROM entries e WHERE e.journal_id = j.id AND e.account = ${q.account ?? null}))
           ORDER BY j.id DESC LIMIT 50`),
@@ -85,10 +120,16 @@ export function bookRoutes(app: App): void {
         ctx.db.all(sql`SELECT month, closed_at AS closedAt FROM periods WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY month DESC LIMIT 24`),
         q.before ? { alone: false, requests: [] } : pendingRequests(ctx, params.branchId, 'journal'),
       ]);
+      const records = await postedFor(
+        ctx,
+        params.branchId,
+        journals.flatMap((j) => recordOf(j) ?? []),
+      );
       return {
         balances,
-        journals: journals.map((j) => ({
+        journals: journals.map(({ undoneType, undoneId, ...j }) => ({
           ...j,
+          postedFor: records.get(recordOf({ ...j, undoneType, undoneId }) ?? '') ?? null,
           alone: j.alone === 1,
           entries: (JSON.parse(j.entries) as [string, number, number][]).map(([account, debit, credit]) => ({ account, debit, credit })),
         })),

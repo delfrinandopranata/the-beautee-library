@@ -77,12 +77,12 @@ export default function Settlements() {
                       key={x.id}
                       title={x.reference}
                       detail={`${x.provider} ${x.statementId}, ${localDate(x.date)}`}
+                      figure={money(x.gross)}
                       end={
                         <>
                           <Badge tone="attention" icon={TriangleAlert}>
                             {t(`fin.issue.${x.issue}`)}
                           </Badge>
-                          <span className="tabular font-bold">{money(x.gross)}</span>
                           {manages && (
                             <Button variant="outline" onClick={() => setFix(x)}>
                               {t('fin.resolve')}
@@ -109,21 +109,19 @@ export default function Settlements() {
                           {s.bankReference && <span className="block">{t('fin.bank_ref', { ref: s.bankReference })}</span>}
                         </>
                       }
+                      figure={money(s.net)}
                       end={
-                        <>
-                          <span className="tabular font-bold">{money(s.net)}</span>
-                          {s.bankMatchedAt ? (
-                            <Badge tone="success" icon={CircleCheck}>
-                              {t('fin.in_bank')}
-                            </Badge>
-                          ) : manages ? (
-                            <Button variant="outline" onClick={() => setBank(s)}>
-                              {t('fin.match_bank')}
-                            </Button>
-                          ) : (
-                            <Badge icon={Clock}>{t('fin.not_in_bank')}</Badge>
-                          )}
-                        </>
+                        s.bankMatchedAt ? (
+                          <Badge tone="success" icon={CircleCheck}>
+                            {t('fin.in_bank')}
+                          </Badge>
+                        ) : manages ? (
+                          <Button variant="outline" onClick={() => setBank(s)}>
+                            {t('fin.match_bank')}
+                          </Button>
+                        ) : (
+                          <Badge icon={Clock}>{t('fin.not_in_bank')}</Badge>
+                        )
                       }
                     />
                   ))}
@@ -141,7 +139,7 @@ export default function Settlements() {
                       key={p.id}
                       title={p.reference}
                       detail={[t(CHANNEL_LABEL[p.channel]), p.invoice, date(p.at, timeZone, 'short')].filter(Boolean).join(', ')}
-                      end={<span className="tabular font-bold">{money(p.amount)}</span>}
+                      figure={money(p.amount)}
                     />
                   ))}
                 </List>

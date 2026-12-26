@@ -131,9 +131,9 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
           {e.journalId && <span className="block">{t('fin.in_ledger')}</span>}
         </>
       }
+      figure={money(e.amount)}
       end={
         <>
-          <span className="tabular font-bold">{money(e.amount)}</span>
           {e.alone && <AloneBadge />}
           {e.state === 'approved' && (
             <Badge tone="success" icon={CircleCheck}>

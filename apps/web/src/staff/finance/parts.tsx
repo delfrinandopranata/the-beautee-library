@@ -1,9 +1,11 @@
 import { addDays, type Currency, moneyDigits, parseMoney, toLocal } from '@tbl/domain';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { Button, Field, Input } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
+import { dateOr } from '@/lib/dates';
 import { saveFile } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -15,10 +17,23 @@ export interface Range {
 export function useToday(): string {
   return toLocal(Math.floor(Date.now() / 1000), useBranch().timeZone).date;
 }
-/** The running month up to today. */
+/** The running month up to today, or the dates in the address, which are still there after a look at another page. */
 export function useMonthRange(): [Range, (r: Range) => void] {
   const today = useToday();
-  return useState<Range>({ from: `${today.slice(0, 7)}-01`, to: today });
+  const [params, setParams] = useSearchParams();
+  const to = dateOr(params.get('to'), today);
+  const from = dateOr(params.get('from'), `${to.slice(0, 7)}-01`);
+  // An address that was edited can hold them the wrong way round.
+  const set = (r: Range) =>
+    setParams(
+      (now) => {
+        now.set('from', r.from);
+        now.set('to', r.to);
+        return now;
+      },
+      { replace: true },
+    );
+  return [{ from: from > to ? to : from, to }, set];
 }
 /** Amounts for table columns: written like every other amount, without repeating the symbol. */
 export function useDigits(): (amount: number) => string {
