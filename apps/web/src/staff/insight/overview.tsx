@@ -1,18 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { addDays } from '@tbl/domain';
-import { type ReactNode, useState } from 'react';
-import { Link } from 'react-router';
+import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/chrome';
 import { Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useDay, useOutlet } from '../clients/data.ts';
+import { useOutlet } from '../clients/data.ts';
 import { StepsLeft } from '../settings/steps-left.tsx';
-import { List, Section, useToday } from '../stock/parts.tsx';
+import { List, Section } from '../stock/parts.tsx';
+import { Attention } from './attention.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { type Period, PeriodPicker, usePeriod } from './period.tsx';
-import { Figure, type RecordKind, RecordsSheet } from './records.tsx';
+import { Figure, type RecordKind } from './records.tsx';
 
 const STATES = ['confirmed', 'arrived', 'in_service', 'completed', 'cancelled', 'no_show'] as const;
 const CHANNELS = ['cash', 'qris', 'transfer', 'card'] as const;
@@ -255,66 +254,5 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
       </span>
       <span className="tabular min-h-11 content-center font-bold [&_button]:justify-end">{value}</span>
     </li>
-  );
-}
-
-const PLACES = {
-  reviews: '/team/reviews',
-  privacy: '/team/privacy',
-  messages: '/team/follow-up',
-  waivers: '/team/deposits',
-  expenses: '/team/expenses',
-  settlements: '/team/settlements',
-} as const;
-type AttentionKind = 'visits_decide' | 'cases' | 'unbilled' | 'unpaid' | 'unverified' | keyof typeof PLACES;
-
-function Attention() {
-  const { t } = useI18n();
-  const { branch, at } = useOutlet();
-  const today = useToday();
-  const day = useDay();
-  const [open, setOpen] = useState<Exclude<AttentionKind, keyof typeof PLACES> | null>(null);
-  const q = useQuery({
-    queryKey: ['attention', branch.id],
-    queryFn: () => get<{ items: { kind: AttentionKind; n: number; since: number | null }[] }>(at('reports/attention')),
-    refetchInterval: 120_000,
-  });
-  const line = 'flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-left hover:bg-secondary';
-  return (
-    <Section title={t('insight.attention')}>
-      <Loaded query={q} rows={2}>
-        {({ items }) =>
-          items.length ? (
-            <List label={t('insight.attention')}>
-              {items.map((i) => {
-                const text = (
-                  <>
-                    <span className="font-bold">{t(`insight.attention.${i.kind}`, { n: i.n })}</span>
-                    {i.since !== null && <span className="text-sm text-muted-foreground">{t('insight.oldest', { date: day(i.since) })}</span>}
-                  </>
-                );
-                const place = i.kind in PLACES ? PLACES[i.kind as keyof typeof PLACES] : null;
-                return (
-                  <li key={i.kind}>
-                    {place ? (
-                      <Link to={place} className={line}>
-                        {text}
-                      </Link>
-                    ) : (
-                      <button type="button" className={line} onClick={() => setOpen(i.kind as Exclude<AttentionKind, keyof typeof PLACES>)}>
-                        {text}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </List>
-          ) : (
-            <p className="text-muted-foreground">{t('insight.attention_none')}</p>
-          )
-        }
-      </Loaded>
-      {open && <RecordsSheet kind={open} label={t(`insight.kind.${open}`)} period={{ from: addDays(today, -60), to: today }} onClose={() => setOpen(null)} />}
-    </Section>
   );
 }

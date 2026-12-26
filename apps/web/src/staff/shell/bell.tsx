@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { attentionQuery } from '../insight/attention-query.ts';
 
 interface Inbox {
   items: Notice[];
@@ -39,6 +40,8 @@ function Notices() {
     refetchInterval: 120_000,
     enabled: write,
   });
+  // Read only once the panel is open: these are many counts, and the overview shows the same.
+  const todo = useQuery({ ...attentionQuery(b.id), enabled: open && can('reports.sales') });
   const read = useAction({ refresh: [['notices']], success: null, quiet: true });
   const unread = inbox.data?.unread ?? 0;
   const waiting = desk.data?.waiting ?? 0;
@@ -80,6 +83,23 @@ function Notices() {
             }
           >
             {t('desk.bell_messages', { count: waiting })}
+          </Note>
+        )}
+        {todo.data && todo.data.items.length > 0 && (
+          <Note
+            className="mb-4"
+            title={t('insight.attention')}
+            action={
+              <Button variant="outline" onClick={() => go('/team/overview')}>
+                {t('desk.bell_overview')}
+              </Button>
+            }
+          >
+            <ul>
+              {todo.data.items.map((i) => (
+                <li key={i.kind}>{t(`insight.attention.${i.kind}`, { n: i.n })}</li>
+              ))}
+            </ul>
           </Note>
         )}
         <Loaded query={inbox}>

@@ -135,3 +135,6 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Rejecting an expense | It needs a reason, which the sender can read | A rejection without a word | Older rejections have no reason | TBL-079 |
 | An expense sent by mistake | The sender withdraws it while it waits, without a reason | Only someone who approves expenses could reject it | None | TBL-079 |
 | The provider of a statement | Filled in from the newest statement of the same way to pay | Typed again each time | None | TBL-069 |
+| What needs attention | It also lists leave, corrected hours, refunds to approve and to send, cash differences, bills to cancel or write off, journals, changes to earnings, purchase orders and stock counts. Each opens the page where it is decided | Ten kinds of requests could only be found by opening their page | None | TBL-086, TBL-074, TBL-077 |
+| Who is told about a request | Only someone who may decide on it. The person who asked is told only where the rules let them approve it themselves | Everyone with the permission | None | TBL-086 |
+| The bell of a manager, an owner and finance | It repeats that list on every page, read only once it is opened | Only on the overview | The number on the bell counts notices, not this list | TBL-086 |

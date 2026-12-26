@@ -3,9 +3,6 @@ import { can, need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { byHand } from '../crm/outreach.ts';
-import { compose } from '../crm/shared.ts';
-import { isAlone } from '../finance/two-people.ts';
 import { addUp, type Sums } from './ledger-groups.ts';
 import { before, type Range, rangeOf, rangeQuery, ratio } from './range.ts';
 
@@ -128,58 +125,6 @@ export function overviewRoutes(app: App): void {
         outstanding: { invoices: due[0]?.n ?? 0, amount: due[0]?.amount ?? 0 },
         depositsHeld: deposits[0]?.amount ?? 0,
       };
-    },
-  });
-
-  read(app, {
-    path: '/v1/branches/:branchId/reports/attention',
-    tag: 'reports',
-    summary: 'Open work that needs a person, limited to what the caller may handle',
-    access: 'staff',
-    params: () => z.object({ branchId: id }),
-    handler: async (ctx, { params }) => {
-      need(ctx, 'reports.sales', params.branchId);
-      const b = params.branchId;
-      const alone = can(ctx, 'expenses.approve', b) && (await isAlone(ctx, 'expenses.approve', b)) ? 1 : 0;
-      const lists = [
-        ['visits_decide', 'visits.read', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM interventions WHERE branch_id = ${b} AND state = 'open'`],
-        ['waivers', 'visits.override', sql`SELECT COUNT(*) AS n, MIN(requested_at) AS since FROM fee_waivers WHERE branch_id = ${b} AND state = 'pending'`],
-        ['cases', 'cases.manage', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM cases WHERE branch_id = ${b} AND state <> 'resolved'`],
-        [
-          'unbilled',
-          'reports.sales',
-          sql`SELECT COUNT(*) AS n, MIN(completed_at) AS since FROM visits v WHERE v.branch_id = ${b} AND v.state = 'completed' AND v.billed = 0
-            AND v.completed_at > ${ctx.now - 60 * 86_400} AND v.completed_at < ${ctx.now - 3600} AND v.source <> 'corrective' AND v.quote_total > 0`,
-        ],
-        [
-          'unpaid',
-          'reports.sales',
-          sql`SELECT COUNT(*) AS n, MIN(issued_at) AS since FROM invoices WHERE branch_id = ${b} AND state IN ('draft','issued','partially_paid') AND state <> 'draft'`,
-        ],
-        ['unverified', 'tenders.verify', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM tenders WHERE branch_id = ${b} AND state = 'pending'`],
-        ['reviews', 'reviews.moderate', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM reviews WHERE branch_id = ${b} AND state = 'pending' AND private = 0`],
-        [
-          'privacy',
-          'privacy.manage',
-          sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM privacy_requests q WHERE q.state IN ('open','verified')
-            AND (q.branch_id = ${b} OR EXISTS (SELECT 1 FROM visits v WHERE v.client_id = q.client_id AND v.branch_id = ${b}))`,
-        ],
-        // One's own expense waits for someone else, unless there is nobody else.
-        [
-          'expenses',
-          'expenses.approve',
-          sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM expenses WHERE branch_id = ${b} AND state = 'submitted' AND (created_by <> ${ctx.actor.id} OR ${alone})`,
-        ],
-        [
-          'settlements',
-          'ledger.manage',
-          sql`SELECT COUNT(*) AS n, MIN(s.created_at) AS since FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id WHERE s.branch_id = ${b} AND l.state = 'exception'`,
-        ],
-        ['messages', 'clients.write', compose('SELECT COUNT(*) AS n, MIN(o.ready_at) AS since ', byHand(b, ctx.now))],
-      ] as const;
-      const mine = lists.filter(([, permission]) => can(ctx, permission, b));
-      const rows = (await ctx.db.many(mine.map(([, , q]) => q))) as { n: number; since: number | null }[][];
-      return { asOf: ctx.now, items: mine.map(([kind], i) => ({ kind, n: rows[i]?.[0]?.n ?? 0, since: rows[i]?.[0]?.since ?? null })).filter((x) => x.n > 0) };
     },
   });
 }
