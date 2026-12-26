@@ -48,6 +48,8 @@ function Pages({ h, visitId, page, more }: { h: History; visitId: string | null;
   const { t, pick, date } = useI18n();
   const b = useBranch();
   const preferences = usePreferences(h.preferences);
+  // The visit that is going on is no past visit yet.
+  const past = h.visits.filter((v) => v.id !== visitId || v.state !== 'in_service');
   return (
     <>
       {page && <PageHeader title={h.client ?? t('care.no_name')} description={t('care.records.title')} />}
@@ -96,11 +98,11 @@ function Pages({ h, visitId, page, more }: { h: History; visitId: string | null;
           </Section>
         )}
         <Section title={t('care.visits.title')}>
-          {h.visits.length === 0 ? (
+          {past.length === 0 ? (
             <p className="text-muted-foreground">{t('care.visits.empty')}</p>
           ) : (
             <Lines label={t('care.visits.title')}>
-              {h.visits.map((v) => (
+              {past.map((v) => (
                 <Line
                   key={v.id}
                   title={pick({ id: v.titleId, en: v.titleEn })}

@@ -146,3 +146,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Order of the desk's messages | Offers first, then by the time of the visit. Asking how a visit was comes last | Past visits stood above those still to come | None | TBL-044, TBL-085 |
 | Unfinished stock count | Kept on the device for each person and outlet for 12 hours, or until it is handed in or deleted. Quantities only | A phone closes pages when it is locked, and an hour of counting was gone | None | TBL-074 |
 | What a count is compared with | What the shelf held when each lot was counted, up to 12 hours back | Whatever was sold between counting and handing in looked like a difference | None | TBL-074 |
+| Two clients at once in My day | Everyone in a chair stands at the top, with the minutes the running step still takes | The second client stood under "After that", and the time was only on the page of the visit | None | TBL-051, TBL-053 |

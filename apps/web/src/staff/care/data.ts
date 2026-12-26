@@ -33,6 +33,9 @@ export interface Stage {
   completedAt: number | null;
   version: number;
 }
+/** Seconds of work on a step so far, without its pauses. */
+export const elapsed = (s: Pick<Stage, 'startedAt' | 'pausedAt' | 'pausedSeconds'> & { completedAt?: number | null }, now: number) =>
+  s.startedAt === null ? 0 : Math.max(0, (s.completedAt ?? s.pausedAt ?? now) - s.startedAt - s.pausedSeconds);
 export interface WorkItem {
   id: string;
   serviceId: string;
@@ -103,7 +106,8 @@ export interface DayVisit {
   handover: { from: string | null; note: string }[];
   /** Clean-up of the place after the service. */
   buffer: { start: number; end: number } | null;
-  stage: Bilingual | null;
+  /** The step that runs now. */
+  stage: (Bilingual & Pick<Stage, 'plannedMinutes' | 'handsOn' | 'startedAt' | 'pausedAt' | 'pausedSeconds'>) | null;
   offers: number;
   ready: boolean;
   open: { title: Bilingual; status: CheckStatus }[];

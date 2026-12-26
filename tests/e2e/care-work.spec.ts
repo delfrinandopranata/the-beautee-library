@@ -14,6 +14,7 @@ import {
   startVisit,
   work,
 } from './care-scene.ts';
+import { salon } from './env.ts';
 import { expect, test } from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -60,6 +61,56 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
   await checkScreen(page);
   await page.getByRole('button', { name: `${chair} is clean` }).click();
   await expect(page.getByRole('button', { name: `${chair} is clean` })).toBeHidden();
+});
+
+test('TBL-051 two clients at once both stand at the top with the time their step still takes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // While the colour works by itself, someone else is in the other chair.
+  const colour = await bookVisit('colour', me.staffId, 'Kirana Warna');
+  const brows = await bookVisit('brows', me.staffId, 'Lestari Alis', 30);
+  await startVisit(me.api, colour);
+  const [first] = (await work(me.api, colour)).stages;
+  await me.api.post(`${outlet()}/care/visits/${colour.id}/stages/${first.id}`, { action: 'finish', version: first.version, startNext: true });
+  await startVisit(me.api, brows);
+  await page.goto('/team/my-day');
+  await expect(page.getByRole('region', { name: 'Kirana Warna' })).toContainText(/: 30 min left\s*You are free during this step/);
+  await expect(page.getByRole('region', { name: 'Lestari Alis' })).toContainText(/Hands-on: 20 min left/);
+  await expect(page.getByRole('link', { name: 'Continue' })).toHaveCount(2);
+  await checkScreen(page);
+
+  // The visit that is going on is no past visit.
+  await page.goto(`/team/care/${colour.id}`);
+  await page.getByRole('tab', { name: 'Private notes' }).click();
+  await expect(page.getByRole('heading', { name: 'Past visits' })).toBeVisible();
+  await expect(page.getByText('No finished visits yet.')).toBeVisible();
+  for (const v of [brows, colour]) await finishVisit(me.api, v);
+});
+
+test('TBL-051 the chosen day is still there after a look at one of its visits', async ({ page }) => {
+  const desk = await person('desk');
+  const start = Math.ceil((Date.now() / 1000 + 86_400) / 86_400) * 86_400 + 4 * 3600;
+  await desk.post(`${outlet()}/visits`, {
+    selections: [{ serviceId: salon().service.cut, optionIds: [], staffId: me.staffId }],
+    start,
+    contact: { name: 'Nadia Nanti', phone: '+62 812 1111 3333', email: '', preference: 'whatsapp' },
+    source: 'reception',
+    termsExplained: true,
+  });
+  const date = new Date((start + 7 * 3600) * 1000).toISOString().slice(0, 10);
+  await page.goto(`/team/my-day?date=${date}`);
+  await page.getByRole('link', { name: /Nadia Nanti/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nadia Nanti' })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'My day' }).click();
+  await expect(page.getByRole('link', { name: /Nadia Nanti/ })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: /Nadia Nanti/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'My day' })).toBeVisible();
+  await expect(page).toHaveURL(/my-day$/);
+  // A cut or wrong date shows today.
+  await page.goto('/team/my-day?date=2026-02-31');
+  await expect(page.getByRole('heading', { level: 1, name: 'My day' })).toBeVisible();
 });
 
 test('TBL-052 the start waits for a review by the practitioner', async ({ page }) => {

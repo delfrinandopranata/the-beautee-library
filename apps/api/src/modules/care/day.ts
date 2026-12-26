@@ -17,6 +17,20 @@ import { publicQuestions, type Question } from './questions.ts';
 import { readiness, readinessFor } from './readiness.ts';
 import { stagesOf } from './stages.ts';
 
+interface StageNow {
+  id: string;
+  en: string;
+  plannedMinutes: number;
+  handsOn: number;
+  startedAt: number | null;
+  pausedAt: number | null;
+  pausedSeconds: number;
+}
+const stageNow = (text: string | null) => {
+  const s = json<StageNow | null>(text ?? 'null', null);
+  return s && { ...s, handsOn: s.handsOn === 1 };
+};
+
 export function dayRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/my-day',
@@ -35,8 +49,9 @@ export function dayRoutes(app: App): void {
       const [rows, items, units, notes, roster] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.starts, v.ends, v.version, v.client_id, v.request_note, v.started_at, c.name AS client,
               (SELECT COUNT(*) FROM visit_changes g WHERE g.visit_id = v.id AND g.state = 'proposed') AS offers,
-              CASE WHEN v.state = 'in_service' THEN (SELECT s.name_id FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) END AS stage_id,
-              CASE WHEN v.state = 'in_service' THEN (SELECT s.name_en FROM visit_stages s WHERE s.visit_id = v.id AND s.state IN ('active','paused') LIMIT 1) END AS stage_en
+              -- Two people can work on one client at the same time. This person's own step comes first.
+              CASE WHEN v.state = 'in_service' THEN (SELECT json_object('id', s.name_id, 'en', s.name_en, 'plannedMinutes', s.planned_minutes, 'handsOn', s.hands_on, 'startedAt', s.started_at, 'pausedAt', s.paused_at, 'pausedSeconds', s.paused_seconds)
+                FROM visit_stages s JOIN visit_items i ON i.id = s.item_id WHERE s.visit_id = v.id AND s.state IN ('active','paused') ORDER BY i.staff_id = ${me} DESC, s.seq LIMIT 1) END AS stage
             FROM visits v LEFT JOIN clients c ON c.id = v.client_id
             WHERE v.id IN (SELECT i.visit_id FROM visit_items i WHERE i.staff_id = ${me} AND i.starts >= ${start - 43_200} AND i.starts < ${end + 43_200})
               AND +v.branch_id = ${b.id} AND +v.starts >= ${start - 43_200} AND +v.starts < ${end} AND v.ends > ${start} AND +v.state IN ('confirmed','arrived','in_service','completed') LIMIT 60`,
@@ -53,8 +68,7 @@ export function dayRoutes(app: App): void {
         (Pick<VisitRow, 'id' | 'code' | 'state' | 'starts' | 'ends' | 'version' | 'client_id' | 'request_note' | 'started_at'> & {
           client: string | null;
           offers: number;
-          stage_id: string | null;
-          stage_en: string | null;
+          stage: string | null;
         })[],
         { visit_id: string; title_id: string; title_en: string; starts: number; ends: number }[],
         { visit_id: string; name: string; kind: string; until: number | null }[],
@@ -97,7 +111,7 @@ export function dayRoutes(app: App): void {
             units: [...new Set(units.filter((u) => u.visit_id === v.id).map((u) => u.name))],
             requestNote: v.request_note,
             handover: notes.filter((n) => n.visit_id === v.id).map((n) => ({ from: n.name, note: n.note })),
-            stage: v.stage_id ? { id: v.stage_id, en: v.stage_en ?? '' } : null,
+            stage: stageNow(v.stage),
             offers: v.offers,
             ready: ready.get(v.id)?.ready ?? true,
             open: checks.filter((c) => c.status !== 'ok' && !c.overridden).map((c) => ({ title: c.title, status: c.status })),

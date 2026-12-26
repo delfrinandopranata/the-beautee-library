@@ -5,10 +5,8 @@ import { Button, Choices, Confirm, Note, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
-import { carePath, type Stage, useCareAction, type Work } from './data.ts';
+import { carePath, elapsed, type Stage, useCareAction, type Work } from './data.ts';
 import { clock, inText, Section, useServerTime } from './parts.tsx';
-
-const elapsed = (s: Stage, now: number) => (s.startedAt === null ? 0 : Math.max(0, (s.completedAt ?? s.pausedAt ?? now) - s.startedAt - s.pausedSeconds));
 
 /** Who starts this visit, and what to do when that person has no way to. */
 function Theirs({ w }: { w: Work }) {
