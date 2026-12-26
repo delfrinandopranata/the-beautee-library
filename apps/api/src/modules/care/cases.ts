@@ -5,7 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { permits } from '../../core/permissions.ts';
-import { type App, id, instant, lazy, localDate, obj, read, required, version, write } from '../../core/router.ts';
+import { type App, cut, id, instant, lazy, localDate, obj, read, required, shown, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { creditWrites } from '../crm/credit.ts';
 import { confirmWrites, history, holdWrites, nextDates, type PricedItem, placeAt, searchDay } from '../engine.ts';
@@ -73,22 +73,24 @@ export function caseRoutes(app: App): void {
     summary: 'Complaints of an outlet with their owner and due date',
     access: 'staff',
     params: branch,
-    query: () => z.object({ state: z.enum(['active', 'resolved']).default('active') }),
+    query: () => z.object({ state: z.enum(['active', 'resolved']).default('active'), shown: shown(50) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'cases.open', params.branchId);
       const manage = can(ctx, 'cases.manage', params.branchId);
       const b = await getBranch(ctx, params.branchId);
-      const rows = await ctx.db.all<Record<string, unknown> & { dueOn: string | null; summary: string }>({
+      const found = await ctx.db.all<Record<string, unknown> & { dueOn: string | null; summary: string }>({
         sql: `SELECT k.id, k.summary, k.origin, k.state, k.due_on AS dueOn, k.created_at AS at, k.resolved_at AS resolvedAt, v.code, v.starts, c.name AS client, u.name AS assignee, k.redo_visit_id IS NOT NULL AS redo
           FROM cases k JOIN visits v ON v.id = k.visit_id LEFT JOIN clients c ON c.id = k.client_id LEFT JOIN users u ON u.id = k.assignee_id
-          WHERE k.branch_id = ? AND k.state IN (${query.state === 'active' ? "'open','in_progress'" : "'resolved'"}) ORDER BY ${query.state === 'active' ? 'k.due_on IS NULL, k.due_on, k.created_at' : 'k.resolved_at DESC'} LIMIT 100`,
-        args: [params.branchId],
+          WHERE k.branch_id = ? AND k.state IN (${query.state === 'active' ? "'open','in_progress'" : "'resolved'"}) ORDER BY ${query.state === 'active' ? 'k.due_on IS NULL, k.due_on, k.created_at' : 'k.resolved_at DESC'} LIMIT ?`,
+        args: [params.branchId, query.shown + 1],
       });
+      const { rows, more } = cut(found, query.shown);
       const today = toLocal(ctx.now, b.time_zone).date;
       return {
         today,
         timeZone: b.time_zone,
         manage,
+        more,
         // Private feedback is for the people who moderate reviews. The desk learns that there is a complaint.
         cases: rows.map((r) => ({
           ...r,

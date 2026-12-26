@@ -4,7 +4,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { invalid, notFound } from '../../core/errors.ts';
 import { every } from '../../core/jobs.ts';
-import { type App, id, instant, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, cut, id, instant, lazy, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
 import { outreachSettings } from './outreach.ts';
 import { livePromotion } from './promotions.ts';
@@ -103,21 +103,24 @@ export function campaignRoutes(app: App): void {
     summary: 'Campaigns with what was sent, held back and booked afterwards',
     access: 'staff',
     params: at,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'marketing.manage', params.branchId);
-      const [rows, counts, booked] = (await ctx.db.many([
+      const [found, counts, booked] = (await ctx.db.many([
         sql`SELECT c.id, c.kind, c.name, c.message_id AS messageId, c.message_en AS messageEn, c.promotion_id AS promotionId, p.code, c.segment, c.min_gap_days AS minGapDays, c.send_at AS sendAt,
               c.state, c.version, c.approved_at AS approvedAt, u.name AS approvedBy, c.created_at AS createdAt
             FROM campaigns c LEFT JOIN promotions p ON p.id = c.promotion_id LEFT JOIN users u ON 'staff:' || u.id = c.approved_by
-            WHERE c.branch_id = ${params.branchId} ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
-        sql`SELECT o.campaign_id AS id, o.state, o.reason, COUNT(*) AS n FROM outreach o JOIN (SELECT id FROM campaigns WHERE branch_id = ${params.branchId} ORDER BY created_at DESC, id DESC LIMIT 50) c ON c.id = o.campaign_id
+            WHERE c.branch_id = ${params.branchId} ORDER BY c.created_at DESC, c.id DESC LIMIT ${query.shown + 1}`,
+        sql`SELECT o.campaign_id AS id, o.state, o.reason, COUNT(*) AS n FROM outreach o JOIN (SELECT id FROM campaigns WHERE branch_id = ${params.branchId} ORDER BY created_at DESC, id DESC LIMIT ${query.shown}) c ON c.id = o.campaign_id
             GROUP BY o.campaign_id, o.state, o.reason`,
-        sql`SELECT o.campaign_id AS id, COUNT(DISTINCT o.client_id) AS n FROM outreach o JOIN (SELECT id FROM campaigns WHERE branch_id = ${params.branchId} ORDER BY created_at DESC, id DESC LIMIT 50) c ON c.id = o.campaign_id
+        sql`SELECT o.campaign_id AS id, COUNT(DISTINCT o.client_id) AS n FROM outreach o JOIN (SELECT id FROM campaigns WHERE branch_id = ${params.branchId} ORDER BY created_at DESC, id DESC LIMIT ${query.shown}) c ON c.id = o.campaign_id
               JOIN visits v ON v.client_id = o.client_id AND v.branch_id = o.branch_id AND v.created_at > o.sent_at AND v.created_at <= o.sent_at + ${ATTRIBUTION_DAYS * DAY} AND v.state IN ('confirmed','arrived','in_service','completed')
             WHERE o.state = 'sent' GROUP BY o.campaign_id`,
       ])) as [({ id: string; segment: string } & Record<string, unknown>)[], { id: string; state: string; reason: string; n: number }[], { id: string; n: number }[]];
+      const { rows, more } = cut(found, query.shown);
       return {
         attributionDays: ATTRIBUTION_DAYS,
+        more,
         items: rows.map((r) => {
           const mine = counts.filter((c) => c.id === r.id);
           const sum = (s: string) => mine.filter((c) => c.state === s).reduce((a, c) => a + c.n, 0);

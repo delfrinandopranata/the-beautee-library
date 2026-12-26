@@ -152,6 +152,8 @@ export interface History {
   client: string | null;
   via: 'visit' | 'grant';
   canWrite: boolean;
+  /** There are older notes, visits or answers than these. */
+  more: boolean;
   notes: CareNote[];
   visits: {
     id: string;

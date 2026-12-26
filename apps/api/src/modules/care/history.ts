@@ -3,7 +3,7 @@ import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, obj, read, required, write } from '../../core/router.ts';
+import { type App, cut, id, obj, read, required, shown, write } from '../../core/router.ts';
 import { auditRead, careScope, careVisit, GRANTEES, stillAssigned } from './access.ts';
 import { type IntakeRow, intakeView } from './intake.ts';
 
@@ -22,18 +22,23 @@ interface NoteRow {
 }
 
 /** Notes with every earlier version. A correction adds to the list and never replaces what was written. */
-async function notesOf(ctx: Ctx, clientId: string, onlyBranch: string | null) {
-  const rows = await ctx.db.all<NoteRow>(sql`
+async function notesOf(ctx: Ctx, clientId: string, onlyBranch: string | null, most: number) {
+  // The newest threads with all their versions, so that no note comes without what it corrected.
+  const found = await ctx.db.all<NoteRow>(sql`
     SELECT n.thread_id, n.number, n.visit_id, n.kind, n.body, n.reason, n.at, u.name AS author, v.starts AS visit_at, v.code
     FROM care_notes n JOIN visits v ON v.id = n.visit_id LEFT JOIN users u ON n.author = 'staff:' || u.id
-    WHERE n.client_id = ${clientId} AND (${onlyBranch} IS NULL OR n.branch_id = ${onlyBranch}) ORDER BY n.at DESC, n.number DESC LIMIT 200`);
+    WHERE n.client_id = ${clientId} AND (${onlyBranch} IS NULL OR n.branch_id = ${onlyBranch}) 
+      AND n.thread_id IN (SELECT thread_id FROM care_notes WHERE client_id = ${clientId} AND (${onlyBranch} IS NULL OR branch_id = ${onlyBranch}) GROUP BY thread_id ORDER BY MAX(at) DESC, thread_id LIMIT ${most + 1})
+    ORDER BY n.at DESC, n.number DESC`);
   const threads = new Map<string, NoteRow[]>();
-  for (const r of rows) threads.set(r.thread_id, [...(threads.get(r.thread_id) ?? []), r]);
-  return [...threads.values()].map((list) => {
+  for (const r of found) threads.set(r.thread_id, [...(threads.get(r.thread_id) ?? []), r]);
+  const { rows, more } = cut([...threads.values()], most);
+  const notes = rows.map((list) => {
     const [now, ...earlier] = list.sort((a, b) => b.number - a.number) as [NoteRow, ...NoteRow[]];
     const version = (n: NoteRow) => ({ number: n.number, body: n.body, author: n.author, at: n.at, reason: n.reason });
     return { id: now.thread_id, kind: now.kind, visitId: now.visit_id, visitAt: now.visit_at, code: now.code, ...version(now), earlier: earlier.map(version) };
   });
+  return { notes, more };
 }
 
 export function historyRoutes(app: App): void {
@@ -43,38 +48,41 @@ export function historyRoutes(app: App): void {
     summary: 'Formulas, notes, products used and reviewed answers of a client. Needs an assignment or a live grant, and every opening is recorded',
     access: 'staff',
     params: () => z.object({ branchId: id, id }),
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       const scope = await careScope(ctx, params.branchId, params.id);
       // A grant reaches the outlet it was given for. A practitioner needs the whole history to work safely.
       const only = scope.via === 'grant' ? params.branchId : null;
       await auditRead(ctx, 'care.read_history', params.id, params.branchId, { via: scope.via, ref: scope.via === 'grant' ? scope.grantId : scope.visitId });
-      const [notes, rest] = await Promise.all([
-        notesOf(ctx, params.id, only),
+      const [written, rest] = await Promise.all([
+        notesOf(ctx, params.id, only, query.shown),
         ctx.db.many([
           sql`SELECT name FROM clients WHERE id = ${params.id}`,
           sql`SELECT v.id, v.code, v.starts, v.state, v.corrective_of AS correctiveOf, b.time_zone AS timeZone, b.name AS outlet, (SELECT group_concat(i.title_id, ', ') FROM visit_items i WHERE i.visit_id = v.id) AS titleId,
                 (SELECT group_concat(i.title_en, ', ') FROM visit_items i WHERE i.visit_id = v.id) AS titleEn, (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff,
                 (v.completed_at - v.started_at) / 60 AS minutes
-              FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ${params.id} AND v.state IN ('in_service','completed') AND (${only} IS NULL OR v.branch_id = ${only}) ORDER BY v.starts DESC LIMIT 50`,
+              FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ${params.id} AND v.state IN ('in_service','completed') AND (${only} IS NULL OR v.branch_id = ${only}) ORDER BY v.starts DESC LIMIT ${query.shown + 1}`,
           sql`SELECT c.visit_id AS visitId, p.name AS product, p.base_unit AS unit, l.code AS lot, c.actual AS qty, s.name AS staff, c.at FROM consumptions c JOIN visits v ON v.id = c.visit_id JOIN products p ON p.id = c.product_id JOIN lots l ON l.id = c.lot_id LEFT JOIN staff s ON s.id = c.staff_id
-              WHERE v.client_id = ${params.id} AND (${only} IS NULL OR v.branch_id = ${only}) ORDER BY c.at DESC LIMIT 100`,
+              WHERE v.client_id = ${params.id} AND (${only} IS NULL OR v.branch_id = ${only}) AND v.starts >= COALESCE((SELECT starts FROM visits WHERE client_id = ${params.id} AND state IN ('in_service','completed') AND (${only} IS NULL OR branch_id = ${only}) ORDER BY starts DESC LIMIT 1 OFFSET ${query.shown - 1}), 0) ORDER BY c.at DESC`,
           sql`SELECT n.id, n.answers, n.flagged, n.review, n.review_note, n.submitted_at, n.reviewed_at, n.visit_id, t.key, t.number, t.title_id, t.title_en, t.questions, u.name AS reviewer
               FROM intakes n JOIN form_templates t ON t.id = n.template_id LEFT JOIN users u ON n.reviewed_by = 'staff:' || u.id
-              WHERE n.client_id = ${params.id} AND (${only} IS NULL OR n.branch_id = ${only}) ORDER BY n.submitted_at DESC, n.rowid DESC LIMIT 20`,
+              WHERE n.client_id = ${params.id} AND (${only} IS NULL OR n.branch_id = ${only}) ORDER BY n.submitted_at DESC, n.rowid DESC LIMIT ${query.shown + 1}`,
           sql`SELECT key, value FROM client_preferences WHERE client_id = ${params.id}`,
         ]),
       ]);
-      const [client, visits, products, intakes, preferences] = rest as [{ name: string }[], unknown[], unknown[], IntakeRow[], unknown[]];
+      const [client, allVisits, products, answers, preferences] = rest as [{ name: string }[], unknown[], unknown[], IntakeRow[], unknown[]];
+      const [visits, intakes] = [cut(allVisits, query.shown), cut(answers, query.shown)];
       return {
         clientId: params.id,
         client: client[0]?.name ?? null,
         via: scope.via,
         canWrite: scope.via === 'visit',
-        notes,
-        visits,
+        more: written.more || visits.more || intakes.more,
+        notes: written.notes,
+        visits: visits.rows,
         products,
         preferences,
-        intakes: intakes.map(intakeView),
+        intakes: intakes.rows.map(intakeView),
       };
     },
   });

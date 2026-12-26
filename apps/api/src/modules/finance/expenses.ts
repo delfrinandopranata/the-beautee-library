@@ -4,7 +4,7 @@ import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, cut, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { branchParams, itemParams, needAny, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone } from './two-people.ts';
@@ -16,22 +16,31 @@ export function expenseRoutes(app: App): void {
     summary: 'Expenses waiting for approval and those of a period',
     access: 'staff',
     params: branchParams,
-    query: () => z.object({ from: localDate, to: localDate }),
+    query: () => z.object({ from: localDate, to: localDate, shown: shown(100) }),
     handler: async (ctx, { params, query: q }) => {
       needAny(ctx, ['expenses.submit', 'expenses.approve'], params.branchId);
       if (q.from > q.to) throw invalid('date_order');
-      const [expenses, accounts] = await ctx.db.many([
+      const [expenses, accounts, sums] = await ctx.db.many([
         sql`SELECT x.id, x.date, x.account, a.name_id AS accountId, a.name_en AS accountEn, x.supplier, x.description, x.amount, x.paid_from AS paidFrom, x.invoice_reference AS reference, x.state, x.version,
               x.created_by = ${ctx.actor.id} AS mine, x.alone, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId
             FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON x.created_by = 'staff:' || u.id LEFT JOIN users d ON x.decided_by = 'staff:' || d.id
               LEFT JOIN journals j ON j.source_type = 'expense' AND j.source_id = x.id
-            WHERE x.branch_id = ${params.branchId} AND (x.state = 'submitted' OR x.date BETWEEN ${q.from} AND ${q.to}) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT 300`,
+            WHERE x.branch_id = ${params.branchId} AND (x.state = 'submitted' OR x.date BETWEEN ${q.from} AND ${q.to}) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ${q.shown + 1}`,
         sql`SELECT code, name_id AS nameId, name_en AS nameEn FROM accounts WHERE code >= '6000' AND type = 'expense' ORDER BY code`,
+        sql`SELECT COALESCE(SUM(amount), 0) AS spent FROM expenses WHERE branch_id = ${params.branchId} AND state = 'approved' AND date BETWEEN ${q.from} AND ${q.to}`,
       ]);
       const { date } = await outlet(ctx, params.branchId);
-      const rows = (expenses as { mine: number; alone: number; state: string }[]).map((e) => ({ ...e, mine: e.mine === 1, alone: e.alone === 1 }));
+      const list = cut(expenses as { mine: number; alone: number; state: string }[], q.shown);
+      const rows = list.rows.map((e) => ({ ...e, mine: e.mine === 1, alone: e.alone === 1 }));
       const waits = rows.some((e) => e.mine && e.state === 'submitted') && can(ctx, 'expenses.approve', params.branchId);
-      return { today: date, expenses: rows, accounts, alone: waits && (await isAlone(ctx, 'expenses.approve', params.branchId)) };
+      return {
+        today: date,
+        expenses: rows,
+        more: list.more,
+        spent: (sums as { spent: number }[])[0]?.spent ?? 0,
+        accounts,
+        alone: waits && (await isAlone(ctx, 'expenses.approve', params.branchId)),
+      };
     },
   });
 

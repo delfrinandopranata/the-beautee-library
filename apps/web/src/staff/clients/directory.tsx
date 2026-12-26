@@ -3,6 +3,7 @@ import { CalendarClock, CopyCheck } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { ShowMore } from '@/components/page';
 import { Badge, Button, Choices, Empty, Field, Input, Loaded, PartFailed, Select } from '@/components/ui';
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -102,11 +103,7 @@ export default function ClientsPage() {
                   <Row key={c.id} client={c} />
                 ))}
               </List>
-              {list.hasNextPage && (
-                <Button variant="outline" className="mt-4" busy={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-                  {t('crm.more')}
-                </Button>
-              )}
+              <ShowMore more={list.hasNextPage} busy={list.isFetchingNextPage} onMore={() => list.fetchNextPage()} />
             </div>
           ) : (
             <Empty title={t(filtered ? 'crm.none_found' : 'crm.empty')}>{t(filtered ? 'crm.none_found_hint' : 'crm.empty_hint')}</Empty>

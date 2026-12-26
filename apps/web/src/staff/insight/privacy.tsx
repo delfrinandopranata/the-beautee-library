@@ -2,10 +2,12 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { More } from '@/components/page';
 import { Badge, Button, Choices, Empty, Loaded, Table, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { longer, useShown } from '@/lib/shown';
 import type { RequestKind } from '../clients/data.ts';
 import { useDay, useOutlet } from '../clients/data.ts';
 import { List } from '../stock/parts.tsx';
@@ -70,9 +72,10 @@ function Requests() {
   const day = useDay();
   const [show, setShow] = useState<'open' | 'closed'>('open');
   const [open, setOpen] = useState<string | null>(null);
+  const shown = useShown(50, show);
   const q = useQuery({
-    queryKey: ['privacy-requests', branch.id, show],
-    queryFn: () => get<{ asOf: number; answerDays: number; items: PrivacyRequest[] }>(at(`privacy/requests?show=${show}`)),
+    ...longer(['privacy-requests', branch.id, show], shown.n),
+    queryFn: () => get<{ asOf: number; answerDays: number; more: boolean; items: PrivacyRequest[] }>(at(`privacy/requests?show=${show}&shown=${shown.n}`)),
   });
   return (
     <>
@@ -124,6 +127,7 @@ function Requests() {
           )
         }
       </Loaded>
+      {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
       {open && <RequestSheet key={open} id={open} onClose={() => setOpen(null)} />}
     </>
   );

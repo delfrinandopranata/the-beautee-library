@@ -5,7 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
 import { log } from '../../core/log.ts';
-import { type App, id, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, cut, id, money, obj, read, required, shown, write } from '../../core/router.ts';
 import { confirmWrites } from '../engine.ts';
 import { closeClaim, depositClaim, depositHeld, getVisit, heldGuard, type VisitRow, visitEvent, waiverOpen } from '../visits.ts';
 import { depositEvents } from './collect.ts';
@@ -23,47 +23,53 @@ export function depositRoutes(app: App): void {
     summary: 'Deposits that need someone: waiting for a transfer, said to be sent, arrived too late, to give back, to review or disputed',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       needAny(ctx, ['tenders.verify', 'ledger.read'], params.branchId);
       const b = params.branchId;
       const since = ctx.now - 180 * 86_400;
-      const [awaiting, unmatched, disputed, claimed, closed, waivers] = (await ctx.db.many([
+      const [waiting, loose, contested, said, ended, asked] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.starts, v.version, v.deposit_required AS required, v.hold_expires AS holdExpires, c.name AS client,
               (SELECT COALESCE(SUM(amount), 0) FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'verified') AS received,
               (SELECT p.at FROM deposit_events p WHERE p.visit_id = v.id AND p.kind = 'pending' AND p.closed_at IS NULL) AS claimedAt
             FROM visits v JOIN clients c ON c.id = v.client_id WHERE v.state = 'held' AND v.hold_expires > ${ctx.now} AND v.branch_id = ${b} AND v.deposit_required > 0
-              AND EXISTS (SELECT 1 FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'requested') ORDER BY v.hold_expires LIMIT 100`,
+              AND EXISTS (SELECT 1 FROM deposit_events e WHERE e.visit_id = v.id AND e.kind = 'requested') ORDER BY v.hold_expires LIMIT ${query.shown + 1}`,
         sql`SELECT * FROM (SELECT t.id, t.channel, t.reference, t.verified_at AS at, v.id AS visitId, v.code, v.state AS visitState, c.name AS client, t.invoice_id AS invoiceId, i.number AS invoice,
               t.amount - (SELECT COALESCE(SUM(amount), 0) FROM refunds r WHERE r.tender_id = t.id AND r.state <> 'failed') AS amount
-            FROM tenders t LEFT JOIN invoices i ON i.id = t.invoice_id LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = COALESCE(v.client_id, i.client_id) WHERE t.branch_id = ${b} AND t.state = 'unmatched') WHERE amount > 0 ORDER BY at LIMIT 100`,
+            FROM tenders t LEFT JOIN invoices i ON i.id = t.invoice_id LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = COALESCE(v.client_id, i.client_id) WHERE t.branch_id = ${b} AND t.state = 'unmatched') WHERE amount > 0 ORDER BY at LIMIT ${query.shown + 1}`,
         sql`SELECT t.id, t.channel, t.reference, t.amount, t.note, t.verified_at AS at, t.invoice_id AS invoiceId, v.id AS visitId, v.code, c.name AS client
-            FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'disputed' ORDER BY t.verified_at LIMIT 100`,
+            FROM tenders t LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients c ON c.id = v.client_id WHERE t.branch_id = ${b} AND t.state = 'disputed' ORDER BY t.verified_at LIMIT ${query.shown + 1}`,
         // The hold is over, but the client said the money was sent. It may be in the bank record.
         sql`SELECT v.id, v.code, v.starts, v.state, v.deposit_required AS required, v.hold_expires AS holdExpires, c.name AS client, p.at AS claimedAt, v.deposit_required - p.amount AS received
             FROM deposit_events p INDEXED BY deposit_claim_open CROSS JOIN visits v ON v.id = p.visit_id LEFT JOIN clients c ON c.id = v.client_id
-            WHERE p.kind = 'pending' AND p.closed_at IS NULL AND v.branch_id = ${b} AND NOT (v.state = 'held' AND v.hold_expires > ${ctx.now}) ORDER BY p.at LIMIT 100`,
+            WHERE p.kind = 'pending' AND p.closed_at IS NULL AND v.branch_id = ${b} AND NOT (v.state = 'held' AND v.hold_expires > ${ctx.now}) ORDER BY p.at LIMIT ${query.shown + 1}`,
         {
           sql: `WITH d AS (SELECT DISTINCT visit_id FROM tenders WHERE branch_id = ? AND state IN ('verified','disputed') AND purpose = 'deposit' AND visit_id IS NOT NULL AND created_at > ?)
-            SELECT v.id, v.code, v.state, v.starts, v.billed, c.name AS client, ${HELD} AS held,
+            SELECT * FROM (SELECT v.id, v.code, v.state, v.starts, v.billed, c.name AS client, ${HELD} AS held,
               COALESCE(SUM(CASE WHEN e.kind = 'withheld' THEN e.amount END), 0) AS withheld, COALESCE(SUM(CASE WHEN e.kind = 'released' THEN e.amount END), 0) AS released,
               (SELECT decision FROM deposit_reviews w WHERE w.visit_id = v.id) AS decision,
+              EXISTS (SELECT 1 FROM fee_waivers f WHERE f.visit_id = v.id AND f.state = 'pending') AS undecided,
               (SELECT COALESCE(SUM(r.amount), 0) FROM refunds r JOIN tenders t ON t.id = r.tender_id WHERE t.visit_id = v.id AND t.state <> 'unmatched' AND r.invoice_id IS NULL AND r.state <> 'failed') AS refunded
             FROM d JOIN visits v ON v.id = d.visit_id LEFT JOIN clients c ON c.id = v.client_id JOIN deposit_events e ON e.visit_id = v.id
-            WHERE v.state NOT IN ('confirmed','arrived','in_service') AND NOT (v.state = 'held' AND v.hold_expires > ?) GROUP BY v.id ORDER BY v.starts DESC LIMIT 200`,
-          args: [b, since, ctx.now],
+            WHERE v.state NOT IN ('confirmed','arrived','in_service') AND NOT (v.state = 'held' AND v.hold_expires > ?) GROUP BY v.id)
+            WHERE (held > 0 AND (state <> 'completed' OR billed = 1)) OR (withheld > 0 AND decision IS NULL) OR released + IIF(decision = 'return', withheld, 0) > refunded
+            ORDER BY starts DESC LIMIT ?`,
+          args: [b, since, ctx.now, query.shown + 1],
         },
-        waiverList(b),
+        waiverList(b, query.shown + 1),
       ])) as [
         unknown[],
         unknown[],
         unknown[],
         unknown[],
-        { id: string; state: string; billed: number; held: number; withheld: number; released: number; decision: string | null; refunded: number }[],
+        { id: string; state: string; billed: number; held: number; withheld: number; released: number; decision: string | null; undecided: number; refunded: number }[],
         { id: string }[],
       ];
-      const undecided = new Set(waivers.map((v) => v.id));
+      const some = <T>(rows: readonly T[]) => cut(rows, query.shown).rows;
+      const [awaiting, unmatched, disputed, claimed, closed, waivers] = [some(waiting), some(loose), some(contested), some(said), some(ended), some(asked)];
       return {
         asOf: ctx.now,
+        more: [waiting, loose, contested, said, ended, asked].some((l) => l.length > query.shown),
         awaiting,
         unmatched,
         disputed,
@@ -73,7 +79,7 @@ export function depositRoutes(app: App): void {
         // Money of a visit that ended without a decision, for example a part payment before the hold ran out,
         // or a deposit whose dispute ended after the bill was paid another way.
         waivers,
-        stranded: closed.filter((v) => v.held > 0 && !undecided.has(v.id) && (v.state !== 'completed' || v.billed === 1)).map((v) => ({ ...v, amount: v.held })),
+        stranded: closed.filter((v) => v.held > 0 && v.undecided === 0 && (v.state !== 'completed' || v.billed === 1)).map((v) => ({ ...v, amount: v.held })),
       };
     },
   });

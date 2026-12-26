@@ -5,7 +5,7 @@ import { type Ctx, can, need } from '../../core/context.ts';
 import { newId, randomCode } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, lazy, money, obj, read, required, text, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, money, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { returnWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
 import { depositEvents, getInvoice, type InvoiceRow, type LineRow, linesOf } from './collect.ts';
@@ -71,21 +71,24 @@ export function refundRoutes(app: App): void {
     summary: 'Refund requests that wait for approval or payout, and recent credit notes',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       needAny(ctx, ['pos.sell', 'ledger.read'], params.branchId);
       const { branch } = await outlet(ctx, params.branchId);
-      const rows = await ctx.db.all<{ approved: number; mine: number; alone: number; state: string; channel: string; amount: number; rounding: number; before: number }>(sql`
+      const found = await ctx.db.all<{ approved: number; mine: number; alone: number; state: string; channel: string; amount: number; rounding: number; before: number }>(sql`
         SELECT r.id, r.number, r.amount, r.rounding, r.alone, r.reason, r.state, r.reference, r.payout, r.created_at AS at, r.settled_at AS settledAt, r.approved_by <> '' AS approved, r.created_by = ${ctx.actor.id} AS mine,
           COALESCE(r.invoice_id, t.invoice_id) AS invoiceId, i.number AS invoice, r.invoice_id IS NULL AND t.invoice_id IS NOT NULL AS late, t.channel, t.reference AS originalReference, COALESCE(c.name, d.name) AS client,
           CASE WHEN r.state = 'pending' AND t.method = 'cash' THEN (SELECT COALESCE(SUM(x.amount), 0) FROM refunds x WHERE x.tender_id = t.id AND x.state = 'succeeded') ELSE 0 END AS before, u.name AS requestedBy, a.name AS approvedBy, v.code
         FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = COALESCE(r.invoice_id, t.invoice_id) LEFT JOIN clients c ON c.id = i.client_id
           LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients d ON d.id = v.client_id
           LEFT JOIN users u ON r.created_by = 'staff:' || u.id LEFT JOIN users a ON r.approved_by = 'staff:' || a.id
-        WHERE r.branch_id = ${params.branchId} ORDER BY r.state = 'pending' DESC, r.created_at DESC LIMIT 100`);
+        WHERE r.branch_id = ${params.branchId} ORDER BY r.state = 'pending' DESC, r.created_at DESC LIMIT ${query.shown + 1}`);
+      const { rows, more } = cut(found, query.shown);
       const waits = rows.some((r) => r.mine && !r.approved && r.state === 'pending') && can(ctx, 'refunds.approve', params.branchId);
       return {
         // Nobody else could approve, so this person may decide about their own requests.
         alone: waits && (await isAlone(ctx, 'refunds.approve', params.branchId)),
+        more,
         refunds: rows.map(({ before, rounding, ...r }) => ({
           ...r,
           approved: r.approved === 1,

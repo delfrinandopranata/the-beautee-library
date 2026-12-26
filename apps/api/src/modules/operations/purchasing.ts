@@ -3,7 +3,7 @@ import { type Ctx, need, needAnywhere, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, lazy, localDate, money, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { notExpensed } from '../finance/expenses.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
@@ -115,13 +115,15 @@ export function purchaseRoutes(app: App): void {
     summary: 'Purchase orders of an outlet, open ones first',
     access: 'staff',
     params: branchParam,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'stock.manage', params.branchId);
-      const orders = await ctx.db.all(sql`
+      const found = await ctx.db.all(sql`
         SELECT o.id, o.number, o.state, o.total, o.created_at AS createdAt, o.expected_on AS expectedOn, s.name AS supplier, json_array_length(o.lines) AS items
         FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.branch_id = ${params.branchId}
-        ORDER BY o.state IN ('received','cancelled'), o.created_at DESC LIMIT 200`);
-      return { orders };
+        ORDER BY o.state IN ('received','cancelled'), o.created_at DESC LIMIT ${query.shown + 1}`);
+      const { rows, more } = cut(found, query.shown);
+      return { orders: rows, more };
     },
   });
 

@@ -3,7 +3,7 @@ import { auditStatements } from '../../core/command.ts';
 import { can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
-import { type App, id, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { consentWrites, contact } from '../booking.ts';
 import { getBranch } from '../branches.ts';
 import { DESK_KEYS } from '../preferences.ts';
@@ -111,18 +111,19 @@ export function clientRoutes(app: App): void {
     summary: 'A client profile for the desk: visits, contact choices, tags and everyday notes. Treatment notes are never included',
     access: 'staff',
     params: one,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       const actor = need(ctx, 'clients.read', params.branchId);
       const b = await getBranch(ctx, params.branchId);
       const c = await branchClient(ctx, b.id, params.id);
       const money = can(ctx, 'reports.sales', b.id);
-      const [visits, tags, notes, prefs, consent, merges, holds, requests, spend, due, done] = (await ctx.db.many([
+      const [allVisits, tags, allNotes, prefs, consent, merges, holds, requests, spend, due, done] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.starts, v.source, v.completed_at AS completedAt,
               (SELECT json_group_array(json_object('id', i.title_id, 'en', i.title_en)) FROM visit_items i WHERE i.visit_id = v.id) AS items,
               (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff
-            FROM visits v WHERE v.client_id = ${c.id} AND v.branch_id = ${b.id} AND v.state NOT IN ('held','expired') ORDER BY v.starts DESC LIMIT 50`,
+            FROM visits v WHERE v.client_id = ${c.id} AND v.branch_id = ${b.id} AND v.state NOT IN ('held','expired') ORDER BY v.starts DESC LIMIT ${query.shown + 1}`,
         sql`SELECT tag FROM client_tags WHERE client_id = ${c.id} ORDER BY tag`,
-        sql`SELECT n.id, n.body, n.at, u.name AS author FROM client_notes n LEFT JOIN users u ON 'staff:' || u.id = n.author WHERE n.client_id = ${c.id} AND n.branch_id = ${b.id} ORDER BY n.at DESC, n.id DESC LIMIT 50`,
+        sql`SELECT n.id, n.body, n.at, u.name AS author FROM client_notes n LEFT JOIN users u ON 'staff:' || u.id = n.author WHERE n.client_id = ${c.id} AND n.branch_id = ${b.id} ORDER BY n.at DESC, n.id DESC LIMIT ${query.shown + 1}`,
         sql`SELECT key, value FROM client_preferences WHERE client_id = ${c.id} AND key IN (SELECT value FROM json_each(${JSON.stringify(DESK_KEYS)}))`,
         sql`SELECT granted, at FROM consents WHERE client_id = ${c.id} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1`,
         sql`SELECT m.id, m.at, m.reason, m.moved, u.name AS actor FROM client_merges m LEFT JOIN users u ON 'staff:' || u.id = m.actor WHERE m.into_client_id = ${c.id} ORDER BY m.at DESC LIMIT 20`,
@@ -149,6 +150,7 @@ export function clientRoutes(app: App): void {
         { at: number | null }[],
         { n: number }[],
       ];
+      const [visits, notes] = [cut(allVisits, query.shown), cut(allNotes, query.shown)];
       // Opening contact details is recorded, so an owner can see who looked at whom.
       await ctx.db.write(auditStatements(ctx, [{ action: 'client.view', target: c.id, branchId: b.id }]));
       return {
@@ -165,11 +167,12 @@ export function clientRoutes(app: App): void {
         account: c.user_id !== null,
         timeZone: b.time_zone,
         marketing: consent[0] ? { granted: consent[0].granted === 1, at: consent[0].at } : null,
-        visits: visits.map((v) => ({ ...v, items: JSON.parse(v.items) as { id: string; en: string }[] })),
+        more: { visits: visits.more, notes: notes.more },
+        visits: visits.rows.map((v) => ({ ...v, items: JSON.parse(v.items) as { id: string; en: string }[] })),
         completed: done[0]?.n ?? 0,
         rebookDue: due[0]?.at ?? null,
         tags: tags.map((x) => x.tag),
-        notes,
+        notes: notes.rows,
         preferences: prefs,
         merges: merges.map((m) => ({ id: m.id, at: m.at, reason: m.reason, actor: m.actor, moved: moved(m.moved) })),
         held: (holds[0]?.n ?? 0) > 0,

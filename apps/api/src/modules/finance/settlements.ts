@@ -3,11 +3,9 @@ import { need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, insertMany, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, localDate, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, cut, id, localDate, money, obj, read, required, shown, write } from '../../core/router.ts';
 import { branchParams, cleanReference, itemParams, outlet, periodGuard, reference } from './common.ts';
 import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites } from './ledger.ts';
-
-const PER_PAGE = 50;
 
 export function settlementRoutes(app: App): void {
   read(app, {
@@ -16,19 +14,26 @@ export function settlementRoutes(app: App): void {
     summary: 'Imported provider statements, exceptions to resolve and payments no statement covers yet',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'ledger.read', params.branchId);
-      const [statements, exceptions, open] = await ctx.db.many([
+      const lists = await ctx.db.many([
         sql`SELECT s.id, s.provider, s.method, s.statement_id AS statementId, s.date, s.gross, s.fee, s.net, s.bank_reference AS bankReference, s.bank_matched_at AS bankMatchedAt,
               (SELECT COUNT(*) FROM settlement_lines l WHERE l.settlement_id = s.id) AS lines, (SELECT COUNT(*) FROM settlement_lines l WHERE l.settlement_id = s.id AND l.state = 'exception') AS exceptions
-            FROM settlements s WHERE s.branch_id = ${params.branchId} ORDER BY s.date DESC, s.id DESC LIMIT ${PER_PAGE}`,
+            FROM settlements s WHERE s.branch_id = ${params.branchId} ORDER BY s.date DESC, s.id DESC LIMIT ${query.shown + 1}`,
         sql`SELECT l.id, l.reference, l.gross, l.fee, l.issue, s.provider, s.statement_id AS statementId, s.date, s.method FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id
-            WHERE s.branch_id = ${params.branchId} AND l.state = 'exception' ORDER BY s.date, l.id LIMIT 200`,
+            WHERE s.branch_id = ${params.branchId} AND l.state = 'exception' ORDER BY s.date, l.id LIMIT ${query.shown + 1}`,
         sql`SELECT t.id, t.channel, t.reference, t.amount, t.verified_at AS at, t.invoice_id AS invoiceId, i.number AS invoice FROM tenders t LEFT JOIN invoices i ON i.id = t.invoice_id
             WHERE t.branch_id = ${params.branchId} AND t.state IN ('verified','unmatched','disputed') AND t.channel IN ('qris','card')
-              AND NOT EXISTS (SELECT 1 FROM settlement_lines l WHERE l.tender_id = t.id) ORDER BY t.verified_at LIMIT 200`,
+              AND NOT EXISTS (SELECT 1 FROM settlement_lines l WHERE l.tender_id = t.id) ORDER BY t.verified_at LIMIT ${query.shown + 1}`,
       ]);
-      return { statements, exceptions, open };
+      const [statements, exceptions, open] = lists.map((l) => cut(l, query.shown));
+      return {
+        statements: statements?.rows ?? [],
+        exceptions: exceptions?.rows ?? [],
+        open: open?.rows ?? [],
+        more: { statements: statements?.more ?? false, exceptions: exceptions?.more ?? false, open: open?.more ?? false },
+      };
     },
   });
 

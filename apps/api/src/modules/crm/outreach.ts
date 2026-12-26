@@ -6,7 +6,7 @@ import { newId, seal, unseal } from '../../core/crypto.ts';
 import { guard, type Statement, sql } from '../../core/db.ts';
 import { ApiError } from '../../core/errors.ts';
 import { betweenTurns, every, onEvent } from '../../core/jobs.ts';
-import { type App, id, lazy, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, minuteOfDay, money, obj, read, required, shown, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
 import { getBranch } from '../branches.ts';
 import { compose, DAY, marketingOk } from './shared.ts';
@@ -205,9 +205,10 @@ export function outreachRoutes(app: App): void {
     summary: 'Messages for clients without an account, for the desk to pass on by hand. Anyone who opted out is left out',
     access: 'staff',
     params: at,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'clients.write', params.branchId);
-      const rows = await ctx.db.all<{
+      const found = await ctx.db.all<{
         id: string;
         kind: string;
         clientId: string;
@@ -226,14 +227,16 @@ export function outreachRoutes(app: App): void {
               COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, m.code
             `,
           byHand(params.branchId, ctx.now),
-          ' ORDER BY o.ready_at, o.id LIMIT 50',
+          sql` ORDER BY o.ready_at, o.id LIMIT ${query.shown + 1}`,
         ),
       );
+      const { rows, more } = cut(found, query.shown);
       const [s, b] = await Promise.all([outreachSettings(ctx, params.branchId), getBranch(ctx, params.branchId)]);
       const quietUntil = afterQuiet(ctx.now, b.time_zone, s.quiet_from, s.quiet_to);
       return {
         // The app holds its own messages back during quiet hours. Whoever sends by hand is told to do the same.
         quietUntil: quietUntil > ctx.now ? quietUntil : null,
+        more,
         items: await Promise.all(
           rows.map(async (r) => ({
             id: r.id,

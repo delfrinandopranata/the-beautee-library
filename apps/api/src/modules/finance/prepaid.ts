@@ -3,7 +3,7 @@ import { type Ctx, client, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, money, obj, read, required, version, write } from '../../core/router.ts';
+import { type App, cut, id, money, obj, read, required, shown, version, write } from '../../core/router.ts';
 import { clientHere } from '../accounts.ts';
 import { featureOn } from '../branches.ts';
 import { getItems, getVisit, type VisitRow } from '../visits.ts';
@@ -226,19 +226,22 @@ export function prepaidRoutes(app: App): void {
     summary: 'Everything the salon owes in prepaid value, compared with the ledger',
     access: 'staff',
     params: () => z.object({ branchId: id }),
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       needAny(ctx, ['plans.manage', 'ledger.read'], params.branchId);
       const [credits, sums, ledger] = (await ctx.db.many([
         sql`SELECT a.id, a.kind, a.code_hint AS hint, a.state, a.expires_at AS expiresAt, a.created_at AS at, c.name AS client, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance
-            FROM credit_accounts a LEFT JOIN clients c ON c.id = a.client_id WHERE a.branch_id = ${params.branchId} ORDER BY a.created_at DESC LIMIT 200`,
+            FROM credit_accounts a LEFT JOIN clients c ON c.id = a.client_id WHERE a.branch_id = ${params.branchId} ORDER BY a.created_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT (SELECT COALESCE(SUM(e.amount), 0) FROM credit_accounts a JOIN credit_entries e ON e.account_id = a.id WHERE a.branch_id = ${params.branchId}) AS credit,
             (SELECT COALESCE(SUM(m.price - m.recognised), 0) FROM memberships m WHERE json_extract(m.terms, '$.branchId') = ${params.branchId}) AS membership`,
         sql`SELECT e.account, SUM(e.credit - e.debit) AS amount FROM entries e JOIN journals j ON j.id = e.journal_id WHERE e.account IN ('2110','2120','2130') AND j.branch_id = ${params.branchId} GROUP BY e.account`,
       ])) as [unknown[], { credit: number; membership: number }[], { account: string; amount: number }[]];
+      const given = cut(credits, query.shown);
       const inLedger = (code: string) => ledger.find((l) => l.account === code)?.amount ?? 0;
       return {
         enabled: await featureOn(ctx, params.branchId, 'stored_value'),
-        credits,
+        credits: given.rows,
+        more: given.more,
         totals: {
           credit: { owed: sums[0]?.credit ?? 0, ledger: inLedger(ACCOUNT.credit) },
           membership: { owed: sums[0]?.membership ?? 0, ledger: inLedger(ACCOUNT.membership) },

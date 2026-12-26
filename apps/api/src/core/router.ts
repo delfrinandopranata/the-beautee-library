@@ -325,3 +325,9 @@ export const version = z.number().int().min(1);
 export const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
 export const page = lazy(() => z.object({ cursor: z.string().max(200).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }));
 export const obj = z.strictObject;
+
+/** The most rows one list ever shows. */
+const MOST_SHOWN = 500;
+/** How many rows of a list the page shows now. A list reads one row more than that, so that `cut` can tell whether there are more. */
+export const shown = (first: number) => z.coerce.number().int().min(1).max(MOST_SHOWN).default(first);
+export const cut = <T>(rows: readonly T[], n: number) => ({ rows: rows.slice(0, n), more: rows.length > n });

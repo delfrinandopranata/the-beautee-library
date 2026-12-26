@@ -107,7 +107,7 @@ function Expected({ onVisit }: { onVisit(id: string): void }) {
                     >
                       <span className="tabular text-lg font-bold">{time(v.starts, b.timeZone)}</span>
                       <span className="min-w-0">
-                        <span className="block truncate font-bold">{v.client ?? v.code}</span>
+                        <span className="block break-words font-bold">{v.client ?? v.code}</span>
                         <span className="block text-sm text-muted-foreground">
                           {pick({ id: v.titleId, en: v.titleEn })}
                           {v.staff ? `, ${v.staff}` : ''}

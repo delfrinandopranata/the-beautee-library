@@ -4,7 +4,7 @@ import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
-import { type App, id, lazy, obj, read, required, text, version, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { branchClient, compose, DAY, live, seenAt } from '../crm/shared.ts';
 import { ANSWER_DAYS, KINDS, requestWrites } from './center.ts';
 import { erasable, eraseMentions, eraseWrites } from './erase.ts';
@@ -99,16 +99,18 @@ export function privacyDeskRoutes(app: App): void {
     summary: 'Requests about personal data, the most urgent first',
     access: 'staff',
     params: branch,
-    query: () => z.object({ show: z.enum(['open', 'closed']).default('open') }),
+    query: () => z.object({ show: z.enum(['open', 'closed']).default('open'), shown: shown(50) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'privacy.manage', params.branchId);
-      const rows = await ctx.db.all<RequestRow>(
+      const found = await ctx.db.all<RequestRow>(
         compose(
           requests(params.branchId),
-          query.show === 'open' ? " AND q.state IN ('open','verified') ORDER BY q.due_at LIMIT 100" : " AND q.state IN ('done','declined') ORDER BY q.done_at DESC LIMIT 100",
+          query.show === 'open' ? " AND q.state IN ('open','verified') ORDER BY q.due_at" : " AND q.state IN ('done','declined') ORDER BY q.done_at DESC",
+          sql` LIMIT ${query.shown + 1}`,
         ),
       );
-      return { asOf: ctx.now, answerDays: ANSWER_DAYS, items: rows.map(listed) };
+      const { rows, more } = cut(found, query.shown);
+      return { asOf: ctx.now, answerDays: ANSWER_DAYS, more, items: rows.map(listed) };
     },
   });
 

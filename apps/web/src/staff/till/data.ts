@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { get } from '@/lib/api';
 import type { Bilingual, MessageKey } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { longer } from '@/lib/shown';
 
 export type Channel = 'cash' | 'qris' | 'card' | 'transfer' | 'credit';
 export interface Share {
@@ -154,6 +155,7 @@ export type Sale = DraftSale | IssuedSale;
 export interface Till {
   asOf: number;
   date: string;
+  more: { ready: boolean; open: boolean; recent: boolean };
   ready: { id: string; code: string; starts: number; completedAt: number | null; total: number; client: string | null; payer: string | null }[];
   open: {
     id: string;
@@ -198,18 +200,19 @@ export function useOutletPath() {
   const { id } = useBranch();
   return (path: string) => `/v1/branches/${id}/${path}`;
 }
-export function useOutletQuery<T>(key: string, path = key, options: { enabled?: boolean; every?: number } = {}) {
+export function useOutletQuery<T>(key: string, path = key, options: { enabled?: boolean; every?: number; shown?: number } = {}) {
   const { id } = useBranch();
+  const n = options.shown;
   return useQuery({
-    queryKey: ['money', id, key],
-    queryFn: () => get<T>(`/v1/branches/${id}/${path}`),
+    ...(n ? longer(['money', id, key], n) : { queryKey: ['money', id, key] }),
+    queryFn: () => get<T>(`/v1/branches/${id}/${path}${n ? `${path.includes('?') ? '&' : '?'}shown=${n}` : ''}`),
     enabled: options.enabled ?? true,
     ...(options.every ? { refetchInterval: options.every } : {}),
   });
 }
 /** Money screens show the same facts from several sides, so a change refreshes all of them. */
 export const useMoneyKeys = (): QueryKey[] => [['money', useBranch().id]];
-export const useTill = () => useOutletQuery<Till>('till', 'till', { every: 60_000 });
+export const useTill = (shown = 50) => useOutletQuery<Till>('till', 'till', { every: 60_000, shown });
 export const useItems = (enabled = true) => useOutletQuery<TillItems>('items', 'till/items', { enabled });
 export const saleKey = (branchId: string, saleId: string) => ['money', branchId, `sale:${saleId}`];
 

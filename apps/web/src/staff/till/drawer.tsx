@@ -2,9 +2,11 @@ import { ArrowDownToLine, ArrowUpFromLine, CircleCheck, Hourglass } from 'lucide
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { More } from '@/components/page';
 import { Badge, Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
@@ -34,6 +36,7 @@ interface Current {
 interface Drawers {
   current: Current | null;
   moves: { id: string; kind: 'in' | 'out'; amount: number; reason: string; accountId: string; accountEn: string; at: number; actor: string | null }[];
+  more: boolean;
   past: { id: string; date: string; openedAt: number; closedAt: number; counted: number; variance: number; alone: number }[];
   lastCounted: number;
   /** Nobody else could accept a difference. */
@@ -49,7 +52,8 @@ const TIPS = '2200';
 export default function Drawer() {
   const { t, money, localDate, time } = useI18n();
   const { timeZone } = useBranch();
-  const query = useOutletQuery<Drawers>('drawers');
+  const shown = useShown(30);
+  const query = useOutletQuery<Drawers>('drawers', 'drawers', { shown: shown.n });
   return (
     <>
       <PageHeader title={t('pos.drawer')} description={t('pos.drawer_lead')} />
@@ -88,6 +92,7 @@ export default function Drawer() {
                     />
                   ))}
                 </List>
+                <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
               </Section>
             )}
           </>

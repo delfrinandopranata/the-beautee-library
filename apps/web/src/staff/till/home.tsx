@@ -1,11 +1,13 @@
 import { CircleCheck, Clock, FilePen, Hourglass, Undo2 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { More } from '@/components/page';
 import { Badge, Button, Empty, Loaded, Loading, Note } from '@/components/ui';
 import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { type Till, useMoneyKeys, useOutletPath, useTill } from './data.ts';
@@ -15,7 +17,8 @@ export default function TillHome() {
   const { can } = useSession();
   const [search] = useSearchParams();
   const visit = search.get('visit');
-  const query = useTill();
+  const shown = useShown();
+  const query = useTill(shown.n);
   const start = useStart();
   if (visit && can('pos.sell')) return <OpenVisit visitId={visit} />;
   return (
@@ -31,7 +34,7 @@ export default function TillHome() {
           )
         }
       />
-      <Loaded query={query}>{(d) => <Lists till={d} />}</Loaded>
+      <Loaded query={query}>{(d) => <Lists till={d} more={(m) => <More more={m} shown={shown} busy={query.isPlaceholderData} />} />}</Loaded>
     </>
   );
 }
@@ -75,7 +78,7 @@ function Payer({ name }: { name: string | null }) {
   return name && <span className="block text-foreground">{t('pos.group_payer', { payer: name })}</span>;
 }
 
-function Lists({ till }: { till: Till }) {
+function Lists({ till, more }: { till: Till; more(is: boolean): ReactNode }) {
   const { t, money, time, date } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
@@ -137,6 +140,7 @@ function Lists({ till }: { till: Till }) {
               />
             ))}
           </List>
+          {more(till.more.ready)}
         </Section>
       )}
       {till.open.length > 0 && (
@@ -177,6 +181,7 @@ function Lists({ till }: { till: Till }) {
               />
             ))}
           </List>
+          {more(till.more.open)}
         </Section>
       )}
       {till.recent.length > 0 && (
@@ -212,6 +217,7 @@ function Lists({ till }: { till: Till }) {
               />
             ))}
           </List>
+          {more(till.more.recent)}
         </Section>
       )}
     </>

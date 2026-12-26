@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { More } from '@/components/page';
 import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, Note, PartFailed, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { longer, useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
 import { OrderForm } from './order-form.tsx';
 import { OrderBadge, type OrderState, type Supplier } from './order-parts.tsx';
@@ -82,10 +84,14 @@ function Orders() {
   const { t, money, date, localDate } = useI18n();
   const branch = useBranch();
   const today = useToday();
-  const query = useQuery({ queryKey: ['stock', branch.id, 'orders'], queryFn: () => get<{ orders: OrderRow[] }>(`/v1/branches/${branch.id}/stock/orders`) });
+  const shown = useShown();
+  const query = useQuery({
+    ...longer(['stock', branch.id, 'orders'], shown.n),
+    queryFn: () => get<{ orders: OrderRow[]; more: boolean }>(`/v1/branches/${branch.id}/stock/orders?shown=${shown.n}`),
+  });
   return (
     <Loaded query={query}>
-      {({ orders }) => {
+      {({ orders, more }) => {
         if (orders.length === 0) return <Empty title={t('stock.no_orders')}>{t('stock.no_orders_hint')}</Empty>;
         const done = (o: OrderRow) => o.state === 'received' || o.state === 'cancelled';
         const row = (o: OrderRow) => (
@@ -119,6 +125,7 @@ function Orders() {
                 <List>{closed.map(row)}</List>
               </Section>
             )}
+            <More more={more} shown={shown} busy={query.isPlaceholderData} />
           </>
         );
       }}

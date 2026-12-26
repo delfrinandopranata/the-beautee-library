@@ -2,9 +2,11 @@ import { CircleCheck, Hourglass, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { More } from '@/components/page';
 import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
@@ -40,12 +42,13 @@ interface Refund {
 
 export default function Refunds() {
   const { t } = useI18n();
-  const query = useOutletQuery<{ refunds: Refund[]; alone: boolean }>('refunds');
+  const shown = useShown();
+  const query = useOutletQuery<{ refunds: Refund[]; more: boolean; alone: boolean }>('refunds', 'refunds', { shown: shown.n });
   return (
     <>
       <PageHeader title={t('pos.refunds')} description={t('pos.refunds_lead')} />
       <Loaded query={query}>
-        {({ refunds, alone }) => {
+        {({ refunds, more, alone }) => {
           const asked = refunds.filter((r) => r.state === 'pending' && !r.approved);
           const toSend = refunds.filter((r) => r.state === 'pending' && r.approved);
           const past = refunds.filter((r) => r.state !== 'pending');
@@ -91,6 +94,7 @@ export default function Refunds() {
                   </List>
                 </Section>
               )}
+              <More more={more} shown={shown} busy={query.isPlaceholderData} />
             </>
           );
         }}

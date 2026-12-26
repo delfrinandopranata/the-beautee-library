@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { More } from '@/components/page';
 import { Badge, Button, Choices, Empty, Field, Loaded, Note, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
+import { longer, useShown } from '@/lib/shown';
 import { useAction } from '@/lib/use-action';
 import { List } from '../stock/parts.tsx';
 import { useDay, useOutlet } from './data.ts';
@@ -37,7 +39,11 @@ export default function ReviewsPage() {
   const show: Show = SHOW.find((s) => s === params.get('show')) ?? 'waiting';
   const [hide, setHide] = useState<Review | null>(null);
   const refresh = [['reviews', branch.id]];
-  const q = useQuery({ queryKey: ['reviews', branch.id, show], queryFn: () => get<{ items: Review[]; counts: Record<Show, number> }>(at(`reviews?show=${show}`)) });
+  const shown = useShown(50, show);
+  const q = useQuery({
+    ...longer(['reviews', branch.id, show], shown.n),
+    queryFn: () => get<{ items: Review[]; more: boolean; counts: Record<Show, number> }>(at(`reviews?show=${show}&shown=${shown.n}`)),
+  });
   const publish = useAction({ refresh, success: 'crm.review_published' });
   return (
     <div className="max-w-3xl">
@@ -70,6 +76,7 @@ export default function ReviewsPage() {
               )
             }
           </Loaded>
+          {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
         </TabPanel>
       </Tabs>
       {hide && <HideSheet review={hide} onClose={() => setHide(null)} />}
