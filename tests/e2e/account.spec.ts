@@ -205,6 +205,40 @@ test('a guest joins the waiting list with permission (TBL-038)', async ({ page }
   await checkPage(page);
 });
 
+test('a signed-in client waits once per service, and a visit they book opens in their account (TBL-038, TBL-043)', async ({ page }) => {
+  const s = salon();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, 'Laras Sekali');
+  await page.goto(`/book?branch=kemang&pick=${s.service.brows}.&date=${day(26)}&step=time`);
+  // The list is offered while there are free times too, for someone whom none of them suits.
+  await expect(page.getByText('No time that suits you?')).toBeVisible();
+  const join = async () => {
+    await page.getByRole('link', { name: 'Join the waiting list' }).click();
+    await page.getByLabel('The salon may contact me about free times').click();
+    await page.getByRole('button', { name: 'Join the list' }).click();
+    await expect(page.getByRole('heading', { name: 'You are on the list' })).toBeVisible();
+  };
+  await join();
+  await expect(page.getByText('You were already waiting for this service')).toHaveCount(0);
+  await page.goBack();
+  await join();
+  await expect(page.getByText('You were already waiting for this service')).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('link', { name: 'My visits' }).click();
+  await expect(page.getByRole('button', { name: 'Leave the list' })).toHaveCount(1);
+
+  await page.goto(`/book?branch=kemang&pick=${s.service.brows}.&date=${day(26)}&step=time`);
+  await page.getByText('Evening', { exact: true }).click();
+  await page.getByText('19:30', { exact: true }).click();
+  await page.getByRole('button', { name: 'Take 19:30' }).click();
+  await page.getByRole('checkbox').first().click();
+  await page.getByRole('button', { name: 'Confirm visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Your visit is confirmed' })).toBeVisible();
+  await expect(page).toHaveURL(/\/visits\/[\w-]+$/);
+  await expect(page.getByText('This page was opened with a private link')).toHaveCount(0);
+  await checkPage(page);
+});
+
 test.describe('the assigned practitioner', () => {
   test.use(as('practitioner'));
   test('reads the client’s preferences before the visit (TBL-048)', async ({ page }) => {

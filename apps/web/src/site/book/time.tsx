@@ -134,6 +134,14 @@ export function ChooseTime({
                     </Note>
                   </div>
                 )}
+                {waitlist && !chosen && (
+                  <p className="flex flex-wrap items-center gap-x-2">
+                    {t('booking.waitlist_ask')}
+                    <Button asChild variant="link">
+                      <Link to={waitlist}>{t('booking.waitlist')}</Link>
+                    </Button>
+                  </p>
+                )}
               </>
             ) : (
               <div className="grid gap-4">

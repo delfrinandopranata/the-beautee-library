@@ -25,7 +25,7 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
   const [news, setNews] = useState(false);
   const [tried, setTried] = useState(false);
   const left = useMinutesLeft(held.expiresAt);
-  const book = useAction<{ token: string }>({ success: null, quiet: true });
+  const book = useAction<{ visitId: string; token: string }>({ success: null, quiet: true, refresh: [['my-visits']] });
   // Without an answer the visit may well be booked. Only asking again can tell, so the page stays.
   const unsure = unanswered(book.error);
   useEffect(() => {
@@ -53,7 +53,8 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
           locale,
         },
       });
-      go(`/visit#${r.token}`, { replace: true, state: { booked: !client } });
+      // Someone signed in finds the visit in their account. Anyone else needs the private link.
+      go(client ? `/visits/${r.visitId}` : `/visit#${r.token}`, { replace: true, state: { booked: !client } });
     } catch (err) {
       if (err instanceof ApiFailure && GONE.has(err.code)) onLost(problem(err));
     }

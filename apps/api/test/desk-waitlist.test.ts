@@ -68,6 +68,25 @@ describe('waitlist offers (TBL-038)', () => {
     expect((await me.get('/v1/me/waitlist')).body.items[0]).toMatchObject({ state: 'waiting', offer: null });
   });
 
+  it('a client who joins again changes their wishes and keeps their turn, so one visit brings one offer', async () => {
+    const me = await account('Sekali');
+    const join = (n: number, to = n, service = w.service.cut) => me.post('/v1/waitlist', { branchId: w.branch, ...wish(n), dateTo: day(to), selections: [pick(service)] });
+    const first = (await join(20)).body;
+    const [{ created_at }] = await sql('SELECT created_at FROM waitlist WHERE id = ?', first.id);
+    const again = await join(20, 21);
+    expect([again.status, again.body]).toEqual([200, { id: first.id, updated: true }]);
+    expect(await sql('SELECT date_to, created_at, version FROM waitlist WHERE client_id = ?', me.clientId)).toEqual([{ date_to: day(21), created_at, version: 2 }]);
+    // Other dates or another service are another wish.
+    expect((await join(25)).body.updated).toBe(false);
+    expect((await join(20, 20, w.service.colour)).body.updated).toBe(false);
+    const again2 = { ...wish(20), selections: [pick(w.service.cut)], clientId: me.clientId };
+    expect((await w.desk.post(path(), again2)).body.code).toBe('already_waiting');
+    // An open offer is answered first.
+    await sql("UPDATE waitlist SET state = 'offered' WHERE id = ?", first.id);
+    expect((await join(20)).body.code).toBe('offer_waiting');
+    await sql("UPDATE waitlist SET state = 'closed' WHERE client_id = ?", me.clientId);
+  });
+
   it('accepting books the visit once, through the private link the desk passed on', async () => {
     await add(9, 'Guest without account');
     const v = await freed(9);

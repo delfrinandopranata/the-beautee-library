@@ -58,11 +58,11 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
   const [agreed, setAgreed] = useState(false);
   const [gone, setGone] = useState(false);
   const z = o.branch.timeZone;
-  const accept = useAction<{ taken: true } | { taken: false; token: string }>({
+  const accept = useAction<{ taken: true } | { taken: false; visitId: string; token: string }>({
     success: null,
     quiet: true,
     refresh: [['my-waitlist'], ['my-visits']],
-    onDone: (r) => (r.taken ? setGone(true) : navigate(`/visit#${r.token}`, { replace: true, state: { booked: !client } })),
+    onDone: (r) => (r.taken ? setGone(true) : navigate(client ? `/visits/${r.visitId}` : `/visit#${r.token}`, { replace: true, state: { booked: !client } })),
   });
   const decline = useAction({ success: null, quiet: true, refresh: [['my-waitlist']], onDone: onReload });
   if (gone || o.state !== 'open') {
