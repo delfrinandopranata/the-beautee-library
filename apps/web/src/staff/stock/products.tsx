@@ -136,9 +136,9 @@ function ProductRow({ p }: { p: Product }) {
               </Badge>
             )
           )}
-          <span className="tabular font-bold">{amount(p.usable, p.baseUnit)}</span>
         </>
       }
+      amount={amount(p.usable, p.baseUnit)}
     />
   );
 }

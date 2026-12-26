@@ -84,12 +84,8 @@ export default function Payouts() {
                       key={p.id}
                       to={`/team/payouts/${p.id}`}
                       title={`${localDate(p.dateFrom, 'short')} – ${localDate(p.dateTo, 'short')} ${p.dateTo.slice(0, 4)}`}
-                      end={
-                        <>
-                          <PeriodBadge state={p.state} />
-                          {p.state !== 'open' && <span className="tabular font-bold">{money(p.total)}</span>}
-                        </>
-                      }
+                      end={<PeriodBadge state={p.state} />}
+                      amount={p.state !== 'open' && money(p.total)}
                     />
                   ))}
                 </List>

@@ -152,6 +152,66 @@ test('a counted difference changes the stock only after someone else accepts it'
   await boss.close();
 });
 
+test('a count survives a reload and a look at another page, and a scan finds the product (TBL-074)', async ({ browser }) => {
+  await newProduct('Krim pindai', 'E2E-SCN', 1, { barcode: '8990001114449', baseUnit: 'pc', packSize: 1 });
+  const keeper = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const stock = await keeper.newPage();
+  await stock.goto('/team/counts');
+  await stock.getByRole('button', { name: 'Start counting' }).click();
+  const find = stock.getByLabel('Find a product or lot');
+  await find.fill('8990001114449');
+  await find.press('Enter');
+  const amount = stock.getByLabel('Lot E2E-SCN-A');
+  await expect(amount).toBeFocused();
+  await stock.keyboard.type('7');
+  await expect(stock.getByText(/^1 of \d+ lots counted$/)).toBeVisible();
+  // What is counted stays in place while typing, and is gone from the list the next time it is asked for.
+  await stock.getByRole('radio', { name: 'Not counted yet' }).click();
+  await expect(stock.getByText('Nothing matches')).toBeVisible();
+  await stock.getByRole('radio', { name: 'All' }).click();
+  await expect(amount).toHaveValue('7');
+
+  await stock.reload();
+  await expect(stock.getByText('A count is not handed in yet')).toBeVisible();
+  await expect(stock.getByText(/^1 lot counted, started at/)).toBeVisible();
+  await expect(stock.getByRole('button', { name: 'Start counting' })).toHaveCount(0);
+  await checkPage(stock);
+  await stock.goto('/team/stock');
+  await expect(stock.getByRole('heading', { level: 1 })).toBeVisible();
+  await stock.goto('/team/counts');
+  await stock.getByRole('button', { name: 'Continue counting' }).click();
+  await find.fill('E2E-SCN');
+  await expect(amount).toHaveValue('7');
+  await checkPage(stock);
+  await stock.getByRole('button', { name: 'Delete count' }).click();
+  await stock.getByRole('alertdialog').getByRole('button', { name: 'Delete count' }).click();
+  await expect(stock.getByText('A count is not handed in yet')).toHaveCount(0);
+
+  // Pressing again after a lost answer hands in the same count, not a second one.
+  await stock.getByRole('button', { name: 'Start counting' }).click();
+  await find.fill('E2E-SCN');
+  await amount.fill('1');
+  const sent: string[] = [];
+  let lost = true;
+  await stock.route('**/stock/counts', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    sent.push(`${r.request().headers()['idempotency-key']} ${r.request().postData()}`);
+    return lost ? r.abort() : r.continue();
+  });
+  const handIn = stock.getByRole('button', { name: 'Hand in count' });
+  await handIn.click();
+  // The app tries four times by itself, over some eight seconds.
+  await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(4);
+  await expect(handIn).toBeEnabled();
+  lost = false;
+  await handIn.click();
+  await expect(stock.getByText('Everything matches').first()).toBeVisible();
+  expect(sent).toHaveLength(5);
+  expect(new Set(sent).size).toBe(1);
+  await expect(stock.getByRole('button', { name: 'Start counting' })).toBeVisible();
+  await keeper.close();
+});
+
 test.describe('as manager', () => {
   test.use(as('manager'));
   test('a recalled lot leaves the usable stock at once', async ({ page }) => {

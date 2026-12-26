@@ -211,9 +211,9 @@ function Lists({ till, more }: { till: Till; more(is: boolean): ReactNode }) {
                         {t(s.writtenOff > 0 ? 'pos.written_off' : 'pos.state.settled')}
                       </Badge>
                     )}
-                    <span className="tabular font-bold">{money(s.total)}</span>
                   </>
                 }
+                amount={money(s.total)}
               />
             ))}
           </List>
