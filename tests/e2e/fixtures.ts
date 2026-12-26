@@ -1,14 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page, type Request } from '@playwright/test';
 import { address } from './salon.ts';
 
 /** Every test fails on an uncaught error in the page, and comes from a network address of its own. */
 export const test = base.extend({
   extraHTTPHeaders: async ({ baseURL: _ }, use) => use({ 'CF-Connecting-IP': address() }),
-  page: async ({ page }, use) => {
+  page: async ({ page }, use, info) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // A page that never finishes loading says in the log what it was still waiting for.
+    const open = new Map<Request, number>();
+    page.on('request', (r) => open.set(r, Date.now()));
+    page.on('requestfinished', (r) => open.delete(r));
+    page.on('requestfailed', (r) => open.delete(r));
     await use(page);
+    if (info.status === 'timedOut') {
+      const left = [...open].map(([r, at]) => `${r.method()} ${new URL(r.url()).pathname} for ${Date.now() - at} ms`);
+      console.log(`Timed out: ${info.title}. Unanswered requests: ${left.join(', ') || 'none'}`);
+    }
     expect(errors, 'uncaught page errors').toEqual([]);
   },
 });

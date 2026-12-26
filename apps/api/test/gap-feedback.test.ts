@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type Booked, begin, booked, finish, nextDay, openDay } from './care-helpers.ts';
 import { account, eventsOf } from './desk-helpers.ts';
-import { at, type Client, contact, guest, member, now, pick, sql, type World, world } from './helpers.ts';
+import { at, bookDesk, type Client, contact, guest, member, now, pick, sql, type World, world } from './helpers.ts';
 import { clientOf, drain, ok, url } from './insight-helpers.ts';
 
 let w: World;
@@ -36,6 +36,13 @@ describe('asking for feedback after a visit (TBL-085)', () => {
     await sql("UPDATE outbox SET state = 'pending', due_at = 0, attempts = 0 WHERE topic = 'visit.feedback' AND payload LIKE ?", `%${v.id}%`);
     await drain(now() + LATER + 2);
     expect(await asked(v.id)).toHaveLength(1);
+
+    // A visit that is still to come is told first. Asking how it was can wait.
+    ok(await bookDesk(w, at(12, '10:00'), [pick(w.service.cut, w.staff.rani)], { contact: contact('Nanti') }));
+    await drain(now() + LATER + 3);
+    const kinds = ok(await w.desk.get(url(w, 'handoffs'))).items.map((i: any) => i.kind);
+    expect(kinds).toContain('visit_confirmed');
+    expect(kinds.lastIndexOf('visit_confirmed')).toBeLessThan(kinds.indexOf('visit_feedback'));
 
     const item = await waiting(v.id);
     const text = ok(await w.desk.post(url(w, `handoffs/${item.id}/compose`)));

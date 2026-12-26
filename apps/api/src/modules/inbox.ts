@@ -110,7 +110,7 @@ export function inboxRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/handoffs',
     tag: 'desk',
-    summary: 'Messages waiting to be passed on to clients. Outdated ones are left out',
+    summary: 'Messages waiting to be passed on to clients. Outdated ones are left out, and asking how it was comes after everything that cannot wait',
     access: 'staff',
     params: () => z.object({ branchId: id }),
     query: () => z.object({ shown: shown(50) }),
@@ -118,7 +118,7 @@ export function inboxRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY COALESCE(v.starts, 0), n.id LIMIT ?`,
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY n.kind = 'visit_feedback', COALESCE(v.starts, 0), n.id LIMIT ?`,
         args: [params.branchId, query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);

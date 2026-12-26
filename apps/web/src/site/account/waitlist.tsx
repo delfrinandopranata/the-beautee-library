@@ -6,9 +6,9 @@ import { PageHeader } from '@/components/chrome';
 import { Button, Checkbox, Choices, Empty, Failed, Field, Input, Loaded, Select } from '@/components/ui';
 import { WishFields, type WishValue, wishProblem } from '@/components/wish';
 import { get } from '@/lib/api';
-import { dateOr } from '@/lib/dates';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { missingGroups, readPlan, writePlan } from '../book/plan.ts';
 import { Page, useClient } from './parts.tsx';
 
 interface Catalog {
@@ -18,7 +18,7 @@ interface Catalog {
   specialists: { id: string; name: string; serviceIds: string[] }[];
 }
 
-/** Join the waiting list. The booking page links here with ?branch, ?service, ?options, ?staff and ?date. */
+/** Join the waiting list. The booking page links here with the whole plan in the address. */
 export default function JoinWaitlistPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
@@ -30,7 +30,7 @@ export default function JoinWaitlistPage() {
       <Loaded query={q}>
         {(c) =>
           c.branch?.onlineBooking && c.services.length ? (
-            <JoinForm key={c.branch.id} catalog={c} branch={c.branch} onBranch={(s) => setParams({ branch: s }, { replace: true })} />
+            <JoinForm key={c.branch.id} catalog={c} branch={c.branch} onBranch={(s) => setParams(writePlan({ ...readPlan(params), branch: s }), { replace: true })} />
           ) : (
             <Empty title={t('account.join_closed')}>{t('account.join_closed_hint')}</Empty>
           )
@@ -45,11 +45,17 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
   const [params] = useSearchParams();
   const { client } = useClient();
   const today = toLocal(Math.floor(Date.now() / 1000), branch.timeZone).date;
-  const asked = params.get('date') ?? '';
-  const first = asked >= today ? dateOr(asked, today) : today;
-  const [service, setService] = useState(c.services.find((s) => s.id === params.get('service'))?.id ?? '');
-  const [options, setOptions] = useState<string[]>((params.get('options') ?? '').split(',').filter(Boolean));
-  const [staff, setStaff] = useState(params.get('staff') ?? '');
+  const plan = readPlan(params);
+  const first = plan.date >= today ? plan.date : today;
+  const offered = plan.picks.flatMap((p) => {
+    const of = c.services.find((s) => s.id === p.serviceId);
+    return of ? [{ ...p, of, optionIds: p.optionIds.filter((o) => of.options.some((x) => x.id === o)) }] : [];
+  });
+  // Several services come from the booking page as they were chosen there, and are changed there.
+  const several = offered.length > 1 ? offered : null;
+  const [service, setService] = useState(offered[0]?.serviceId ?? '');
+  const [options, setOptions] = useState<string[]>(offered[0]?.optionIds ?? []);
+  const [staff, setStaff] = useState(offered[0]?.staffId ?? '');
   const [wish, setWish] = useState<WishValue>({ dateFrom: first, dateTo: addDays(first, 6), minuteFrom: 0, minuteTo: 1440, weekdays: [0, 1, 2, 3, 4, 5, 6] });
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -61,7 +67,8 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
   const chosen = c.services.find((s) => s.id === service);
   const list = chosen?.options.filter((o) => options.includes(o.id)).map((o) => o.id) ?? [];
   const groups = [...new Set(chosen?.options.filter((o) => o.required && o.groupKey).map((o) => o.groupKey) ?? [])];
-  const complete = chosen && groups.every((g) => chosen.options.some((o) => o.groupKey === g && list.includes(o.id)));
+  const wanted = several ?? (chosen ? [{ of: chosen, serviceId: service, optionIds: list, staffId: staff || null }] : []);
+  const complete = wanted.length > 0 && wanted.every((w) => missingGroups(w.of, w.optionIds).length === 0);
   const people = c.specialists.filter((s) => s.serviceIds.includes(service));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -70,7 +77,11 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
       path: '/v1/waitlist',
       body: {
         branchId: branch.id,
-        selections: [{ serviceId: service, optionIds: list, staffId: people.some((p) => p.id === staff) ? staff : null }],
+        selections: wanted.map((w) => ({
+          serviceId: w.serviceId,
+          optionIds: w.optionIds,
+          staffId: c.specialists.some((p) => p.id === w.staffId && p.serviceIds.includes(w.serviceId)) ? w.staffId : null,
+        })),
         ...wish,
         contact: client ? null : { name: name.trim(), phone: phone.trim(), email: by === 'email' ? email.trim() : '', preference: by },
         contactOk: true,
@@ -103,49 +114,77 @@ function JoinForm({ catalog: c, branch, onBranch }: { catalog: Catalog; branch: 
           </Select>
         </Field>
       )}
-      <Field label={t('account.service')}>
-        <Select
-          required
-          value={service}
-          onChange={(e) => {
-            setService(e.target.value);
-            setOptions([]);
-          }}
-        >
-          <option value="">{t('account.choose_service')}</option>
-          {c.services.map((s) => (
-            <option key={s.id} value={s.id}>
-              {pick(s.name)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      {groups.map((g) => {
-        const of = chosen?.options.filter((o) => o.groupKey === g) ?? [];
-        return (
-          <div key={g} className="grid gap-2">
-            <p className="font-bold">{t('account.variation')}</p>
-            <Choices
-              layout="chips"
-              label={t('account.variation')}
-              value={of.find((o) => list.includes(o.id))?.id ?? null}
-              onValue={(v) => setOptions([...list.filter((x) => !of.some((o) => o.id === x)), v])}
-              options={of.map((o) => ({ value: o.id, label: pick(o.name) }))}
-            />
-          </div>
-        );
-      })}
-      {people.length > 0 && (
-        <Field label={t('account.staff')}>
-          <Select value={people.some((p) => p.id === staff) ? staff : ''} onChange={(e) => setStaff(e.target.value)}>
-            <option value="">{t('account.anyone')}</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
+      {several && (
+        <section className="grid gap-2">
+          <h2 className="text-xl">{t('account.services')}</h2>
+          <ul className="border-t border-border">
+            {several.map((s) => (
+              <li key={s.serviceId} className="border-b border-border py-3">
+                <span className="block font-bold">{pick(s.of.name)}</span>
+                <span className="block text-muted-foreground">
+                  {[
+                    ...s.of.options.filter((o) => s.optionIds.includes(o.id)).map((o) => pick(o.name)),
+                    c.specialists.find((p) => p.id === s.staffId)?.name ?? t('account.anyone'),
+                  ].join(', ')}
+                </span>
+              </li>
             ))}
-          </Select>
-        </Field>
+          </ul>
+          <p className="text-muted-foreground">{t('account.join_together')}</p>
+          <div>
+            <Button asChild variant="outline">
+              <Link to={`/book?${writePlan(plan)}`}>{t('booking.edit_services')}</Link>
+            </Button>
+          </div>
+        </section>
+      )}
+      {!several && (
+        <>
+          <Field label={t('account.service')}>
+            <Select
+              required
+              value={service}
+              onChange={(e) => {
+                setService(e.target.value);
+                setOptions([]);
+              }}
+            >
+              <option value="">{t('account.choose_service')}</option>
+              {c.services.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {pick(s.name)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {groups.map((g) => {
+            const of = chosen?.options.filter((o) => o.groupKey === g) ?? [];
+            return (
+              <div key={g} className="grid gap-2">
+                <p className="font-bold">{t('account.variation')}</p>
+                <Choices
+                  layout="chips"
+                  label={t('account.variation')}
+                  value={of.find((o) => list.includes(o.id))?.id ?? null}
+                  onValue={(v) => setOptions([...list.filter((x) => !of.some((o) => o.id === x)), v])}
+                  options={of.map((o) => ({ value: o.id, label: pick(o.name) }))}
+                />
+              </div>
+            );
+          })}
+          {people.length > 0 && (
+            <Field label={t('account.staff')}>
+              <Select value={people.some((p) => p.id === staff) ? staff : ''} onChange={(e) => setStaff(e.target.value)}>
+                <option value="">{t('account.anyone')}</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </>
       )}
       <WishFields value={wish} onValue={setWish} min={today} />
       {!client && (

@@ -9,7 +9,7 @@ import { TimeChoices } from '@/components/visits';
 import { useI18n } from '@/lib/i18n';
 import type { Outlet } from '../public/catalog.ts';
 import type { Availability } from './book.tsx';
-import type { Plan } from './plan.ts';
+import { type Plan, writePlan } from './plan.ts';
 
 export function ChooseTime({
   outlet: b,
@@ -49,9 +49,7 @@ export function ChooseTime({
     setFrom(to);
     onDate(to);
   };
-  const first = plan.picks[0];
-  const waitlist =
-    first && `/waitlist?branch=${b.slug}&service=${first.serviceId}&options=${first.optionIds.join(',')}${first.staffId ? `&staff=${first.staffId}` : ''}&date=${date}`;
+  const waitlist = plan.picks.length > 0 && `/waitlist?${writePlan({ ...plan, branch: b.slug, date })}`;
   const chosen = query.data?.slots.find((s) => s.start === picked);
   return (
     <div className="grid gap-8">
