@@ -126,6 +126,7 @@ export interface VisitDetail {
     title: Bilingual;
     staffId: string | null;
     preferredStaffId: string | null;
+    optionIds: string[];
     staff: string | null;
     starts: number;
     ends: number;
@@ -141,6 +142,8 @@ export interface VisitDetail {
   requestNote: string;
   partyId: string | null;
   seriesId: string | null;
+  /** After how many days the first of these services is due again. */
+  rebookDays: number | null;
   arrivedAt: number | null;
   startedAt: number | null;
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;
@@ -172,6 +175,9 @@ export function useToday(): string {
 
 /** The later of two local dates. They are text, so they cannot go through Math.max. */
 export const later = (a: string, b: string): string => [a, b].sort()[1] ?? a;
+
+/** Where the same services are booked for the same client once more. */
+export const bookNext = (visitId: string) => `/team/calendar/new?again=${visitId}`;
 
 export const calendarKey = (branchId: string) => ['calendar', branchId] as const;
 export const visitKey = (branchId: string, id: string) => ['desk-visit', branchId, id] as const;

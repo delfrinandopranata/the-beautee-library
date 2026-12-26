@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { toLocal } from '@tbl/domain';
+import { addDays, toLocal } from '@tbl/domain';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Choices, Field, Loaded, Select, Textarea } from '@/components/ui';
+import { LoadedPage } from '@/components/page';
+import { Button, Checkbox, Choices, Field, Loaded, Note, Select, Textarea } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
-import { useI18n } from '@/lib/i18n';
+import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
-import { type Availability, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
+import { type Availability, later, type Selection, selectionReady, useDeskCatalog, useDeskVisit, useToday, visitLists } from './data.ts';
 import { onSubmit, type Person, PersonPicker, personBody, personName, personReady, personWritten } from './lookup.tsx';
 import { OccurrenceList, useDates } from './series.tsx';
 import { ServicePicker } from './services.tsx';
@@ -50,28 +51,84 @@ const PLACE = {
   'desk.need_terms': 'visit-terms',
 } as const;
 
+/** What the page starts with. */
+interface Start {
+  client: { id: string; name: string } | null;
+  selections: Selection[];
+  date: string;
+  language: 'id' | 'en' | null;
+  /** The visit this was copied from, and what of it is no longer offered. */
+  copied: { on: number; gone: Bilingual[]; due: boolean } | null;
+}
+
 /** One visit, or the same visit repeated, booked at the desk or by phone. */
 export default function BookPage() {
-  const { t, date: day, time, priceRange, pick, locale } = useI18n();
-  const b = useBranch();
   const today = useToday();
-  const queries = useQueryClient();
   const [params] = useSearchParams();
   const state = useLocation().state as { client?: { id: string; name: string } } | null;
+  const again = params.get('again');
+  if (again) return <Again key={again} visitId={again} />;
+  return <Book from={{ client: state?.client ?? null, selections: [], date: dateOr(params.get('date'), today), language: null, copied: null }} />;
+}
+
+/** The next visit starts from the last one: the same client, services, options and practitioner, on the day the client is due back. */
+function Again({ visitId }: { visitId: string }) {
+  const { t } = useI18n();
+  const today = useToday();
+  const visit = useDeskVisit(visitId);
   const catalog = useDeskCatalog();
-  const [person, setPerson] = useState<Person | null>(state?.client ? { kind: 'known', client: state.client } : null);
-  const [selections, setSelections] = useState<Selection[]>([]);
-  const [date, setDate] = useState(dateOr(params.get('date'), today));
+  return (
+    <LoadedPage query={visit} title={t('desk.new_visit')} back={<BackToCalendar />}>
+      {(v) => (
+        <Loaded query={catalog}>
+          {(c) => {
+            const done = v.state === 'completed' || v.state === 'in_service';
+            const due = done && v.rebookDays ? addDays(toLocal(v.starts, v.branch.timeZone).date, v.rebookDays) : today;
+            const selections = v.items.flatMap((i): Selection[] => {
+              const service = c.services.find((s) => s.id === i.serviceId);
+              if (!service) return [];
+              const able = c.people.some((p) => p.id === i.staffId && p.services.includes(service.id));
+              return [{ serviceId: service.id, optionIds: i.optionIds.filter((o) => service.options.some((x) => x.id === o)), staffId: able ? i.staffId : null }];
+            });
+            const gone = v.items.filter((i) => !c.services.some((s) => s.id === i.serviceId)).map((i) => i.title);
+            return (
+              <Book
+                from={{
+                  client: v.client && { id: v.client.id, name: v.client.name },
+                  selections,
+                  date: later(due, today),
+                  language: v.client?.locale === 'en' ? 'en' : 'id',
+                  copied: { on: v.starts, gone, due: due > today },
+                }}
+              />
+            );
+          }}
+        </Loaded>
+      )}
+    </LoadedPage>
+  );
+}
+
+function Book({ from }: { from: Start }) {
+  const { t, date: day, time, priceRange, pick, locale } = useI18n();
+  const b = useBranch();
+  const queries = useQueryClient();
+  const [copied, setCopied] = useState(from.copied);
+  const catalog = useDeskCatalog();
+  const [person, setPerson] = useState<Person | null>(from.client ? { kind: 'known', client: from.client } : null);
+  const [given] = useState(from.selections);
+  const [selections, setSelections] = useState(given);
+  const [date, setDate] = useState(from.date);
   const [start, setStart] = useState<number | null>(null);
   const [quote, setQuote] = useState<Availability | null>(null);
-  const [language, setLanguage] = useState<'id' | 'en'>(locale);
+  const [language, setLanguage] = useState<'id' | 'en'>(from.language ?? locale);
   const [note, setNote] = useState('');
   const [explained, setExplained] = useState(false);
   const [repeat, setRepeat] = useState(false);
   const [every, setEvery] = useState('28');
   const [times, setTimes] = useState('3');
   const [booked, setBooked] = useState<Booked | null>(null);
-  useUnsaved(!booked && (selections.length > 0 || note.trim() !== '' || personWritten(person)));
+  useUnsaved(!booked && ((selections !== given && selections.length > 0) || start !== null || note.trim() !== '' || personWritten(person)));
   const ready = selectionReady(selections, catalog.data?.services ?? []);
   const slot = quote?.slots.find((s) => s.start === start) ?? null;
   const save = useAction<Booked>({ refresh: [...visitLists(b.id), ['desk-times', b.id]], success: 'desk.booked', onDone: setBooked });
@@ -109,6 +166,7 @@ export default function BookPage() {
     const again = () => {
       setBooked(null);
       setPerson(null);
+      setCopied(null);
       setSelections([]);
       setStart(null);
       setNote('');
@@ -168,6 +226,12 @@ export default function BookPage() {
       />
       <form className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]" onSubmit={onSubmit(submit)}>
         <div className="grid gap-8">
+          {copied && (
+            <Note>
+              <p>{t(copied.due ? 'desk.copied_due' : 'desk.copied', { date: day(copied.on, b.timeZone, 'medium') })}</p>
+              {copied.gone.length > 0 && <p className="mt-1 font-bold">{t('desk.copied_gone', { list: copied.gone.map(pick).join(', ') })}</p>}
+            </Note>
+          )}
           <Section id={PLACE['desk.need_client']} title={t('desk.client')}>
             <PersonPicker value={person} onValue={setPerson} />
           </Section>

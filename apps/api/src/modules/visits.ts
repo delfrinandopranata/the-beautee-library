@@ -163,6 +163,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
       title: { id: i.title_id, en: i.title_en },
       staff: i.staff_name,
       staffId: i.staff_id,
+      optionIds: json<string[]>(i.options, []),
       starts: i.starts,
       ends: i.ends,
       price: i.price,

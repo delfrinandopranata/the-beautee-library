@@ -1,4 +1,4 @@
-import { CircleCheck, Clock, Printer, RotateCcw, TriangleAlert, Undo2, X } from 'lucide-react';
+import { CalendarPlus, CircleCheck, Clock, Printer, RotateCcw, TriangleAlert, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -6,6 +6,7 @@ import { Badge, Button, Note } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { bookNext } from '../floor/data.ts';
 import { BackLink, List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, type IssuedSale, useMoneyKeys, useOutletPath } from './data.ts';
 import { EndButtons, Ended, EndRequest, LateSheet } from './ending.tsx';
@@ -49,11 +50,20 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
         title={s.number}
         description={[s.client?.name ?? t('pos.counter_sale'), localDate(s.date), s.snapshot.visitCode].filter(Boolean).join(', ')}
         actions={
-          <Button asChild variant="outline">
-            <Link to={`/team/till/${s.id}/receipt`}>
-              <Printer aria-hidden /> {t('pos.receipt')}
-            </Link>
-          </Button>
+          <>
+            {s.state === 'settled' && s.visitId && s.client && can('visits.write') && (
+              <Button asChild>
+                <Link to={bookNext(s.visitId)}>
+                  <CalendarPlus aria-hidden /> {t('desk.next_visit')}
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to={`/team/till/${s.id}/receipt`}>
+                <Printer aria-hidden /> {t('pos.receipt')}
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">

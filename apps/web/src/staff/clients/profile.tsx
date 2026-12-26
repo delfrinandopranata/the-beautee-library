@@ -1,4 +1,4 @@
-import { CalendarPlus, Lock, Mail, MessageCircle, Phone, X } from 'lucide-react';
+import { CalendarPlus, Lock, Mail, MessageCircle, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { More } from '../more.tsx';
+import { contactLink, PhoneLinks } from '../phone-links.tsx';
 import { type Shown, useShown } from '../shown.ts';
 import { BackLink, List, Section } from '../stock/parts.tsx';
 import { type Profile, useDay, useOutlet, useProfile } from './data.ts';
@@ -273,23 +274,13 @@ function Notes({ c, edit }: { c: Profile; edit: boolean }) {
 }
 
 function ContactFacts({ c }: { c: Profile }) {
-  const { t, dial } = useI18n();
-  const link = 'inline-flex min-h-11 items-center gap-2 underline underline-offset-4';
+  const { t } = useI18n();
   return (
     <>
       <div className="flex flex-wrap gap-x-5">
-        {c.phone && (
-          <>
-            <a className={link} href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>
-              <Phone className="size-5" aria-hidden /> <span className="tabular">{c.phone}</span>
-            </a>
-            <a className={link} href={`https://wa.me/${dial(c.phone)}`} target="_blank" rel="noreferrer">
-              <MessageCircle className="size-5" aria-hidden /> WhatsApp
-            </a>
-          </>
-        )}
+        {c.phone && <PhoneLinks phone={c.phone} />}
         {c.email && (
-          <a className={cn(link, 'min-w-0 break-all')} href={`mailto:${c.email}`}>
+          <a className={cn(contactLink, 'min-w-0 break-all')} href={`mailto:${c.email}`}>
             <Mail className="size-5 shrink-0" aria-hidden /> {c.email}
           </a>
         )}

@@ -30,6 +30,7 @@ export interface ClientVisit {
     title: Bilingual;
     staff: string | null;
     staffId: string | null;
+    optionIds: string[];
     starts: number;
     ends: number;
     price: number;
@@ -220,7 +221,7 @@ export function VisitView({
                 </Button>
               )}
               <Button asChild>
-                <Link to={bookAgain(v.items)}>{t('account.book_again')}</Link>
+                <Link to={bookAgain(v.branch.slug, v.items)}>{t('account.book_again')}</Link>
               </Button>
             </div>
           )}
