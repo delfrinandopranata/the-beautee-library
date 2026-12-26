@@ -11,7 +11,7 @@ test('a visit is moved with the keyboard alone, and a taken time loses nothing (
   const card = page.locator(`[data-visit="${a.code}"]`).first();
   await expect(card).toBeVisible();
   // Tab from the filter into the schedule and on to the visit.
-  await page.getByText('Filter', { exact: true }).focus();
+  await page.getByRole('button', { name: 'Filter', exact: true }).focus();
   for (let i = 0; i < 12 && !(await card.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(card).toBeFocused();
   await page.keyboard.press('Enter');
@@ -102,7 +102,7 @@ test('agenda, day and week show the same visits after a refresh, with the same f
   expect(await shown()).toEqual(expect.arrayContaining(codes));
   await checkPage(page);
   await page.goto(calendar(11, 'agenda'));
-  await page.getByText('Filter', { exact: true }).click();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
   await page.getByLabel('Practitioner', { exact: true }).selectOption({ label: 'Sinta' });
   await expect(page.locator('[data-visit]')).toHaveCount(1);
   await page.reload();

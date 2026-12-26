@@ -115,3 +115,7 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | The photograph on the first page | A laptop fetches only its own crop | One address on the image itself, which made a laptop fetch the phone's photograph as well | None | TBL-093 |
 | The Indonesian word for money kept at the salon | Saldo | Kredit, which also means a loan and stood beside saldo on the same pages. The books keep debit and kredit | None | TBL-006 |
 | A day more than half a year away | It carries its year | A day and a month, which in a long history could be of any year | None | TBL-006, TBL-021 |
+| The filter of the calendar | A button beside Agenda, Day and Week, which looks different while a filter is on. The fields open below the day and can be put away while the filter stays on | A line of its own above the visits, which pushed them down on a phone and could not be closed | None | TBL-036 |
+| A row of tabs that does not fit | It fades out on the side where there is more | A cut through the last word, or nothing at all when the cut fell between two tabs | None | TBL-013 |
+| A page without a place in the bar at the bottom | Menu stands out, since the page is found there | Nothing in the bar standing out | None | TBL-013 |
+| An address of the team that does not exist or is not for this role | A button leads to the first page of the person's own menu | Only a sentence that names the menu | None | TBL-013 |
