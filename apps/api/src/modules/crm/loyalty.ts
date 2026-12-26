@@ -5,7 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { every, onEvent } from '../../core/jobs.ts';
-import { type App, id, obj, read, write } from '../../core/router.ts';
+import { type App, cut, id, obj, read, shown, write } from '../../core/router.ts';
 import { featureOn, getBranch } from '../branches.ts';
 import { creditWrites } from './credit.ts';
 import { branchClient, compose, DAY, live } from './shared.ts';
@@ -121,11 +121,12 @@ export function loyaltyRoutes(app: App): void {
     summary: 'Points of a client and what they can be used for now',
     access: 'staff',
     params: () => z.object({ branchId: id, id }),
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(30) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'clients.read', params.branchId);
       const c = await branchClient(ctx, params.branchId, params.id);
       const [mine, visits, on] = await Promise.all([
-        wallet(ctx, c.id),
+        wallet(ctx, c.id, query.shown),
         ctx.db.all<{ id: string; code: string; starts: number; total: number }>(sql`
           SELECT v.id, v.code, v.starts, v.quote_total AS total FROM visits v WHERE v.client_id = ${c.id} AND v.branch_id = ${params.branchId}
             AND (v.state IN ('arrived','in_service') OR (v.state = 'completed' AND v.completed_at > ${ctx.now - DAY}))
@@ -199,34 +200,37 @@ export function loyaltyRoutes(app: App): void {
     tag: 'loyalty',
     summary: 'The signed-in client’s points and credit',
     access: 'client',
-    handler: async (ctx) => {
+    query: () => z.object({ shown: shown(30) }),
+    handler: async (ctx, { query }) => {
       const me = client(ctx);
       const [mine, credit, on] = await Promise.all([
-        wallet(ctx, me.clientId),
+        wallet(ctx, me.clientId, query.shown),
         ctx.db.all<{ id: string; kind: string; balance: number; expiresAt: number | null; branch: string; timeZone: string }>(sql`
-          SELECT a.id, a.kind, (SELECT COALESCE(SUM(amount),0) FROM credit_entries e WHERE e.account_id = a.id) AS balance, a.expires_at AS expiresAt, b.name AS branch, b.time_zone AS timeZone
-          FROM credit_accounts a JOIN branches b ON b.id = a.branch_id WHERE a.client_id = ${me.clientId} AND a.state = 'active' AND (a.expires_at IS NULL OR a.expires_at > ${ctx.now}) LIMIT 20`),
+          SELECT * FROM (SELECT a.id, a.kind, (SELECT COALESCE(SUM(amount),0) FROM credit_entries e WHERE e.account_id = a.id) AS balance, a.expires_at AS expiresAt, b.name AS branch, b.time_zone AS timeZone
+          FROM credit_accounts a JOIN branches b ON b.id = a.branch_id WHERE a.client_id = ${me.clientId} AND a.state = 'active' AND (a.expires_at IS NULL OR a.expires_at > ${ctx.now}))
+          WHERE balance > 0 ORDER BY expiresAt IS NULL, expiresAt, id LIMIT 200`),
         ctx.db.one(sql`SELECT 1 FROM branch_features WHERE feature = 'stored_value' AND enabled = 1 LIMIT 1`),
       ]);
-      return { ...mine, enabled: on !== null && mine.policy !== null, credit: credit.filter((a) => a.balance > 0) };
+      return { ...mine, enabled: on !== null && mine.policy !== null, credit };
     },
   });
 }
 
 const snapshot = (p: Policy) => ({ id: p.id, earnPer: p.earn_per, pointValue: p.point_value, validDays: p.valid_days, maxShareBps: p.max_share_bps });
 
-async function wallet(ctx: Ctx, clientId: string) {
-  const [rows, history, policies] = (await ctx.db.many([
+async function wallet(ctx: Ctx, clientId: string, n: number) {
+  const [rows, found, policies] = (await ctx.db.many([
     compose(
       'SELECT ',
       balance(clientId, ctx.now),
       sql` AS usable, (SELECT MIN(expires_at) FROM points WHERE client_id = ${clientId} AND kind = 'earn' AND expires_at > ${ctx.now}) AS nextExpiry`,
     ),
-    sql`SELECT id, kind, amount, at, expires_at AS expiresAt FROM points WHERE client_id = ${clientId} ORDER BY at DESC, id DESC LIMIT 30`,
+    sql`SELECT id, kind, amount, at, expires_at AS expiresAt FROM points WHERE client_id = ${clientId} ORDER BY at DESC, id DESC LIMIT ${n + 1}`,
     sql`SELECT id, earn_per, point_value, valid_days, max_share_bps, effective_at FROM loyalty_policies WHERE effective_at <= ${ctx.now} ORDER BY effective_at DESC, id DESC LIMIT 1`,
   ])) as [{ usable: number; nextExpiry: number | null }[], { id: string; kind: string; amount: number; at: number; expiresAt: number | null }[], Policy[]];
   const p = policies[0];
-  return { points: rows[0]?.usable ?? 0, nextExpiry: rows[0]?.nextExpiry ?? null, history, policy: p ? { ...snapshot(p), effectiveAt: p.effective_at } : null };
+  const { rows: history, more } = cut(found, n);
+  return { points: rows[0]?.usable ?? 0, nextExpiry: rows[0]?.nextExpiry ?? null, history, more, policy: p ? { ...snapshot(p), effectiveAt: p.effective_at } : null };
 }
 
 // ---- Events ----

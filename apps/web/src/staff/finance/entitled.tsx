@@ -37,6 +37,7 @@ export interface Entitlements {
     branchId: string;
     balance: number;
   }[];
+  more: boolean;
 }
 export type Entitled =
   | { type: 'package'; item: Entitlements['packages'][number] }

@@ -138,7 +138,7 @@ export function reviewRoutes(app: App): void {
     summary: 'Published reviews of an outlet, with how many are waiting or hidden and why. Private feedback is never mentioned',
     access: 'public',
     cache: 300,
-    query: () => z.object({ branch: z.string().max(60), limit: z.coerce.number().int().min(1).max(50).default(20) }),
+    query: () => z.object({ branch: z.string().max(60), limit: z.coerce.number().int().min(1).max(MOST_PUBLIC).default(20) }),
     handler: (ctx, { query }) => publicReviews(ctx, query.branch, query.limit),
   });
 
@@ -257,6 +257,8 @@ onEvent('visit.feedback', async (ctx, event) => {
   return write ? { write: [write] } : { suppress: 'no_channel' };
 });
 
+/** The most reviews the site shows of one outlet. */
+const MOST_PUBLIC = 200;
 async function publicReviews(ctx: Ctx, slug: string, limit: number) {
   const b = await ctx.db.one<{ id: string; name: string; time_zone: string }>(sql`SELECT id, name, time_zone FROM branches WHERE slug = ${slug} AND status = 'open'`);
   if (!b) throw notFound();
@@ -265,7 +267,7 @@ async function publicReviews(ctx: Ctx, slug: string, limit: number) {
       `SELECT r.rating, r.body, r.display_name AS name, r.created_at AS at,
         (SELECT json_group_array(json_object('id', i.title_id, 'en', i.title_en)) FROM visit_items i WHERE i.visit_id = r.visit_id) AS services
       FROM reviews r WHERE r.private = 0 AND r.state = 'approved' AND ${publishOk('r')} AND `,
-      sql`r.branch_id = ${b.id} ORDER BY r.created_at DESC LIMIT ${limit}`,
+      sql`r.branch_id = ${b.id} ORDER BY r.created_at DESC, r.id DESC LIMIT ${limit + 1}`,
     ),
     compose(`SELECT r.state, r.rating, COUNT(*) AS n FROM reviews r WHERE r.private = 0 AND ${publishOk('r')} AND `, sql`r.branch_id = ${b.id} GROUP BY r.state, r.rating`),
     compose(
@@ -277,6 +279,7 @@ async function publicReviews(ctx: Ctx, slug: string, limit: number) {
   // Hiding words never lifts the average: the rating keeps counting.
   const counted = totals.filter((t) => t.state !== 'pending');
   const n = counted.reduce((a, t) => a + t.n, 0);
+  const { rows, more } = cut(items, limit);
   return {
     branch: b.name,
     timeZone: b.time_zone,
@@ -285,6 +288,7 @@ async function publicReviews(ctx: Ctx, slug: string, limit: number) {
     ratings: [5, 4, 3, 2, 1].map((rating) => ({ rating, n: counted.filter((t) => t.rating === rating).reduce((a, t) => a + t.n, 0) })),
     waiting: totals.filter((t) => t.state === 'pending').reduce((a, t) => a + t.n, 0),
     hidden,
-    items: items.map((r) => ({ ...r, services: JSON.parse(r.services) as { id: string; en: string }[] })),
+    more,
+    items: rows.map((r) => ({ ...r, services: JSON.parse(r.services) as { id: string; en: string }[] })),
   };
 }

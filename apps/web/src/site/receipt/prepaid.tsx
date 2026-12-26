@@ -7,14 +7,18 @@ import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { RewardsCard } from '@/site/review/rewards-card';
 import { EntitlementLists, type Entitlements } from '@/staff/finance/entitled';
+import { More } from '@/staff/more';
+import { longer, useShown } from '@/staff/shown';
 
 /** Packages, membership and credit of the signed-in client. */
 export default function MyPrepaid() {
   const { t } = useI18n();
   const { session, loading } = useSession();
   const signedIn = session?.user?.kind === 'client';
-  const query = useQuery({ queryKey: ['me', 'prepaid'], queryFn: () => get<Entitlements>('/v1/me/prepaid'), enabled: signedIn });
+  const shown = useShown();
+  const query = useQuery({ ...longer(['me', 'prepaid'], shown.n), queryFn: () => get<Entitlements>(`/v1/me/prepaid?shown=${shown.n}`), enabled: signedIn });
   return (
     <Spread>
       <PageHeader title={t('fin.my_prepaid')} description={t('fin.my_prepaid_lead')} />
@@ -30,15 +34,23 @@ export default function MyPrepaid() {
           }
         />
       ) : (
-        <Loaded query={query}>
-          {(d) =>
-            d.packages.length + d.memberships.length + d.credits.length === 0 ? (
-              <Empty title={t('fin.my_none')}>{t('fin.my_none_hint')}</Empty>
-            ) : (
-              <EntitlementLists data={d} zone={homeZone()} />
-            )
-          }
-        </Loaded>
+        <>
+          <div className="mb-10 empty:hidden">
+            <RewardsCard pointsOnly />
+          </div>
+          <Loaded query={query}>
+            {(d) =>
+              d.packages.length + d.memberships.length + d.credits.length === 0 ? (
+                <Empty title={t('fin.my_none')}>{t('fin.my_none_hint')}</Empty>
+              ) : (
+                <>
+                  <EntitlementLists data={d} zone={homeZone()} />
+                  <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
+                </>
+              )
+            }
+          </Loaded>
+        </>
       )}
     </Spread>
   );

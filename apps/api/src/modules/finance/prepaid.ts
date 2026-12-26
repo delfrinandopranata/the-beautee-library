@@ -17,17 +17,19 @@ interface Terms {
   branchIds: string[];
 }
 
-/** Packages, membership and credit of one client, with what is still available. */
-export async function entitlements(ctx: Ctx, clientId: string) {
-  const [packages, memberships, credits] = await ctx.db.many([
+/** Packages, membership and credit of one client. What can still be used comes first, so a long past never hides it. */
+export async function entitlements(ctx: Ctx, clientId: string, n: number) {
+  const found = await ctx.db.many([
     sql`SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits, p.expires_at AS expiresAt, p.state, p.version, p.terms,
           (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state = 'used') AS used, (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state = 'reserved') AS reserved
-        FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ${clientId} ORDER BY p.expires_at DESC LIMIT 50`,
+        FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ${clientId}
+        ORDER BY p.state IN ('active','frozen') AND p.expires_at > ${ctx.now} AND used + reserved < p.visits DESC, p.expires_at DESC, p.id DESC LIMIT ${n + 1}`,
     sql`SELECT m.id, l.name_id AS nameId, l.name_en AS nameEn, m.state, m.starts_at AS startsAt, m.ends_at AS endsAt, m.version, m.terms FROM memberships m JOIN membership_plans l ON l.id = m.plan_id
-        WHERE m.client_id = ${clientId} ORDER BY m.starts_at DESC LIMIT 12`,
+        WHERE m.client_id = ${clientId} ORDER BY m.state = 'frozen' OR (m.state = 'active' AND m.ends_at > ${ctx.now}) DESC, m.starts_at DESC, m.id DESC LIMIT ${n + 1}`,
     sql`SELECT a.id, a.kind, a.code_hint AS hint, a.expires_at AS expiresAt, a.state, a.branch_id AS branchId, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance
-        FROM credit_accounts a WHERE a.client_id = ${clientId} ORDER BY a.created_at DESC LIMIT 50`,
+        FROM credit_accounts a WHERE a.client_id = ${clientId} ORDER BY balance > 0 AND a.state <> 'closed' AND (a.expires_at IS NULL OR a.expires_at > ${ctx.now}) DESC, a.created_at DESC, a.id DESC LIMIT ${n + 1}`,
   ]);
+  const [packages, memberships, credits] = found.map((rows) => cut(rows, n).rows);
   return {
     packages: (packages as { terms: string }[]).map(({ terms, ...p }) => ({ ...p, serviceIds: json<Terms>(terms, { serviceIds: [], branchIds: [] }).serviceIds })),
     memberships: (memberships as { terms: string }[]).map(({ terms, ...m }) => {
@@ -35,6 +37,7 @@ export async function entitlements(ctx: Ctx, clientId: string) {
       return { ...m, discountBps: t.serviceDiscountBps ?? 0, terms: { id: t.id ?? '', en: t.en ?? '' } };
     }),
     credits,
+    more: found.some((rows) => rows.length > n),
   };
 }
 
@@ -63,7 +66,8 @@ export function prepaidRoutes(app: App): void {
     tag: 'prepaid',
     summary: 'The signed-in client’s own packages, membership and credit',
     access: 'client',
-    handler: async (ctx) => entitlements(ctx, client(ctx).clientId),
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { query }) => entitlements(ctx, client(ctx).clientId, query.shown),
   });
 
   read(app, {
@@ -72,10 +76,11 @@ export function prepaidRoutes(app: App): void {
     summary: 'Packages, membership and credit of a client, for the desk',
     access: 'staff',
     params: itemParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'pos.sell', params.branchId);
       await clientHere(ctx, params.branchId, params.id);
-      return entitlements(ctx, params.id);
+      return entitlements(ctx, params.id, query.shown);
     },
   });
 

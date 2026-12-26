@@ -4,7 +4,7 @@ import { type Ctx, client, need } from '../core/context.ts';
 import { newId, randomCode, safeEqual, sha256 } from '../core/crypto.ts';
 import { guard, insert, json, type Statement, sql } from '../core/db.ts';
 import { ApiError, conflict, notFound } from '../core/errors.ts';
-import { type App, id, lazy, obj, page, read, required, version, write } from '../core/router.ts';
+import { type App, cut, id, lazy, obj, page, read, required, version, write } from '../core/router.ts';
 import { passwordHash } from './auth.ts';
 import { consentWrites } from './booking.ts';
 import { stopWaiting } from './crm/outreach.ts';
@@ -54,7 +54,7 @@ function visitQuery(clientId: string, clause: string, args: (string | number)[],
     sql: `SELECT v.id, v.code, v.state, v.starts, v.ends, v.hold_expires, v.quote_total AS total, v.quote_max AS total_max, b.name AS branch, b.time_zone AS zone,
         (SELECT json_group_array(json_object('serviceId', i.service_id, 'title', json_object('id', i.title_id, 'en', i.title_en), 'staffId', i.staff_id, 'staff', s.name))
            FROM (SELECT * FROM visit_items WHERE visit_id = v.id ORDER BY seq) i LEFT JOIN staff s ON s.id = i.staff_id) AS items
-      FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ? AND ${clause} ORDER BY v.starts ${order} LIMIT ?`,
+      FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ? AND ${clause} ORDER BY v.starts ${order}, v.id ${order} LIMIT ?`,
     args: [clientId, ...args, limit],
   };
 }
@@ -157,14 +157,23 @@ export function accountRoutes(app: App): void {
     handler: async (ctx, { query }) => {
       const me = client(ctx);
       const live = `((v.state = 'confirmed' AND v.ends > ${ctx.now}) OR v.state IN ('arrived','in_service') OR (v.state = 'held' AND v.hold_expires > ${ctx.now}))`;
-      const before = Number(query.cursor) || 9_999_999_999;
+      // Two visits can start at the same time, so the place in the list is the time and the visit.
+      const [at, after = ''] = (query.cursor ?? '').split('.');
+      const before = Number(at) || 9_999_999_999;
       const limit = Math.min(query.limit, 20);
       const [upcoming, past] = (await ctx.db.many([
-        visitQuery(me.clientId, live, [], 'ASC', 40),
-        visitQuery(me.clientId, `NOT ${live} AND v.state NOT IN ('held','expired') AND COALESCE(v.close_reason, '') <> 'replaced' AND v.starts < ?`, [before], 'DESC', limit + 1),
+        visitQuery(me.clientId, live, [], 'ASC', 200),
+        visitQuery(
+          me.clientId,
+          `NOT ${live} AND v.state NOT IN ('held','expired') AND COALESCE(v.close_reason, '') <> 'replaced' AND (v.starts < ? OR (v.starts = ? AND v.id < ?))`,
+          [before, before, after],
+          'DESC',
+          limit + 1,
+        ),
       ])) as [VisitListRow[], VisitListRow[]];
-      const shown = past.slice(0, limit);
-      return { upcoming: query.cursor ? [] : upcoming.map(listed), past: shown.map(listed), next: past.length > limit ? String(shown.at(-1)?.starts) : null };
+      const { rows, more } = cut(past, limit);
+      const last = rows.at(-1);
+      return { upcoming: query.cursor ? [] : upcoming.map(listed), past: rows.map(listed), next: more && last ? `${last.starts}.${last.id}` : null };
     },
   });
 

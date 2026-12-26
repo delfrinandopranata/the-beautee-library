@@ -5,6 +5,8 @@ import { Badge, Button, Confirm, Empty, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { List, Row } from '../stock/parts.tsx';
 import { useDay, useOutlet } from './data.ts';
 import { PromotionForm } from './promotion-form.tsx';
@@ -44,7 +46,8 @@ export function Promotions() {
   const day = useDay();
   const [form, setForm] = useState<Promo | 'new' | null>(null);
   const [change, setChange] = useState<{ promo: Promo; to: 'active' | 'ended' } | null>(null);
-  const q = useQuery({ queryKey: ['promotions', branch.id], queryFn: () => get<{ items: Promo[] }>(at('promotions')) });
+  const shown = useShown(50, branch.id);
+  const q = useQuery({ ...longer(['promotions', branch.id], shown.n), queryFn: () => get<{ items: Promo[]; more: boolean }>(at(`promotions?shown=${shown.n}`)) });
   const save = useAction({ refresh: [['promotions', branch.id]], onDone: () => setChange(null) });
   return (
     <>
@@ -112,6 +115,7 @@ export function Promotions() {
           )
         }
       </Loaded>
+      {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
       {form && <PromotionForm promo={form === 'new' ? null : form} onClose={() => setForm(null)} />}
       {change && (
         <Confirm

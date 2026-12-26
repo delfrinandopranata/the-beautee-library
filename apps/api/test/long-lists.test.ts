@@ -96,4 +96,93 @@ describe('lists longer than one page', () => {
     const p = await list(`clients/${c.clientId}`);
     expect([p.visits.length, p.more]).toEqual([50, { visits: true, notes: false }]);
   });
+
+  it('TBL-084 a client sees every credit that has money left, the first to expire on top, and can read their points back to the start', async () => {
+    const c = await account('kredit');
+    const credit = async (id: string, amount: number, expires: number | null, at: number) => {
+      await sql(
+        "INSERT INTO credit_accounts (id, client_id, branch_id, kind, expires_at, created_by, created_at) VALUES (?, ?, ?, 'goodwill', ?, 'x', ?)",
+        id,
+        c.clientId,
+        w.branch,
+        expires,
+        at,
+      );
+      await sql('INSERT INTO credit_entries (id, account_id, amount, source, at) VALUES (?, ?, 5000, ?, ?)', `${id}_in`, id, `test:${id}`, at);
+      if (!amount) await sql('INSERT INTO credit_entries (id, account_id, amount, source, at) VALUES (?, ?, -5000, ?, ?)', `${id}_out`, id, `test:${id}:out`, at);
+    };
+    const soon = at(20, '10:00');
+    // Money given long ago, behind 60 credits that are used up.
+    await credit('old', 5000, null, 1000);
+    await credit('ends', 5000, soon, 1001);
+    for (let i = 0; i < 60; i++) await credit(`used${i}`, 0, null, 2000 + i);
+    for (let i = 0; i < 35; i++)
+      await sql("INSERT INTO points (id, client_id, kind, amount, source, at) VALUES (?, ?, 'reverse', -1, ?, ?)", `p${i}`, c.clientId, `t:${i}`, 1000 + i);
+    const mine = ok(await c.get('/v1/me/rewards'));
+    expect(mine.credit.map((x: { id: string }) => x.id)).toEqual(['ends', 'old']);
+    expect([mine.history.length, mine.more]).toEqual([30, true]);
+    const all = ok(await c.get('/v1/me/rewards?shown=60'));
+    expect([all.history.length, all.more, all.history.at(-1).id]).toEqual([35, false, 'p0']);
+    const prepaid = ok(await c.get('/v1/me/prepaid'));
+    expect([prepaid.credits.length, prepaid.more, prepaid.credits.slice(0, 2).map((x: { id: string }) => x.id)]).toEqual([50, true, ['ends', 'old']]);
+    const whole = ok(await c.get('/v1/me/prepaid?shown=100'));
+    expect([whole.credits.length, whole.more]).toEqual([62, false]);
+  });
+
+  it('TBL-021 a client pages through past visits without losing one that started at the same time', async () => {
+    const c = await account('kembar');
+    const { id } = await doneVisit(w, at(4, '10:00'));
+    await sql("UPDATE visits SET client_id = ?, state = 'completed', starts = ?, ends = ? WHERE id = ?", c.clientId, at(-3, '10:00'), at(-3, '11:00'), id);
+    await copies('visits', id, 24, (i) => ({ code: `K${i}` }));
+    const seen: string[] = [];
+    let next: string | null = '';
+    while (next !== null) {
+      const p: { past: { id: string }[]; next: string | null } = ok(await c.get(`/v1/me/visits${next ? `?cursor=${next}` : ''}`));
+      seen.push(...p.past.map((v) => v.id));
+      next = p.next;
+    }
+    expect([seen.length, new Set(seen).size]).toEqual([25, 25]);
+  });
+
+  it('TBL-083 the site says when an outlet has more reviews than it shows', async () => {
+    const { id } = await doneVisit(w, at(5, '10:00'));
+    const c = await account('ulas');
+    await sql("UPDATE visits SET state = 'completed', client_id = ? WHERE id = ?", c.clientId, id);
+    await sql(
+      "INSERT INTO consents (id, client_id, purpose, granted, document, actor, origin_client_id) VALUES ('cns_u', ?, 'testimonial', 1, 'x', 'x', ?)",
+      c.clientId,
+      c.clientId,
+    );
+    await copies('visits', id, 8, (i) => ({ code: `U${i}` }));
+    for (let i = 1; i <= 8; i++)
+      await sql(
+        "INSERT INTO reviews (id, visit_id, client_id, branch_id, rating, body, display_name, private, state, created_at) VALUES (?, ?, ?, ?, 5, 'Bagus', 'Ayu', 0, 'approved', ?)",
+        `r${i}`,
+        `${id}_${i}`,
+        c.clientId,
+        w.branch,
+        1000 + i,
+      );
+    const [b] = await sql('SELECT slug FROM branches WHERE id = ?', w.branch);
+    const some = ok(await c.get(`/v1/reviews?branch=${b.slug}&limit=6`));
+    expect([some.items.length, some.count, some.more]).toEqual([6, 8, true]);
+    const all = ok(await c.get(`/v1/reviews?branch=${b.slug}&limit=50`));
+    expect([all.items.length, all.more]).toEqual([8, false]);
+  });
+
+  it('TBL-078 own earnings and statements say when they go further back', async () => {
+    const [s] = await sql('SELECT id FROM staff WHERE id = ?', w.staff.rani);
+    for (let i = 0; i < 55; i++)
+      await sql(
+        "INSERT INTO earnings (id, branch_id, staff_id, kind, amount, date, source) VALUES (?, ?, ?, 'adjustment', 100, ?, ?)",
+        `ern${i}`,
+        w.branch,
+        s.id,
+        day(-1),
+        `t:${i}`,
+      );
+    const own = ok(await w.rani.get(url(w, 'my-earnings')));
+    expect([own.entries.length, own.open.total, own.more]).toEqual([50, 5500, { entries: true, statements: false }]);
+    expect(ok(await w.rani.get(url(w, 'my-earnings?shown=100'))).more.entries).toBe(false);
+  });
 });

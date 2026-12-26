@@ -18,7 +18,9 @@ export default function Home() {
       <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:max-h-[52rem] lg:overflow-hidden lg:rounded-xl">
         <picture>
           <source media="(min-width: 1024px)" srcSet="/media/salon-portrait.webp" />
-          <img src="/media/salon-640.webp" srcSet="/media/salon-640.webp 640w, /media/salon-1024.webp 1024w" sizes="100vw" alt="" width={1024} height={683} fetchPriority="high" className="aspect-[16/10] w-full object-cover lg:h-full lg:animate-[settle_1.4s_cubic-bezier(0.22,1,0.36,1)]" />
+          <source srcSet="/media/salon-640.webp 640w, /media/salon-1024.webp 1024w" sizes="100vw" />
+          {/* No address of its own: it would be fetched before this stands in the picture, so a laptop would download the phone's photograph too. */}
+          <img alt="" width={1024} height={683} fetchPriority="high" className="aspect-[16/10] w-full object-cover lg:h-full lg:animate-[settle_1.4s_cubic-bezier(0.22,1,0.36,1)]" />
         </picture>
       </div>
       <div className="px-5 pb-16 pt-7 lg:px-0 lg:pt-2">
@@ -93,7 +95,7 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
           </ul>
         </section>
       )}
-      <PublicReviews branch={b.slug} />
+      <PublicReviews key={b.slug} branch={b.slug} />
       <OutletFacts outlet={b} />
     </div>
   );

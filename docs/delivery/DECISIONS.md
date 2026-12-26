@@ -110,3 +110,8 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | A list that is longer than its page shows, such as unpaid bills, refunds, reviews or a client's visits | It says so with a button that shows more, up to 500 rows, and the rows on screen stay while they load | Stopping at a fixed number without a word, or pages with numbers | None | TBL-015, TBL-066, TBL-081 |
 | The expenses of a period | The total is added up by the server over all of them | Adding up the rows on screen, which left out some in a long month | None | TBL-072 |
 | Deposits to give back or to decide about | Only visits that still need something are read, so a finished one never takes the place of an open one | The latest 200 visits with a deposit, of which most are done | None | TBL-062 |
+| Older points, packages, credit and reviews on the client's side | The same button as in the team's lists. What can still be used comes first, and credit without money is left out before the list is cut | A fixed number of rows, which could hide credit behind used-up ones | None | TBL-061, TBL-083, TBL-084 |
+| Where a client finds their points | On the page with their packages and credit, and on each visit | Only on the page of a visit | None | TBL-084 |
+| The photograph on the first page | A laptop fetches only its own crop | One address on the image itself, which made a laptop fetch the phone's photograph as well | None | TBL-093 |
+| The Indonesian word for money kept at the salon | Saldo | Kredit, which also means a loan and stood beside saldo on the same pages. The books keep debit and kredit | None | TBL-006 |
+| A day more than half a year away | It carries its year | A day and a month, which in a long history could be of any year | None | TBL-006, TBL-021 |

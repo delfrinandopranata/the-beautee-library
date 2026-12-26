@@ -4,7 +4,7 @@ import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, localDate, obj, read, required, write } from '../../core/router.ts';
+import { type App, cut, id, localDate, obj, read, required, shown, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { csvFile } from './books.ts';
 import { checkPeople } from './cart.ts';
@@ -110,14 +110,15 @@ export function payoutRoutes(app: App): void {
     summary: 'Payout periods and what has been earned since the last locked one',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       const actor = need(ctx, 'payouts.manage', params.branchId);
       const { date } = await outlet(ctx, params.branchId);
-      const [periods, open, staff, waiting] = await Promise.all([
+      const [found, open, staff, waiting] = await Promise.all([
         ctx.db.all<{
           date_to: string;
         }>(sql`SELECT p.id, p.date_from AS dateFrom, p.date_to AS dateTo, p.state, (SELECT COALESCE(SUM(total), 0) FROM payout_statements s WHERE s.period_id = p.id) AS total
-          FROM payout_periods p WHERE p.branch_id = ${params.branchId} ORDER BY p.date_from DESC LIMIT 60`),
+          FROM payout_periods p WHERE p.branch_id = ${params.branchId} ORDER BY p.date_from DESC LIMIT ${query.shown + 1}`),
         ctx.db.all({
           sql: `SELECT e.staff_id AS staffId, s.name AS staff, ${totals} FROM earnings e JOIN staff s ON s.id = e.staff_id WHERE e.branch_id = ? AND e.period_id IS NULL GROUP BY e.staff_id ORDER BY s.name`,
           args: [params.branchId],
@@ -125,8 +126,9 @@ export function payoutRoutes(app: App): void {
         outletStaff(ctx, params.branchId),
         pendingRequests(ctx, params.branchId, 'adjustment'),
       ]);
+      const { rows: periods, more } = cut(found, query.shown);
       const last = (periods as unknown as { dateTo: string }[])[0]?.dateTo;
-      return { today: date, periods, open, staff, ...waiting, me: actor.staffId, nextFrom: last ? addDays(last, 1) : null };
+      return { today: date, periods, more, open, staff, ...waiting, me: actor.staffId, nextFrom: last ? addDays(last, 1) : null };
     },
   });
 
@@ -337,20 +339,26 @@ export function payoutRoutes(app: App): void {
     summary: 'The signed-in person’s own earnings and statements, never anyone else’s',
     access: 'staff',
     params: branchParams,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       const actor = need(ctx, 'payouts.own', params.branchId);
-      if (!actor.staffId) return { linked: false, open: null, entries: [], statements: [] };
+      if (!actor.staffId) return { linked: false, open: null, entries: [], statements: [], more: { entries: false, statements: false } };
       const [open, recent, statements] = (await ctx.db.many([
         { sql: `SELECT ${totals} FROM earnings WHERE branch_id = ? AND staff_id = ? AND period_id IS NULL`, args: [params.branchId, actor.staffId] },
-        { sql: `${entries} WHERE e.branch_id = ? AND e.staff_id = ? AND e.period_id IS NULL ORDER BY e.date DESC, e.id DESC LIMIT 200`, args: [params.branchId, actor.staffId] },
+        {
+          sql: `${entries} WHERE e.branch_id = ? AND e.staff_id = ? AND e.period_id IS NULL ORDER BY e.date DESC, e.id DESC LIMIT ?`,
+          args: [params.branchId, actor.staffId, query.shown + 1],
+        },
         sql`SELECT t.id, t.period_id AS periodId, t.total, t.commission, t.adjustments, t.tips, t.minutes_worked AS minutes, p.date_from AS dateFrom, p.date_to AS dateTo, p.state FROM payout_statements t JOIN payout_periods p ON p.id = t.period_id
-          WHERE t.staff_id = ${actor.staffId} AND p.branch_id = ${params.branchId} ORDER BY p.date_from DESC LIMIT 36`,
+          WHERE t.staff_id = ${actor.staffId} AND p.branch_id = ${params.branchId} ORDER BY p.date_from DESC LIMIT ${query.shown + 1}`,
       ])) as [Record<string, number | null>[], unknown[], unknown[]];
+      const [mine, sheets] = [cut(recent, query.shown), cut(statements, query.shown)];
       return {
         linked: true,
         open: { commission: open[0]?.commission ?? 0, adjustments: open[0]?.adjustments ?? 0, tips: open[0]?.tips ?? 0, total: open[0]?.total ?? 0 },
-        entries: recent,
-        statements,
+        entries: mine.rows,
+        statements: sheets.rows,
+        more: { entries: mine.more, statements: sheets.more },
       };
     },
   });

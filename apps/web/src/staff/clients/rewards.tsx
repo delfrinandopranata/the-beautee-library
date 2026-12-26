@@ -6,6 +6,8 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 import { List, NumberInput, Row, Section } from '../stock/parts.tsx';
 import { type PointsPolicy, useDay, useOutlet } from './data.ts';
 import { settingsBody } from './follow-ups.tsx';
@@ -162,7 +164,8 @@ function Referrals() {
   const { t, money } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
-  const q = useQuery({ queryKey: ['referrals', branch.id], queryFn: () => get<{ items: ReferralRow[] }>(at('referrals')) });
+  const shown = useShown(50, branch.id);
+  const q = useQuery({ ...longer(['referrals', branch.id], shown.n), queryFn: () => get<{ items: ReferralRow[]; more: boolean }>(at(`referrals?shown=${shown.n}`)) });
   const name = (id: string, label: string) => (
     <Link className="font-bold underline underline-offset-4" to={`/team/clients/${id}`}>
       {label}
@@ -196,6 +199,7 @@ function Referrals() {
           )
         }
       </Loaded>
+      {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
     </Section>
   );
 }

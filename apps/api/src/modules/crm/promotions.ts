@@ -4,7 +4,7 @@ import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, json, type SqlValue, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, instant, lazy, minuteOfDay, money, obj, read, required, write } from '../../core/router.ts';
+import { type App, cut, id, instant, lazy, minuteOfDay, money, obj, read, required, shown, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { DAY } from './shared.ts';
 
@@ -127,13 +127,15 @@ export function promotionRoutes(app: App): void {
     summary: 'Promotion codes with their limits and use so far',
     access: 'staff',
     params: at,
-    handler: async (ctx, { params }) => {
+    query: () => z.object({ shown: shown(50) }),
+    handler: async (ctx, { params, query }) => {
       need(ctx, 'marketing.manage', params.branchId);
-      const rows = await ctx.db.all<PromoRow>(sql`
+      const found = await ctx.db.all<PromoRow>(sql`
         SELECT p.*, (SELECT COUNT(*) FROM promo_uses u WHERE u.promotion_id = p.id AND u.released_at IS NULL) AS uses,
           (SELECT COALESCE(SUM(amount),0) FROM promo_uses u WHERE u.promotion_id = p.id AND u.released_at IS NULL) AS given
-        FROM promotions p WHERE p.branch_id = ${params.branchId} OR p.branch_id IS NULL ORDER BY p.created_at DESC, p.id DESC LIMIT 100`);
-      return { items: rows.map((p) => view(p, ctx.now)) };
+        FROM promotions p WHERE p.branch_id = ${params.branchId} OR p.branch_id IS NULL ORDER BY p.created_at DESC, p.id DESC LIMIT ${query.shown + 1}`);
+      const { rows, more } = cut(found, query.shown);
+      return { items: rows.map((p) => view(p, ctx.now)), more };
     },
   });
 

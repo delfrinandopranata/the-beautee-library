@@ -136,7 +136,7 @@ export const insight = define({
     'insight.record.sale_cancel': 'Sisa tagihan dibatalkan',
     'insight.record.write_off': 'Piutang tak tertagih',
     'insight.record.earning_adjustment': 'Penyesuaian pendapatan tim',
-    'insight.record.goodwill': 'Kredit dari salon',
+    'insight.record.goodwill': 'Saldo dari salon',
     'insight.record.reward': 'Poin atau hadiah',
     'insight.record.membership': 'Keanggotaan',
     'insight.record.other': 'Catatan lain',

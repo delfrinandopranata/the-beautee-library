@@ -61,7 +61,8 @@ function OfClient({ client }: { client: { id: string; name: string } }) {
   const { can } = useSession();
   const branch = useBranch();
   const at = useOutletPath();
-  const query = useOutletQuery<Entitlements>(`prepaid:${client.id}`, `prepaid/${client.id}`);
+  const shown = useShown(50, client.id);
+  const query = useOutletQuery<Entitlements>(`prepaid:${client.id}`, `prepaid/${client.id}`, { shown: shown.n });
   const [ask, setAsk] = useState<Ask | null>(null);
   const [giving, setGiving] = useState(false);
   const menu = (e: Entitled) => {
@@ -115,7 +116,10 @@ function OfClient({ client }: { client: { id: string; name: string } }) {
           d.packages.length + d.memberships.length + d.credits.length === 0 ? (
             <p className="text-muted-foreground">{t('fin.client_has_none')}</p>
           ) : (
-            <EntitlementLists data={d} zone={branch.timeZone} actions={menu} />
+            <>
+              <EntitlementLists data={d} zone={branch.timeZone} actions={menu} />
+              <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
+            </>
           )
         }
       </Loaded>

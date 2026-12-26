@@ -8,6 +8,8 @@ import { get } from '@/lib/api';
 import { useBothLanguages, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { More } from '../more.tsx';
+import { longer, useShown } from '../shown.ts';
 
 type Item = Notice & { contact: 'whatsapp' | 'phone' | 'email' };
 interface Composed {
@@ -26,7 +28,12 @@ export default function HandoffsPage() {
   const text = useNoticeText();
   const languages = useBothLanguages();
   const [open, setOpen] = useState<Item | null>(null);
-  const list = useQuery({ queryKey: ['handoffs', b.id], queryFn: () => get<{ items: Item[] }>(`/v1/branches/${b.id}/handoffs`), refetchInterval: 60_000 });
+  const shown = useShown(50, b.id);
+  const list = useQuery({
+    ...longer(['handoffs', b.id, 'list'], shown.n),
+    queryFn: () => get<{ items: Item[]; more: boolean }>(`/v1/branches/${b.id}/handoffs?shown=${shown.n}`),
+    refetchInterval: 60_000,
+  });
   return (
     <div className="max-w-3xl">
       <PageHeader title={t('desk.messages')} description={t('desk.messages_hint')} />
@@ -54,6 +61,7 @@ export default function HandoffsPage() {
           )
         }
       </Loaded>
+      {list.data && <More more={list.data.more} shown={shown} busy={list.isPlaceholderData} />}
       {open && languages && <Compose key={open.id} item={open} onClose={() => setOpen(null)} />}
     </div>
   );
