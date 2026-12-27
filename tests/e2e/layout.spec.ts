@@ -559,7 +559,7 @@ test.describe('words and amounts on a small phone with enlarged text', () => {
       expect(await broken(page), path).toEqual([]);
     }
     // At the ordinary width too, beside the longest labels.
-    const visit = await bookVisit('cut', (await colleague('Wening')).staffId, 'Ratna Kesuma', 60);
+    const visit = await bookVisit('cut', (await colleague('Wening Kusumawardhani')).staffId, 'Ratna Kesuma', 60);
     const { client } = await (await person('desk')).get(`${outlet()}/visits/${visit.id}`);
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(`/team/clients/${client.id}`);

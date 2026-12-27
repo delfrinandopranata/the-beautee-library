@@ -181,7 +181,7 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
         <tbody>
           {d.people.map((p) => (
             <tr key={p.id} className="border-t border-border align-top">
-              <th scope="row" className="px-3 py-1 max-xl:px-2 max-xl:text-sm">
+              <th scope="row" className="px-3 py-1 max-xl:pr-0 max-xl:pl-2 max-xl:text-sm">
                 <Link to={`/team/people/${p.id}`} className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 [overflow-wrap:anywhere] hover:underline">
                   {p.name}
                 </Link>
