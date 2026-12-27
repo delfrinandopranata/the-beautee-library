@@ -25,6 +25,8 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
   const at = useOutletPath();
   const refresh = useMoneyKeys();
   const [way, setWay] = useState<Channel | null>(null);
+  // The money is counted out after the payment was recorded, so the amount stays in view until then.
+  const [change, setChange] = useState(0);
   const [checking, setChecking] = useState<string | null>(null);
   const [refunding, setRefunding] = useState(false);
   const [late, setLate] = useState<{ tenderId: string | null } | null>(null);
@@ -76,6 +78,11 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
               {t(s.totals.writtenOff > 0 ? 'pos.written_off' : STATE[s.state])}
             </Badge>
           </div>
+          {change > 0 && (
+            <Note live className="mb-6" title={<span className="tabular text-2xl">{t('pos.give_change', { amount: money(change) })}</span>}>
+              {t('pos.give_change_hint')}
+            </Note>
+          )}
           <EndRequest sale={s} />
           <Ended sale={s} />
           {s.payer && <Note className="mb-6">{t('pos.group_payer', { payer: s.payer.name })}</Note>}
@@ -236,7 +243,7 @@ export function IssuedPage({ sale: s, onGifts }: { sale: IssuedSale; onGifts(g: 
         </section>
       </div>
 
-      {way && <PaySheet sale={s} way={way} onClose={() => setWay(null)} onGifts={onGifts} onStarted={setChecking} />}
+      {way && <PaySheet sale={s} way={way} onClose={() => setWay(null)} onGifts={onGifts} onStarted={setChecking} onChange={setChange} />}
       {checking && pending.some((p) => p.id === checking) && (
         <VerifySheet
           sale={s}

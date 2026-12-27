@@ -38,6 +38,8 @@ test.describe('reception at the till', () => {
     await checkPage(page);
     await sheet.getByRole('button', { name: 'Take cash' }).click();
     await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
+    // The drawer is opened after the payment, so the change to give back is still in large figures.
+    await expect(page.getByRole('status').filter({ hasText: 'Give Rp35.000 change' })).toBeInViewport();
     await checkPage(page);
   });
 

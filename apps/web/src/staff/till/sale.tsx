@@ -22,7 +22,7 @@ export default function SalePage() {
   return (
     <>
       <LoadedPage query={query} title={t('pos.title')} back={<BackLink to="/team/till">{t('pos.title')}</BackLink>}>
-        {(s) => (s.state === 'draft' ? <DraftPage sale={s} onGifts={show} /> : <IssuedPage sale={s} onGifts={show} />)}
+        {(s) => (s.state === 'draft' ? <DraftPage sale={s} onGifts={show} /> : <IssuedPage key={s.id} sale={s} onGifts={show} />)}
       </LoadedPage>
       <GiftCodes codes={gifts} onClose={() => setGifts([])} />
     </>
