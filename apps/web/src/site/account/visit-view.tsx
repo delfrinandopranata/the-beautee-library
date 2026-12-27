@@ -13,6 +13,7 @@ import { bookAgain } from './parts.tsx';
 import { CancelDialog, MoveVisit } from './visit-change.tsx';
 
 const VisitCare = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitCare })));
+const VisitConsents = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitConsents })));
 const AfterVisit = lazy(() => import('../review/after-visit.tsx').then((m) => ({ default: m.AfterVisit })));
 
 export interface ClientVisit {
@@ -89,6 +90,7 @@ export function VisitView({
   const z = v.branch.timeZone;
   const waiting = v.state === 'held';
   const over = ['cancelled', 'expired', 'no_show'].includes(v.state);
+  const done = v.state === 'completed';
   const left = Math.max(0, v.deposit.required - v.deposit.verified);
   const cutoff = v.starts - v.policy.rules.freeCancelMinutes * 60;
   const contact = v.branch.whatsapp || v.branch.phone;
@@ -183,7 +185,7 @@ export function VisitView({
         <section className="grid gap-3">
           {v.state === 'confirmed' && (
             <>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 *:grow sm:*:grow-0">
                 {v.canChange && <Button onClick={() => setDialog('move')}>{t('account.move')}</Button>}
                 <Button variant="outline" onClick={calendar}>
                   <CalendarPlus aria-hidden /> {t('account.calendar')}
@@ -214,9 +216,9 @@ export function VisitView({
               {!v.canChange && contact && <ContactLink branch={v.branch} />}
             </>
           )}
-          {(over || v.state === 'completed') && (
-            <div className="flex flex-wrap gap-2">
-              {v.state === 'completed' && (
+          {(over || done) && (
+            <div className="flex flex-wrap gap-2 *:grow sm:*:grow-0">
+              {done && (
                 <Button asChild variant="outline">
                   <Link to={`/visits/${v.id}/receipt${token && `#${token}`}`}>{t('pos.see_receipt')}</Link>
                 </Button>
@@ -228,13 +230,18 @@ export function VisitView({
           )}
         </section>
 
-        {/* Forms, consent, photos and aftercare of this visit. */}
+        {/* Forms, consent, photos and aftercare of this visit. Once it is over, the review comes before the permissions. */}
         <Suspense fallback={null}>
-          <VisitCare visitId={v.id} />
+          <VisitCare visitId={v.id} consents={!done} />
         </Suspense>
         <Suspense fallback={null}>
           <AfterVisit visitId={v.id} />
         </Suspense>
+        {done && (
+          <Suspense fallback={null}>
+            <VisitConsents visitId={v.id} />
+          </Suspense>
+        )}
 
         {pick(v.policy.terms) && (
           <details>

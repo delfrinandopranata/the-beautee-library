@@ -7,6 +7,7 @@ import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { ToAccount } from '@/site/account/parts';
 import { RewardsCard } from '@/site/review/rewards-card';
 import { EntitlementLists, type Entitlements } from '@/staff/finance/entitled';
 import { More } from '@/staff/more';
@@ -21,7 +22,7 @@ export default function MyPrepaid() {
   const query = useQuery({ ...longer(['me', 'prepaid'], shown.n), queryFn: () => get<Entitlements>(`/v1/me/prepaid?shown=${shown.n}`), enabled: signedIn });
   return (
     <Spread>
-      <PageHeader title={t('fin.my_prepaid')} description={t('fin.my_prepaid_lead')} />
+      <PageHeader title={t('fin.my_prepaid')} description={t('fin.my_prepaid_lead')} back={signedIn && <ToAccount />} />
       {!session && !loading ? (
         <SessionFailed />
       ) : session && !signedIn ? (

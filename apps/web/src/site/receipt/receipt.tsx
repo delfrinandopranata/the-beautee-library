@@ -6,7 +6,7 @@ import { Loaded, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Receipt } from '@/staff/till/data';
-import { Paper, usePaper } from '@/staff/till/print';
+import { Paper, PrintButton } from '@/staff/till/print';
 import { ReceiptPaper } from '@/staff/till/receipt-paper';
 import { useLinkToken } from '../account/parts.tsx';
 
@@ -14,7 +14,6 @@ import { useLinkToken } from '../account/parts.tsx';
 export default function ClientReceipt() {
   const { visitId = '' } = useParams();
   const { t, money } = useI18n();
-  const { width, controls } = usePaper();
   const link = useLinkToken();
   const query = useQuery({
     queryKey: ['receipt', visitId],
@@ -42,8 +41,11 @@ export default function ClientReceipt() {
                   {t('pos.receipt_due', { amount: money(r.totals.due) })}
                 </Note>
               )}
-              {controls}
-              <Paper width={width}>
+              {/* The roll width is the salon printer's. A client saves the receipt or prints it as it is. */}
+              <div className="no-print mb-6">
+                <PrintButton />
+              </div>
+              <Paper width="80">
                 <ReceiptPaper receipt={r} />
               </Paper>
             </>

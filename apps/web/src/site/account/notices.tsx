@@ -9,7 +9,7 @@ import { get } from '@/lib/api';
 import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
-import { Page, SignInNeeded, useClient, WhoIsHere } from './parts.tsx';
+import { Page, SignInNeeded, ToAccount, useClient, WhoIsHere } from './parts.tsx';
 
 export default function NoticesPage() {
   const { t } = useI18n();
@@ -41,7 +41,7 @@ function Inbox() {
   }, [newest, run]);
   return (
     <Page>
-      <PageHeader title={t('account.notices')} />
+      <PageHeader title={t('account.notices')} back={<ToAccount />} />
       <AlertChoice className="mb-8" />
       <Loaded query={q}>
         {({ pages }) => {
