@@ -33,6 +33,7 @@ export interface ClientVisit {
     title: Bilingual;
     staff: string | null;
     staffId: string | null;
+    chosen: boolean;
     optionIds: string[];
     starts: number;
     ends: number;
@@ -143,6 +144,11 @@ export function VisitView({
               </Button>
             )}
           </Note>
+        )}
+        {waiting && v.canCancel && (
+          <Button variant="outline" className="justify-self-start" onClick={() => setDialog('cancel')}>
+            {t('account.release')}
+          </Button>
         )}
         {v.state === 'expired' && v.deposit.claimedAt && <Note tone="attention">{t('account.deposit_late')}</Note>}
         {fresh && <KeepLink token={fresh} moved={moved} />}

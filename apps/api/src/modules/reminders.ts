@@ -151,7 +151,8 @@ onEvent('visit.cancelled', async (ctx, event) => {
         params: { starts: v.starts },
         byHand: event.payload.by === 'salon',
       })),
-      ...(await tellTeam(ctx, event, v, 'team_visit_cancelled')),
+      // Nobody was told about a time that never became a visit.
+      ...(v.confirmed_at ? await tellTeam(ctx, event, v, 'team_visit_cancelled') : []),
     ],
   };
 });

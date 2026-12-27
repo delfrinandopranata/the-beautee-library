@@ -45,6 +45,28 @@ describe('calendar operations (TBL-046)', () => {
     expect(seen.history.find((h: any) => h.kind === 'moved').detail.reason).toBe('Rani is ill');
   });
 
+  it('a client whose practitioner is full moves to anyone who is free (TBL-037)', async () => {
+    const c = await guest();
+    const { visitId } = (await bookOnline(w, c, at(9, '09:00'), [pick(w.service.cut, w.staff.rani)])).body;
+    await bookDesk(w, at(9, '11:00'), [pick(w.service.cut, w.staff.rani)]);
+    const free = async (extra = '') => (await c.get(`/v1/visits/${visitId}/alternatives?date=${day(9)}${extra}`)).body.slots.map((s: any) => s.start);
+    expect(await free()).not.toContain(at(9, '11:00'));
+    const anyone = await free('&anyone=1');
+    expect(anyone).toContain(at(9, '11:00'));
+    // Its own time is no other time.
+    expect(anyone).not.toContain(at(9, '09:00'));
+    const before = (await c.get(`/v1/visits/${visitId}`)).body;
+    expect(before.items[0]).toMatchObject({ staff: 'Rani', chosen: true });
+    const move = (more: object) => c.post(`/v1/bookings/${visitId}/move`, { start: at(9, '11:00'), version: before.version, ...more });
+    expect((await move({})).status).toBe(409);
+    const moved = await move({ anyone: true });
+    expect(moved.status).toBe(200);
+    c.visitToken = moved.body.token;
+    const after = (await c.get(`/v1/visits/${visitId}`)).body;
+    expect(after).toMatchObject({ starts: at(9, '11:00'), total: before.total });
+    expect(after.items[0]).toMatchObject({ staff: 'Mira', chosen: false });
+  });
+
   it('a visit says which options it had and when it is due again, so it can be booked once more (TBL-036)', async () => {
     const chosen = [w.option.long ?? '', w.option.gloss ?? ''];
     const a = (await bookDesk(w, at(5, '09:00'), [pick(w.service.colour, w.staff.rani, chosen), pick(w.service.cut, w.staff.rani)])).body;

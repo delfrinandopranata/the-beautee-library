@@ -117,6 +117,34 @@ test('a visit waiting for its deposit says so (TBL-043)', async ({ page }) => {
   await page.goto(`/visit#${done.token}`);
   await expect(page.getByRole('heading', { name: 'Waiting for your deposit' })).toBeVisible();
   await checkPage(page);
+  // Someone who would rather have another time gives this one back, and it is free again for others.
+  await page.getByRole('button', { name: 'Give this time back' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Give this time back?' });
+  await expect(dialog.getByText('No cancellation fee')).toBeVisible();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: 'Give this time back' }).click();
+  await expect(page.getByRole('heading', { name: 'This visit was cancelled' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Book again' })).toBeVisible();
+  const { slots } = await guest.post('/v1/availability', { branchId: s.branch, selections, date: day(24) });
+  expect(slots.map((x: { start: number }) => x.start)).toContain(start);
+});
+
+test('a client moves to anyone who is free when their practitioner is full (TBL-037)', async ({ page }) => {
+  const a = await book('Dewi Siapa', at(32, '09:00'), 'cut', 'rani');
+  // This person is full on every day, so the salon's answer has no times.
+  await page.route(/alternatives\?date=[^&]+$/, (r) => r.fulfill({ json: { timeZone: 'Asia/Jakarta', slots: [], next: [] } }));
+  await page.goto(`/visit#${a.token}`);
+  await page.getByRole('button', { name: 'Change the time' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change the time' });
+  await expect(dialog.getByRole('radio', { name: 'Rani' })).toBeChecked();
+  await expect(dialog.getByText('Try another date, or choose anyone available.')).toBeVisible();
+  await dialog.getByText('Anyone available', { exact: true }).click();
+  await dialog.getByText('Afternoon', { exact: true }).click();
+  await dialog.getByText('13:00', { exact: true }).click();
+  await checkPage(page);
+  await dialog.getByRole('button', { name: /^Move to/ }).click();
+  await expect(page.getByText('Your visit was moved')).toBeVisible();
+  expect((await seen(a)).starts).toBe(at(32, '13:00'));
 });
 
 test('an account starts empty, and history is added only by link or code (TBL-042)', async ({ page }) => {

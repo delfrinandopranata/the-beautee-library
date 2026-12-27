@@ -23,7 +23,24 @@ import {
   selections,
   shownPrice,
 } from './engine.ts';
-import { agreedItems, clientView, clientVisit, closeVisit, depositClaim, getItems, getVisit, lostFee, movedFee, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
+import {
+  agreedItems,
+  clientView,
+  clientVisit,
+  closeVisit,
+  depositClaim,
+  depositHeld,
+  getItems,
+  getVisit,
+  lostFee,
+  movedFee,
+  moveVisit,
+  neverPaid,
+  newLink,
+  noClaim,
+  type VisitRow,
+  visitEvent,
+} from './visits.ts';
 
 interface Quote {
   b: string;
@@ -332,13 +349,13 @@ export function bookingRoutes(app: App): void {
   read(app, {
     path: '/v1/visits/:id/alternatives',
     tag: 'visits',
-    summary: 'Times this visit could move to, at the price already agreed',
+    summary: 'Times this visit could move to, at the price already agreed, with the same people or with anyone who is free',
     access: 'guest',
     params: visitParams,
-    query: () => z.object({ date: localDate }),
+    query: () => z.object({ date: localDate, anyone: z.literal('1').optional() }),
     handler: async (ctx, { params, query }) => {
       const v = await clientVisit(ctx, params.id);
-      return alternatives(ctx, v, query.date, false);
+      return alternatives(ctx, v, query.date, false, query.anyone ? { staffIds: [] } : {});
     },
   });
 
@@ -348,12 +365,12 @@ export function bookingRoutes(app: App): void {
     summary: 'Client moves their own visit. The old private link stops working and a new one is returned',
     access: 'guest',
     params: visitParams,
-    body: () => obj({ start: instant, version }),
+    body: () => obj({ start: instant, version, anyone: z.boolean().default(false) }),
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
       if (!(await clientView(ctx, v)).canChange) throw conflict('change_window_closed');
       assertOffered(await getBranch(ctx, v.branch_id), body.start);
-      const move = await moveVisit(ctx, v, { start: body.start, version: body.version, ignoreLead: false, reason: 'client' });
+      const move = await moveVisit(ctx, v, { start: body.start, version: body.version, ignoreLead: false, reason: 'client', ...(body.anyone ? { staffIds: [] } : {}) });
       const link = await newLink(ctx, { id: v.id, ends: move.ends }, true);
       return {
         secret: true,
@@ -377,12 +394,14 @@ export function bookingRoutes(app: App): void {
       const v = await clientVisit(ctx, params.id);
       if (v.state === 'arrived' || v.state === 'in_service') throw conflict('already_here');
       if (v.starts <= ctx.now) throw conflict('visit_started');
-      const close = await closeVisit(ctx, v, { reason: 'client', exempt: false, note: '', version: body.version });
+      const exempt = neverPaid(v, await depositHeld(ctx, v.id));
+      const close = await closeVisit(ctx, v, { reason: 'client', exempt, note: '', version: body.version });
       // The fee can only have changed if the cutoff passed while the page was open.
       if (close.outcome.fee !== body.acceptFee) throw conflict('fee_changed', { fee: close.outcome.fee });
       return {
         body: { state: 'cancelled', ...close.outcome },
-        write: close.write,
+        // Money the client says is on its way is looked for first.
+        write: [...(v.state === 'held' ? [noClaim(v.id)] : []), ...close.write],
         events: close.events ?? [],
         audit: { action: 'visit.cancel', target: v.id, branchId: v.branch_id, detail: { by: 'client', fee: close.outcome.fee } },
       };
@@ -759,7 +778,7 @@ async function alternatives(ctx: Ctx, v: VisitRow, date: string, desk: boolean, 
   const { placements } = await searchDay(ctx, b, items, date, opts);
   return {
     timeZone: b.time_zone,
-    slots: placements.filter((p) => want.staffIds || p.start !== v.starts).map((p) => ({ start: p.start, end: p.end })),
+    slots: placements.filter((p) => (desk && want.staffIds) || p.start !== v.starts).map((p) => ({ start: p.start, end: p.end })),
     next: placements.length ? [] : await nextDates(ctx, b, items, date, 14, opts),
   };
 }
