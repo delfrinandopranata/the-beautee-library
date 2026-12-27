@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { AUTH, BASE, type RoleName, salon } from './env.ts';
 import { Visitor } from './salon.ts';
 
@@ -23,6 +23,18 @@ export const onPhone = () => test.info().project.name === 'phone';
 export const day = (n: number) => new Date(Date.now() + JAKARTA * 1000 + (n >= 20 && onPhone() ? n + 16 : n) * 86400_000).toISOString().slice(0, 10);
 export const at = (n: number, clock: string) => Date.parse(`${day(n)}T${clock}:00+07:00`) / 1000;
 export const clock = (instant: number) => new Date((instant + JAKARTA) * 1000).toISOString().slice(11, 16);
+
+/** Run the background work until reception has a message for this client. A test next door may be delivering it at the same moment. */
+export async function messageFor(client: string, kind: string): Promise<void> {
+  const desk = await member('desk');
+  await expect
+    .poll(async () => {
+      await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+      const { items } = await desk.get(`${outlet()}/handoffs?shown=200`);
+      return items.some((n: { client: string; kind: string }) => n.client === client && n.kind === kind);
+    })
+    .toBe(true);
+}
 
 let last = 0;
 /** A phone number no other test uses. */

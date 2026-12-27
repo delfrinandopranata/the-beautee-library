@@ -1,8 +1,9 @@
 import { addDays, toInstant, toLocal } from '@tbl/domain';
 import type { Ctx } from '../../core/context.ts';
 import { type Guard, guard, json, type Statement, sql } from '../../core/db.ts';
-import { type Delivery, every, onEvent } from '../../core/jobs.ts';
+import { type Delivery, every, type OutboxEvent, onEvent } from '../../core/jobs.ts';
 import { notice } from '../notices.ts';
+import { tellClient } from '../reminders.ts';
 import { getItems, type VisitRow } from '../visits.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { reserveWrites, usablePackages } from './prepaid.ts';
@@ -82,29 +83,49 @@ async function recogniseMemberships(ctx: Ctx): Promise<void> {
   }
 }
 
+/**
+ * Money went back to a client. Someone without an account hears it from the desk, unless it was cash,
+ * which was put in their hand.
+ */
+async function tellReturned(ctx: Ctx, e: OutboxEvent, kind: 'refund_done' | 'deposit_returned'): Promise<Delivery> {
+  const r = await ctx.db.one<{ amount: number; method: string; visit_id: string | null; client_id: string | null; user_id: string | null; number: string | null }>(sql`
+    SELECT r.amount, t.method, COALESCE(i.visit_id, v.id) AS visit_id, c.id AS client_id, c.user_id, i.number
+    FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = r.invoice_id LEFT JOIN visits v ON v.id = t.visit_id AND r.invoice_id IS NULL
+      LEFT JOIN clients c ON c.id = COALESCE(i.client_id, v.client_id) WHERE r.id = ${String(e.payload.refundId ?? '')}`);
+  if (!r?.client_id) return { suppress: 'no_client' };
+  return {
+    write: await tellClient(ctx, r.client_id, {
+      kind,
+      key: `${kind}:${e.id}`,
+      branchId: e.branchId,
+      visitId: r.visit_id,
+      params: { amount: r.amount, ...(r.number ? { number: r.number } : {}) },
+      byHand: !r.user_id && r.method !== 'cash',
+    }),
+  };
+}
+
 export function financeEvents(): void {
   onEvent('visit.confirmed', (ctx, e) => reserveForVisit(ctx, e.payload.visitId));
   onEvent('visit.completed', async (ctx, e) => ({
     write: [sql`UPDATE package_uses SET state = 'used', decided_at = ${ctx.now} WHERE visit_id = ${String(e.payload.visitId)} AND state = 'reserved'`],
   }));
-  const tell =
-    (kind: 'receipt_ready' | 'refund_sent') =>
-    async (ctx: Ctx, e: { id: string; branchId: string | null; payload: Record<string, unknown> }): Promise<Delivery> => {
-      const row = await ctx.db.one<{ client_id: string; user_id: string | null; visit_id: string | null; number: string }>(
-        sql`SELECT i.client_id, c.user_id, i.visit_id, i.number FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.id = ${String(e.payload.invoiceId)} AND c.anonymized_at IS NULL`,
-      );
-      if (!row?.visit_id) return { suppress: 'no_client' };
-      return {
-        write: [
-          notice(
-            ctx,
-            { audience: 'client', clientId: row.client_id, userId: row.user_id },
-            { kind, key: `${kind}:${e.id}`, branchId: e.branchId, visitId: row.visit_id, params: { number: row.number } },
-          ),
-        ],
-      };
+  onEvent('invoice.paid', async (ctx, e): Promise<Delivery> => {
+    const row = await ctx.db.one<{ client_id: string; user_id: string | null; visit_id: string | null; number: string }>(
+      sql`SELECT i.client_id, c.user_id, i.visit_id, i.number FROM invoices i JOIN clients c ON c.id = i.client_id WHERE i.id = ${String(e.payload.invoiceId)} AND c.anonymized_at IS NULL`,
+    );
+    if (!row?.visit_id) return { suppress: 'no_client' };
+    return {
+      write: [
+        notice(
+          ctx,
+          { audience: 'client', clientId: row.client_id, userId: row.user_id },
+          { kind: 'receipt_ready', key: `receipt_ready:${e.id}`, branchId: e.branchId, visitId: row.visit_id, params: { number: row.number } },
+        ),
+      ],
     };
-  onEvent('invoice.paid', tell('receipt_ready'));
-  onEvent('refund.settled', tell('refund_sent'));
+  });
+  onEvent('refund.settled', (ctx, e) => tellReturned(ctx, e, 'refund_done'));
+  onEvent('deposit.returned', (ctx, e) => tellReturned(ctx, e, 'deposit_returned'));
   every('membership_revenue', false, recogniseMemberships);
 }

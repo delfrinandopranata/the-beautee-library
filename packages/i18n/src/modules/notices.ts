@@ -59,6 +59,13 @@ export const notices = define({
       'Halo {client}, ada jam kosong di The Beautee Library {branch}: {when}. Jam ini belum dipesan sampai Anda mengambilnya. Jawab sebelum {expires} lewat tautan pribadi ini:',
     'message.visit_feedback':
       'Halo {client}, terima kasih sudah datang ke The Beautee Library {branch} untuk {service} pada {when}. Bagaimana kunjungan Anda? Ceritakan lewat tautan pribadi ini. Anda memilih sendiri apakah hanya salon yang membacanya:',
+    'notice.refund_done': '{amount} dari struk {number} sudah dikembalikan kepada Anda.',
+    'notice.deposit_returned': 'Deposit {amount} untuk kunjungan {code} sudah dikembalikan kepada Anda.',
+    'message.refund_done': 'Halo {client}, {amount} dari struk {number} di The Beautee Library {branch} sudah kami kembalikan. Balas pesan ini jika uangnya belum Anda terima.',
+    'message.deposit_returned':
+      'Halo {client}, deposit {amount} untuk kunjungan {code} di The Beautee Library {branch} sudah kami kembalikan. Balas pesan ini jika uangnya belum Anda terima.',
+    'handoff.refund_done': 'Kabar uang kembali {amount}, struk {number}',
+    'handoff.deposit_returned': 'Kabar deposit kembali {amount}, kunjungan {code}',
     'handoff.visit_confirmed': 'Konfirmasi {service}, {when}',
     'handoff.visit_awaiting_deposit': 'Deposit {amount} untuk {service}, dibayar sebelum {expires}',
     'handoff.visit_moved': 'Jadwal baru untuk {service}, {when}',
@@ -125,6 +132,14 @@ export const notices = define({
       'Hello {client}, a time is free at The Beautee Library {branch}: {when}. It is not booked until you take it. Answer before {expires} with this private link:',
     'message.visit_feedback':
       'Hello {client}, thank you for coming to The Beautee Library {branch} for {service} on {when}. How was your visit? Tell us with this private link. You choose whether only the salon reads it:',
+    'notice.refund_done': '{amount} from receipt {number} has been given back to you.',
+    'notice.deposit_returned': 'Your deposit of {amount} for visit {code} has been given back to you.',
+    'message.refund_done':
+      'Hello {client}, we have given back {amount} from receipt {number} at The Beautee Library {branch}. Reply to this message if the money has not reached you.',
+    'message.deposit_returned':
+      'Hello {client}, we have given back your deposit of {amount} for visit {code} at The Beautee Library {branch}. Reply to this message if the money has not reached you.',
+    'handoff.refund_done': 'Refund of {amount} sent, receipt {number}',
+    'handoff.deposit_returned': 'Deposit of {amount} given back, visit {code}',
     'handoff.visit_confirmed': 'Confirmation of {service}, {when}',
     'handoff.visit_awaiting_deposit': 'Deposit of {amount} for {service}, to pay before {expires}',
     'handoff.visit_moved': 'New time for {service}, {when}',

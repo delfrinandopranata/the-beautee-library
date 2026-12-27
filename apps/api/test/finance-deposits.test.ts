@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { booked, openDay, pass } from './care-helpers.ts';
+import { drain } from './desk-helpers.ts';
 import { balance, booksBalance, complete, draft, issue, ok, openDrawer, payCash, sale, url } from './finance-helpers.ts';
-import { at, bookOnline, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
+import { at, bookDesk, bookOnline, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -101,6 +102,38 @@ describe('TBL-062 deposits', () => {
     expect(await booksBalance()).toBe(true);
   });
 
+  it('shows the client where a returned deposit is, and has the desk tell a guest once it was sent', async () => {
+    const v = await held();
+    const back = async () => ok(await v.client.get(`/v1/visits/${v.id}`)).deposit.back;
+    const told = async () => {
+      await drain();
+      return ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: any) => n.visitId === v.id && n.kind === 'deposit_returned');
+    };
+    ok(await verify(v.id, 'SEEN-1'));
+    expect(await back()).toBeNull();
+    ok(await v.client.post(`/v1/bookings/${v.id}/cancel`, { version: (await sql('SELECT version FROM visits WHERE id = ?', v.id))[0].version, acceptFee: 0 }));
+    const waiting = { returning: 150_000, returned: 0, kept: 0, undecided: 0 };
+    expect(await back()).toEqual(waiting);
+    ok(await w.desk.post(url(w, `deposits/${v.id}/refund`), { kind: 'visit', reason: 'Batal tepat waktu' }));
+    const [r] = await sql("SELECT r.id FROM refunds r JOIN tenders t ON t.id = r.tender_id WHERE t.visit_id = ? AND r.state = 'pending'", v.id);
+    ok(await w.manager.post(url(w, `refunds/${r.id}/decide`), { approve: true }));
+    // Approved is not sent. Nobody is told that money left before it did.
+    expect(await back()).toEqual(waiting);
+    expect(await told()).toEqual([]);
+    ok(await w.desk.post(url(w, `refunds/${r.id}/payout`), { sent: true, reference: 'OUT-SEEN' }));
+    expect(await back()).toEqual({ ...waiting, returning: 0, returned: 150_000 });
+    ok(await bookDesk(w, at(2, '10:00'), [pick(w.service.cut, w.staff.mira)]));
+    const [message, ...more] = await told();
+    expect(more).toEqual([]);
+    expect(message).toMatchObject({ code: v.code, params: { amount: 150_000 } });
+    // The visit was weeks away, but the news is from today. It comes before confirmations of visits still to come.
+    const kinds = ok(await w.desk.get(url(w, 'handoffs'))).items.map((n: any) => n.kind);
+    expect(kinds).toContain('visit_confirmed');
+    expect(kinds.indexOf('deposit_returned')).toBeLessThan(kinds.indexOf('visit_confirmed'));
+    // The message says it all, so no new private link is made for it.
+    expect(ok(await w.desk.post(url(w, `handoffs/${message.id}/compose`), {})).link).toBeNull();
+  });
+
   it('keeps a withheld deposit as revenue only after a person decided', async () => {
     const v = await held();
     ok(await verify(v.id, 'KEEP-1'));
@@ -108,8 +141,11 @@ describe('TBL-062 deposits', () => {
     await sql("UPDATE visits SET state = 'no_show', version = version + 1 WHERE id = ?", v.id);
     expect(await balance(w, '4300')).toBe(0);
     expect(ok(await w.desk.get(url(w, 'deposits'))).toReview.map((x: any) => x.id)).toContain(v.id);
+    const back = async () => ok(await v.client.get(`/v1/visits/${v.id}`)).deposit.back;
+    expect(await back()).toEqual({ returning: 0, returned: 0, kept: 0, undecided: 150_000 });
     expect((await w.desk.post(url(w, `deposits/${v.id}/review`), { decision: 'keep', reason: 'Tidak datang' })).status).toBe(403);
     ok(await w.manager.post(url(w, `deposits/${v.id}/review`), { decision: 'keep', reason: 'Tidak datang' }));
+    expect(await back()).toEqual({ returning: 0, returned: 0, kept: 150_000, undecided: 0 });
     expect((await w.owner.post(url(w, `deposits/${v.id}/review`), { decision: 'return', reason: 'Ubah' })).body.code).toBe('already_decided');
     expect(await balance(w, '4300')).toBe(-150_000);
   });

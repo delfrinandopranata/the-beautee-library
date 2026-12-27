@@ -429,7 +429,9 @@ async function settle(ctx: Ctx, r: RefundRow, how: { approver: string; alone: nu
     ],
     events: inv
       ? [{ topic: 'refund.settled', branchId: r.branch_id, payload: { refundId: r.id, invoiceId: inv.id, clientId: inv.client_id }, dedupe: `refund.settled:${r.id}` }]
-      : [],
+      : t.visit_id
+        ? [{ topic: 'deposit.returned', branchId: r.branch_id, payload: { refundId: r.id, visitId: t.visit_id }, dedupe: `deposit.returned:${r.id}` }]
+        : [],
   };
 }
 

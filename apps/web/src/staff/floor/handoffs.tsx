@@ -100,7 +100,7 @@ function Compose({ item, onClose }: { item: Item; onClose(): void }) {
       onOpenChange={(o) => !o && onClose()}
       side="center"
       title={t('desk.message_for', { name: item.client ?? '' })}
-      description={t(item.kind === 'visit_cancelled' ? 'desk.message_check' : 'desk.message_check_link')}
+      description={t(!c || c.link ? 'desk.message_check_link' : 'desk.message_check')}
       footer={
         c ? (
           <>

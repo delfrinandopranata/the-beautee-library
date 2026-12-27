@@ -176,13 +176,14 @@ test('TBL-061: a discount from reception waits until a manager approves it', asy
 });
 
 test('TBL-066: a refund is requested at the till, approved by someone else and recorded as sent', async ({ browser }) => {
-  const b = await bill([product(await retail('Mask', 90_000))]);
+  const b = await bill([product(await retail('Mask', 60_000)), product(await retail('Comb', 30_000))]);
   await pay(b.id, 'transfer');
   const desk = await (await browser.newContext(as('desk'))).newPage();
   await desk.goto(`/team/till/${b.id}`);
   await desk.getByRole('button', { name: 'Refund' }).click();
   const sheet = desk.getByRole('dialog');
-  await sheet.getByRole('button', { name: 'Refund all of Mask' }).click();
+  await sheet.getByRole('button', { name: 'Refund everything, Rp90.000' }).click();
+  await expect(sheet.getByRole('button', { name: 'Refund everything, Rp90.000' })).toBeDisabled();
   await sheet.getByLabel('Reason').fill('Wrong product');
   await checkPage(desk);
   await sheet.getByRole('button', { name: 'Request refund of Rp90.000' }).click();
