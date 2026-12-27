@@ -320,6 +320,12 @@ test('TBL-029: a client books from their package and sees that it pays', async (
   await row.getByRole('link', { name: 'Book Haircut' }).click();
   await expect(page).toHaveURL(/\/book\?.*(service|pick)=/);
   await expect(page.getByText('No service chosen yet.')).toHaveCount(0);
+  await page.goto(`/book?pick=${service.cut}.${who.staffId}.&step=time`);
+  for (let week = 0; week < 3; week++) await page.getByRole('button', { name: 'Next week' }).click();
+  await page.getByRole('radiogroup', { name: 'Start time' }).getByRole('radio').first().click();
+  await page.getByRole('button', { name: /^Take / }).click();
+  await expect(page.getByText(`Haircut is paid with your package ${name}.`)).toBeVisible();
+  await checkPage(page);
 
   await client.open();
   const { quote, slots } = await client.post('/v1/availability', {

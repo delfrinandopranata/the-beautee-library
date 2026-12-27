@@ -13,7 +13,7 @@ import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from 
 import { publishedServices } from './catalog.ts';
 import { confirmWrites, holdWrites, loadSnapshot, occupy, type PricedItem, placeAt, placeIn, priceItem, priceSelections, type Selection, selections, startsOn } from './engine.ts';
 import { tellClient } from './reminders.ts';
-import { getItems, newLink, type VisitRow, visitEvent } from './visits.ts';
+import { clientView, getItems, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 const OFFER_SECONDS = 3600;
 /** Longest list one freed time is checked against in a run. */
@@ -439,12 +439,41 @@ export function waitlistRoutes(app: App): void {
     return { b, items, policy, quote, deposit: deposits && policy ? depositRequired(policy.rules, quote.total) : 0 };
   };
 
+  /**
+   * The next visit this person has with exactly the same services and options, if they may still change it. They most
+   * likely wait for a better time for it, so taking the offer can move it instead of booking a second one.
+   */
+  const samePicks = (a: readonly { service: string; options: readonly string[] }[], b: typeof a) =>
+    sameServices(
+      a.map((x) => JSON.stringify([x.service, [...x.options].sort()])),
+      b.map((x) => JSON.stringify([x.service, [...x.options].sort()])),
+    );
+  const movable = async (ctx: Ctx, e: EntryRow): Promise<VisitRow | null> => {
+    const rows = await ctx.db.all<VisitRow>(
+      sql`SELECT * FROM visits WHERE client_id = ${e.client_id} AND branch_id = ${e.branch_id} AND state = 'confirmed' AND starts > ${ctx.now} ORDER BY starts, id LIMIT 5`,
+    );
+    const wanted = json<Selection[]>(e.selections, []).map((s) => ({ service: s.serviceId, options: s.optionIds }));
+    for (const v of rows) {
+      const items = await getItems(ctx, v.id);
+      const same = samePicks(
+        items.map((i) => ({ service: i.service_id, options: json<string[]>(i.options, []) })),
+        wanted,
+      );
+      if (same && (await clientView(ctx, v)).canChange) return v;
+    }
+    return null;
+  };
+
   const viewed = async (ctx: Ctx, offerId: string | null) => {
     const { o, e } = await findOffer(ctx, offerId);
     const d = await offerView(ctx, o, e);
+    const open = o.state === 'open' && o.expires_at > ctx.now;
+    const mine = open ? await movable(ctx, e) : null;
     return {
       id: o.id,
-      state: o.state === 'open' && o.expires_at <= ctx.now ? 'expired' : o.state,
+      state: o.state === 'open' && !open ? 'expired' : o.state,
+      /** A visit for the same services that could move to this time. */
+      movable: mine && { visitId: mine.id, version: mine.version, starts: mine.starts },
       /** Still in line for other times. */
       waiting: ['waiting', 'offered'].includes(e.state) && e.date_to >= toLocal(ctx.now, d.b.time_zone).date,
       starts: o.starts,
@@ -476,6 +505,17 @@ export function waitlistRoutes(app: App): void {
     handler: (ctx, { params }) => viewed(ctx, params.id),
   });
 
+  /** Someone booked it in the meantime. The person keeps their place in line. */
+  const offerGone = (ctx: Ctx, o: OfferRow, e: EntryRow, answered: Guard) => ({
+    body: { taken: true as const },
+    write: [
+      answered,
+      sql`UPDATE waitlist_offers SET state = 'expired', decided_at = ${ctx.now} WHERE id = ${o.id}`,
+      sql`UPDATE waitlist SET state = 'waiting', version = version + 1 WHERE id = ${e.id}`,
+    ],
+    audit: { action: 'waitlist.offer_gone', target: o.id, branchId: o.branch_id },
+  });
+
   write(app, {
     path: '/v1/offers/:id/accept',
     tag: 'waitlist',
@@ -500,18 +540,7 @@ export function waitlistRoutes(app: App): void {
         throw error;
       });
       const answered = guard('offer_over', sql`EXISTS (SELECT 1 FROM waitlist_offers WHERE id = ${o.id} AND state = 'open' AND expires_at > unixepoch())`);
-      if (!placed) {
-        // Someone booked it in the meantime. The person keeps their place in line.
-        return {
-          body: { taken: true as const },
-          write: [
-            answered,
-            sql`UPDATE waitlist_offers SET state = 'expired', decided_at = ${ctx.now} WHERE id = ${o.id}`,
-            sql`UPDATE waitlist SET state = 'waiting', version = version + 1 WHERE id = ${e.id}`,
-          ],
-          audit: { action: 'waitlist.offer_gone', target: o.id, branchId: o.branch_id },
-        };
-      }
+      if (!placed) return offerGone(ctx, o, e, answered);
       const hold = holdWrites(ctx, {
         branch: d.b,
         items: d.items,
@@ -544,6 +573,48 @@ export function waitlistRoutes(app: App): void {
         events: [visitEvent(d.deposit > 0 ? 'visit.awaiting_deposit' : 'visit.confirmed', { id: hold.id, branch_id: d.b.id }, d.deposit > 0 ? 1 : 2)],
         replan: true,
         audit: { action: 'waitlist.claim', target: hold.id, branchId: d.b.id, detail: { offerId: o.id } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/offers/:id/move',
+    tag: 'waitlist',
+    summary: 'Take an offered time by moving a visit for the same services to it. The agreed price, terms and deposit stay',
+    access: 'guest',
+    params: () => z.object({ id }),
+    body: () => obj({ visitId: id, version }),
+    handler: async (ctx, { params, body }) => {
+      const { o, e } = await findOffer(ctx, params.id);
+      if (o.state !== 'open' || o.expires_at <= ctx.now) throw conflict('offer_over');
+      const v = await movable(ctx, e);
+      if (v?.id !== body.visitId) throw conflict('change_window_closed');
+      const answered = guard('offer_over', sql`EXISTS (SELECT 1 FROM waitlist_offers WHERE id = ${o.id} AND state = 'open' AND expires_at > unixepoch())`);
+      // The time was found for the people they asked for on the list, who may differ from those of the visit.
+      const left = json<Selection[]>(e.selections, []);
+      const staffIds = (await getItems(ctx, v.id)).map((i) => {
+        const at = left.findIndex((s) => s.serviceId === i.service_id);
+        return left.splice(at, 1)[0]?.staffId ?? null;
+      });
+      const move = await moveVisit(ctx, v, { start: o.starts, version: body.version, staffIds, ignoreLead: true, reason: 'client' }).catch((error) => {
+        if (error instanceof ApiError && error.code === 'slot_unavailable') return null;
+        throw error;
+      });
+      if (!move) return offerGone(ctx, o, e, answered);
+      const link = await newLink(ctx, { id: v.id, ends: move.ends }, true);
+      return {
+        secret: true,
+        body: { taken: false as const, visitId: v.id, token: link.token },
+        write: [
+          answered,
+          ...move.write,
+          sql`UPDATE waitlist_offers SET state = 'claimed', visit_id = ${v.id}, decided_at = ${ctx.now} WHERE id = ${o.id}`,
+          sql`UPDATE waitlist SET state = 'claimed', version = version + 1 WHERE id = ${e.id}`,
+          ...link.write,
+        ],
+        events: move.events,
+        replan: true,
+        audit: { action: 'waitlist.claim', target: v.id, branchId: o.branch_id, detail: { offerId: o.id, from: v.starts, to: move.starts } },
       };
     },
   });

@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, Checkbox, Choices, Facts, Failed, Field, Input, Textarea } from '@/components/ui';
-import { ApiFailure, unanswered } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { ApiFailure, get, unanswered } from '@/lib/api';
+import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import type { Catalog, Outlet } from '../public/catalog.ts';
@@ -59,6 +60,14 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
       if (err instanceof ApiFailure && GONE.has(err.code)) onLost(problem(err));
     }
   };
+  // The time is held for this client, so it already shows what their packages will pay for.
+  const mine = useQuery({
+    queryKey: ['held', held.holdId],
+    queryFn: () => get<{ items: { id: string; title: Bilingual; pack: { nameId: string; nameEn: string } | null }[] }>(`/v1/visits/${held.holdId}`),
+    enabled: client !== null,
+    retry: false,
+  });
+  const covered = (mine.data?.items ?? []).flatMap((i) => (i.pack ? [{ id: i.id, item: pick(i.title), name: pick({ id: i.pack.nameId, en: i.pack.nameEn }) }] : []));
   const estimate = held.quote.priceState === 'estimate';
   return (
     <form onSubmit={submit} noValidate className="grid gap-8">
@@ -75,6 +84,11 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
             ...(held.quote.deposit ? [{ key: 'deposit', label: t('booking.deposit'), value: money(held.quote.deposit) }] : []),
           ]}
         />
+        {covered.map((c) => (
+          <p key={c.id} className="font-bold">
+            {t('booking.pack_pays', { item: c.item, name: c.name })}
+          </p>
+        ))}
         <p className="text-muted-foreground">{t('booking.held', { n: Math.max(1, left) })}</p>
         {/* Announced once near the end, not every minute. */}
         <p role="status" className="sr-only">

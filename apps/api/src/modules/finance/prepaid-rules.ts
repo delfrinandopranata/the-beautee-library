@@ -68,15 +68,17 @@ export async function fittingPackages(ctx: Ctx, v: VisitRow, items: readonly { i
 }
 
 /**
- * The packages that pay for services of a visit, as its client sees it. Right after booking the visits are not set aside
- * yet, so for these minutes it shows what is about to be.
+ * The packages that pay for services of a visit, as its client sees it. While a time is held, and right after booking,
+ * the visits are not set aside yet, so it shows what is about to be.
  */
 export async function visitPackages(ctx: Ctx, v: VisitRow, items: readonly { id: string; service_id: string }[]): Promise<(Omit<Fit, 'packageId'> & { reserved: boolean })[]> {
-  if (!v.client_id || ['held', 'expired', 'cancelled', 'no_show'].includes(v.state)) return [];
+  if (!v.client_id || ['expired', 'cancelled', 'no_show'].includes(v.state)) return [];
+  const planned = async () => (await fittingPackages(ctx, v, items)).map(({ packageId: _, ...f }) => ({ ...f, reserved: false }));
+  if (v.state === 'held') return v.hold_expires > ctx.now ? planned() : [];
   const [uses, coming] = (await ctx.db.many([
     sql`SELECT u.item_id AS itemId, u.state, l.name_id AS nameId, l.name_en AS nameEn FROM package_uses u JOIN packages p ON p.id = u.package_id JOIN package_plans l ON l.id = p.plan_id WHERE u.visit_id = ${v.id}`,
     sql`SELECT 1 FROM outbox WHERE dedupe = ${`visit.confirmed:${v.id}:${v.version}`} AND state = 'pending'`,
   ])) as [{ itemId: string; state: string; nameId: string; nameEn: string }[], unknown[]];
-  if (v.state === 'confirmed' && !uses.length && coming.length) return (await fittingPackages(ctx, v, items)).map(({ packageId: _, ...f }) => ({ ...f, reserved: false }));
+  if (v.state === 'confirmed' && !uses.length && coming.length) return planned();
   return uses.filter((u) => u.state !== 'released').map(({ state: _, ...u }) => ({ ...u, reserved: true }));
 }
