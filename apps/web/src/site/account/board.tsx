@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
 import { Empty } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
+import { useAwake } from '@/lib/awake';
 import { useI18n } from '@/lib/i18n';
 import { Page } from './parts.tsx';
 
@@ -20,6 +21,8 @@ export default function BoardPage() {
   const { t, time } = useI18n();
   const { slug = '' } = useParams();
   const q = useQuery({ queryKey: ['board', slug], queryFn: () => get<Board>(`/v1/queue/${encodeURIComponent(slug)}`), refetchInterval: 30_000 });
+  // The screen on the wall stays on. A guest's own phone may go dark.
+  useAwake(window.matchMedia('(min-width: 48rem)').matches);
   if (q.error instanceof ApiFailure && q.error.status === 404 && !q.data)
     return (
       <Page>
