@@ -12,7 +12,8 @@ import { useBranch } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
-import { type Availability, later, type Selection, selectionReady, useDeskCatalog, useDeskVisit, useToday, visitLists } from './data.ts';
+import { ClientVisits } from './client-visits.tsx';
+import { type Availability, later, type Selection, sameAgain, selectionReady, useClientVisits, useDeskCatalog, useDeskVisit, useToday, visitLists } from './data.ts';
 import { onSubmit, type Person, PersonPicker, personBody, personName, personReady, personWritten } from './lookup.tsx';
 import { OccurrenceList, useDates } from './series.tsx';
 import { ServicePicker } from './services.tsx';
@@ -90,13 +91,7 @@ function Again({ visitId }: { visitId: string }) {
           {(c) => {
             const done = v.state === 'completed' || v.state === 'in_service';
             const due = done && v.rebookDays ? addDays(toLocal(v.starts, v.branch.timeZone).date, v.rebookDays) : today;
-            const selections = v.items.flatMap((i): Selection[] => {
-              const service = c.services.find((s) => s.id === i.serviceId);
-              if (!service) return [];
-              const able = c.people.some((p) => p.id === i.staffId && p.services.includes(service.id));
-              return [{ serviceId: service.id, optionIds: i.optionIds.filter((o) => service.options.some((x) => x.id === o)), staffId: able ? i.staffId : null }];
-            });
-            const gone = v.items.filter((i) => !c.services.some((s) => s.id === i.serviceId)).map((i) => i.title);
+            const { selections, gone } = sameAgain(v.items, c);
             return (
               <Book
                 from={{
@@ -128,7 +123,11 @@ function Book({ from }: { from: Start }) {
   const [spot, setSpot] = useState(from.spot ?? null);
   const [start, setStart] = useState<number | null>(spot?.start ?? null);
   const [quote, setQuote] = useState<Availability | null>(null);
-  const [language, setLanguage] = useState<'id' | 'en'>(from.language ?? locale);
+  const known = person?.kind === 'known' ? person.client.id : null;
+  const earlier = useClientVisits(known);
+  const [spoken, setLanguage] = useState(from.language);
+  const theirs = known && earlier.data ? (earlier.data.locale === 'en' ? 'en' : 'id') : null;
+  const language = spoken ?? theirs ?? locale;
   const [note, setNote] = useState('');
   const [explained, setExplained] = useState(false);
   const [repeat, setRepeat] = useState(false);
@@ -174,6 +173,7 @@ function Book({ from }: { from: Start }) {
       setBooked(null);
       setPerson(null);
       setCopied(null);
+      setLanguage(null);
       setSpot(null);
       setSelections([]);
       setStart(null);
@@ -251,6 +251,7 @@ function Book({ from }: { from: Start }) {
           )}
           <Section id={PLACE['desk.need_client']} title={t('desk.client')}>
             <PersonPicker value={person} onValue={setPerson} />
+            {known && <ClientVisits query={earlier} catalog={catalog.data} by={spot?.staffId} onAgain={selections.length ? undefined : setSelections} />}
           </Section>
           <Section id={PLACE['desk.need_service']} title={t('desk.services')}>
             <ServicePicker value={selections} onValue={setSelections} by={spot?.staffId} />

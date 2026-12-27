@@ -184,6 +184,32 @@ describe('finding clients', () => {
     expect((await other.ask(path('/desk/find'), { q: 'kartika' })).status).toBe(403);
     expect((await w.finance.ask(path('/desk/find'), { q: 'kartika' })).status).toBe(403);
   });
+  it('says what a client has booked here and had last time, to nobody else', async () => {
+    const id = (await sql("SELECT id FROM clients WHERE name = 'Kartika Dewanti'"))[0].id as string;
+    const seen = async () => (await w.desk.get(path(`/desk/clients/${id}/visits`))).body;
+    const [first] = (await seen()).next;
+    expect(await seen()).toMatchObject({
+      locale: 'id',
+      next: [{ starts: at(15, '09:00'), items: [{ serviceId: w.service.cut, title: { en: 'Haircut' }, optionIds: [] }] }],
+      last: null,
+    });
+    const second = (await bookDesk(w, at(17, '09:00'), [pick(w.service.colour, w.staff.rani), pick(w.service.cut, w.staff.rani)], { clientId: id, contact: null })).body;
+    for (const state of ['arrived', 'in_service', 'completed']) await sql('UPDATE visits SET state = ? WHERE id = ?', state, first.id);
+    const both = await seen();
+    expect(both.last.id).toBe(first.id);
+    expect(both.next.map((v: any) => v.id)).toEqual([second.visitId]);
+    expect(both.next[0].items.map((i: any) => [i.serviceId, i.staffId, i.staff])).toEqual([
+      [w.service.colour, w.staff.rani, 'Rani'],
+      [w.service.cut, w.staff.rani, 'Rani'],
+    ]);
+    // A cancelled visit is neither.
+    await sql("UPDATE visits SET state = 'cancelled' WHERE id = ?", second.visitId);
+    expect((await seen()).next).toEqual([]);
+    const other = await member('ubudlook', [{ role: 'reception', branchId: w.other }]);
+    expect((await other.get(path(`/desk/clients/${id}/visits`))).status).toBe(403);
+    expect((await other.get(`/v1/branches/${w.other}/desk/clients/${id}/visits`)).status).toBe(404);
+    expect((await w.finance.get(path(`/desk/clients/${id}/visits`))).status).toBe(403);
+  });
   it('shares a private link and can stop the earlier ones', async () => {
     const c = await guest();
     const b = (await bookOnline(w, c, at(16, '09:00'), [pick(w.service.cut)])).body;

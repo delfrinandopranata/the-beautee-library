@@ -132,3 +132,36 @@ test('a practitioner clocks in from their day and finds the next visit from an e
   await expect(page.getByText(/^At work since/)).toBeVisible();
   await context.close();
 });
+
+test('for a client who calls, the page shows what is booked already and takes last time over with one tap (TBL-036, TBL-048)', async ({ page }) => {
+  const past = await doneVisit(who, 'Mega Telepon', 'brows');
+  const { client } = await (await person('desk')).get(`${outlet()}/visits/${past.id}`);
+  await page.goto(`/team/calendar/new?date=${day(18)}`);
+  await page.getByLabel('Search for a client').fill('Mega Telepon');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: /^Mega Telepon/ }).click();
+  await expect(page.getByText('This client is already booked')).toHaveCount(0);
+  await expect(page.getByText(/^Last time, /)).toBeVisible();
+  await expect(page.getByText('Brow shaping, by Nila Lagi')).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Same services' }).click();
+  await expect(page.getByLabel('Practitioner')).toHaveValue(who.staffId);
+  await expect(page.getByText(/^Last time, /)).toHaveCount(0);
+  // The day that was chosen stays, and the client's own language is taken over.
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(day(18));
+  await expect(page.getByRole('radio', { name: client.locale === 'en' ? 'English' : 'Bahasa Indonesia' })).toBeChecked();
+  await page.getByRole('radiogroup', { name: 'Free times' }).getByRole('radio').last().click();
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await page.locator('[data-dock]').getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Mega Telepon is booked' })).toBeVisible();
+
+  // The next caller at the desk is told about it before booking twice.
+  await page.getByRole('button', { name: 'New visit' }).click();
+  await page.getByLabel('Search for a client').fill('Mega Telepon');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: /^Mega Telepon/ }).click();
+  await expect(page.getByText('This client is already booked')).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('link', { name: /Brow shaping$/ }).click();
+  await expect(page.getByRole('dialog').getByText('Mega Telepon').first()).toBeVisible();
+});

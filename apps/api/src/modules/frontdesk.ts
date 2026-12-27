@@ -4,7 +4,7 @@ import { need } from '../core/context.ts';
 import { guard, json, sql } from '../core/db.ts';
 import { notFound } from '../core/errors.ts';
 import { type App, id, lazy, obj, read, required, write } from '../core/router.ts';
-import { knownClients } from './accounts.ts';
+import { clientHere, knownClients } from './accounts.ts';
 import { getBranch } from './branches.ts';
 import { deskReadiness, readinessFor } from './care/readiness.ts';
 import { publicService, publishedServices } from './catalog.ts';
@@ -20,6 +20,12 @@ interface Found {
   account: number;
   visits: number;
   lastVisit: number | null;
+}
+
+interface Row {
+  id: string;
+  starts: number;
+  items: string;
 }
 
 /** 0812…, 62812… and +62 812… are the same number, and so are 012… and +60 12…. */
@@ -132,6 +138,33 @@ export function frontDeskRoutes(app: App): void {
         ],
         audit: { action: 'client.welcome', target: p.id, branchId: p.branchId, detail: { how: 'phone' } },
       };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/desk/clients/:id/visits',
+    tag: 'desk',
+    summary: 'What a client already has booked here, and what was done last time, to book from',
+    access: 'staff',
+    params: one,
+    handler: async (ctx, { params: p }) => {
+      need(ctx, 'clients.read', p.branchId);
+      need(ctx, 'visits.read', p.branchId);
+      const { locale } = await clientHere(ctx, p.branchId, p.id);
+      const items = `(SELECT json_group_array(json_object('serviceId', x.service_id, 'title', json_object('id', x.title_id, 'en', x.title_en), 'staffId', x.staff_id, 'staff', x.name, 'optionIds', json(x.options)))
+        FROM (SELECT i.*, s.name FROM visit_items i LEFT JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id ORDER BY i.seq) x) AS items`;
+      const [next, last] = (await ctx.db.many([
+        {
+          sql: `SELECT v.id, v.starts, ${items} FROM visits v WHERE v.client_id = ?1 AND v.starts > ?2 AND v.branch_id = ?3 AND v.state = 'confirmed' ORDER BY v.starts LIMIT 4`,
+          args: [p.id, ctx.now - 3600, p.branchId],
+        },
+        {
+          sql: `SELECT v.id, v.starts, ${items} FROM visits v WHERE v.client_id = ?1 AND v.branch_id = ?2 AND v.state = 'completed' ORDER BY v.starts DESC LIMIT 1`,
+          args: [p.id, p.branchId],
+        },
+      ])) as [Row[], Row[]];
+      const shown = (v: Row) => ({ ...v, items: json(v.items, []) });
+      return { locale, next: next.map(shown), last: last[0] ? shown(last[0]) : null };
     },
   });
 
