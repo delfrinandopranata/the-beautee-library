@@ -44,6 +44,9 @@ describe('walk-ins and queue (TBL-045)', () => {
 
   it('the public board shows numbers and times but no names', async () => {
     await add('Citra Rahasia', { phone: '+62 812 9999 0000' });
+    // The desk needs the number to find the client this guest already is.
+    expect((await queue()).tickets[0].phone).toBe('+62 812 9999 0000');
+    expect((await w.rani.get(path())).body.tickets?.[0]?.phone ?? '').toBe('');
     const board = await (await guest()).get('/v1/queue/kemang');
     expect(board.body.waiting).toHaveLength(1);
     expect(board.body.waiting[0].estimate).toBeTypeOf('number');

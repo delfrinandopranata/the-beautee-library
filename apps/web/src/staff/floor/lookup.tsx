@@ -18,7 +18,7 @@ export interface FoundClient {
   /** False for a client of another outlet, who was found by their full phone number. */
   here: boolean;
 }
-interface Found {
+export interface Found {
   visits: { id: string; code: string; state: VisitState; starts: number; ends: number; client: string | null }[];
   clients: FoundClient[];
 }
@@ -29,7 +29,7 @@ export interface NewContact {
   email: string;
   preference: 'whatsapp' | 'phone' | 'email' | 'inbox' | 'none';
 }
-export type Person = { kind: 'known'; client: Pick<FoundClient, 'id' | 'name'> } | { kind: 'new'; contact: NewContact };
+export type Person = { kind: 'known'; client: Pick<FoundClient, 'id' | 'name'> & { phone?: string } } | { kind: 'new'; contact: NewContact };
 
 export const blankContact: NewContact = { name: '', phone: '', email: '', preference: 'whatsapp' };
 /** The person part of a booking request. */
@@ -40,10 +40,10 @@ export const personWritten = (p: Person | null) => p?.kind === 'new' && Boolean(
 export const personReady = (p: Person | null): p is Person =>
   p !== null && (p.kind === 'known' || (p.contact.name.trim().length > 0 && /^\+?[\d\s-]{8,20}$/.test(p.contact.phone.trim())));
 
-export function useFind() {
+export function useFind(first = '') {
   const b = useBranch();
-  const [q, setQ] = useState('');
-  const [asked, setAsked] = useState('');
+  const [q, setQ] = useState(first);
+  const [asked, setAsked] = useState(first);
   // The search text is sent in the request body and is never kept in the address or history.
   const found = useQuery({ queryKey: ['desk-find', b.id, asked], queryFn: () => ask<Found>(`/v1/branches/${b.id}/desk/find`, { q: asked }), enabled: asked.length > 1, gcTime: 0 });
   return { q, setQ, asked, search: () => setAsked(q.trim()), found };
@@ -132,7 +132,7 @@ export function FindVisit({ onVisit, onBook }: { onVisit(id: string): void; onBo
   );
 }
 
-function ClientLine({ client: c }: { client: FoundClient }) {
+export function ClientLine({ client: c }: { client: FoundClient }) {
   const { t, date } = useI18n();
   const { timeZone } = useBranch();
   return (
@@ -156,16 +156,19 @@ export function PersonPicker({
   onValue,
   contactNeeded,
   knownOnly,
+  first,
 }: {
   value: Person | null;
   onValue(p: Person | null): void;
   contactNeeded?: boolean;
   knownOnly?: boolean;
+  /** Searched for at once. */
+  first?: string;
 }) {
   const { t } = useI18n();
-  const f = useFind();
+  const f = useFind(first);
   const name = useId();
-  const welcome = useWelcome((c: FoundClient) => onValue({ kind: 'known', client: { id: c.id, name: c.name } }));
+  const welcome = useWelcome((c: FoundClient) => onValue({ kind: 'known', client: { id: c.id, name: c.name, phone: c.phone } }));
   if (value?.kind === 'known')
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary px-4 py-2">

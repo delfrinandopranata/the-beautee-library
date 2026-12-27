@@ -1,6 +1,6 @@
 import { toLocal } from '@tbl/domain';
 import * as z from 'zod';
-import { type Ctx, need } from '../core/context.ts';
+import { type Ctx, can, need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, json, sql } from '../core/db.ts';
 import { conflict, invalid, notFound } from '../core/errors.ts';
@@ -128,6 +128,8 @@ export function queueRoutes(app: App): void {
           id: t.id,
           number: t.number,
           name: t.name,
+          // To find the client this guest already is. Only for those who may look up clients.
+          phone: can(ctx, 'clients.read', b.id) ? t.phone : '',
           state: t.state,
           at: t.created_at,
           services: json<Selection[]>(t.selections, []).flatMap((s) => names.get(s.serviceId) ?? []),
