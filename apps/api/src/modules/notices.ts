@@ -1,6 +1,6 @@
 import type { Ctx } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
-import { insert, type SqlValue, type Statement } from '../core/db.ts';
+import { insert, type SqlValue, type Statement, sql } from '../core/db.ts';
 
 export type Recipient =
   | { audience: 'client'; clientId: string; userId?: string | null }
@@ -36,3 +36,20 @@ export function answer(ctx: Ctx, askedBy: string | null, n: { kind: string; key:
   if (!askedBy?.startsWith('staff:') || askedBy === ctx.actor.id) return [];
   return [notice(ctx, { audience: 'staff', userId: askedBy.slice('staff:'.length) }, { ...n, key: `answer:${n.key}` })];
 }
+
+/** Tell the managers of an outlet and the owner. `except` is someone the news is about, who cannot act on it. */
+export async function tellManagers(
+  ctx: Ctx,
+  n: { kind: string; key: string; branchId: string; params?: Record<string, SqlValue> },
+  except: string | null = null,
+): Promise<Statement[]> {
+  const people = await ctx.db.all<{ id: string }>(
+    sql`SELECT DISTINCT u.id FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active'
+      WHERE ((g.branch_id = ${n.branchId} AND g.role = 'manager') OR g.role = 'owner') AND u.id IS NOT ${except} ORDER BY u.id LIMIT 8`,
+  );
+  return people.map((p) => notice(ctx, { audience: 'staff', userId: p.id }, { ...n, key: `${n.key}:${p.id}` }));
+}
+
+/** News that asked for something nobody has to do any more no longer counts as unread. `key` is the one given to `tellManagers`. */
+export const settled = (ctx: Ctx, key: string): Statement =>
+  sql`UPDATE notifications SET read_at = ${ctx.now} WHERE event_id > ${`${key}:`} AND event_id < ${`${key};`} AND read_at IS NULL`;

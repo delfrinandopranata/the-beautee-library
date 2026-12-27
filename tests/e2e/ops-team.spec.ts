@@ -1,6 +1,6 @@
 import { addDays, toLocal } from '../../packages/domain/src/index.ts';
 import { colleague, enter } from './care-scene.ts';
-import { as, salon } from './env.ts';
+import { as, BASE, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { api, at, book, day, now } from './ops-helpers.ts';
 
@@ -11,6 +11,7 @@ test('leave is asked for, approved by a manager and its visit goes to someone el
   const away = await colleague('Lina Cuti');
   const other = await colleague('Wulan Ganti');
   const visit = await book(at(21, '10:00'), 'cut', away.staffId, 'Dewi Kartika');
+  await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
   await enter(page, away.api);
   await page.goto('/team/time');
   await page.getByRole('button', { name: 'Ask for leave' }).click();
@@ -22,9 +23,16 @@ test('leave is asked for, approved by a manager and its visit goes to someone el
 
   const boss = await browser.newContext(as('manager'));
   const manager = await boss.newPage();
-  await manager.goto('/team/attendance');
+  await manager.goto('/team');
+  await manager.getByRole('button', { name: /^Notices/ }).click();
+  await manager
+    .getByRole('dialog')
+    .getByRole('button', { name: /Lina Cuti asks for leave: / })
+    .click();
+  await expect(manager).toHaveURL(/\/team\/attendance$/);
   await manager.getByRole('listitem').filter({ hasText: 'Lina Cuti asks for leave' }).getByRole('button', { name: 'Answer' }).click();
   await expect(manager.getByRole('dialog').getByText('1 visit needs a decision')).toBeVisible();
+  await expect(manager.getByRole('dialog').getByRole('heading', { name: 'Also away on those days' })).toBeVisible();
   await checkPage(manager);
   await manager.getByRole('dialog').getByRole('button', { name: 'Approve leave' }).click();
   await expect(manager.getByRole('dialog')).toHaveCount(0);
@@ -40,7 +48,27 @@ test('leave is asked for, approved by a manager and its visit goes to someone el
   await desk.getByRole('dialog').getByText('Wulan Ganti').click();
   await desk.getByRole('dialog').getByRole('button', { name: 'Give to this person' }).click();
   await expect(row).toHaveCount(0);
-  expect(other.staffId).toBeTruthy();
+  // The one who takes the visit over is told, and so is the one who gave it away.
+  await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+  const taker = await browser.newPage();
+  await enter(taker, other.api);
+  await taker.goto('/team');
+  await taker.getByRole('button', { name: /^Notices/ }).click();
+  await expect(taker.getByRole('dialog').getByText(/Dewi Kartika is booked with you for /)).toBeVisible();
+  await taker.context().close();
+
+  // Taking the leave back asks first, and the person hears about it.
+  const coming = manager.getByRole('listitem').filter({ has: manager.getByRole('button', { name: 'Cancel leave of Lina Cuti' }) });
+  await coming.getByRole('button', { name: 'Cancel leave of Lina Cuti' }).click();
+  const sure = manager.getByRole('alertdialog');
+  await expect(sure).toContainText('Clients can book Lina Cuti again on those days.');
+  await checkPage(manager);
+  await sure.getByRole('button', { name: 'Cancel leave', exact: true }).click();
+  await expect(coming).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: /^Notices/ }).click();
+  await expect(page.getByRole('dialog').getByText(/^(New )?Your leave was cancelled: /)).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(/is now with someone else/)).toBeVisible();
   await boss.close();
   await front.close();
 });

@@ -38,15 +38,55 @@ export async function tellClient(
   ];
 }
 
-/** The practitioners booked for a visit, when they have an account. */
-async function tellTeam(ctx: Ctx, event: OutboxEvent, v: VisitRow, kind: string): Promise<Statement[]> {
+/**
+ * The practitioners booked for a visit, when they have an account. A visit may change hands before the news of the booking
+ * went out. Both then say the same to whoever has it now, so the second is left out.
+ */
+async function tellTeam(ctx: Ctx, event: OutboxEvent, v: VisitRow, kind: string | ((staffId: string) => string | null)): Promise<Statement[]> {
   if (v.ends < ctx.now) return [];
+  const people = await ctx.db.all<{ id: string; user_id: string; last: string | null }>(
+    sql`SELECT DISTINCT s.id, s.user_id, (SELECT n.kind || ':' || COALESCE(json_extract(n.params, '$.starts'), '') FROM notifications n
+        WHERE n.user_id = s.user_id AND n.created_at > ${ctx.now - 86_400} AND n.visit_id = ${v.id} AND n.audience = 'staff' ORDER BY n.id DESC LIMIT 1) AS last
+      FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = ${v.id} AND s.user_id IS NOT NULL AND s.status = 'active'`,
+  );
+  return people.flatMap((p) => {
+    const which = typeof kind === 'string' ? kind : kind(p.id);
+    return which && !(which === 'team_visit_new' && p.last === `team_visit_new:${v.starts}`)
+      ? [
+          notice(
+            ctx,
+            { audience: 'staff', userId: p.user_id },
+            { kind: which, key: `${event.id}:team:${p.user_id}`, branchId: v.branch_id, visitId: v.id, params: { starts: v.starts } },
+          ),
+        ]
+      : [];
+  });
+}
+
+const names = (list: unknown) => (typeof list === 'string' && list ? list.split(',') : []);
+
+/** Whoever no longer does a visit, unless it came back to them. They are told the time they had it at. */
+async function tellLeft(ctx: Ctx, event: OutboxEvent, v: VisitRow): Promise<Statement[]> {
+  const left = names(event.payload.left);
+  const starts = Number(event.payload.from ?? v.starts);
+  if (left.length === 0 || starts < ctx.now) return [];
   const people = await ctx.db.all<{ user_id: string }>(
-    sql`SELECT DISTINCT s.user_id FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = ${v.id} AND s.user_id IS NOT NULL AND s.status = 'active'`,
+    sql`SELECT user_id FROM staff WHERE id IN (SELECT value FROM json_each(${JSON.stringify(left)})) AND user_id IS NOT NULL AND status = 'active'
+      AND id NOT IN (SELECT staff_id FROM visit_items WHERE visit_id = ${v.id} AND staff_id IS NOT NULL)`,
   );
   return people.map((p) =>
-    notice(ctx, { audience: 'staff', userId: p.user_id }, { kind, key: `${event.id}:team:${p.user_id}`, branchId: v.branch_id, visitId: v.id, params: { starts: v.starts } }),
+    notice(
+      ctx,
+      { audience: 'staff', userId: p.user_id },
+      { kind: 'team_visit_given', key: `${event.id}:left:${p.user_id}`, branchId: v.branch_id, visitId: v.id, params: { starts } },
+    ),
   );
+}
+
+/** Everyone in the team whom a change of hands concerns: who takes the visit over, who keeps it and who gives it away. */
+export async function tellHands(ctx: Ctx, event: OutboxEvent, v: VisitRow, stayed: string | null): Promise<Statement[]> {
+  const joined = names(event.payload.joined);
+  return [...(await tellTeam(ctx, event, v, (staffId) => (joined.includes(staffId) ? 'team_visit_new' : stayed))), ...(await tellLeft(ctx, event, v))];
 }
 
 const theVisit = (ctx: Ctx, event: OutboxEvent) => ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${event.payload.visitId ?? null}`);
@@ -117,7 +157,7 @@ onEvent('visit.moved', async (ctx, event) => {
   const v = await theVisit(ctx, event);
   if (!v) return gone;
   // A later move or a cancellation has its own event, so this one only clears what is out of date.
-  if (v.state !== 'confirmed' || v.starts !== event.payload.to) return { write: [dropReminders(ctx, v.id)] };
+  if (v.state !== 'confirmed' || v.starts !== event.payload.to) return { write: [dropReminders(ctx, v.id), ...(await tellLeft(ctx, event, v))] };
   const sameTime = event.payload.from === event.payload.to;
   return {
     write: [
@@ -131,7 +171,7 @@ onEvent('visit.moved', async (ctx, event) => {
             params: { starts: v.starts, from: event.payload.from ?? null },
             byHand: event.payload.by === 'staff',
           })),
-      ...(await tellTeam(ctx, event, v, sameTime ? 'team_visit_new' : 'team_visit_moved')),
+      ...(await tellHands(ctx, event, v, sameTime ? null : 'team_visit_moved')),
       ...planReminders(ctx, event, v),
     ],
   };

@@ -4,7 +4,7 @@ import { CircleCheck, Download, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Empty, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
+import { Badge, Button, Checkbox, Confirm, Empty, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -246,27 +246,51 @@ export default function AttendancePage() {
 function CancelLeave({ l }: { l: LeaveRequest }) {
   const { t } = useI18n();
   const branch = useBranch();
-  const cancel = useAction({ refresh: [['attendance']] });
+  const [sure, setSure] = useState(false);
+  const cancel = useAction({ refresh: [['attendance'], ['roster'], ['reassign']], onDone: () => setSure(false) });
   return (
     <>
       <DecisionBadge state={l.state} />
-      <Button
-        variant="outline"
-        busy={cancel.busy}
-        aria-label={t('people.cancel_leave_of', { name: l.name })}
-        onClick={() => cancel.run({ path: `/v1/branches/${branch.id}/leave/${l.id}/cancel` })}
-      >
+      <Button variant="outline" aria-label={t('people.cancel_leave_of', { name: l.name })} onClick={() => setSure(true)}>
         {t('people.cancel_leave')}
       </Button>
+      <Confirm
+        open={sure}
+        onOpenChange={setSure}
+        title={t('people.cancel_leave_of', { name: l.name })}
+        body={t(l.self ? 'people.cancel_leave_hint' : 'people.cancel_leave_other', { name: l.name })}
+        action={t('people.cancel_leave')}
+        busy={cancel.busy}
+        onConfirm={() => cancel.run({ path: `/v1/branches/${branch.id}/leave/${l.id}/cancel` })}
+      />
     </>
   );
+}
+
+interface Weigh {
+  visits: Affected[];
+  away: { id: string; name: string; dateFrom: string; dateTo: string; state: 'requested' | 'approved' }[];
+  balance: { year: number; allowance: number | null; left: number | null } | null;
+}
+
+/** What is left of the year's leave once this is approved. */
+function LeaveLeft({ of }: { of: NonNullable<Weigh['balance']> }) {
+  const { t } = useI18n();
+  if (of.left === null || of.allowance === null) return <p className="mb-4 text-muted-foreground">{t('people.leave_unset', { year: of.year })}</p>;
+  if (of.left < 0)
+    return (
+      <Note tone="attention" className="mb-4">
+        {t('people.leave_over', { n: -of.left, allowance: of.allowance, year: of.year })}
+      </Note>
+    );
+  return <p className="mb-4 text-muted-foreground">{t('people.leave_after', { left: of.left, allowance: of.allowance, year: of.year })}</p>;
 }
 
 function AnswerLeave({ l, onClose, onDone }: { l: LeaveRequest; onClose(): void; onDone(v: Affected[]): void }) {
   const { t, localDate } = useI18n();
   const branch = useBranch();
   const path = `/v1/branches/${branch.id}/leave/${l.id}`;
-  const query = useQuery({ queryKey: ['attendance', branch.id, 'leave', l.id], queryFn: () => get<{ visits: Affected[] }>(`${path}/affected`) });
+  const query = useQuery({ queryKey: ['attendance', branch.id, 'leave', l.id], queryFn: () => get<Weigh>(`${path}/affected`) });
   const save = useAction<{ affected: Affected[] }>({ refresh: [['attendance'], ['roster'], ['reassign']], onDone: (r) => onDone(r.affected) });
   const decide = (approve: boolean) => save.run({ path: `${path}/decide`, body: { approve } });
   return (
@@ -274,7 +298,7 @@ function AnswerLeave({ l, onClose, onDone }: { l: LeaveRequest; onClose(): void;
       open
       onOpenChange={onClose}
       title={t('people.leave_of', { name: l.name })}
-      description={t('people.week_range', { from: localDate(l.dateFrom, 'full'), to: localDate(l.dateTo, 'full') })}
+      description={l.dateFrom === l.dateTo ? localDate(l.dateFrom, 'full') : t('people.week_range', { from: localDate(l.dateFrom, 'full'), to: localDate(l.dateTo, 'full') })}
       footer={
         <>
           <Button variant="outline" busy={save.busy} onClick={() => decide(false)}>
@@ -288,16 +312,36 @@ function AnswerLeave({ l, onClose, onDone }: { l: LeaveRequest; onClose(): void;
     >
       <p className="mb-4">{t('people.leave_detail', { kind: t(`people.leave.${l.kind}`), n: l.days })}</p>
       <Loaded query={query} rows={2}>
-        {({ visits }) =>
-          visits.length === 0 ? (
-            <Note tone="success">{t('people.leave_no_visits')}</Note>
-          ) : (
-            <>
-              <p className="mb-3 text-muted-foreground">{t('people.leave_visits_hint')}</p>
-              <AffectedVisits visits={visits} to={null} />
-            </>
-          )
-        }
+        {({ visits, away, balance }) => (
+          <>
+            {balance && <LeaveLeft of={balance} />}
+            {visits.length === 0 ? (
+              <Note tone="success" className="mb-6">
+                {t('people.leave_no_visits')}
+              </Note>
+            ) : (
+              <>
+                <p className="mb-3 text-muted-foreground">{t('people.leave_visits_hint')}</p>
+                <AffectedVisits visits={visits} to={null} />
+              </>
+            )}
+            <h3 className="mb-2">{t('people.also_away')}</h3>
+            {away.length === 0 ? (
+              <p className="text-muted-foreground">{t('people.also_away_none')}</p>
+            ) : (
+              <List label={t('people.also_away')}>
+                {away.map((a) => (
+                  <Row
+                    key={a.id}
+                    title={a.name}
+                    detail={a.dateFrom === a.dateTo ? localDate(a.dateFrom) : t('people.week_range', { from: localDate(a.dateFrom), to: localDate(a.dateTo) })}
+                    end={<DecisionBadge state={a.state} />}
+                  />
+                ))}
+              </List>
+            )}
+          </>
+        )}
       </Loaded>
     </Sheet>
   );

@@ -22,6 +22,7 @@ interface NoticeRow {
   branch: string | null;
   zone: string | null;
   client: string | null;
+  person: string | null;
 }
 
 /** What a notice is about: the first service of its visit, or the package it names. */
@@ -31,6 +32,7 @@ const title = (
   ELSE (SELECT title_${language} FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) END`;
 /** Names and titles are read when a notice is shown. The stored row holds ids, codes and numbers only. */
 const DETAIL = `n.id, n.kind, n.params, n.visit_id, n.branch_id, n.client_id, n.created_at, n.read_at, v.code, v.starts, b.name AS branch, b.time_zone AS zone, c.name AS client,
+  (SELECT name FROM staff WHERE id = json_extract(n.params, '$.staffId')) AS person,
   ${title('id')} AS service_id, ${title('en')} AS service_en`;
 const JOINS = 'LEFT JOIN visits v ON v.id = n.visit_id LEFT JOIN branches b ON b.id = n.branch_id';
 
@@ -50,6 +52,7 @@ function noticeView(n: NoticeRow, withClient: boolean) {
     branch: n.branch,
     timeZone: n.zone,
     client: withClient ? n.client : null,
+    person: withClient ? n.person : null,
   };
 }
 

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { drain } from './desk-helpers.ts';
 import { at, bookDesk, day, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
@@ -103,6 +104,89 @@ describe('leave', () => {
     expect(await sql("SELECT 1 FROM interventions WHERE state = 'open' AND reason = 'leave'")).toEqual([]);
     const again = await w.desk.ask('/v1/availability', { branchId: w.branch, selections: [pick(w.service.cut, w.staff.rani)], date: day(7) });
     expect(again.body.slots.length).toBeGreaterThan(0);
+  });
+});
+
+describe('who hears about leave', () => {
+  const told = (id: string) =>
+    sql(
+      'SELECT kind, user_id AS userId, read_at IS NULL AS unread FROM notifications WHERE event_id LIKE ? OR event_id LIKE ? ORDER BY created_at, id',
+      `absence:${id}:%`,
+      `leave:${id}%`,
+    );
+  const ask = async (from: string, to = from) => (await w.rani.post(b('leave'), { kind: 'annual', from, to })).body.id as string;
+
+  it('managers hear of a request, and no longer once it is answered or withdrawn', async () => {
+    const id = await ask(day(20), day(21));
+    const first = await told(id);
+    expect(first.map((n) => n.kind)).toEqual(first.map(() => 'absence_asked'));
+    const who = first.map((n) => n.userId);
+    expect(who).toEqual(expect.arrayContaining([w.manager.userId, w.owner.userId, boss.userId]));
+    for (const other of [w.rani.userId, w.desk.userId, w.finance.userId]) expect(who).not.toContain(other);
+    const seen = (await w.manager.get('/v1/me/notices?limit=50')).body.items.find((n: any) => n.kind === 'absence_asked');
+    expect(seen).toMatchObject({ person: 'Rani', params: { from: day(20), to: day(21) }, unread: true });
+    expect((await w.rani.post(b(`leave/${id}/cancel`))).status).toBe(200);
+    const after = await told(id);
+    expect(after).toHaveLength(first.length);
+    expect(after.every((n) => n.unread === 0)).toBe(true);
+  });
+
+  it('managers hear when approved leave is given back, and the person when a manager takes it back', async () => {
+    const own = await ask(day(22));
+    await w.manager.post(b(`leave/${own}/decide`), { approve: true });
+    expect((await told(own)).filter((n) => n.kind === 'absence_asked').every((n) => n.unread === 0)).toBe(true);
+    await w.rani.post(b(`leave/${own}/cancel`));
+    expect((await told(own)).filter((n) => n.kind === 'absence_withdrawn').map((n) => n.userId)).toContain(w.manager.userId);
+    const taken = await ask(day(23));
+    await w.manager.post(b(`leave/${taken}/decide`), { approve: true });
+    expect((await w.manager.post(b(`leave/${taken}/cancel`))).status).toBe(200);
+    const news = await told(taken);
+    expect(news.filter((n) => n.kind === 'leave_cancelled')).toEqual([{ kind: 'leave_cancelled', userId: w.rani.userId, unread: 1 }]);
+    expect(news.some((n) => n.kind === 'absence_withdrawn')).toBe(false);
+  });
+
+  it('an answer weighs who else is away and the days that are left', async () => {
+    const year = Number(day(24).slice(0, 4));
+    await w.manager.put(b(`team/${w.staff.rani}/leave-days`), { year, days: 1 });
+    const other = (await w.mira.post(b('leave'), { kind: 'sick', from: day(25), to: day(26) })).body.id;
+    const id = await ask(day(24), day(25));
+    const weigh = (await w.manager.get(b(`leave/${id}/affected`))).body;
+    expect(weigh.away).toEqual([{ id: other, name: 'Mira', dateFrom: day(25), dateTo: day(26), state: 'requested' }]);
+    const [mine] = await sql('SELECT days, days_next FROM leave_requests WHERE id = ?', id);
+    const [took] = await sql(
+      "SELECT COALESCE(SUM(CASE WHEN date_from >= ? THEN days - days_next ELSE days_next END), 0) AS n FROM leave_requests WHERE staff_id = ? AND kind = 'annual' AND state = 'approved' AND date_to >= ?",
+      `${year}-01-01`,
+      w.staff.rani,
+      `${year}-01-01`,
+    );
+    expect(weigh.balance).toEqual({ year, allowance: 1, left: 1 - took.n - (mine.days - mine.days_next) });
+    // Sick leave costs no days, and the kind is not told to anyone but the managers who answer.
+    expect((await w.manager.get(b(`leave/${other}/affected`))).body.balance).toBeNull();
+    expect((await w.rani.get(b(`leave/${other}/affected`))).status).toBe(403);
+  });
+
+  it('a visit that changes hands is news for both, not for the one who keeps it', async () => {
+    const booked = await bookDesk(w, at(27, '10:00'), [pick(w.service.cut, w.staff.rani)]);
+    const visitId = booked.body.visitId ?? booked.body.id;
+    await drain(now() + 5);
+    const [v] = await sql('SELECT version FROM visits WHERE id = ?', visitId);
+    expect((await w.manager.post(b(`reassign/${visitId}/${w.staff.rani}`), { toStaffId: w.staff.mira, version: v.version })).status).toBe(200);
+    await drain(now() + 5);
+    const news = await sql("SELECT kind, user_id AS userId FROM notifications WHERE visit_id = ? AND audience = 'staff' ORDER BY kind", visitId);
+    expect(news).toEqual([
+      { kind: 'team_visit_given', userId: w.rani.userId },
+      { kind: 'team_visit_new', userId: w.rani.userId },
+      { kind: 'team_visit_new', userId: w.mira.userId },
+    ]);
+  });
+
+  it('a visit that changes hands before anyone heard of it is told once', async () => {
+    const booked = await bookDesk(w, at(27, '14:00'), [pick(w.service.cut, w.staff.rani)]);
+    const visitId = booked.body.visitId ?? booked.body.id;
+    const [v] = await sql('SELECT version FROM visits WHERE id = ?', visitId);
+    expect((await w.manager.post(b(`reassign/${visitId}/${w.staff.rani}`), { toStaffId: w.staff.mira, version: v.version })).status).toBe(200);
+    await drain(now() + 5);
+    expect(await sql("SELECT user_id AS userId FROM notifications WHERE visit_id = ? AND kind = 'team_visit_new'", visitId)).toEqual([{ userId: w.mira.userId }]);
   });
 });
 

@@ -6,7 +6,7 @@ import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { type App, localDate, obj, read, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { notice } from '../notices.ts';
+import { notice, settled, tellManagers } from '../notices.ts';
 import { affectedVisits, bumpSchedule } from '../scheduling-writes.ts';
 import { selfStaff } from './attendance.ts';
 import { datesBetween, flagResource, loadRosters, settle } from './cover.ts';
@@ -19,12 +19,18 @@ interface LeaveRow {
   date_from: string;
   date_to: string;
   state: 'requested' | 'approved' | 'declined' | 'cancelled';
+  kind: string;
+  days: number;
+  days_next: number;
   block_id: string | null;
   user_id: string | null;
 }
 
 const find = (branchId: string, leaveId: string) =>
-  sql`SELECT l.id, l.staff_id, l.date_from, l.date_to, l.state, l.block_id, s.user_id FROM leave_requests l JOIN staff s ON s.id = l.staff_id WHERE l.id = ${leaveId} AND l.branch_id = ${branchId}`;
+  sql`SELECT l.id, l.staff_id, l.date_from, l.date_to, l.state, l.kind, l.days, l.days_next, l.block_id, s.user_id FROM leave_requests l JOIN staff s ON s.id = l.staff_id WHERE l.id = ${leaveId} AND l.branch_id = ${branchId}`;
+
+/** The request as managers see it in their notices, until it is answered or withdrawn. */
+const asked = (leaveId: string) => `absence:${leaveId}:asked`;
 
 export function leaveRoutes(app: App): void {
   write(app, {
@@ -70,6 +76,7 @@ export function leaveRoutes(app: App): void {
             days_next: daysNext,
             created_at: ctx.now,
           }),
+          ...(await tellManagers(ctx, { kind: 'absence_asked', key: asked(leaveId), branchId: b.id, params: { staffId, from: body.from, to: body.to } }, actor.userId)),
         ],
         audit: { action: 'leave.request', target: leaveId, branchId: b.id, detail: { from: body.from, to: body.to, days } },
       };
@@ -79,20 +86,34 @@ export function leaveRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/leave/:id/affected',
     tag: 'time',
-    summary: 'Visits that would need a decision if this leave is approved',
+    summary: 'What to weigh before answering: visits that would need a decision, who else is away on those days and the leave days that are left',
     access: 'staff',
     params: oneParam,
     handler: async (ctx, { params }) => {
       need(ctx, 'time.manage', params.branchId);
       const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
       if (!l) throw notFound();
-      return {
-        visits: await affectedVisits(ctx, {
+      const year = Number(l.date_from.slice(0, 4));
+      const [visits, away, days] = await Promise.all([
+        affectedVisits(ctx, {
           branchId: null,
           resourceId: l.staff_id,
           from: dayBounds(l.date_from, b.time_zone).start,
           to: dayBounds(l.date_to, b.time_zone).end,
         }),
+        ctx.db.all(sql`SELECT o.id, s.name, o.date_from AS dateFrom, o.date_to AS dateTo, o.state FROM assignments a JOIN staff s ON s.id = a.resource_id AND s.status = 'active'
+          JOIN leave_requests o ON o.staff_id = s.id AND o.state IN ('requested','approved') AND o.date_from <= ${l.date_to} AND o.date_to >= ${l.date_from}
+          WHERE a.branch_id = ${b.id} AND a.active = 1 AND s.id <> ${l.staff_id} ORDER BY o.state, o.date_from, s.name LIMIT 20`),
+        ctx.db.one<{ allowance: number | null; taken: number }>(sql`SELECT (SELECT days FROM leave_allowances WHERE staff_id = ${l.staff_id} AND year = ${year}) AS allowance,
+          (SELECT COALESCE(SUM(CASE WHEN date_from >= ${`${year}-01-01`} THEN days - days_next ELSE days_next END), 0) FROM leave_requests
+            WHERE staff_id = ${l.staff_id} AND kind = 'annual' AND state = 'approved' AND id <> ${l.id} AND date_from <= ${`${year}-12-31`} AND date_to >= ${`${year}-01-01`}) AS taken`),
+      ]);
+      const allowance = days?.allowance ?? null;
+      return {
+        visits,
+        away,
+        // Only annual leave comes out of the days for the year. Days after New Year count for the next one.
+        balance: l.kind === 'annual' ? { year, allowance, left: allowance === null ? null : allowance - (days?.taken ?? 0) - (l.days - l.days_next) } : null,
       };
     },
   });
@@ -136,6 +157,7 @@ export function leaveRoutes(app: App): void {
               ]
             : []),
           sql`UPDATE leave_requests SET state = ${body.approve ? 'approved' : 'declined'}, block_id = ${body.approve ? blockId : null}, decided_by = ${actor.userId}, decided_at = ${ctx.now} WHERE id = ${l.id}`,
+          settled(ctx, asked(l.id)),
           ...(l.user_id
             ? [
                 notice(
@@ -162,8 +184,10 @@ export function leaveRoutes(app: App): void {
       const actor = manager ? need(ctx, 'time.manage', params.branchId) : need(ctx, 'time.own', params.branchId);
       const [b, l] = await Promise.all([getBranch(ctx, params.branchId), ctx.db.one<LeaveRow>(find(params.branchId, params.id))]);
       if (!l || (!manager && l.staff_id !== actor.staffId)) throw notFound();
+      const own = l.staff_id === actor.staffId;
+      const dates = { from: l.date_from, to: l.date_to };
       // Days already taken are given back by someone else, whatever the person's own role.
-      if ((!manager || l.staff_id === actor.staffId) && l.state === 'approved' && l.date_from <= toLocal(ctx.now, b.time_zone).date) throw forbidden();
+      if ((!manager || own) && l.state === 'approved' && l.date_from <= toLocal(ctx.now, b.time_zone).date) throw forbidden();
       return {
         body: { ok: true },
         write: [
@@ -176,6 +200,14 @@ export function leaveRoutes(app: App): void {
                 settle(ctx, 'leave_cancelled', sql`source = ${l.block_id}`),
                 bumpSchedule(),
               ]
+            : []),
+          settled(ctx, asked(l.id)),
+          // Managers planned around approved leave. A request that is withdrawn before an answer changes nothing for them.
+          ...(own && l.state === 'approved'
+            ? await tellManagers(ctx, { kind: 'absence_withdrawn', key: `absence:${l.id}:withdrawn`, branchId: b.id, params: { staffId: l.staff_id, ...dates } }, actor.userId)
+            : []),
+          ...(!own && l.user_id
+            ? [notice(ctx, { audience: 'staff', userId: l.user_id }, { kind: 'leave_cancelled', key: `leave:${l.id}:cancelled`, branchId: b.id, params: dates })]
             : []),
         ],
         audit: { action: 'leave.cancel', target: l.id, branchId: b.id },

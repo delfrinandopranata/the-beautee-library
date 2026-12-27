@@ -12,8 +12,9 @@ import { type App, id, lazy, localDate, obj, read, version, write } from '../../
 import { getBranch } from '../branches.ts';
 import { loadSnapshot, plans } from '../engine.ts';
 import { notice } from '../notices.ts';
+import { tellHands } from '../reminders.ts';
 import { affectedVisits, bumpSchedule } from '../scheduling-writes.ts';
-import { agreedItems, getItems, getVisit, moveVisit, visitEvent } from '../visits.ts';
+import { agreedItems, getItems, getVisit, moveVisit, type VisitRow } from '../visits.ts';
 import { flagResource, settle } from './cover.ts';
 import { branchParam, oneParam } from './products.ts';
 
@@ -91,15 +92,17 @@ every('staff-leaving', true, async (ctx) => {
   }
 });
 
-// Tell the client who will look after them. Clients without an account are contacted by the desk.
+// Tell the client that someone else will look after them, and the team who has the visit now. Clients without an account are contacted by the desk.
 onEvent('visit.staff_changed', async (ctx, event) => {
   const visitId = String(event.payload.visitId);
-  const v = await ctx.db.one<{ code: string; client_id: string | null; user_id: string | null; state: string }>(
-    sql`SELECT v.code, v.client_id, v.state, c.user_id FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${visitId}`,
-  );
-  if (v?.state !== 'confirmed' || !v.client_id) return { suppress: 'not_current' };
+  const v = await ctx.db.one<VisitRow & { user_id: string | null }>(sql`SELECT v.*, c.user_id FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${visitId}`);
+  if (v?.state !== 'confirmed') return { suppress: 'not_current' };
+  const team = await tellHands(ctx, event, v, null);
+  if (!v.client_id) return { write: team };
   const to = v.user_id ? ({ audience: 'client', clientId: v.client_id, userId: v.user_id } as const) : ({ audience: 'desk', clientId: v.client_id } as const);
-  return { write: [notice(ctx, to, { kind: v.user_id ? 'staff_changed' : 'staff_changed_desk', key: event.id, branchId: event.branchId, visitId, params: { code: v.code } })] };
+  return {
+    write: [notice(ctx, to, { kind: v.user_id ? 'staff_changed' : 'staff_changed_desk', key: event.id, branchId: event.branchId, visitId, params: { code: v.code } }), ...team],
+  };
 });
 
 export function lifecycleRoutes(app: App): void {
@@ -320,7 +323,7 @@ export function lifecycleRoutes(app: App): void {
         body: { version: v.version + 1 },
         write: move.write,
         // The time is unchanged, so this is not announced as a move.
-        events: [visitEvent('visit.staff_changed', v, v.version + 1)],
+        events: move.events.map((e) => ({ ...e, topic: 'visit.staff_changed', dedupe: `visit.staff_changed:${v.id}:${v.version + 1}` })),
         replan: true,
         audit: { action: 'visit.reassign', target: v.id, branchId: v.branch_id, detail: { from: params.staffId, to: body.toStaffId } },
       };
