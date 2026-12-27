@@ -59,6 +59,10 @@ export const notices = define({
       'Halo {client}, ada jam kosong di The Beautee Library {branch}: {when}. Jam ini belum dipesan sampai Anda mengambilnya. Jawab sebelum {expires} lewat tautan pribadi ini:',
     'message.visit_feedback':
       'Halo {client}, terima kasih sudah datang ke The Beautee Library {branch} untuk {service} pada {when}. Bagaimana kunjungan Anda? Ceritakan lewat tautan pribadi ini. Anda memilih sendiri apakah hanya salon yang membacanya:',
+    'notice.package_ending': 'Paket {service} berlaku sampai {expires}. Kunjungan yang belum dipakai: {left}.',
+    'message.package_ending':
+      'Halo {client}, paket {service} Anda di The Beautee Library {branch} berlaku sampai {expires}. Kunjungan yang belum dipakai: {left}. Balas pesan ini jika ingin memesan jadwal sebelum itu.',
+    'handoff.package_ending': 'Paket {service} berlaku sampai {expires}, sisa kunjungan {left}',
     'notice.refund_done': '{amount} dari struk {number} sudah dikembalikan kepada Anda.',
     'notice.deposit_returned': 'Deposit {amount} untuk kunjungan {code} sudah dikembalikan kepada Anda.',
     'message.refund_done': 'Halo {client}, {amount} dari struk {number} di The Beautee Library {branch} sudah kami kembalikan. Balas pesan ini jika uangnya belum Anda terima.',
@@ -132,6 +136,10 @@ export const notices = define({
       'Hello {client}, a time is free at The Beautee Library {branch}: {when}. It is not booked until you take it. Answer before {expires} with this private link:',
     'message.visit_feedback':
       'Hello {client}, thank you for coming to The Beautee Library {branch} for {service} on {when}. How was your visit? Tell us with this private link. You choose whether only the salon reads it:',
+    'notice.package_ending': 'Your package {service} is valid until {expires}. Visits left: {left}.',
+    'message.package_ending':
+      'Hello {client}, your package {service} at The Beautee Library {branch} is valid until {expires}. Visits left: {left}. Reply to this message if you would like to book a time before then.',
+    'handoff.package_ending': 'Package {service} valid until {expires}, visits left: {left}',
     'notice.refund_done': '{amount} from receipt {number} has been given back to you.',
     'notice.deposit_returned': 'Your deposit of {amount} for visit {code} has been given back to you.',
     'message.refund_done':

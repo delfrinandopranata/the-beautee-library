@@ -24,9 +24,14 @@ interface NoticeRow {
   client: string | null;
 }
 
+/** What a notice is about: the first service of its visit, or the package it names. */
+const title = (
+  language: 'id' | 'en',
+) => `CASE WHEN n.kind = 'package_ending' THEN (SELECT l.name_${language} FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.id = json_extract(n.params, '$.packageId'))
+  ELSE (SELECT title_${language} FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) END`;
 /** Names and titles are read when a notice is shown. The stored row holds ids, codes and numbers only. */
 const DETAIL = `n.id, n.kind, n.params, n.visit_id, n.branch_id, n.client_id, n.created_at, n.read_at, v.code, v.starts, b.name AS branch, b.time_zone AS zone, c.name AS client,
-  (SELECT title_id FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS service_id, (SELECT title_en FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS service_en`;
+  ${title('id')} AS service_id, ${title('en')} AS service_en`;
 const JOINS = 'LEFT JOIN visits v ON v.id = n.visit_id LEFT JOIN branches b ON b.id = n.branch_id';
 
 function noticeView(n: NoticeRow, withClient: boolean) {
@@ -50,7 +55,7 @@ function noticeView(n: NoticeRow, withClient: boolean) {
 
 /**
  * A message is only worth passing on while it is still true: the visit has not moved, been cancelled
- * or started, a deposit is still fully unpaid and not said to be sent, an offer is still open, and feedback has not been given yet. The same rule filters the list and is checked again on sending.
+ * or started, a deposit is still fully unpaid and not said to be sent, a package still has the visits it speaks of, an offer is still open, and feedback has not been given yet. The same rule filters the list and is checked again on sending.
  */
 const STILL_TRUE = `(CASE
   WHEN n.kind IN ('visit_confirmed','visit_moved','reminder_day') THEN v.state = 'confirmed' AND v.starts = json_extract(n.params, '$.starts') AND v.starts > unixepoch()
@@ -60,6 +65,8 @@ const STILL_TRUE = `(CASE
   WHEN n.kind = 'waitlist_offer' THEN EXISTS (SELECT 1 FROM waitlist_offers o WHERE o.id = json_extract(n.params, '$.offerId') AND o.state = 'open' AND o.expires_at > unixepoch())
   WHEN n.kind = 'visit_feedback' THEN n.created_at > unixepoch() - 14 * 86400 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.visit_id = n.visit_id)
     AND NOT EXISTS (SELECT 1 FROM cases k WHERE k.visit_id IN (n.visit_id, v.corrective_of) AND k.state <> 'resolved')
+  WHEN n.kind = 'package_ending' THEN EXISTS (SELECT 1 FROM packages p WHERE p.id = json_extract(n.params, '$.packageId') AND p.state = 'active' AND p.expires_at = json_extract(n.params, '$.expires')
+    AND p.expires_at > unixepoch() AND p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') = json_extract(n.params, '$.left'))
   ELSE n.created_at > unixepoch() - 14 * 86400 END)`;
 
 /** These messages say all there is to say, so they carry no private link. */
@@ -124,7 +131,7 @@ export function inboxRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE n.kind WHEN 'visit_awaiting_deposit' THEN 0 WHEN 'visit_feedback' THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE n.kind WHEN 'visit_awaiting_deposit' THEN 0 WHEN 'visit_feedback' THEN 2 WHEN 'package_ending' THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned','package_ending') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
         args: [params.branchId, query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);

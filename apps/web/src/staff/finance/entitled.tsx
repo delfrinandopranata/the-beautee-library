@@ -1,5 +1,6 @@
 import { CirclePause } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { List, Row, Section } from '../stock/parts.tsx';
@@ -16,6 +17,8 @@ export interface Entitlements {
     expiresAt: number;
     state: 'active' | 'frozen' | 'refunded';
     version: number;
+    /** What it can be used for, and the outlets where that can be booked online. */
+    services: { id: string; nameId: string; nameEn: string; outlets: string[] }[];
   }[];
   memberships: {
     id: string;
@@ -44,8 +47,8 @@ export type Entitled =
   | { type: 'membership'; item: Entitlements['memberships'][number] }
   | { type: 'credit'; item: Entitlements['credits'][number] };
 
-/** What a client has left. The desk adds its actions, the client sees the same facts without them. */
-export function EntitlementLists({ data: d, zone, actions }: { data: Entitlements; zone: string; actions?(e: Entitled): ReactNode }) {
+/** What a client has left. The desk adds its actions, the client sees the same facts and can book. */
+export function EntitlementLists({ data: d, zone, actions, book }: { data: Entitlements; zone: string; actions?(e: Entitled): ReactNode; book?: boolean }) {
   const { t, pick, money, date, number } = useI18n();
   const now = Date.now() / 1000;
   const day = (at: number) => `${date(at, zone, 'short')} ${new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric' }).format(at * 1000)}`;
@@ -62,6 +65,7 @@ export function EntitlementLists({ data: d, zone, actions }: { data: Entitlement
             {d.packages.map((p) => {
               const left = p.visits - p.used - p.reserved;
               const over = p.expiresAt <= now;
+              const bookable = book && p.state === 'active' && !over && left > 0 ? p.services.filter((s) => s.outlets.length > 0) : [];
               const status: MessageKey | null = p.state === 'refunded' ? 'fin.refunded' : over ? 'fin.expired' : null;
               return (
                 <Row
@@ -72,6 +76,19 @@ export function EntitlementLists({ data: d, zone, actions }: { data: Entitlement
                       <span className="block">{t('fin.package_left', { left, visits: p.visits })}</span>
                       {p.reserved > 0 && <span className="block">{t('fin.package_reserved', { n: p.reserved })}</span>}
                       {!status && <span className="block">{t('fin.valid_until', { date: day(p.expiresAt) })}</span>}
+                      {p.services.length > bookable.length && (
+                        <span className="block">{t('fin.package_for', { services: p.services.map((s) => pick({ id: s.nameId, en: s.nameEn })).join(', ') })}</span>
+                      )}
+                      {bookable.map((s) => (
+                        <Link
+                          key={s.id}
+                          // With more than one outlet, the booking page asks which.
+                          to={`/book?${new URLSearchParams({ ...(s.outlets.length === 1 && s.outlets[0] ? { branch: s.outlets[0] } : {}), service: s.id })}`}
+                          className="flex min-h-11 w-fit items-center text-foreground underline underline-offset-4"
+                        >
+                          {t('fin.package_book', { service: pick({ id: s.nameId, en: s.nameEn }) })}
+                        </Link>
+                      ))}
                     </>
                   }
                   end={

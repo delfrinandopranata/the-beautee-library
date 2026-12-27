@@ -98,6 +98,11 @@ export const account = define({
     'account.released': 'Jadwal dilepas.',
     'account.deposit_late':
       'Anda memberi tahu salon bahwa deposit sudah ditransfer, tetapi jadwal ini sudah tidak ditahan. Hubungi salon agar uangnya dicek, lalu dipakai untuk kunjungan lain atau dikembalikan.',
+    'account.pack_pays': 'Dibayar dengan paket {name}',
+    'account.pack_rest': 'Masih dibayar di salon',
+    'account.pack_lost': 'Satu kunjungan dari paket Anda terpakai.',
+    'account.pack_kept': 'Kunjungan kembali ke paket Anda.',
+    'account.pack_see': 'Lihat paket',
     'account.deposit_received': 'Deposit diterima: {amount}',
     'account.deposit_back': 'Deposit Anda',
     'account.deposit_back.returning': '{amount} akan dikembalikan. Salon sedang mengurusnya.',
@@ -352,6 +357,11 @@ export const account = define({
     'account.released': 'The time was given back.',
     'account.deposit_late':
       'You told the salon the deposit was sent, but this time is no longer held. Contact the salon so they can find the money and use it for another visit or give it back.',
+    'account.pack_pays': 'Paid with your package {name}',
+    'account.pack_rest': 'Still to pay at the salon',
+    'account.pack_lost': 'The visit from your package counts as used.',
+    'account.pack_kept': 'The visit goes back to your package.',
+    'account.pack_see': 'See your package',
     'account.deposit_received': 'Deposit received: {amount}',
     'account.deposit_back': 'Your deposit',
     'account.deposit_back.returning': '{amount} will be given back. The salon is arranging it.',

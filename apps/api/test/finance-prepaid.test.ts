@@ -125,6 +125,50 @@ describe('TBL-029 packages', () => {
   });
 });
 
+describe('TBL-029 packages as their client sees them', () => {
+  const seen = async (v: Awaited<ReturnType<typeof visit>>) => ok(await v.client.get(`/v1/visits/${v.id}`));
+
+  it('shows a covered service as paid at once, and sets a visit aside for each covered service', async () => {
+    await drain();
+    const id = await buy(3);
+    const v = await booked(w, at(slotDay++, '10:00'), [pick(w.service.cut, w.staff.rani), pick(w.service.colour, w.staff.rani), pick(w.service.cut, w.staff.rani)], { clientId });
+    const packs = async () => (await seen(v)).items.map((i: { pack: { nameEn: string; reserved: boolean } | null }) => i.pack && [i.pack.nameEn, i.pack.reserved]);
+    expect(await packs()).toEqual([['Haircut course', false], null, ['Haircut course', false]]);
+    await drain();
+    expect(await sql("SELECT COUNT(*) AS n FROM package_uses WHERE package_id = ? AND state = 'reserved'", id)).toEqual([{ n: 2 }]);
+    expect(await packs()).toEqual([['Haircut course', true], null, ['Haircut course', true]]);
+    // The last visit covers one service of the next booking, and the other is paid as usual.
+    const next = await booked(w, at(slotDay++, '10:00'), [pick(w.service.cut, w.staff.rani), pick(w.service.cut, w.staff.rani)], { clientId });
+    await drain();
+    expect((await seen(next)).items.filter((i: { pack: unknown }) => i.pack)).toHaveLength(1);
+    const [version] = await sql('SELECT version FROM visits WHERE id = ?', next.id);
+    ok(await next.client.post(`/v1/bookings/${next.id}/cancel`, { version: version.version, acceptFee: 0 }));
+    expect((await seen(next)).items.every((i: { pack: unknown }) => i.pack === null)).toBe(true);
+    const mine = ok(await w.desk.get(url(w, `prepaid/${clientId}`))).packages.find((p: { id: string }) => p.id === id);
+    expect(mine).toMatchObject({ reserved: 2, services: [{ id: w.service.cut, outlets: [expect.any(String)] }] });
+  });
+
+  it('tells the client once, two weeks before the visits left are lost', async () => {
+    const id = await buy(2);
+    const told = () =>
+      sql("SELECT id, audience, handled_at, json_extract(params, '$.left') AS n FROM notifications WHERE kind = 'package_ending' AND json_extract(params, '$.packageId') = ?", id);
+    const waiting = async () => ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { kind: string; params: { packageId?: string } }) => n.params.packageId === id);
+    await sql("UPDATE clients SET contact = 'whatsapp', phone = '081234567890' WHERE id = ?", clientId);
+    await runJobs();
+    expect(await told()).toEqual([]);
+    await sql('UPDATE packages SET created_at = created_at - 80 * 86400, expires_at = expires_at - 80 * 86400 WHERE id = ?', id);
+    await runJobs();
+    await runJobs();
+    expect(await told()).toMatchObject([{ audience: 'desk', n: 2 }]);
+    const [message] = await waiting();
+    expect(message.service).toEqual({ id: 'Paket potong', en: 'Haircut course' });
+    expect(ok(await w.desk.post(url(w, `handoffs/${message.id}/compose`))).link).toBeNull();
+    // Once a visit is booked, the message would name the wrong number.
+    expect((await reserve((await visit()).id, id)).status).toBe(201);
+    expect(await waiting()).toEqual([]);
+  });
+});
+
 describe('TBL-070 stored value', () => {
   const spend = async (code: string, amount: number) => {
     const d = await draft(w, { lines: [product(serum, 2)] });

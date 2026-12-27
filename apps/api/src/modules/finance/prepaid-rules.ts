@@ -1,5 +1,7 @@
 import type { Ctx } from '../../core/context.ts';
+import { sql } from '../../core/db.ts';
 import { notFound } from '../../core/errors.ts';
+import type { VisitRow } from '../visits.ts';
 
 /** Billed visits of a package. A void or open invoice does not count. */
 const BILLED =
@@ -37,4 +39,44 @@ export function membershipEarned(
   const total = Math.max(1, m.ends_at - m.starts_at - (terms.pausedSeconds ?? 0), (terms.periodDays ?? 1) * 86_400);
   const left = Math.max(0, m.ends_at - now);
   return left >= total ? 0 : Number((BigInt(m.price) * BigInt(total - left)) / BigInt(total));
+}
+
+/** Active packages of the client that cover a service in this outlet on the day of the visit, the first to expire on top. */
+export function usablePackages(ctx: Ctx, v: Pick<VisitRow, 'client_id' | 'branch_id' | 'starts'>, serviceId: string) {
+  return ctx.db.all<{ id: string; nameId: string; nameEn: string; left: number }>({
+    sql: `SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
+    FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ? AND p.state = 'active' AND p.expires_at > ? AND NOT ${refundWaits('p.invoice_line_id')}
+      AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.serviceIds') WHERE value = ?) AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.branchIds') WHERE value = ?)
+      AND (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') < p.visits ORDER BY p.expires_at, p.id LIMIT 5`,
+    args: [v.client_id, Math.max(v.starts, ctx.now), serviceId, v.branch_id],
+  });
+}
+
+type Fit = { itemId: string; packageId: string; nameId: string; nameEn: string };
+/** Which packages would cover the services of a visit. A package is never counted for more visits than it has left. */
+export async function fittingPackages(ctx: Ctx, v: VisitRow, items: readonly { id: string; service_id: string }[]): Promise<Fit[]> {
+  const taken = new Map<string, number>();
+  const found: Fit[] = [];
+  const options = await Promise.all(items.map((i) => usablePackages(ctx, v, i.service_id)));
+  items.forEach((i, n) => {
+    const p = options[n]?.find((x) => x.left > (taken.get(x.id) ?? 0));
+    if (!p) return;
+    taken.set(p.id, (taken.get(p.id) ?? 0) + 1);
+    found.push({ itemId: i.id, packageId: p.id, nameId: p.nameId, nameEn: p.nameEn });
+  });
+  return found;
+}
+
+/**
+ * The packages that pay for services of a visit, as its client sees it. Right after booking the visits are not set aside
+ * yet, so for these minutes it shows what is about to be.
+ */
+export async function visitPackages(ctx: Ctx, v: VisitRow, items: readonly { id: string; service_id: string }[]): Promise<(Omit<Fit, 'packageId'> & { reserved: boolean })[]> {
+  if (!v.client_id || ['held', 'expired', 'cancelled', 'no_show'].includes(v.state)) return [];
+  const [uses, coming] = (await ctx.db.many([
+    sql`SELECT u.item_id AS itemId, u.state, l.name_id AS nameId, l.name_en AS nameEn FROM package_uses u JOIN packages p ON p.id = u.package_id JOIN package_plans l ON l.id = p.plan_id WHERE u.visit_id = ${v.id}`,
+    sql`SELECT 1 FROM outbox WHERE dedupe = ${`visit.confirmed:${v.id}:${v.version}`} AND state = 'pending'`,
+  ])) as [{ itemId: string; state: string; nameId: string; nameEn: string }[], unknown[]];
+  if (v.state === 'confirmed' && !uses.length && coming.length) return (await fittingPackages(ctx, v, items)).map(({ packageId: _, ...f }) => ({ ...f, reserved: false }));
+  return uses.filter((u) => u.state !== 'released').map(({ state: _, ...u }) => ({ ...u, reserved: true }));
 }

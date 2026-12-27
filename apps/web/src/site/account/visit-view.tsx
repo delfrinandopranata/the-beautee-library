@@ -40,6 +40,7 @@ export interface ClientVisit {
     price: number;
     priceMax: number;
     priceType: string;
+    pack: { nameId: string; nameEn: string; reserved: boolean } | null;
   }[];
   total: number;
   totalMax: number;
@@ -102,6 +103,8 @@ export function VisitView({
   const over = ['cancelled', 'expired', 'no_show'].includes(v.state);
   const done = v.state === 'completed';
   const left = Math.max(0, v.deposit.required - v.deposit.verified);
+  const covered = v.items.filter((i) => i.pack);
+  const rest = (total: number, of: 'price' | 'priceMax') => Math.max(0, total - covered.reduce((a, i) => a + i[of], 0) - v.deposit.verified);
   const cutoff = v.starts - v.policy.rules.freeCancelMinutes * 60;
   const contact = v.branch.whatsapp || v.branch.phone;
   const details = [
@@ -185,6 +188,7 @@ export function VisitView({
                 <span>
                   <span className="block font-bold">{pick(i.title)}</span>
                   {i.staff && <span className="block text-muted-foreground">{t('account.with', { staff: i.staff })}</span>}
+                  {i.pack && <span className="block">{t('account.pack_pays', { name: pick({ id: i.pack.nameId, en: i.pack.nameEn }) })}</span>}
                 </span>
                 <span className="tabular shrink-0">{priceRange(i.price, i.priceMax)}</span>
               </li>
@@ -195,6 +199,12 @@ export function VisitView({
             <span className="tabular">{priceRange(v.total, v.totalMax)}</span>
           </p>
           {v.deposit.verified > 0 && <p className="text-muted-foreground">{t('account.deposit_received', { amount: money(v.deposit.verified) })}</p>}
+          {covered.length > 0 && !over && !done && (
+            <p className="flex justify-between gap-4 font-bold">
+              <span>{t('account.pack_rest')}</span>
+              <span className="tabular shrink-0">{priceRange(rest(v.total, 'price'), rest(v.totalMax, 'priceMax'))}</span>
+            </p>
+          )}
           {v.priceState === 'estimate' && !over && <p className="text-muted-foreground">{t('account.estimate_hint')}</p>}
         </section>
 

@@ -45,7 +45,7 @@ export default function MyPrepaid() {
                 <Empty title={t('fin.my_none')}>{t('fin.my_none_hint')}</Empty>
               ) : (
                 <>
-                  <EntitlementLists data={d} zone={homeZone()} />
+                  <EntitlementLists data={d} zone={homeZone()} book />
                   <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
                 </>
               )

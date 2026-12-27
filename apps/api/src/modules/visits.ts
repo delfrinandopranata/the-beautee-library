@@ -8,6 +8,7 @@ import { getBranch } from './branches.ts';
 import { versionsById } from './catalog.ts';
 import { SUGGESTED_POLICY } from './defaults.ts';
 import { claimWrites, history, type PricedItem, placeAt, priceItem, revisionGuard } from './engine.ts';
+import { visitPackages } from './finance/prepaid-rules.ts';
 
 export interface VisitRow {
   id: string;
@@ -177,6 +178,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
       : null,
     v.deposit_required > 0 && v.state !== 'confirmed' ? depositBack(ctx, v.id) : null,
   ]);
+  const packs = await visitPackages(ctx, v, items);
   const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
   const unpaid = neverPaid(v, deposit);
   const outcome = cancelOutcome({ policy: policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: deposit, reason: 'client', exempt: unpaid });
@@ -203,6 +205,8 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
       price: i.price,
       priceMax: i.price_max,
       priceType: i.price_type,
+      /** The package of the client that pays for this service. */
+      pack: packs.find((p) => p.itemId === i.id) ?? null,
     })),
     total: v.quote_total,
     totalMax: v.quote_max,

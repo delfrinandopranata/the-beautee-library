@@ -6,21 +6,28 @@ import { notice } from '../notices.ts';
 import { tellClient } from '../reminders.ts';
 import { getItems, type VisitRow } from '../visits.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
-import { reserveWrites, usablePackages } from './prepaid.ts';
-import { membershipEarned, refundWaits } from './prepaid-rules.ts';
+import { reserveWrites } from './prepaid.ts';
+import { fittingPackages, membershipEarned, refundWaits } from './prepaid-rules.ts';
 
 const visitOf = (ctx: Ctx, visitId: unknown) => ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${String(visitId)}`);
 
-/** A client with a fitting package gets one visit set aside when the booking is confirmed. The desk can release it. */
+/** A client with fitting packages gets a visit set aside for each service they cover when the booking is confirmed. The desk can release them. */
 async function reserveForVisit(ctx: Ctx, visitId: unknown): Promise<Delivery> {
   const v = await visitOf(ctx, visitId);
   if (!v?.client_id || v.state !== 'confirmed') return { suppress: 'not_applicable' };
   const [items, taken] = await Promise.all([getItems(ctx, v.id), ctx.db.all<{ item_id: string }>(sql`SELECT item_id FROM package_uses WHERE visit_id = ${v.id}`)]);
-  for (const i of items) {
-    if (taken.some((t) => t.item_id === i.id)) continue;
-    const [first] = await usablePackages(ctx, v, i.service_id);
-    // One service for each event keeps the balance check exact. The rest can be added at the desk.
-    if (first) return { write: [guard('invalid_transition', sql`(SELECT state FROM visits WHERE id = ${v.id}) = 'confirmed'`), ...reserveWrites(ctx, v.id, i.id, first.id)] };
+  const fits = await fittingPackages(
+    ctx,
+    v,
+    items.filter((i) => !taken.some((t) => t.item_id === i.id)),
+  );
+  if (fits.length) {
+    return {
+      write: [
+        guard('invalid_transition', sql`(SELECT state FROM visits WHERE id = ${v.id}) = 'confirmed'`),
+        ...fits.flatMap((f) => reserveWrites(ctx, v.id, f.itemId, f.packageId)),
+      ],
+    };
   }
   return { suppress: 'no_package' };
 }
@@ -105,6 +112,31 @@ async function tellReturned(ctx: Ctx, e: OutboxEvent, kind: 'refund_done' | 'dep
   };
 }
 
+const ENDING = 14 * 86_400;
+/** Two weeks before a package ends, a client who still has visits to book hears about it. Short packages are left out: they were just bought. */
+async function packagesEnding(ctx: Ctx): Promise<void> {
+  const rows = await ctx.db.all<{ id: string; expires_at: number; client_id: string; user_id: string | null; branch_id: string; left: number }>({
+    sql: `SELECT p.id, p.expires_at, p.client_id, c.user_id, i.branch_id, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
+      FROM packages p JOIN clients c ON c.id = p.client_id JOIN invoice_lines l ON l.id = p.invoice_line_id JOIN invoices i ON i.id = l.invoice_id
+      WHERE p.state = 'active' AND p.expires_at > ? AND p.expires_at <= ? AND p.expires_at - p.created_at > ? AND left > 0 AND NOT ${refundWaits('p.invoice_line_id')}
+        AND c.anonymized_at IS NULL AND c.merged_into IS NULL AND (c.user_id IS NOT NULL OR c.contact IN ('whatsapp','phone','email'))
+        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.event_id IN ('package_ending:' || p.id || ':' || p.expires_at || ':inbox', 'package_ending:' || p.id || ':' || p.expires_at || ':desk'))
+      ORDER BY p.expires_at LIMIT 10`,
+    args: [ctx.now + 86_400, ctx.now + ENDING, 2 * ENDING],
+  });
+  for (const p of rows) {
+    await ctx.db.write(
+      await tellClient(ctx, p.client_id, {
+        kind: 'package_ending',
+        key: `package_ending:${p.id}:${p.expires_at}`,
+        branchId: p.branch_id,
+        params: { packageId: p.id, left: p.left, expires: p.expires_at },
+        byHand: !p.user_id,
+      }),
+    );
+  }
+}
+
 export function financeEvents(): void {
   onEvent('visit.confirmed', (ctx, e) => reserveForVisit(ctx, e.payload.visitId));
   onEvent('visit.completed', async (ctx, e) => ({
@@ -128,4 +160,5 @@ export function financeEvents(): void {
   onEvent('refund.settled', (ctx, e) => tellReturned(ctx, e, 'refund_done'));
   onEvent('deposit.returned', (ctx, e) => tellReturned(ctx, e, 'deposit_returned'));
   every('membership_revenue', false, recogniseMemberships);
+  every('packages_ending', false, packagesEnding);
 }
