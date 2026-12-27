@@ -95,6 +95,10 @@ export const heldGuard = (visitId: string, held: number): Guard =>
 export const closeClaim = (ctx: Ctx, visitId: string): Statement =>
   sql`UPDATE deposit_events SET closed_at = ${ctx.now} WHERE visit_id = ${visitId} AND kind = 'pending' AND closed_at IS NULL`;
 
+/** Nobody says that money for this visit is on its way. */
+export const noClaim = (visitId: string): Guard =>
+  guard('deposit_claimed', sql`NOT EXISTS (SELECT 1 FROM deposit_events WHERE visit_id = ${visitId} AND kind = 'pending' AND closed_at IS NULL)`);
+
 /** The client says the transfer was sent. That asks finance to look. It is not money, confirms nothing and keeps the hold as long as it was. */
 export async function depositClaim(ctx: Ctx, v: VisitRow): Promise<{ amount: number; write: (Statement | Guard)[] }> {
   const amount = v.deposit_required - (await depositHeld(ctx, v.id));
@@ -103,7 +107,7 @@ export async function depositClaim(ctx: Ctx, v: VisitRow): Promise<{ amount: num
     amount,
     write: [
       guard('hold_ended', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'held' AND hold_expires > unixepoch())`),
-      guard('deposit_claimed', sql`NOT EXISTS (SELECT 1 FROM deposit_events WHERE visit_id = ${v.id} AND kind = 'pending' AND closed_at IS NULL)`),
+      noClaim(v.id),
       insert('deposit_events', { id: newId('dep'), visit_id: v.id, kind: 'pending', amount, actor: ctx.actor.id, at: ctx.now }),
     ],
   };
@@ -137,6 +141,9 @@ export async function clientVisit(ctx: Ctx, visitId: string): Promise<VisitRow> 
   throw new ApiError(404, 'link_invalid');
 }
 
+/** A time that waits for its deposit is not a visit yet. Giving it back costs nothing, also inside the late window. */
+export const neverPaid = (v: VisitRow, held: number) => v.state === 'held' && held === 0;
+
 /** What a client sees about their own visit. No staff notes, other guests or internal states. */
 export async function clientView(ctx: Ctx, v: VisitRow) {
   const [b, items, policy, deposit, claim, ways] = await Promise.all([
@@ -152,7 +159,8 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
       : null,
   ]);
   const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
-  const outcome = cancelOutcome({ policy: policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: deposit, reason: 'client' });
+  const unpaid = neverPaid(v, deposit);
+  const outcome = cancelOutcome({ policy: policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: deposit, reason: 'client', exempt: unpaid });
   return {
     id: v.id,
     code: v.code,
@@ -168,6 +176,8 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
       title: { id: i.title_id, en: i.title_en },
       staff: i.staff_name,
       staffId: i.staff_id,
+      /** The client asked for this person. Otherwise it is whoever was free. */
+      chosen: i.preferred_staff_id !== null,
       optionIds: json<string[]>(i.options, []),
       starts: i.starts,
       ends: i.ends,
@@ -181,7 +191,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null, ways: (state === 'held' && deposit < v.deposit_required && ways) || null },
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
     canChange: state === 'confirmed' && !outcome.late,
-    canCancel: state === 'confirmed' && v.starts > ctx.now,
+    canCancel: (state === 'confirmed' || (state === 'held' && unpaid && !claim)) && v.starts > ctx.now,
     cancellation: { late: outcome.late, fee: outcome.fee, refundable: outcome.refundable, withheld: outcome.withheld },
   };
 }

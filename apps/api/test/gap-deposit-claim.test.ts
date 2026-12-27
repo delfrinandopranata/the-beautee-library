@@ -8,7 +8,7 @@ import { at, bookDesk, bookOnline, type Client, guest, member, now, pick, sql, t
 let w: World;
 beforeAll(async () => {
   openDay();
-  w = await world({ depositBps: 5000, depositThreshold: 100_000 });
+  w = await world({ depositBps: 5000, depositThreshold: 100_000, freeCancelMinutes: 40_000 });
   ok(await w.owner.put(url(w, 'features'), { feature: 'deposits', enabled: true }));
   await openDrawer(w);
 });
@@ -89,6 +89,37 @@ describe('TBL-062 reminding a guest who still has to pay', () => {
     expect(await messages(id)).toEqual([]);
     const { items } = ok(await c.get('/v1/me/notices'));
     expect(items[0]).toMatchObject({ kind: 'visit_awaiting_deposit', visitId: id });
+  });
+});
+
+describe('TBL-062 giving back a time that waits for its deposit', () => {
+  const release = async (v: { id: string; client: Client }) => {
+    const seen = ok(await v.client.get(`/v1/visits/${v.id}`));
+    return { seen, answer: await v.client.post(`/v1/bookings/${v.id}/cancel`, { version: seen.version, acceptFee: 0 }) };
+  };
+  it('costs nothing, also inside the late window, and frees the time at once', async () => {
+    const client = await guest();
+    const soon = at(1, '10:00');
+    const book = (c: Client) => bookOnline(w, c, soon, [pick(w.service.colour, w.staff.rani)]);
+    const id = ok(await book(client)).visitId as string;
+    const { seen, answer } = await release({ id, client });
+    expect(seen).toMatchObject({ state: 'held', canCancel: true, canChange: false, cancellation: { fee: 0 } });
+    expect(ok(answer)).toMatchObject({ state: 'cancelled', fee: 0 });
+    expect((await book(await guest())).status).toBe(201);
+    // It never was a visit, so the practitioner hears nothing.
+    await drain();
+    expect(await sql("SELECT kind FROM notifications WHERE visit_id = ? AND audience = 'staff'", id)).toEqual([]);
+  });
+
+  it('is not possible while money may be on its way', async () => {
+    const v = await held();
+    ok(await say(v.client, v.id));
+    const { seen, answer } = await release(v);
+    expect(seen.canCancel).toBe(false);
+    expect(answer.body.code).toBe('deposit_claimed');
+    const paid = await held();
+    ok(await verify(paid.id, 'BCA-P1', 50_000));
+    expect(ok(await paid.client.get(`/v1/visits/${paid.id}`)).canCancel).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toLocal } from '@tbl/domain';
 import { useEffect, useState } from 'react';
 import { DayPicker } from '@/components/day-picker';
-import { Button, Failed, Loading, Note, Sheet } from '@/components/ui';
+import { Button, Choices, Failed, Loading, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -28,21 +28,25 @@ export function MoveVisit({
   const today = toLocal(Math.floor(Date.now() / 1000), z).date;
   const [date, setDate] = useState('');
   const [start, setStart] = useState<number | null>(null);
+  const [who, setWho] = useState<'same' | 'anyone'>('same');
+  const chosen = [...new Set(v.items.flatMap((i) => (i.chosen && i.staff ? [i.staff] : [])))];
+  const anyone = who === 'anyone';
   // biome-ignore lint/correctness/useExhaustiveDependencies: begin at the visit's own day each time it opens
   useEffect(() => {
     if (!open) return;
     setDate(toLocal(v.starts, z).date);
     setStart(null);
+    setWho('same');
   }, [open]);
   const times = useQuery({
-    queryKey: ['client-visit', v.id, v.version, 'times', date],
-    queryFn: () => get<{ slots: { start: number; end: number }[]; next: string[] }>(`/v1/visits/${v.id}/alternatives?date=${date}`),
+    queryKey: ['client-visit', v.id, v.version, 'times', date, who],
+    queryFn: () => get<{ slots: { start: number; end: number }[]; next: string[] }>(`/v1/visits/${v.id}/alternatives?date=${date}${anyone ? '&anyone=1' : ''}`),
     enabled: open && Boolean(date),
     staleTime: 10_000,
   });
   const save = useAction<{ token: string }>({ success: null, quiet: true, onDone: (r) => onMoved(r.token) });
   const submit = () =>
-    save.runAsync({ path: `/v1/bookings/${v.id}/move`, body: { start, version: v.version } }).catch((e) => {
+    save.runAsync({ path: `/v1/bookings/${v.id}/move`, body: { start, version: v.version, anyone } }).catch((e) => {
       if (!(e instanceof ApiFailure)) return;
       if (['stale_version', 'change_window_closed', 'link_invalid'].includes(e.code)) onChanged();
       else void times.refetch();
@@ -73,6 +77,21 @@ export function MoveVisit({
             setStart(null);
           }}
         />
+        {chosen.length > 0 && (
+          <Choices<'same' | 'anyone'>
+            layout="chips"
+            label={t('account.move_who')}
+            value={who}
+            onValue={(w) => {
+              setWho(w);
+              setStart(null);
+            }}
+            options={[
+              { value: 'same', label: chosen.join(', ') },
+              { value: 'anyone', label: t('account.anyone') },
+            ]}
+          />
+        )}
         {times.isPending ? (
           <Loading rows={1} />
         ) : times.error ? (
@@ -90,7 +109,7 @@ export function MoveVisit({
                 ))}
               </div>
             ) : (
-              t('account.day_full_hint')
+              t(chosen.length > 0 && !anyone ? 'account.day_full_anyone' : 'account.day_full_hint')
             )}
           </Note>
         )}
@@ -105,8 +124,10 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
   const { t, money, date, time } = useI18n();
   const z = v.branch.timeZone;
   const { fee, refundable, withheld } = v.cancellation;
+  // A time that still waits for its deposit is given back. Nothing was agreed yet that could be cancelled.
+  const waiting = v.state === 'held';
   const save = useAction({
-    success: 'account.cancelled',
+    success: waiting ? 'account.released' : 'account.cancelled',
     quiet: true,
     onDone: () => {
       onClose();
@@ -122,19 +143,19 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
         onClose();
       }}
       side="center"
-      title={t('account.cancel_title')}
+      title={t(waiting ? 'account.release_title' : 'account.cancel_title')}
       description={`${date(v.starts, z)}, ${time(v.starts, z)}`}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
-            {t('account.keep')}
+            {t(waiting ? 'account.release_keep' : 'account.keep')}
           </Button>
           <Button
             variant="destructive"
             busy={save.busy}
             onClick={() => save.runAsync({ path: `/v1/bookings/${v.id}/cancel`, body: { version: v.version, acceptFee: fee } }).catch(onChanged)}
           >
-            {t('account.cancel_save')}
+            {t(waiting ? 'account.release' : 'account.cancel_save')}
           </Button>
         </>
       }
@@ -146,6 +167,7 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
           {refundable > 0 && <li>{t('account.refund', { amount: money(refundable) })}</li>}
           {withheld > 0 && <li>{t('account.withheld', { amount: money(withheld) })}</li>}
         </ul>
+        {waiting && <p>{t('account.release_hint')}</p>}
         {v.canChange && (
           <Note
             action={
