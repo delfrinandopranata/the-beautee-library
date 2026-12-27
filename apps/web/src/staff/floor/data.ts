@@ -179,6 +179,8 @@ export function useToday(): string {
 export const later = (a: string, b: string): string => [a, b].sort()[1] ?? a;
 
 /** Where the same services are booked for the same client once more. */
+/** The page for a new visit, with a free time of one person from the calendar filled in. */
+export const bookAt = (date: string, minute: number, staffId: string) => `/team/calendar/new?${new URLSearchParams({ date, at: String(minute), staff: staffId })}`;
 export const bookNext = (visitId: string) => `/team/calendar/new?again=${visitId}`;
 
 export const calendarKey = (branchId: string) => ['calendar', branchId] as const;

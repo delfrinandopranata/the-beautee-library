@@ -49,7 +49,7 @@ export function DateAndTime({
               {t('desk.not_free', { time: time(start, b.timeZone) })}
             </Note>
           )}
-          <TimeChoices label={t('desk.free_times')} starts={slots.map((s) => s.start)} zone={b.timeZone} value={start} onValue={onStart} />
+          <TimeChoices label={t('desk.free_times')} starts={slots.map((s) => s.start)} zone={b.timeZone} near={start ?? undefined} value={start} onValue={onStart} />
         </>
       ) : (
         <Note live title={t('desk.day_full')}>
