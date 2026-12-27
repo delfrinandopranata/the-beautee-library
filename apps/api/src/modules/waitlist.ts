@@ -13,7 +13,7 @@ import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from 
 import { publishedServices } from './catalog.ts';
 import { confirmWrites, holdWrites, loadSnapshot, occupy, type PricedItem, placeAt, placeIn, priceItem, priceSelections, type Selection, selections, startsOn } from './engine.ts';
 import { tellClient } from './reminders.ts';
-import { newLink, type VisitRow, visitEvent } from './visits.ts';
+import { getItems, newLink, type VisitRow, visitEvent } from './visits.ts';
 
 const OFFER_SECONDS = 3600;
 /** Longest list one freed time is checked against in a run. */
@@ -137,6 +137,44 @@ async function offerNext(ctx: Ctx, event: OutboxEvent, branchId: string, from: n
   return { suppress: 'no_match' };
 }
 
+const sameServices = (a: readonly string[], b: readonly string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
+/**
+ * Someone who booked what they were waiting for, at a time they had asked for, leaves the list. Otherwise they would
+ * be offered the same thing again, and hold up the next person. A visit outside their wishes changes nothing.
+ * This comes before the handlers that offer freed time.
+ */
+for (const topic of ['visit.confirmed', 'visit.moved']) {
+  onEvent(topic, async (ctx, event) => {
+    const v = await ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${event.payload.visitId ?? null}`);
+    if (v?.state !== 'confirmed') return { suppress: 'not_confirmed' };
+    const entries = await ctx.db.all<EntryRow>(sql`SELECT * FROM waitlist WHERE client_id = ${v.client_id} AND branch_id = ${v.branch_id} AND state IN ('waiting','offered')`);
+    if (!entries.length) return { suppress: 'nobody_waiting' };
+    const [b, items] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id)]);
+    const got = entries.filter(
+      (e) =>
+        // Whoever joins after booking wants another visit.
+        (topic === 'visit.moved' || e.created_at <= (v.confirmed_at ?? 0)) &&
+        wants(e, v.starts, b.time_zone) &&
+        sameServices(
+          json<Selection[]>(e.selections, []).map((s) => s.serviceId),
+          items.map((i) => i.service_id),
+        ),
+    );
+    if (!got.length) return { suppress: 'still_waiting' };
+    const ids = JSON.stringify(got.map((e) => e.id));
+    return {
+      write: [
+        sql`INSERT INTO outbox (id, topic, branch_id, payload, dedupe, due_at, request_id)
+          SELECT 'evt_' || lower(hex(randomblob(16))), 'waitlist.next', branch_id, json_object('from', starts, 'until', COALESCE(slot_until, starts + 60)), 'waitlist.next:' || id, ${ctx.now}, ${ctx.requestId}
+          FROM waitlist_offers WHERE waitlist_id IN (SELECT value FROM json_each(${ids})) AND state = 'open' ON CONFLICT (dedupe) DO NOTHING`,
+        sql`UPDATE waitlist_offers SET state = 'declined', decided_at = ${ctx.now} WHERE waitlist_id IN (SELECT value FROM json_each(${ids})) AND state = 'open'`,
+        sql`UPDATE waitlist SET state = 'closed', version = version + 1 WHERE id IN (SELECT value FROM json_each(${ids})) AND state IN ('waiting','offered')`,
+      ],
+    };
+  });
+}
+
 for (const topic of ['visit.cancelled', 'visit.no_show', 'visit.moved']) {
   onEvent(topic, async (ctx, event) => {
     const v = await ctx.db.one<VisitRow>(sql`SELECT * FROM visits WHERE id = ${event.payload.visitId ?? null}`);
@@ -211,9 +249,9 @@ async function sameWish(ctx: Ctx, b: BranchRow, clientId: string, w: Wish): Prom
   const rows = await ctx.db.all<EntryRow>(
     sql`SELECT * FROM waitlist WHERE client_id = ${clientId} AND branch_id = ${b.id} AND state IN ('waiting','offered') AND date_from <= ${w.dateTo} AND date_to >= ${w.dateFrom} ORDER BY created_at, id`,
   );
-  const services = (list: readonly Selection[]) => JSON.stringify(list.map((s) => s.serviceId).sort());
+  const services = (list: readonly Selection[]) => list.map((s) => s.serviceId);
   return {
-    entry: rows.find((r) => services(json<Selection[]>(r.selections, [])) === services(w.selections)) ?? null,
+    entry: rows.find((r) => sameServices(services(json<Selection[]>(r.selections, [])), services(w.selections))) ?? null,
     guard: guard(
       'stale_version',
       sql`(SELECT COUNT(*) FROM waitlist WHERE client_id = ${clientId} AND branch_id = ${b.id} AND state IN ('waiting','offered') AND date_from <= ${w.dateTo} AND date_to >= ${w.dateFrom}) = ${rows.length}`,
@@ -407,6 +445,8 @@ export function waitlistRoutes(app: App): void {
     return {
       id: o.id,
       state: o.state === 'open' && o.expires_at <= ctx.now ? 'expired' : o.state,
+      /** Still in line for other times. */
+      waiting: ['waiting', 'offered'].includes(e.state) && e.date_to >= toLocal(ctx.now, d.b.time_zone).date,
       starts: o.starts,
       ends: o.starts + d.quote.minutes * 60,
       expiresAt: o.expires_at,
@@ -525,6 +565,15 @@ export function waitlistRoutes(app: App): void {
     access: 'guest',
     params: () => z.object({ id }),
     handler: async (ctx, { params }) => decline(ctx, (await findOffer(ctx, params.id)).o),
+  });
+
+  write(app, {
+    path: '/v1/offers/:id/leave',
+    tag: 'waitlist',
+    summary: 'Leave the waiting list from an offer. For someone without an account, the offer is the only way in',
+    access: 'guest',
+    params: () => z.object({ id }),
+    handler: async (ctx, { params }) => close(ctx, (await findOffer(ctx, params.id)).e),
   });
 
   // ---- Reception ----

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { account, drain } from './desk-helpers.ts';
-import { at, bookDesk, contact, day, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
+import { ok, runJobs } from './finance-helpers.ts';
+import { at, bookDesk, bookOnline, contact, day, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -110,6 +111,74 @@ describe('waitlist offers (TBL-038)', () => {
     expect((await c.get(`/v1/visits/${a.body.visitId}`)).status).toBe(404);
     const stranger = await guest();
     expect((await stranger.post(`/v1/offers/${o.id}/decline`)).status).toBe(404);
+  });
+
+  it('someone who books what they waited for leaves the list, and their open offer goes to the next', async () => {
+    const [me, other] = [await account('Sendiri'), await account('Sesudah')];
+    const join = (c: typeof me, n: number, extra: object = {}) => c.post('/v1/waitlist', { branchId: w.branch, ...wish(n), ...extra });
+    const mine = async () => (await me.get('/v1/me/waitlist')).body.items.map((e: any) => e.dateFrom);
+    ok(await join(me, 14));
+    ok(await join(other, 14));
+    // Another day, and the same day at hours that the visit is not in, are still open wishes.
+    ok(await join(me, 15));
+    const v = await freed(14);
+    await v.cancel();
+    await drain();
+    expect((await offers(14)).map((o) => o.state)).toEqual(['open']);
+    ok(await bookOnline(w, me, at(14, '14:00'), [pick(w.service.cut, w.staff.rani)]));
+    await drain();
+    await drain();
+    expect(await mine()).toEqual([day(15)]);
+    const [first, second, ...more] = await offers(14);
+    expect([first.state, second.state, more.length]).toEqual(['declined', 'open', 0]);
+    expect((await other.get('/v1/me/waitlist')).body.items[0].offer.starts).toBe(at(14, '10:00'));
+    ok(await join(me, 16, { minuteFrom: 9 * 60, minuteTo: 12 * 60 }));
+    ok(await bookOnline(w, me, at(16, '15:00'), [pick(w.service.cut, w.staff.rani)]));
+    await drain();
+    expect(await mine()).toEqual([day(15), day(16)]);
+  });
+
+  it('a time that was only held is offered to someone who joined meanwhile', async () => {
+    const hold = async (n: number) => {
+      const c = await guest();
+      const selections = [pick(w.service.cut, w.staff.rani)];
+      const { quote } = (await c.ask('/v1/availability', { branchId: w.branch, selections, date: day(n) })).body;
+      const held = ok(await c.post('/v1/holds', { branchId: w.branch, quoteId: quote.id, offerId: `at_${at(n, '10:00')}` }));
+      return { c, id: held.holdId as string };
+    };
+    // Nobody joined because of this one.
+    await add(27, 'Sebelum');
+    await sql('UPDATE waitlist SET created_at = created_at - 60 WHERE date_from = ?', day(27));
+    const early = await hold(27);
+    ok(await early.c.post(`/v1/holds/${early.id}/release`));
+    const later = await hold(18);
+    await add(18, 'Selagi Ditahan');
+    ok(await later.c.post(`/v1/holds/${later.id}/release`));
+    const lapsed = await hold(19);
+    await add(19, 'Selagi Ditahan');
+    await sql('DROP TRIGGER IF EXISTS hold_locked');
+    await sql('UPDATE visits SET hold_expires = ? WHERE id = ?', now() - 120, lapsed.id);
+    await runJobs();
+    await drain();
+    expect(await offers(27)).toEqual([]);
+    expect((await offers(18)).map((o) => [o.name, o.state])).toEqual([['Selagi Ditahan', 'open']]);
+    expect((await offers(19)).map((o) => [o.name, o.state])).toEqual([['Selagi Ditahan', 'open']]);
+  });
+
+  it('a guest leaves the list through the link of an offer', async () => {
+    await add(22, 'Tidak Lagi');
+    const v = await freed(22);
+    await v.cancel();
+    await drain();
+    const handoff = (await w.desk.get(`/v1/branches/${w.branch}/handoffs`)).body.items.find((h: any) => h.kind === 'waitlist_offer' && h.starts === at(22, '10:00'));
+    const c = await guest();
+    c.visitToken = ok(await w.desk.post(`/v1/branches/${w.branch}/handoffs/${handoff.id}/compose`)).link.split('#')[1];
+    const o = ok(await c.get('/v1/offer-link'));
+    expect(o.waiting).toBe(true);
+    expect((await (await guest()).post(`/v1/offers/${o.id}/leave`)).status).toBe(404);
+    ok(await c.post(`/v1/offers/${o.id}/leave`));
+    expect(ok(await c.get('/v1/offer-link'))).toMatchObject({ state: 'declined', waiting: false });
+    expect((await w.desk.get(path())).body.items.some((e: any) => e.client === 'Tidak Lagi')).toBe(false);
   });
 
   it('a manual offer respects the order unless a reason is given', async () => {

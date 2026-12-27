@@ -30,6 +30,7 @@ import {
   closeVisit,
   depositClaim,
   depositHeld,
+  freedHolds,
   getItems,
   getVisit,
   lostFee,
@@ -253,6 +254,7 @@ export function bookingRoutes(app: App): void {
       body: { ok: true },
       write: [
         sql`UPDATE visits SET state = 'cancelled', closed_at = ${ctx.now}, close_reason = 'released', version = version + 1 WHERE id = ${params.id} AND holder = ${ctx.actor.id} AND state = 'held'`,
+        freedHolds(ctx, [params.id]),
       ],
       audit: { action: 'hold.release', target: params.id },
     }),
