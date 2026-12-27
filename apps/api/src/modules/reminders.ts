@@ -99,13 +99,16 @@ onEvent('visit.confirmed', async (ctx, event) => {
 onEvent('visit.awaiting_deposit', async (ctx, event) => {
   const v = await theVisit(ctx, event);
   if (v?.state !== 'held' || v.hold_expires <= ctx.now) return { suppress: 'hold_over' };
+  // A guest has no inbox. Without the desk's message, closing the page would lose the way to pay.
+  const c = await ctx.db.one<{ user_id: string | null }>(sql`SELECT user_id FROM clients WHERE id = ${v.client_id}`);
   return {
     write: await tellClient(ctx, v.client_id, {
       kind: 'visit_awaiting_deposit',
       key: event.id,
       branchId: v.branch_id,
       visitId: v.id,
-      params: { starts: v.starts, amount: v.deposit_required },
+      params: { starts: v.starts, amount: v.deposit_required, expires: v.hold_expires },
+      byHand: !c?.user_id,
     }),
   };
 });

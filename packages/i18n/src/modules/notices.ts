@@ -47,6 +47,8 @@ export const notices = define({
     'notice.team_visit_arrived': '{client} sudah datang untuk {service}.',
     'message.visit_confirmed':
       'Halo {client}, kunjungan Anda di The Beautee Library {branch} sudah kami catat: {service}, {when}. Kode pemesanan {code}. Lihat atau ganti jadwal lewat tautan pribadi ini:',
+    'message.visit_awaiting_deposit':
+      'Halo {client}, jadwal Anda di The Beautee Library {branch} kami simpan: {service}, {when}. Kode pemesanan {code}. Kunjungan dikonfirmasi setelah deposit {amount} kami terima. Bayar sebelum {expires}. Cara membayar ada di tautan pribadi ini:',
     'message.visit_moved':
       'Halo {client}, kunjungan Anda di The Beautee Library {branch} dipindahkan ke {when} untuk {service}. Kode pemesanan {code}. Lihat atau ganti jadwal lewat tautan pribadi ini:',
     'message.visit_cancelled':
@@ -58,6 +60,7 @@ export const notices = define({
     'message.visit_feedback':
       'Halo {client}, terima kasih sudah datang ke The Beautee Library {branch} untuk {service} pada {when}. Bagaimana kunjungan Anda? Ceritakan lewat tautan pribadi ini. Anda memilih sendiri apakah hanya salon yang membacanya:',
     'handoff.visit_confirmed': 'Konfirmasi {service}, {when}',
+    'handoff.visit_awaiting_deposit': 'Deposit {amount} untuk {service}, dibayar sebelum {expires}',
     'handoff.visit_moved': 'Jadwal baru untuk {service}, {when}',
     'handoff.visit_cancelled': 'Pembatalan {service}, {when}',
     'handoff.reminder_day': 'Pengingat {service}, {when}',
@@ -110,6 +113,8 @@ export const notices = define({
     'notice.team_visit_arrived': '{client} has arrived for {service}.',
     'message.visit_confirmed':
       'Hello {client}, your visit to The Beautee Library {branch} is booked: {service}, {when}. Booking code {code}. See or change it with this private link:',
+    'message.visit_awaiting_deposit':
+      'Hello {client}, we are holding your time at The Beautee Library {branch}: {service}, {when}. Booking code {code}. Your visit is confirmed once we receive the deposit of {amount}. Please pay before {expires}. This private link shows how to pay:',
     'message.visit_moved':
       'Hello {client}, your visit to The Beautee Library {branch} was moved to {when} for {service}. Booking code {code}. See or change it with this private link:',
     'message.visit_cancelled':
@@ -121,6 +126,7 @@ export const notices = define({
     'message.visit_feedback':
       'Hello {client}, thank you for coming to The Beautee Library {branch} for {service} on {when}. How was your visit? Tell us with this private link. You choose whether only the salon reads it:',
     'handoff.visit_confirmed': 'Confirmation of {service}, {when}',
+    'handoff.visit_awaiting_deposit': 'Deposit of {amount} for {service}, to pay before {expires}',
     'handoff.visit_moved': 'New time for {service}, {when}',
     'handoff.visit_cancelled': 'Cancellation of {service}, {when}',
     'handoff.reminder_day': 'Reminder of {service}, {when}',
