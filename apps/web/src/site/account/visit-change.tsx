@@ -166,6 +166,7 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
           <li className="text-lg font-bold">{fee ? t('account.fee', { amount: money(fee) }) : t('account.fee_none')}</li>
           {refundable > 0 && <li>{t('account.refund', { amount: money(refundable) })}</li>}
           {withheld > 0 && <li>{t('account.withheld', { amount: money(withheld) })}</li>}
+          {v.items.some((i) => i.pack?.reserved) && <li>{t(fee ? 'account.pack_lost' : 'account.pack_kept')}</li>}
         </ul>
         {waiting && <p>{t('account.release_hint')}</p>}
         {v.canChange && (

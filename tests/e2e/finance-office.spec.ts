@@ -1,4 +1,4 @@
-import { as, BASE } from './env.ts';
+import { as, BASE, salon } from './env.ts';
 import { bill, type Colleague, colleague, doneVisit, enter, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { PASSWORD, proof, Visitor } from './salon.ts';
@@ -286,6 +286,63 @@ test('TBL-070: a client sees the credit the salon gave them in their account', a
   await page.goto('/account');
   await page.getByRole('link', { name: 'Packages and credit' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Credit from the salon' })).toContainText('Rp75.000');
+  await checkPage(page);
+  await context.close();
+});
+
+test('TBL-029: a client books from their package and sees that it pays', async ({ browser }) => {
+  await storedValue(true);
+  const name = `Packed course ${Date.now()}`;
+  const handle = `paket-${Date.now()}@example.test`;
+  const client = await new Visitor(BASE).open();
+  const { clientId } = await client.post('/v1/account/register', { handle, name: 'Paula Paket', proof: await proof(client, handle, PASSWORD), locale: 'en' });
+  const { branch, service } = salon();
+  const owner = await person('owner');
+  const { id } = await owner.post('/v1/plans', {
+    kind: 'package',
+    nameId: `Paket ${name}`,
+    nameEn: name,
+    price: 480_000,
+    serviceIds: [service.cut],
+    branchIds: [branch],
+    visits: 3,
+    validDays: 90,
+  });
+  await owner.post(`/v1/plans/${id}/state`, { kind: 'package', state: 'active' });
+  await pay((await bill([plan('package', id)], { clientId })).id, 'card');
+
+  const context = await browser.newContext({ storageState: client.storage(), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/account/prepaid');
+  const row = page.getByRole('listitem').filter({ hasText: name });
+  await expect(row).toContainText('3 of 3 visits left');
+  await checkPage(page);
+  await row.getByRole('link', { name: 'Book Haircut' }).click();
+  await expect(page).toHaveURL(/\/book\?.*(service|pick)=/);
+  await expect(page.getByText('No service chosen yet.')).toHaveCount(0);
+
+  await client.open();
+  const { quote, slots } = await client.post('/v1/availability', {
+    branchId: branch,
+    selections: [service.cut, service.brows].map((serviceId) => ({ serviceId, optionIds: [], staffId: who.staffId })),
+    date: new Date(Date.now() + 7 * 3600_000 + 8 * 86400_000).toISOString().slice(0, 10),
+  });
+  const { holdId } = await client.post('/v1/holds', { branchId: branch, quoteId: quote.id, offerId: slots[0].offerId });
+  const { visitId } = await client.post('/v1/bookings', { holdId, policyId: quote.policyId, acceptTotal: quote.total });
+  await page.goto(`/visits/${visitId}`);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Haircut' })).toContainText(`Paid with your package ${name}`);
+  await expect(page.getByRole('listitem').filter({ hasText: 'brow' })).not.toContainText('Paid with');
+  await expect(page.getByText('Still to pay at the salon')).toBeVisible();
+  await checkPage(page);
+  // Once the visit is set aside, cancelling in time says that it goes back.
+  await expect(async () => {
+    await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+    await page.goto('/account/prepaid');
+    await expect(row).toContainText('2 of 3 visits left', { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await page.goto(`/visits/${visitId}`);
+  await page.getByRole('button', { name: 'Cancel the visit' }).click();
+  await expect(page.getByRole('dialog')).toContainText('The visit goes back to your package.');
   await checkPage(page);
   await context.close();
 });

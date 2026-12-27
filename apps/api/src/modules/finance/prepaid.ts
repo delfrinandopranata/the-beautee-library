@@ -6,15 +6,33 @@ import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, money, obj, read, required, shown, version, write } from '../../core/router.ts';
 import { clientHere } from '../accounts.ts';
 import { featureOn } from '../branches.ts';
-import { getItems, getVisit, type VisitRow } from '../visits.ts';
+import { getItems, getVisit } from '../visits.ts';
 import { newGiftCode } from './collect.ts';
 import { itemParams, needAny, outlet } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
-import { refundWaits } from './prepaid-rules.ts';
+import { refundWaits, usablePackages } from './prepaid-rules.ts';
 
 interface Terms {
   serviceIds: string[];
   branchIds: string[];
+}
+
+/** What packages can be used for, by name, with the outlets where a client can book it now. */
+async function servicesOf(ctx: Ctx, all: readonly Terms[]) {
+  const ids = [...new Set(all.flatMap((t) => t.serviceIds))];
+  if (!ids.length) return () => [];
+  const [names, places] = (await ctx.db.many([
+    sql`SELECT s.id, v.name_id AS nameId, v.name_en AS nameEn FROM services s JOIN service_versions v ON v.id =
+          (SELECT id FROM service_versions x WHERE x.service_id = s.id AND x.state = 'published' ORDER BY x.effective_at > ${ctx.now}, x.effective_at DESC, x.number DESC LIMIT 1)
+        WHERE s.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+    sql`SELECT sb.service_id AS serviceId, b.id, b.slug FROM service_branches sb JOIN services s ON s.id = sb.service_id AND s.status = 'published' JOIN branches b ON b.id = sb.branch_id AND b.status = 'open'
+          JOIN branch_features f ON f.branch_id = b.id AND f.feature = 'online_booking' AND f.enabled = 1 WHERE sb.service_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+  ])) as [{ id: string; nameId: string; nameEn: string }[], { serviceId: string; id: string; slug: string }[]];
+  return (t: Terms) =>
+    t.serviceIds.flatMap((serviceId) => {
+      const s = names.find((x) => x.id === serviceId);
+      return s ? [{ ...s, outlets: places.filter((x) => x.serviceId === serviceId && t.branchIds.includes(x.id)).map((x) => x.slug) }] : [];
+    });
 }
 
 /** Packages, membership and credit of one client. What can still be used comes first, so a long past never hides it. */
@@ -30,8 +48,10 @@ export async function entitlements(ctx: Ctx, clientId: string, n: number) {
         FROM credit_accounts a WHERE a.client_id = ${clientId} ORDER BY balance > 0 AND a.state <> 'closed' AND (a.expires_at IS NULL OR a.expires_at > ${ctx.now}) DESC, a.created_at DESC, a.id DESC LIMIT ${n + 1}`,
   ]);
   const [packages, memberships, credits] = found.map((rows) => cut(rows, n).rows);
+  const terms = (packages as { terms: string }[]).map((p) => json<Terms>(p.terms, { serviceIds: [], branchIds: [] }));
+  const services = await servicesOf(ctx, terms);
   return {
-    packages: (packages as { terms: string }[]).map(({ terms, ...p }) => ({ ...p, serviceIds: json<Terms>(terms, { serviceIds: [], branchIds: [] }).serviceIds })),
+    packages: (packages as { terms: string }[]).map(({ terms: _, ...p }, i) => ({ ...p, services: terms[i] ? services(terms[i]) : [] })),
     memberships: (memberships as { terms: string }[]).map(({ terms, ...m }) => {
       const t = json<{ serviceDiscountBps?: number; id?: string; en?: string }>(terms, {});
       return { ...m, discountBps: t.serviceDiscountBps ?? 0, terms: { id: t.id ?? '', en: t.en ?? '' } };
@@ -39,17 +59,6 @@ export async function entitlements(ctx: Ctx, clientId: string, n: number) {
     credits,
     more: found.some((rows) => rows.length > n),
   };
-}
-
-/** Active packages of the client that cover a service in this outlet on the day of the visit, the first to expire on top. */
-export function usablePackages(ctx: Ctx, v: Pick<VisitRow, 'client_id' | 'branch_id' | 'starts'>, serviceId: string) {
-  return ctx.db.all<{ id: string; nameId: string; nameEn: string; left: number }>({
-    sql: `SELECT p.id, l.name_id AS nameId, l.name_en AS nameEn, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
-    FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.client_id = ? AND p.state = 'active' AND p.expires_at > ? AND NOT ${refundWaits('p.invoice_line_id')}
-      AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.serviceIds') WHERE value = ?) AND EXISTS (SELECT 1 FROM json_each(p.terms, '$.branchIds') WHERE value = ?)
-      AND (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') < p.visits ORDER BY p.expires_at, p.id LIMIT 5`,
-    args: [v.client_id, Math.max(v.starts, ctx.now), serviceId, v.branch_id],
-  });
 }
 
 /** Set one package visit aside for a service. The database refuses it when none is left, and nothing is used while the package is being refunded. */
