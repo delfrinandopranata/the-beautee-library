@@ -225,6 +225,19 @@ export async function agreedItems(ctx: Ctx, items: readonly ItemRow[], staffIds?
   });
 }
 
+/**
+ * Holds that just ended free their time without a cancellation. Someone may have joined the waiting list because of
+ * them, so the time is looked at for the list. A hold from an offer already passes its time on by itself.
+ */
+export const freedHolds = (ctx: Ctx, visitIds: readonly string[]): Statement =>
+  sql`INSERT INTO outbox (id, topic, branch_id, payload, dedupe, due_at, request_id)
+    SELECT 'evt_' || lower(hex(randomblob(16))), 'waitlist.next', v.branch_id, json_object('from', v.starts, 'until', v.ends), 'waitlist.next:' || v.id, ${ctx.now}, ${ctx.requestId}
+    FROM visits v WHERE v.id IN (SELECT value FROM json_each(${JSON.stringify(visitIds)})) AND v.state IN ('expired','cancelled') AND v.closed_at = ${ctx.now} AND v.starts > ${ctx.now}
+      AND NOT EXISTS (SELECT 1 FROM waitlist_offers o WHERE o.branch_id = v.branch_id AND o.starts = v.starts AND o.visit_id = v.id)
+      AND EXISTS (SELECT 1 FROM waitlist w WHERE w.branch_id = v.branch_id AND w.state = 'waiting' AND w.created_at >= v.created_at
+        AND w.date_from <= date(v.starts, 'unixepoch', '+1 day') AND w.date_to >= date(v.starts, 'unixepoch', '-1 day'))
+    ON CONFLICT (dedupe) DO NOTHING`;
+
 export function visitEvent(topic: string, v: { id: string; branch_id: string }, version: number, extra: Record<string, string | number | null> = {}): EventSpec {
   return { topic, branchId: v.branch_id, payload: { visitId: v.id, version, ...extra }, dedupe: `${topic}:${v.id}:${version}` };
 }

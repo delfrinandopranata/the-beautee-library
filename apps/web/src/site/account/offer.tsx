@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
-import { Button, Checkbox, Failed, Note } from '@/components/ui';
+import { Button, Checkbox, Confirm, Failed, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -12,6 +12,8 @@ import { LinkNeeded, Page, SignInNeeded, useClient, useLinkToken, WhoIsHere } fr
 interface Offer {
   id: string;
   state: 'open' | 'claimed' | 'declined' | 'expired';
+  /** Still in line for other times. */
+  waiting: boolean;
   starts: number;
   ends: number;
   expiresAt: number;
@@ -57,6 +59,16 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
   const navigate = useNavigate();
   const [agreed, setAgreed] = useState(false);
   const [gone, setGone] = useState(false);
+  const over = gone || o.state !== 'open';
+  // The answer is given at the end of a long page. What follows is short, so it is brought into view and read out.
+  const wasOpen = useRef(!over);
+  const outcome = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!over || !wasOpen.current) return;
+    wasOpen.current = false;
+    window.scrollTo(0, 0);
+    outcome.current?.focus({ preventScroll: true });
+  }, [over]);
   const z = o.branch.timeZone;
   const accept = useAction<{ taken: true } | { taken: false; visitId: string; token: string }>({
     success: null,
@@ -65,17 +77,18 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
     onDone: (r) => (r.taken ? setGone(true) : navigate(client ? `/visits/${r.visitId}` : `/visit#${r.token}`, { replace: true, state: { booked: !client } })),
   });
   const decline = useAction({ success: null, quiet: true, refresh: [['my-waitlist']], onDone: onReload });
-  if (gone || o.state !== 'open') {
+  if (over) {
     const why = gone ? 'gone' : o.state === 'open' ? 'expired' : o.state;
     return (
-      <>
-        <PageHeader title={t(`account.offer.${why}`)} description={t(`account.offer.${why}_hint`)} />
+      <div ref={outcome} tabIndex={-1} className="outline-none">
+        <PageHeader title={t(`account.offer.${why}`)} description={t(why === 'claimed' || o.waiting ? `account.offer.${why}_hint` : 'account.offer.off_list')} />
         {why === 'claimed' && (
           <Button asChild variant="outline">
             <Link to="/visits">{t('account.my_visits')}</Link>
           </Button>
         )}
-      </>
+        {why !== 'claimed' && o.waiting && <Leave offerId={o.id} onLeft={onReload} />}
+      </div>
     );
   }
   const terms = pick(o.terms);
@@ -133,8 +146,39 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
             </Button>
           </div>
           <p className="text-muted-foreground">{t('account.offer_no_promise')}</p>
+          <Leave offerId={o.id} onLeft={onReload} />
         </section>
       </div>
     </>
+  );
+}
+
+/** Someone without an account has no other page to leave the list from. */
+function Leave({ offerId, onLeft }: { offerId: string; onLeft(): void }) {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const leave = useAction({
+    success: 'account.waitlist_left',
+    refresh: [['my-waitlist']],
+    onDone: () => {
+      setAsking(false);
+      onLeft();
+    },
+  });
+  return (
+    <div>
+      <Button variant="link" className="text-left" onClick={() => setAsking(true)}>
+        {t('account.waitlist_leave_long')}
+      </Button>
+      <Confirm
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('account.waitlist_leave_title')}
+        body={t('account.waitlist_leave_body')}
+        action={t('account.waitlist_leave')}
+        busy={leave.busy}
+        onConfirm={() => leave.run({ path: `/v1/offers/${offerId}/leave` })}
+      />
+    </div>
   );
 }

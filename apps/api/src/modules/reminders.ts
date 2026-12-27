@@ -7,7 +7,7 @@ import { type Delivery, every, type OutboxEvent, onEvent } from '../core/jobs.ts
 import { type App, id, read } from '../core/router.ts';
 import { getBranch } from './branches.ts';
 import { notice } from './notices.ts';
-import { clientVisit, type VisitRow } from './visits.ts';
+import { clientVisit, freedHolds, type VisitRow } from './visits.ts';
 
 const DAY_BEFORE = 86_400;
 const SOON = 2 * 3600;
@@ -210,6 +210,10 @@ every('expire_holds', true, async (ctx) => {
     sql`INSERT INTO outbox (id, topic, branch_id, payload, dedupe, due_at, request_id)
       SELECT 'evt_' || lower(hex(randomblob(16))), 'waitlist.next', o.branch_id, json_object('from', o.starts, 'until', COALESCE(o.slot_until, o.starts + 60)), 'waitlist.next:' || o.id, ${ctx.now}, ${ctx.requestId}
       FROM waitlist_offers o JOIN visits v ON v.id = o.visit_id AND v.state = 'expired' WHERE v.id IN (SELECT value FROM json_each(${ids})) ON CONFLICT (dedupe) DO NOTHING`,
+    freedHolds(
+      ctx,
+      rows.map((r) => r.id),
+    ),
   ]);
 });
 

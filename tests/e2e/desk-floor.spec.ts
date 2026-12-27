@@ -380,6 +380,35 @@ test('an offer goes to the first in line and is passed on by hand (TBL-038, TBL-
   await context.close();
 });
 
+test('a guest who is no longer waiting leaves the list from the offer (TBL-038)', async ({ browser }) => {
+  const desk = await member('desk');
+  const name = 'Tari Selesai';
+  const { id } = await desk.post(`${outlet()}/waitlist`, {
+    selections: [{ serviceId: salon().service.brows, optionIds: [], staffId: null }],
+    dateFrom: day(19),
+    dateTo: day(19),
+    contact: { name, phone: phone(), email: '', preference: 'whatsapp' },
+    contactOk: true,
+  });
+  const { slots } = await desk.get(`${outlet()}/waitlist/${id}/times?date=${day(19)}`);
+  await desk.post(`${outlet()}/waitlist/${id}/offer`, { start: slots[0].start, version: 1, skipReason: 'agreed_by_phone' });
+  await messageFor(name, 'waitlist_offer');
+  const { items } = await desk.get(`${outlet()}/handoffs?shown=200`);
+  const { link } = await desk.post(`${outlet()}/handoffs/${items.find((n: { client: string }) => n.client === name).id}/compose`, {});
+  const context = await browser.newContext({ viewport: { width: 320, height: 700 }, baseURL: BASE });
+  await context.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  const page = await context.newPage();
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: 'A time is free for you' })).toBeVisible();
+  await page.getByRole('button', { name: 'I am no longer waiting, take me off the list' }).click();
+  await checkPage(page);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Leave the list' }).click();
+  await expect(page.getByText('You are no longer on the waiting list.')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'I am no longer waiting, take me off the list' })).toHaveCount(0);
+  await checkPage(page);
+  await context.close();
+});
+
 test('the bell counts messages to pass on, and never leaves the outlet (TBL-044)', async ({ page }) => {
   await book('Lia Lonceng', at(17, '09:00'), 'brows', 'sinta');
   await messageFor('Lia Lonceng', 'visit_confirmed');
