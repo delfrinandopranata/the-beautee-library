@@ -154,3 +154,5 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Wide report tables on a phone | Each row is a block with the figure that matters beside the name and the others below it | A table that scrolls sideways, with what is left per item out of sight | None | TBL-087, TBL-089 |
 | Order of a finished visit | Receipt, home care and the review come first, and the list of permissions last. Before a visit the permissions stay above | The review stood below three permissions, several screens down on a phone | None | TBL-085 |
 | Roll width on a client's receipt | Only the team chooses 58 or 80 mm. A client saves or prints the receipt as it is | A client was asked for the width of the salon's printer roll | None | TBL-064 |
+| Finding someone in the team | Team members and accounts have a search by name from nine people on | A long list was read through name by name | None | TBL-076 |
+| Payouts, system use, own reports, returning clients and the access log on a phone | Rows as blocks, like margin and team hours. A count of zero is left out in the system's days | Tables that scrolled sideways | None | TBL-078, TBL-088, TBL-090, TBL-093 |

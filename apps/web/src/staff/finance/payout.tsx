@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
-import { Button, Confirm, Empty, Note, Table } from '@/components/ui';
+import { Button, Confirm, Empty, Note } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { WideTable } from '../insight/wide-table.tsx';
 import { BackLink } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { DownloadButton, useDigits, useToday } from './parts.tsx';
@@ -58,42 +59,38 @@ export default function Payout() {
             {p.statements.length === 0 ? (
               <Empty title={t('fin.no_earnings')}>{t('fin.no_earnings_hint')}</Empty>
             ) : (
-              <Table
+              <WideTable
                 caption={t('fin.statements_of')}
-                className="tabular"
-                head={[
-                  { key: 'name', label: t('common.name') },
-                  { key: 'total', label: t('common.total'), align: 'right' },
-                  { key: 'commission', label: t('fin.commission'), align: 'right' },
-                  { key: 'tips', label: t('fin.tips'), align: 'right' },
-                  { key: 'adjust', label: t('fin.adjustments'), align: 'right' },
-                  { key: 'hours', label: t('fin.hours'), align: 'right' },
+                name={t('common.name')}
+                lead="total"
+                columns={[
+                  { key: 'total', label: t('common.total') },
+                  { key: 'commission', label: t('fin.commission') },
+                  { key: 'tips', label: t('fin.tips') },
+                  { key: 'adjust', label: t('fin.adjustments') },
+                  { key: 'hours', label: t('fin.hours') },
                 ]}
-              >
-                {p.statements.map((s) => (
-                  <tr key={s.staffId}>
-                    <th scope="row">
-                      {s.id ? (
-                        <Button variant="link" className="text-left" onClick={() => setOpen(s.id ?? null)}>
-                          {s.staff}
-                        </Button>
-                      ) : (
-                        s.staff
-                      )}
-                    </th>
-                    <td className="whitespace-nowrap text-right font-bold">{digits(s.total)}</td>
-                    <td className="whitespace-nowrap text-right">{digits(s.commission)}</td>
-                    <td className="whitespace-nowrap text-right">{digits(s.tips)}</td>
-                    <td className="whitespace-nowrap text-right">{digits(s.adjustments)}</td>
-                    <td className="whitespace-nowrap text-right">{s.minutes === null ? t('fin.no_hours') : number(Math.round(s.minutes / 6) / 10)}</td>
-                  </tr>
-                ))}
-                <tr className="font-bold">
-                  <th scope="row">{t('common.total')}</th>
-                  <td className="whitespace-nowrap text-right">{money(total)}</td>
-                  <td colSpan={4} />
-                </tr>
-              </Table>
+                rows={[
+                  ...p.statements.map((s) => ({
+                    key: s.staffId,
+                    title: s.id ? (
+                      <Button variant="link" className="text-left" onClick={() => setOpen(s.id ?? null)}>
+                        {s.staff}
+                      </Button>
+                    ) : (
+                      s.staff
+                    ),
+                    cells: {
+                      total: digits(s.total),
+                      commission: digits(s.commission),
+                      tips: digits(s.tips),
+                      adjust: digits(s.adjustments),
+                      hours: s.minutes === null ? t('fin.no_hours') : number(Math.round(s.minutes / 6) / 10),
+                    },
+                  })),
+                  { key: 'total', title: t('common.total'), cells: { total: money(total) }, total: true },
+                ]}
+              />
             )}
             {carried.map((s) => (
               <Note key={s.staffId} className="mt-4">

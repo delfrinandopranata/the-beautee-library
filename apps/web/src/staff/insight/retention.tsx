@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/chrome';
-import { Empty, Facts, Loaded, Table } from '@/components/ui';
+import { Empty, Facts, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, isKey, useI18n } from '@/lib/i18n';
 import { useOutlet } from '../clients/data.ts';
@@ -8,6 +8,7 @@ import { Section } from '../stock/parts.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { PeriodPicker, usePeriod } from './period.tsx';
+import { WideTable } from './wide-table.tsx';
 
 interface Return {
   days: number;
@@ -83,26 +84,17 @@ function Report({ d }: { d: Retention }) {
       />
       {d.cohorts.length > 0 && (
         <Section title={t('insight.cohorts')} hint={t('insight.cohorts_hint')}>
-          <Table
+          <WideTable
             caption={t('insight.cohorts')}
-            head={[
-              { key: 'm', label: t('insight.first_month') },
-              { key: 'n', label: t('insight.new_clients'), align: 'right' },
-              ...d.returns.map((r) => ({ key: String(r.days), label: t('insight.within', { n: r.days }), align: 'right' as const })),
-            ]}
-          >
-            {d.cohorts.map((c) => (
-              <tr key={c.month}>
-                <th scope="row">{month(c.month)}</th>
-                <td className="tabular text-right">{number(c.size)}</td>
-                {c.returns.map((r) => (
-                  <td key={r.days} className="tabular text-right">
-                    {cell(r)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </Table>
+            name={t('insight.first_month')}
+            lead="new"
+            columns={[{ key: 'new', label: t('insight.new_clients') }, ...d.returns.map((r) => ({ key: String(r.days), label: t('insight.within', { n: r.days }) }))]}
+            rows={d.cohorts.map((c) => ({
+              key: c.month,
+              title: month(c.month),
+              cells: { new: number(c.size), ...Object.fromEntries(c.returns.map((r) => [String(r.days), cell(r)])) },
+            }))}
+          />
         </Section>
       )}
       <Section title={t('insight.term.rebooking')} hint={t('insight.def.rebooking')}>
@@ -136,42 +128,30 @@ function Report({ d }: { d: Retention }) {
       )}
       {d.channels.length > 0 && (
         <Section title={t('insight.channels')} hint={t('insight.channels_hint')}>
-          <Table
+          <WideTable
             caption={t('insight.channels')}
-            head={[
-              { key: 's', label: t('insight.source') },
-              { key: 'b', label: t('insight.kind.bookings'), align: 'right' },
-              { key: 'c', label: t('insight.kind.completed'), align: 'right' },
+            name={t('insight.source')}
+            lead="bookings"
+            columns={[
+              { key: 'bookings', label: t('insight.kind.bookings') },
+              { key: 'completed', label: t('insight.kind.completed') },
             ]}
-          >
-            {d.channels.map((c) => (
-              <tr key={c.source}>
-                <th scope="row">{source(c.source)}</th>
-                <td className="tabular text-right">{number(c.bookings)}</td>
-                <td className="tabular text-right">{number(c.completed)}</td>
-              </tr>
-            ))}
-          </Table>
+            rows={d.channels.map((c) => ({ key: c.source, title: source(c.source), cells: { bookings: number(c.bookings), completed: number(c.completed) } }))}
+          />
         </Section>
       )}
       {d.sources.length > 0 && (
         <Section title={t('insight.sources')} hint={t('insight.sources_hint')}>
-          <Table
+          <WideTable
             caption={t('insight.sources')}
-            head={[
-              { key: 's', label: t('insight.source') },
-              { key: 'n', label: t('insight.new_clients'), align: 'right' },
-              { key: 'r', label: t('insight.within', { n: 60 }), align: 'right' },
+            name={t('insight.source')}
+            lead="new"
+            columns={[
+              { key: 'new', label: t('insight.new_clients') },
+              { key: 'back', label: t('insight.within', { n: 60 }) },
             ]}
-          >
-            {d.sources.map((s) => (
-              <tr key={s.source}>
-                <th scope="row">{source(s.source)}</th>
-                <td className="tabular text-right">{number(s.size)}</td>
-                <td className="tabular text-right">{s.returns[0] ? cell(s.returns[0]) : ''}</td>
-              </tr>
-            ))}
-          </Table>
+            rows={d.sources.map((s) => ({ key: s.source, title: source(s.source), cells: { new: number(s.size), back: s.returns[0] ? cell(s.returns[0]) : undefined } }))}
+          />
         </Section>
       )}
       <Definitions items={DEFINED.map((k) => ({ term: t(`insight.term.${k}`), text: t(`insight.def.${k}`, { n: d.smallGroup }) }))} />

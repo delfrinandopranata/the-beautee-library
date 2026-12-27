@@ -76,15 +76,17 @@ export default function RosterPage() {
       />
       <AffectedVisits visits={affected} onClose={() => setAffected([])} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label={t('people.week_before')} onClick={() => setFrom(addDays(from, -7))}>
-          <ChevronLeft aria-hidden />
-        </Button>
-        <h2 className="min-w-44 text-center" aria-live="polite">
-          {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'short') })}
-        </h2>
-        <Button variant="outline" size="icon" aria-label={t('people.week_after')} onClick={() => setFrom(addDays(from, 7))}>
-          <ChevronRight aria-hidden />
-        </Button>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <Button variant="outline" size="icon" aria-label={t('people.week_before')} onClick={() => setFrom(addDays(from, -7))}>
+            <ChevronLeft aria-hidden />
+          </Button>
+          <h2 className="min-w-0 flex-1 text-center sm:min-w-44 sm:flex-none" aria-live="polite">
+            {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'short') })}
+          </h2>
+          <Button variant="outline" size="icon" aria-label={t('people.week_after')} onClick={() => setFrom(addDays(from, 7))}>
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
         {from !== monday(today) && (
           <Button variant="ghost" onClick={() => setFrom(monday(today))}>
             {t('people.this_week')}
@@ -139,7 +141,9 @@ function OnPhone({ d, day, onDay, onEdit }: { d: Roster; day: string; onDay(v: s
           return cell ? (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
               <div>
-                <p className="font-bold">{p.name}</p>
+                <Link to={`/team/people/${p.id}`} className="inline-flex min-h-11 min-w-11 items-center font-bold underline-offset-4 hover:underline">
+                  {p.name}
+                </Link>
                 <CellText p={p} cell={cell} />
               </div>
               {onEdit && (

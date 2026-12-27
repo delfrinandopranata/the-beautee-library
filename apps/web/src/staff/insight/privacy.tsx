@@ -10,7 +10,7 @@ import type { RequestKind } from '../clients/data.ts';
 import { useDay, useOutlet } from '../clients/data.ts';
 import { More } from '../more.tsx';
 import { longer, useShown } from '../shown.ts';
-import { List } from '../stock/parts.tsx';
+import { List, Row } from '../stock/parts.tsx';
 import { useFigures } from './format.ts';
 import { RequestSheet } from './privacy-request.tsx';
 import { Retention } from './privacy-retention.tsx';
@@ -168,6 +168,7 @@ function AccessLog() {
     initialPageParam: null as number | null,
     getNextPageParam: (p) => p.next,
   });
+  const did = (r: LogPage['items'][number]) => `${t(`privacy.action.${r.action}`)}${r.rows === null ? '' : ` (${t('privacy.rows', { n: r.rows })})`}`;
   return (
     <>
       <p className="mb-4 max-w-prose text-muted-foreground">{t('privacy.log_hint')}</p>
@@ -176,8 +177,25 @@ function AccessLog() {
           const items = pages.flatMap((p) => p.items);
           return items.length ? (
             <>
+              <div className="sm:hidden">
+                <List label={t('privacy.tab.log')}>
+                  {items.map((r) => (
+                    <Row
+                      key={r.id}
+                      title={did(r)}
+                      detail={
+                        <>
+                          {[r.actor ?? t('privacy.client_self'), r.client && `${t('privacy.whose')}: ${r.client}`].filter(Boolean).join(', ')}
+                          <span className="tabular block">{moment(r.at)}</span>
+                        </>
+                      }
+                    />
+                  ))}
+                </List>
+              </div>
               <Table
                 caption={t('privacy.tab.log')}
+                className="hidden sm:block"
                 head={[
                   { key: 't', label: t('common.time') },
                   { key: 'w', label: t('privacy.who') },
@@ -189,10 +207,7 @@ function AccessLog() {
                   <tr key={r.id}>
                     <td className="tabular whitespace-nowrap">{moment(r.at)}</td>
                     <td>{r.actor ?? t('privacy.client_self')}</td>
-                    <td>
-                      {t(`privacy.action.${r.action}`)}
-                      {r.rows !== null && ` (${t('privacy.rows', { n: r.rows })})`}
-                    </td>
+                    <td>{did(r)}</td>
                     <td>{r.client ?? ''}</td>
                   </tr>
                 ))}
