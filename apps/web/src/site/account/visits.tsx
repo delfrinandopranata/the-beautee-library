@@ -98,7 +98,10 @@ function Rows({ visits, past }: { visits: Listed[]; past?: boolean }) {
         <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-3">
           <Link to={`/visits/${v.id}`} className="grid min-w-0 flex-1 basis-60 gap-0.5 rounded-md hover:underline">
             <span className="tabular text-lg font-bold">
-              {date(v.starts, v.timeZone, past ? 'medium' : 'full')}, {time(v.starts, v.timeZone)} {zone(v.timeZone)}
+              {date(v.starts, v.timeZone, past ? 'medium' : 'full')},{' '}
+              <span className="whitespace-nowrap">
+                {time(v.starts, v.timeZone)} {zone(v.timeZone)}
+              </span>
             </span>
             <span>{v.items.map((i) => pick(i.title)).join(', ')}</span>
             <span className="text-muted-foreground">{v.branch}</span>

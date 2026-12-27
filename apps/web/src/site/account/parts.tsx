@@ -15,6 +15,16 @@ export function useClient() {
   return { client: session?.user?.kind === 'client' ? session.user : null, staff: session?.user?.kind === 'staff', unknown: !session };
 }
 
+/** The way back from a page that is opened from the account. */
+export function ToAccount() {
+  const { t } = useI18n();
+  return (
+    <Link to="/account" className="mb-2 inline-flex min-h-11 items-center underline underline-offset-4">
+      {t('site.nav.account')}
+    </Link>
+  );
+}
+
 /** Until it is known who is here, nobody is asked to sign in: they may well be signed in already. */
 export function WhoIsHere({ title }: { title: string }) {
   const { loading } = useSession();

@@ -34,6 +34,15 @@ export function Paper({ width, children }: { width: Width; children: ReactNode }
   );
 }
 
+export function PrintButton() {
+  const { t } = useI18n();
+  return (
+    <Button onClick={() => print()}>
+      <Printer aria-hidden /> {t('pos.print')}
+    </Button>
+  );
+}
+
 /** Roll width, remembered on this device, and the print button. */
 export function usePaper() {
   const { t } = useI18n();
@@ -54,9 +63,7 @@ export function usePaper() {
           { value: '80', label: '80 mm' },
         ]}
       />
-      <Button onClick={() => print()}>
-        <Printer aria-hidden /> {t('pos.print')}
-      </Button>
+      <PrintButton />
     </div>
   );
   return { width, controls };

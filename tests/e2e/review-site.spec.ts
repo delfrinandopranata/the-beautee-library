@@ -1,7 +1,7 @@
 import { enter } from './care-scene.ts';
 import { salon } from './env.ts';
 import { expect, test } from './fixtures.ts';
-import { asGuest, type Colleague, checkQuiet, client, colleague, finished, outlet, person } from './relations-scene.ts';
+import { asGuest, type Colleague, checkQuiet, client, colleague, finished, outlet, paid, person } from './relations-scene.ts';
 
 let who: Colleague;
 test.beforeAll(async () => {
@@ -67,4 +67,27 @@ test('a client shares a code after a first visit, and cannot use it for themselv
   await checkQuiet(page);
   const { code } = await asGuest(v, 'GET', 'referral');
   await expect(asGuest(v, 'POST', 'referral', { code })).rejects.toThrow(/referral_(self|not_new)/);
+});
+
+test('a finished visit asks for the review before the permissions, and its receipt asks for no printer roll (TBL-085)', async ({ page }) => {
+  const v = await paid(who, 'Sekar Struk');
+  await enter(page, await client('Sekar Struk', v));
+  await page.goto(`/visits/${v.id}`);
+  const review = page.getByRole('heading', { name: 'Your review of this visit' });
+  const permissions = page.getByRole('heading', { name: 'Your permissions' });
+  await expect(review).toBeVisible();
+  await expect(permissions).toHaveCount(1);
+  await expect(async () => expect((await review.boundingBox())?.y).toBeLessThan((await permissions.boundingBox())?.y ?? 0)).toPass({ timeout: 5000 });
+  await checkQuiet(page);
+
+  await page.getByRole('link', { name: 'See receipt' }).click();
+  await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+  await expect(page.getByText('INV-')).toBeVisible();
+  await expect(page.getByText('58 mm')).toHaveCount(0);
+
+  for (const path of ['/account/notices', '/account/prepaid']) {
+    await page.goto(path);
+    await page.getByRole('main').getByRole('link', { name: 'Account', exact: true }).click();
+    await expect(page).toHaveURL(/\/account$/);
+  }
 });
