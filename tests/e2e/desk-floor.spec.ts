@@ -289,6 +289,8 @@ test('a walk-in who shares a number is not taken for someone else, and is found 
   await add.getByLabel(/^Phone/).fill(client.phone);
   await expect(add.getByRole('button', { name: /^Anggrek Pintu/ })).toBeVisible();
   await add.getByRole('button', { name: 'Give a number' }).click();
+  // Until the number is there, the panel stays open on purpose.
+  await expect(add.getByText('Number for Anak Anggrek')).toBeVisible();
   await add.getByRole('button', { name: 'Close' }).last().click();
   const row = page.getByRole('listitem').filter({ hasText: 'Anak Anggrek' });
   await row.getByRole('button', { name: /More actions/ }).click();
