@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/chrome';
-import { Facts, Loaded, Note, Table } from '@/components/ui';
+import { Facts, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useOutlet } from '../clients/data.ts';
@@ -8,6 +8,7 @@ import { Section } from '../stock/parts.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { PeriodPicker, usePeriod } from './period.tsx';
+import { WideTable } from './wide-table.tsx';
 
 type Lost = 'unbooked' | 'break' | 'training' | 'leave' | 'blocked' | 'chair_downtime' | 'late_cancellation' | 'no_show';
 interface Capacity {
@@ -86,33 +87,23 @@ function Report({ d }: { d: Capacity }) {
         />
       )}
       <Section title={t('insight.team_time')}>
-        <Table
+        <WideTable
           caption={t('insight.team_time')}
-          head={[
-            { key: 'n', label: t('common.name') },
-            { key: 's', label: t('insight.staffed'), align: 'right' },
-            { key: 'b', label: t('insight.booked'), align: 'right' },
-            { key: 'w', label: t('insight.worked'), align: 'right' },
-            { key: 'o', label: t('insight.overtime'), align: 'right' },
+          name={t('common.name')}
+          lead="worked"
+          columns={[
+            { key: 'staffed', label: t('insight.staffed') },
+            { key: 'booked', label: t('insight.booked') },
+            { key: 'worked', label: t('insight.worked') },
+            { key: 'overtime', label: t('insight.overtime') },
           ]}
-        >
-          {d.staff.map((s) => (
-            <tr key={s.id}>
-              <th scope="row">{s.name}</th>
-              <td className="tabular text-right">{hours(s.staffed)}</td>
-              <td className="tabular text-right">{hours(s.booked)}</td>
-              <td className="tabular text-right">{hours(s.worked)}</td>
-              <td className="tabular text-right">{hours(s.overtime)}</td>
-            </tr>
-          ))}
-          <tr>
-            <th scope="row">{t('common.total')}</th>
-            <td className="tabular text-right font-bold">{hours(d.total.staffed)}</td>
-            <td className="tabular text-right font-bold">{hours(d.total.booked)}</td>
-            <td className="tabular text-right font-bold">{hours(d.total.worked)}</td>
-            <td className="tabular text-right font-bold">{hours(d.total.overtime)}</td>
-          </tr>
-        </Table>
+          rows={[...d.staff.map((s) => ({ ...s, title: s.name, total: false })), { ...d.total, id: 'total', title: t('common.total'), total: true }].map((s) => ({
+            key: s.id,
+            title: s.title,
+            total: s.total,
+            cells: { staffed: hours(s.staffed), booked: hours(s.booked), worked: hours(s.worked), overtime: hours(s.overtime) },
+          }))}
+        />
         <Facts
           className="mt-4 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[auto_1fr]"
           items={[

@@ -53,7 +53,7 @@ export default function StaffApp() {
     );
   const open = staffRoutes.filter((r) => r.permissions.some(can));
   const nav = open.filter((r): r is NavRoute => Boolean(r.nav)).sort((a, b) => GROUPS.indexOf(a.nav.group) - GROUPS.indexOf(b.nav.group) || a.nav.order - b.nav.order);
-  const start = barOf(nav)[0];
+  const start = barOf(nav, session.user.owner)[0];
   return (
     <KeptSession value={kept}>
       <IdleLock key={who} ended={ended}>
@@ -142,16 +142,17 @@ function OutletPicker() {
 
 const CLIENT_WORK = ['my-day', 'time', 'resets', 'stock'];
 const STOCK_WORK = ['stock', 'purchases', 'transfers', 'counts'];
+const OWNER_WORK = ['overview', 'calendar', 'arrivals', 'till'];
 const MONEY_WORK = ['overview', 'expenses', 'settlements', 'ledger'];
 
 /**
  * The four pages in the bar at the bottom; the first one is also where the person starts. Whoever works with clients needs their own
  * day, their hours and clean places all day long, and whoever only keeps the stock needs the shelf. The books come before the till for
- * whoever keeps them. Anyone else has the first pages of the menu.
+ * whoever keeps them, and the owner starts with what needs a decision and how the day went. Anyone else has the first pages of the menu.
  */
-function barOf(nav: NavRoute[]): NavRoute[] {
+function barOf(nav: NavRoute[], owner = false): NavRoute[] {
   const has = (path: string) => nav.some((r) => r.path === path);
-  const first = has('calendar') ? [] : has('my-day') ? CLIENT_WORK : has('purchases') ? STOCK_WORK : has('ledger') ? MONEY_WORK : [];
+  const first = owner ? OWNER_WORK : has('calendar') ? [] : has('my-day') ? CLIENT_WORK : has('purchases') ? STOCK_WORK : has('ledger') ? MONEY_WORK : [];
   const own = first.flatMap((path) => nav.find((r) => r.path === path) ?? []);
   return [...own, ...nav.filter((r) => !own.includes(r))].slice(0, 4);
 }
@@ -179,7 +180,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
     const top = on.getBoundingClientRect().top - list.getBoundingClientRect().top;
     if (top < 0 || top + on.clientHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2;
   }, [pathname]);
-  const bar = barOf(nav);
+  const bar = barOf(nav, session?.user?.kind === 'staff' && session.user.owner);
   // A page without its own place in the bar is found under Menu, so Menu is the one that stands out.
   const inMenu = !bar.some((r) => `${pathname}/`.startsWith(`/team/${r.path}/`));
   return (

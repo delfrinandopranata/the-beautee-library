@@ -68,6 +68,6 @@ test('the bar at the bottom shows where a page is found, and a wrong address lea
   await page.goto('/team/no-such-page');
   await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
   await checkPage(page);
-  await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Overview' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 });
