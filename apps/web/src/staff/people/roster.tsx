@@ -168,7 +168,7 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
         <caption className="sr-only">{t('people.roster')}</caption>
         <thead>
           <tr>
-            <th scope="col" className="w-36 px-3 py-3 align-bottom max-xl:w-28">
+            <th scope="col" className="w-36 px-3 py-3 align-bottom max-xl:w-32 max-xl:px-2">
               {t('common.name')}
             </th>
             {d.dates.map((x) => (
@@ -181,8 +181,8 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
         <tbody>
           {d.people.map((p) => (
             <tr key={p.id} className="border-t border-border align-top">
-              <th scope="row" className="px-3 py-1">
-                <Link to={`/team/people/${p.id}`} className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:underline">
+              <th scope="row" className="px-3 py-1 max-xl:px-2 max-xl:text-sm">
+                <Link to={`/team/people/${p.id}`} className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 [overflow-wrap:anywhere] hover:underline">
                   {p.name}
                 </Link>
               </th>

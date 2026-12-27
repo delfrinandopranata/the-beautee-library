@@ -131,7 +131,8 @@ export function PageHeader({ title, description, actions, back }: { title: strin
   }, [pathname]);
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0 max-w-2xl">
+      {/* From a tablet on a long description breaks into lines before it pushes the buttons below it. */}
+      <div className="min-w-0 max-w-2xl sm:flex-1 sm:basis-72">
         {back}
         <h1 ref={ref} tabIndex={-1} className="outline-none">
           {title}

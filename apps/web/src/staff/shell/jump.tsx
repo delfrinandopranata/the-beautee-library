@@ -53,7 +53,7 @@ export function Jump({ nav }: { nav: NavRoute[] }) {
     <>
       <Button variant="outline" className="mr-2 hidden font-normal text-muted-foreground lg:inline-flex" aria-keyshortcuts="Control+K Meta+K" onClick={() => setOpen(true)}>
         <Search aria-hidden /> {t('staff.jump')}
-        <kbd aria-hidden className="ml-4 font-sans text-sm">
+        <kbd aria-hidden className="ml-4 font-sans text-sm pointer-coarse:hidden">
           {APPLE ? '⌘K' : 'Ctrl K'}
         </kbd>
       </Button>

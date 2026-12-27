@@ -57,7 +57,11 @@ export function WideTable({ caption, name, columns, lead, rows }: { caption: str
   return (
     <>
       <PhoneBlocks caption={caption} columns={columns} lead={lead} rows={rows} />
-      <Table caption={caption} className="hidden sm:block" head={[{ key: 'name', label: name }, ...columns.map((c) => ({ ...c, align: 'right' as const }))]}>
+      <Table
+        caption={caption}
+        className="hidden sm:block max-lg:[&_td]:px-3 max-lg:[&_th]:px-3"
+        head={[{ key: 'name', label: name }, ...columns.map((c) => ({ ...c, align: 'right' as const }))]}
+      >
         {rows.map((r) => (
           <tr key={r.key}>
             <th scope="row">{r.title}</th>

@@ -169,7 +169,7 @@ function Allowance({ operations: o }: { operations: Operations }) {
         ]}
         rows={o.days.map((d) => ({
           key: d.day,
-          title: localDate(d.day),
+          title: <span className="whitespace-nowrap">{localDate(d.day)}</span>,
           cells: Object.fromEntries(COUNTED.map((k) => [k, number(d[k])])),
           quiet: COUNTED.filter((k) => d[k] === 0),
         }))}
