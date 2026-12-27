@@ -23,12 +23,14 @@ export function PaySheet({
   onClose,
   onGifts,
   onStarted,
+  onChange,
 }: {
   sale: IssuedSale;
   way: Channel;
   onClose(): void;
   onGifts(g: GiftCode[] | undefined): void;
   onStarted(tenderId: string): void;
+  onChange(back: number): void;
 }) {
   const { t, money, currency } = useI18n();
   const at = useOutletPath();
@@ -43,6 +45,7 @@ export function PaySheet({
     onDone: (r) => {
       onClose();
       onGifts(r.gifts);
+      onChange(r.change);
       if (r.state === 'pending') onStarted(r.id);
     },
   });
