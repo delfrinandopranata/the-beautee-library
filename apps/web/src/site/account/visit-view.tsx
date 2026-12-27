@@ -2,7 +2,7 @@ import { CalendarPlus, Copy, MapPin, Phone, Share2 } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Note } from '@/components/ui';
+import { Button, Loading, Note } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { addToCalendar, canShare, copyText, shareLink } from '@/lib/device';
@@ -12,6 +12,8 @@ import { useAction } from '@/lib/use-action';
 import { bookAgain } from './parts.tsx';
 import { CancelDialog, MoveVisit } from './visit-change.tsx';
 
+// Only a visit that waits for a deposit needs to draw a code.
+const DepositWays = lazy(() => import('./deposit-ways.tsx').then((m) => ({ default: m.DepositWays })));
 const VisitCare = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitCare })));
 const VisitConsents = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitConsents })));
 const AfterVisit = lazy(() => import('../review/after-visit.tsx').then((m) => ({ default: m.AfterVisit })));
@@ -41,7 +43,7 @@ export interface ClientVisit {
   total: number;
   totalMax: number;
   priceState: 'agreed' | 'estimate';
-  deposit: { required: number; verified: number; claimedAt: number | null };
+  deposit: { required: number; verified: number; claimedAt: number | null; ways: { qris: string; qrisName: string; bank: string } | null };
   policy: { rules: { freeCancelMinutes: number }; terms: Bilingual };
   canChange: boolean;
   canCancel: boolean;
@@ -122,11 +124,16 @@ export function VisitView({
       <div className="grid gap-8">
         {waiting && v.deposit.required > 0 && (
           <Note tone="attention" title={t('account.deposit_title', { amount: money(left), time: `${date(v.holdExpires ?? 0, z)}, ${time(v.holdExpires ?? 0, z)}` })}>
-            <p>{t('account.deposit_hint', { code: v.code })}</p>
+            <p>{t(v.deposit.ways ? 'account.deposit_pay_hint' : 'account.deposit_hint', { code: v.code })}</p>
             {contact && (
               <p className="mt-2">
-                <ContactLink branch={v.branch} />
+                <ContactLink branch={v.branch} code={v.code} />
               </p>
+            )}
+            {v.deposit.ways && !v.deposit.claimedAt && (
+              <Suspense fallback={<Loading rows={2} />}>
+                <DepositWays ways={v.deposit.ways} amount={left} />
+              </Suspense>
             )}
             {v.deposit.claimedAt ? (
               <p className="mt-2 font-bold">{t('account.deposit_claimed', { time: time(v.deposit.claimedAt, z) })}</p>
@@ -152,7 +159,7 @@ export function VisitView({
                 <MapPin className="size-5" aria-hidden /> {t('account.map')}
               </a>
             )}
-            {contact && <ContactLink branch={v.branch} />}
+            {contact && <ContactLink branch={v.branch} code={v.code} />}
           </p>
         </section>
 
@@ -213,7 +220,7 @@ export function VisitView({
               <p className="text-muted-foreground">
                 {v.canChange ? t('account.free_until', { date: date(cutoff, z), time: time(cutoff, z) }) : v.canCancel ? t('account.late_now') : t('account.started')}
               </p>
-              {!v.canChange && contact && <ContactLink branch={v.branch} />}
+              {!v.canChange && contact && <ContactLink branch={v.branch} code={v.code} />}
             </>
           )}
           {(over || done) && (
@@ -266,13 +273,16 @@ export function VisitView({
   );
 }
 
-function ContactLink({ branch }: { branch: ClientVisit['branch'] }) {
+/** The message starts with the code, so the salon knows which visit it is about. */
+function ContactLink({ branch, code }: { branch: ClientVisit['branch']; code: string }) {
   const { t, dial } = useI18n();
   const wa = dial(branch.whatsapp);
   return (
     <a
       className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4"
-      {...(wa ? { href: `https://wa.me/${wa}`, target: '_blank', rel: 'noreferrer' } : { href: `tel:${branch.phone.replace(/[^\d+]/g, '')}` })}
+      {...(wa
+        ? { href: `https://wa.me/${wa}?text=${encodeURIComponent(t('account.contact_text', { code }))}`, target: '_blank', rel: 'noreferrer' }
+        : { href: `tel:${branch.phone.replace(/[^\d+]/g, '')}` })}
     >
       <Phone className="size-5" aria-hidden /> {t(wa ? 'account.whatsapp' : 'account.phone')}
     </a>

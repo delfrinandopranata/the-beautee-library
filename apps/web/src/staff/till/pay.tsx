@@ -1,6 +1,6 @@
 import { CURRENCIES, cashFor, likelyCash } from '@tbl/domain';
-import qrcode from 'qrcode-generator';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { MerchantQr } from '@/components/merchant-qr.tsx';
 import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note, PartFailed } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -160,28 +160,6 @@ function CreditChoice({
         </Field>
       )}
     </>
-  );
-}
-
-/** The salon's own static merchant QR. The app only draws it and never talks to the provider. */
-function MerchantQr({ payload, name }: { payload: string; name: string }) {
-  const { t } = useI18n();
-  const path = useMemo(() => {
-    const qr = qrcode(0, 'M');
-    qr.addData(payload);
-    qr.make();
-    const n = qr.getModuleCount();
-    let d = '';
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
-    return { d, size: n + 8 };
-  }, [payload]);
-  return (
-    <figure className="grid justify-items-center gap-2">
-      <svg role="img" aria-label={t('pos.qr_label')} viewBox={`0 0 ${path.size} ${path.size}`} className="w-64 max-w-full rounded-lg bg-white" shapeRendering="crispEdges">
-        <path d={path.d} fill="#000" />
-      </svg>
-      {name && <figcaption className="font-bold">{name}</figcaption>}
-    </figure>
   );
 }
 
