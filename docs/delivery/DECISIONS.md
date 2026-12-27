@@ -156,3 +156,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Roll width on a client's receipt | Only the team chooses 58 or 80 mm. A client saves or prints the receipt as it is | A client was asked for the width of the salon's printer roll | None | TBL-064 |
 | Finding someone in the team | Team members and accounts have a search by name from nine people on | A long list was read through name by name | None | TBL-076 |
 | Payouts, system use, own reports, returning clients and the access log on a phone | Rows as blocks, like margin and team hours. A count of zero is left out in the system's days | Tables that scrolled sideways | None | TBL-078, TBL-088, TBL-090, TBL-093 |
+| Page headings on a tablet | The description breaks into lines and the buttons stay beside the title from 640 px on | A long description pushed the main button below it on some pages and not on others | None | TBL-015 |

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { LockKeyhole, LogOut, Menu as MenuIcon, ShieldCheck, UserRound } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Preferences, SkipLink, StatusStrip, Wordmark } from '@/components/chrome';
 import { Missing } from '@/components/page';
@@ -248,7 +248,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
                 className="flex min-w-0 flex-auto overflow-x-auto [scrollbar-width:none] [&_:focus-visible]:-outline-offset-3"
               >
                 {bar.map(({ path, nav: { icon: Icon, label } }) => (
-                  <li key={path} className="flex-auto">
+                  <li key={path} className="flex-auto sm:flex-1 sm:basis-0">
                     <NavLink
                       to={`/team/${path}`}
                       className={({ isActive }) =>
@@ -279,8 +279,10 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
               <button
                 type="button"
                 onClick={() => setMore(true)}
+                // A tablet has room for equal places. On a phone each takes the width of its name.
+                style={{ '--places': bar.length + 1 } as CSSProperties}
                 className={cn(
-                  'flex min-h-14 min-w-[52px] shrink-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                  'flex min-h-14 min-w-[52px] shrink-0 sm:w-[calc(100%/var(--places))] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
                   inMenu && 'text-foreground min-[15rem]:font-bold',
                 )}
               >
