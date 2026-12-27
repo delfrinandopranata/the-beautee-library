@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
-import { Button, Checkbox, Confirm, Failed, Note } from '@/components/ui';
+import { Button, Checkbox, Choices, Confirm, Failed, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -14,6 +14,8 @@ interface Offer {
   state: 'open' | 'claimed' | 'declined' | 'expired';
   /** Still in line for other times. */
   waiting: boolean;
+  /** A visit for the same services that could move to this time. */
+  movable: { visitId: string; version: number; starts: number } | null;
   starts: number;
   ends: number;
   expiresAt: number;
@@ -58,6 +60,8 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
   const { t, pick, date, time, zone, priceRange, money } = useI18n();
   const navigate = useNavigate();
   const [agreed, setAgreed] = useState(false);
+  const [how, setHow] = useState<'move' | 'both'>('move');
+  const moving = o.movable !== null && how === 'move' ? o.movable : null;
   const [gone, setGone] = useState(false);
   const over = gone || o.state !== 'open';
   // The answer is given at the end of a long page. What follows is short, so it is brought into view and read out.
@@ -73,7 +77,7 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
   const accept = useAction<{ taken: true } | { taken: false; visitId: string; token: string }>({
     success: null,
     quiet: true,
-    refresh: [['my-waitlist'], ['my-visits']],
+    refresh: [['my-waitlist'], ['my-visits'], ['client-visit']],
     onDone: (r) => (r.taken ? setGone(true) : navigate(client ? `/visits/${r.visitId}` : `/visit#${r.token}`, { replace: true, state: { booked: !client } })),
   });
   const decline = useAction({ success: null, quiet: true, refresh: [['my-waitlist']], onDone: onReload });
@@ -104,6 +108,21 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
           <p className="mt-2 font-bold">{o.branch.name}</p>
           <p>{o.branch.address}</p>
         </section>
+        {o.movable && (
+          <section className="grid gap-3">
+            <h2>{t('account.offer_have')}</h2>
+            <p>{t('account.offer_have_hint', { date: date(o.movable.starts, z, 'full'), time: time(o.movable.starts, z) })}</p>
+            <Choices<'move' | 'both'>
+              label={t('account.offer_have')}
+              value={how}
+              onValue={setHow}
+              options={[
+                { value: 'move', label: t('account.offer_move') },
+                { value: 'both', label: t('account.offer_both') },
+              ]}
+            />
+          </section>
+        )}
         <section>
           <ul className="border-t border-border">
             {o.lines.map((l, n) => (
@@ -112,15 +131,19 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
                   <span className="block font-bold">{pick(l.title)}</span>
                   {l.options.length > 0 && <span className="block text-muted-foreground">{l.options.map(pick).join(', ')}</span>}
                 </span>
-                <span className="tabular">{priceRange(l.price, l.priceMax)}</span>
+                {!moving && <span className="tabular">{priceRange(l.price, l.priceMax)}</span>}
               </li>
             ))}
           </ul>
-          <p className="flex justify-between gap-4 pt-3 text-lg font-bold">
-            <span>{t(o.priceState === 'estimate' ? 'account.estimate' : 'common.total')}</span>
-            <span className="tabular">{priceRange(o.total, o.totalMax)}</span>
-          </p>
-          {o.deposit > 0 && (
+          {moving ? (
+            <p className="pt-3">{t('account.move_price')}</p>
+          ) : (
+            <p className="flex justify-between gap-4 pt-3 text-lg font-bold">
+              <span>{t(o.priceState === 'estimate' ? 'account.estimate' : 'common.total')}</span>
+              <span className="tabular">{priceRange(o.total, o.totalMax)}</span>
+            </p>
+          )}
+          {!moving && o.deposit > 0 && (
             <Note tone="attention" className="mt-3">
               {t('account.offer_deposit', { amount: money(o.deposit) })}
             </Note>
@@ -128,15 +151,19 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
         </section>
         {(accept.error || decline.error) && <Failed error={accept.error ?? decline.error} onRetry={onReload} />}
         <section className="grid gap-4">
-          {terms && <p className="max-w-prose whitespace-pre-line text-muted-foreground">{terms}</p>}
-          <Checkbox label={t('account.offer_agree')} checked={agreed} onCheckedChange={(x) => setAgreed(x === true)} />
+          {!moving && terms && <p className="max-w-prose whitespace-pre-line text-muted-foreground">{terms}</p>}
+          {!moving && <Checkbox label={t('account.offer_agree')} checked={agreed} onCheckedChange={(x) => setAgreed(x === true)} />}
           <div className="flex flex-wrap gap-2">
             <Button
               size="lg"
-              disabled={!agreed}
+              disabled={!agreed && !moving}
               busy={accept.busy}
               onClick={() =>
-                accept.run({ path: `/v1/offers/${o.id}/accept`, body: { acceptTotal: o.total, acceptMax: o.totalMax, acceptDeposit: o.deposit, policyId: o.policyId } })
+                accept.run(
+                  moving
+                    ? { path: `/v1/offers/${o.id}/move`, body: { visitId: moving.visitId, version: moving.version } }
+                    : { path: `/v1/offers/${o.id}/accept`, body: { acceptTotal: o.total, acceptMax: o.totalMax, acceptDeposit: o.deposit, policyId: o.policyId } },
+                )
               }
             >
               {t('account.offer_accept')}

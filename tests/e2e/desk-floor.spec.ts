@@ -409,6 +409,44 @@ test('a guest who is no longer waiting leaves the list from the offer (TBL-038)'
   await context.close();
 });
 
+test('an offer moves the visit someone already has instead of booking a second one (TBL-038, TBL-043)', async ({ browser }) => {
+  const desk = await member('desk');
+  const name = 'Mira Maju';
+  const visit = await book(name, at(55, '11:00'), 'brows', 'sinta');
+  const { client } = await seen(visit);
+  const { id } = await desk.post(`${outlet()}/waitlist`, {
+    selections: [{ serviceId: salon().service.brows, optionIds: [], staffId: null }],
+    dateFrom: day(35),
+    dateTo: day(35),
+    clientId: client.id,
+    contactOk: true,
+  });
+  const { slots } = await desk.get(`${outlet()}/waitlist/${id}/times?date=${day(35)}`);
+  await desk.post(`${outlet()}/waitlist/${id}/offer`, { start: slots[0].start, version: 1, skipReason: 'agreed_by_phone' });
+  await messageFor(name, 'waitlist_offer');
+  const { items } = await desk.get(`${outlet()}/handoffs?shown=200`);
+  const { link } = await desk.post(`${outlet()}/handoffs/${items.find((n: { client: string; kind: string }) => n.client === name && n.kind === 'waitlist_offer').id}/compose`, {});
+  const context = await browser.newContext({ viewport: { width: 320, height: 700 }, baseURL: BASE });
+  await context.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  const page = await context.newPage();
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: 'You already have a visit' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Move that visit to this time' })).toBeChecked();
+  await expect(page.getByText('The price and terms you agreed to stay the same.')).toBeVisible();
+  await checkPage(page);
+  // Booking both asks for the price and terms again.
+  await page.getByRole('radio', { name: 'Keep that visit and book this time too' }).click();
+  await expect(page.getByRole('button', { name: 'Take this time' })).toBeDisabled();
+  await checkPage(page);
+  await page.getByRole('radio', { name: 'Move that visit to this time' }).click();
+  await page.getByRole('button', { name: 'Take this time' }).click();
+  await expect(page.getByRole('heading', { name: 'Your visit is confirmed' })).toBeVisible();
+  await expect(page.getByText(visit.code)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy the link' })).toBeVisible();
+  expect((await seen(visit)).starts).toBe(slots[0].start);
+  await context.close();
+});
+
 test('the bell counts messages to pass on, and never leaves the outlet (TBL-044)', async ({ page }) => {
   await book('Lia Lonceng', at(17, '09:00'), 'brows', 'sinta');
   await messageFor('Lia Lonceng', 'visit_confirmed');

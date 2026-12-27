@@ -165,6 +165,30 @@ describe('waitlist offers (TBL-038)', () => {
     expect((await offers(19)).map((o) => [o.name, o.state])).toEqual([['Selagi Ditahan', 'open']]);
   });
 
+  it('taking an offer can move the visit someone already has, with its price and deposit', async () => {
+    const me = await account('Pindah');
+    const { visitId } = ok(await bookOnline(w, me, at(24, '14:00'), [pick(w.service.cut, w.staff.rani)])) as { visitId: string };
+    await drain();
+    ok(await me.post('/v1/waitlist', { branchId: w.branch, ...wish(23) }));
+    const v = await freed(23);
+    await v.cancel();
+    await drain();
+    const offer = (await me.get('/v1/me/waitlist')).body.items[0].offer;
+    const seen = ok(await me.get(`/v1/offers/${offer.id}`));
+    expect(seen.movable).toMatchObject({ visitId, starts: at(24, '14:00') });
+    expect((await me.post(`/v1/offers/${offer.id}/move`, { visitId: v.visitId, version: 2 })).body.code).toBe('change_window_closed');
+    expect((await me.post(`/v1/offers/${offer.id}/move`, { visitId, version: 99 })).body.code).toBe('stale_version');
+    expect((await (await guest()).post(`/v1/offers/${offer.id}/move`, { visitId, version: seen.movable.version })).status).toBe(404);
+    expect(ok(await me.post(`/v1/offers/${offer.id}/move`, { visitId, version: seen.movable.version }))).toMatchObject({ taken: false, visitId });
+    await drain();
+    expect(await sql("SELECT id, starts, state FROM visits WHERE client_id = ? AND state = 'confirmed'", me.clientId)).toEqual([
+      { id: visitId, starts: at(23, '10:00'), state: 'confirmed' },
+    ]);
+    expect(await sql('SELECT o.state, w.state AS entry FROM waitlist_offers o JOIN waitlist w ON w.id = o.waitlist_id WHERE o.id = ?', offer.id)).toEqual([
+      { state: 'claimed', entry: 'claimed' },
+    ]);
+  });
+
   it('a guest leaves the list through the link of an offer', async () => {
     await add(22, 'Tidak Lagi');
     const v = await freed(22);
