@@ -263,7 +263,7 @@ export function saleRoutes(app: App): void {
       const stored = await featureOn(ctx, params.branchId, 'stored_value');
       const today = toLocal(ctx.now, (await getBranch(ctx, params.branchId)).time_zone).date;
       const [products, packages, memberships] = await ctx.db.many([
-        sql`SELECT p.id, p.sku, p.name, p.price, (SELECT COALESCE(SUM(s.qty), 0) FROM stock_levels s JOIN lots l ON l.id = s.lot_id WHERE s.product_id = p.id AND s.branch_id = ${params.branchId}
+        sql`SELECT p.id, p.sku, p.barcode, p.name, p.price, (SELECT COALESCE(SUM(s.qty), 0) FROM stock_levels s JOIN lots l ON l.id = s.lot_id WHERE s.product_id = p.id AND s.branch_id = ${params.branchId}
             AND l.state = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= ${today})) / p.pack_size AS available
           FROM products p WHERE p.kind = 'retail' AND p.status = 'active' ORDER BY p.name LIMIT 500`,
         sql`SELECT id, name_id AS nameId, name_en AS nameEn, price, visits, valid_days AS validDays FROM package_plans

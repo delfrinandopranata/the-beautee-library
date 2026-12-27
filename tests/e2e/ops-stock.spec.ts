@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { bookVisit, colleague, enter, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -10,6 +11,27 @@ const newProduct = async (name: string, sku: string, qty: number, more: object =
   if (qty) await (await api('manager')).post(`${outlet()}/stock/products/${id}/opening`, { lotCode: `${sku}-A`, qty, cost: 100_000 });
   return id;
 };
+
+/** A camera that shows this barcode, or one that may not be used. The test browser has neither. */
+const camera = (page: Page, code: string | null) =>
+  page.addInitScript((shown) => {
+    const tracks: MediaStreamTrack[] = [];
+    Object.assign(window, {
+      live: () => tracks.filter((x) => x.readyState === 'live').length,
+      BarcodeDetector: class {
+        static getSupportedFormats = async () => ['ean_13', 'qr_code'];
+        detect = async () => [{ rawValue: shown }];
+      },
+    });
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (!shown) throw new DOMException('', 'NotAllowedError');
+      const canvas = document.createElement('canvas');
+      canvas.getContext('2d')?.fillRect(0, 0, 10, 10);
+      const stream = canvas.captureStream(10);
+      tracks.push(...stream.getTracks());
+      return stream;
+    };
+  }, code);
 
 test('a product is added, ordered, approved by someone else and received in part', async ({ browser }) => {
   await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Uji Jaya', contact: '', terms: '' });
@@ -253,4 +275,53 @@ test('a practitioner corrects what a service really used', async ({ page }) => {
   await expect(page.getByLabel('Product', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'The visit' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sari Bahan' })).toBeVisible();
+});
+
+test('a phone without a scanner reads barcodes with its camera, and says so when it may not (TBL-074)', async ({ browser }) => {
+  await newProduct('Krim kamera', 'E2E-CAM', 1, { barcode: '012345678905', baseUnit: 'pc', packSize: 1 });
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await camera(page, '0012345678905');
+  await page.goto('/team/counts');
+  await page.getByRole('button', { name: 'Start counting' }).click();
+  await page.getByRole('button', { name: 'Scan with the camera' }).click();
+  // The device gives this 12-digit code with a zero in front. It is the same product.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Lot E2E-CAM-A')).toBeFocused();
+  expect(await page.evaluate(() => (window as unknown as { live(): number }).live())).toBe(0);
+  await page.goto('/team/stock');
+  await page.getByRole('button', { name: 'Scan with the camera' }).click();
+  await expect(page.getByRole('heading', { name: 'Krim kamera' })).toBeVisible();
+
+  const refused = await context.newPage();
+  await camera(refused, null);
+  await refused.goto('/team/stock');
+  await refused.getByRole('button', { name: 'Scan with the camera' }).click();
+  await expect(refused.getByText(/The camera may not be used here/)).toBeVisible();
+  await checkPage(refused);
+  await context.close();
+});
+
+test('a line that arrived complete is taken in with one tap (TBL-073)', async ({ browser }) => {
+  const [stock, manager] = [await api('stock'), await api('manager')];
+  const { id: supplierId } = await stock.post('/v1/stock/suppliers', { name: 'Toko Lengkap', contact: '', terms: '' });
+  const a = await newProduct('Sampo lengkap', 'E2E-ALL', 0);
+  const { id } = await stock.post(`${outlet()}/stock/orders`, { supplierId, note: '', lines: [{ productId: a, qty: 3000, cost: 300_000 }] });
+  await manager.post(`${outlet()}/stock/orders/${id}/approve`, { version: 1 });
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto(`/team/purchases/${id}`);
+  await page.getByRole('button', { name: 'Record a delivery' }).click();
+  const box = page.getByRole('dialog');
+  await box.getByLabel('Delivery note number').fill('SJ-ALL-1');
+  await checkPage(page);
+  await box.getByRole('button', { name: 'All of it arrived' }).click();
+  await expect(box.getByLabel(/What arrived: full packs/)).toHaveValue('3');
+  await expect(box.getByRole('button', { name: 'All of it arrived' })).toHaveCount(0);
+  const lot = box.getByLabel('Lot number');
+  if ((await lot.getAttribute('required')) !== null) await lot.fill('L-1');
+  await checkPage(page);
+  await box.getByRole('button', { name: 'Save what arrived' }).click();
+  await expect(page.getByText('Complete', { exact: true }).first()).toBeVisible();
+  await context.close();
 });

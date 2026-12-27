@@ -1,4 +1,5 @@
-import { type FormEvent, useState } from 'react';
+import { Check } from 'lucide-react';
+import { type FormEvent, type MouseEvent, useState } from 'react';
 import { asTyped, Button, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -29,6 +30,14 @@ export function ReceiveForm({ order, onClose }: { order: Order; onClose(): void 
   const [invoiceReference, setInvoice] = useState('');
   const [discrepancy, setDiscrepancy] = useState('');
   const save = useAction({ refresh: [['stock', branch.id]], success: 'stock.received_done', onDone: onClose });
+  /** Fill in a line that arrived complete. A new key lets the boxes start from the new amount. */
+  const allHere = (e: MouseEvent<HTMLElement>, l: Order['lines'][number], old: Row) => {
+    // The button goes away, so focus stays with the product.
+    e.currentTarget.closest('fieldset')?.focus({ preventScroll: true });
+    setRows((all) =>
+      all.map((r) => (r.key === old.key ? { ...r, key: crypto.randomUUID(), qty: l.due, ...(r.ownCost ? {} : { cost: Math.round((l.cost * l.due) / l.qty) }) } : r)),
+    );
+  };
   const change = (key: string, patch: Partial<Row>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const filled = rows.filter((r) => r.qty);
   const over = due.filter((l) => rows.reduce((a, r) => a + (r.productId === l.productId ? (r.qty ?? 0) : 0), 0) > l.due);
@@ -72,10 +81,15 @@ export function ReceiveForm({ order, onClose }: { order: Order; onClose(): void 
           if (!p) return null;
           const mine = rows.filter((r) => r.productId === l.productId);
           return (
-            <fieldset key={l.productId} className="border-t border-border pt-4">
+            <fieldset key={l.productId} tabIndex={-1} className="border-t border-border pt-4 focus:outline-none">
               <legend className="sr-only">{p.name}</legend>
               <h3>{p.name}</h3>
               <p className="mb-3 text-muted-foreground">{t('stock.due_amount', { amount: packs(l.due, p.baseUnit, p.packSize) })}</p>
+              {mine[0] && mine.length === 1 && !mine[0].qty && (
+                <Button variant="outline" className="mb-4" onClick={(e) => mine[0] && allHere(e, l, mine[0])}>
+                  <Check aria-hidden /> {t('stock.all_arrived')}
+                </Button>
+              )}
               {mine.map((r, i) => (
                 <div key={r.key} className={i ? 'mt-4 grid gap-4 border-t border-dashed border-border pt-4' : 'grid gap-4'}>
                   <AmountInput

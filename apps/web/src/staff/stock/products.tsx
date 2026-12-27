@@ -11,6 +11,7 @@ import { useKept } from '../memory.ts';
 import { LowNote } from './low-note.tsx';
 import { type AttentionLot, exact, LinkRow, List, matches, type Product, type ProductList, Section, useAmount } from './parts.tsx';
 import { ProductForm } from './product-form.tsx';
+import { ScanButton } from './scan.tsx';
 
 export const productsQuery = (branchId: string) => ({ queryKey: ['stock', branchId, 'products'], queryFn: () => get<ProductList>(`/v1/branches/${branchId}/stock/products`) });
 
@@ -73,6 +74,14 @@ function Shelf({ data }: { data: ProductList }) {
               }}
             />
           </Field>
+          <ScanButton
+            className="justify-self-start"
+            onCode={(code) => {
+              const hit = exact(data.products, code);
+              if (hit) go(`/team/stock/${hit.id}`);
+              else setQ(code);
+            }}
+          />
           <Choices<Filter>
             layout="chips"
             label={t('stock.filter')}

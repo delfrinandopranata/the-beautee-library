@@ -38,9 +38,9 @@ export async function ownDrawer(name: string) {
   return { desk, manager, path };
 }
 /** A product with stock on the shelf. */
-export async function retail(name: string, price: number, qty = 20): Promise<string> {
-  const { id } = await (await person('stock')).post('/v1/stock/products', { sku: `E-${unique()}`, barcode: '', name, kind: 'retail', baseUnit: 'pc', packSize: 1, price });
-  await (await person('manager')).post(`${outlet()}/stock/products/${id}/opening`, { lotCode: 'A', qty, expiresOn: null, cost: 20_000 * qty });
+export async function retail(name: string, price: number, qty = 20, barcode = ''): Promise<string> {
+  const { id } = await (await person('stock')).post('/v1/stock/products', { sku: `E-${unique()}`, barcode, name, kind: 'retail', baseUnit: 'pc', packSize: 1, price });
+  if (qty) await (await person('manager')).post(`${outlet()}/stock/products/${id}/opening`, { lotCode: 'A', qty, expiresOn: null, cost: 20_000 * qty });
   return id;
 }
 export const product = (refId: string, qty = 1) => ({ key: unique(), kind: 'product', refId, qty, amount: null, staff: [] });

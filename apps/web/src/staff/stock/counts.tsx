@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -9,6 +10,7 @@ import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { type CountDraft, countLine, emptyCount, keepCount, readCount } from './count-draft.ts';
 import { AmountInput, List, matches, Row, Section, type Unit, useAmount } from './parts.tsx';
+import { ScanButton } from './scan.tsx';
 
 interface Count {
   id: string;
@@ -172,6 +174,13 @@ function CountSheet({ userId, onLeave }: { userId: string; onLeave(differences: 
                   }}
                 />
               </Field>
+              <ScanButton
+                className="mb-4"
+                onCode={(code) => {
+                  flushSync(() => setQ(code));
+                  list.current?.querySelector('input')?.focus();
+                }}
+              />
               <Choices<'all' | 'left'>
                 layout="chips"
                 label={t('stock.count_show')}

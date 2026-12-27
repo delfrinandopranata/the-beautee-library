@@ -5,6 +5,7 @@ import { Field, Input } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { ScanButton } from './scan.tsx';
 
 export type Unit = 'ml' | 'g' | 'pc';
 export type ProductKind = 'retail' | 'backbar' | 'sample' | 'supply';
@@ -248,13 +249,16 @@ interface Parts {
   loose: number | null;
 }
 
+/** A 12-digit code is the same as that code with a zero in front, and devices differ in which one they give. */
+const plain = (code: string) => code.toLowerCase().replace(/^0(?=\d{12}$)/, '');
+const isBarcode = (barcode: string, query: string) => barcode !== '' && plain(barcode) === plain(query);
 export const matches = (p: { name: string; sku: string; barcode: string }, query: string) => {
   const q = query.trim().toLowerCase();
-  return !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode !== '' && p.barcode.toLowerCase() === q);
+  return !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || isBarcode(p.barcode, q);
 };
 export const exact = <P extends { sku: string; barcode: string }>(list: readonly P[], query: string) => {
   const q = query.trim().toLowerCase();
-  return q ? list.find((p) => p.barcode.toLowerCase() === q || p.sku.toLowerCase() === q) : undefined;
+  return q ? list.find((p) => isBarcode(p.barcode, q) || p.sku.toLowerCase() === q) : undefined;
 };
 
 /** Find a product by name, code or barcode. A scanner types the barcode and presses Enter. */
@@ -292,6 +296,14 @@ export function ProductPicker<P extends { id: string; name: string; sku: string;
           }}
         />
       </Field>
+      <ScanButton
+        className="justify-self-start"
+        onCode={(code) => {
+          const hit = exact(products, code);
+          if (hit) take(hit);
+          else setQ(code);
+        }}
+      />
       <div role="status">
         {q.trim() && found.length === 0 && <p className="text-muted-foreground">{t('stock.nothing_found')}</p>}
         {found.length > 0 && (

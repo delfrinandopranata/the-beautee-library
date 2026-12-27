@@ -4,7 +4,8 @@ import { Badge, Button, Empty, Failed, Field, Input, Loaded, MoneyInput, Sheet }
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useWelcome } from '../floor/lookup.tsx';
-import { List } from '../stock/parts.tsx';
+import { exact, List, matches } from '../stock/parts.tsx';
+import { ScanButton } from '../stock/scan.tsx';
 import { type CartLine, onSubmit, type TillItems, useItems, useOutletPath } from './data.ts';
 
 const line = (kind: CartLine['kind'], refId: string | null, amount: number | null = null): CartLine => ({
@@ -29,14 +30,30 @@ export function AddItems({ stored, busy, onAdd, onClose }: { stored: boolean; bu
 function Products({ items, busy, onAdd }: { items: TillItems; busy: boolean; onAdd(l: CartLine): void }) {
   const { t, money } = useI18n();
   const [q, setQ] = useState('');
-  const find = q.trim().toLowerCase();
-  const found = items.products.filter((p) => p.name.toLowerCase().includes(find) || p.sku.toLowerCase().includes(find));
+  const found = items.products.filter((p) => matches(p, q));
+  /** A scanned pack goes straight on the bill. One that is not known or not on the shelf shows why it does not. */
+  const scanned = (code: string) => {
+    const hit = exact(items.products, code);
+    if (hit && hit.available > 0 && !busy) onAdd(line('product', hit.id));
+    else setQ(code);
+  };
   if (!items.products.length) return <Empty title={t('pos.no_products')}>{t('pos.no_products_hint')}</Empty>;
   return (
     <div className="grid gap-4">
-      <Field label={t('pos.search_product')}>
-        <Input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Field label={t('pos.search_product')} hint={t('stock.scan_hint')}>
+        <Input
+          type="search"
+          autoComplete="off"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !q.trim()) return;
+            e.preventDefault();
+            scanned(q);
+          }}
+        />
       </Field>
+      <ScanButton className="justify-self-start" onCode={scanned} />
       {found.length === 0 && <p role="status">{t('pos.nothing_found')}</p>}
       {found.length > 0 && (
         <List label={t('pos.products')}>
