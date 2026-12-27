@@ -30,17 +30,17 @@ export function Week({
       tabIndex={0}
       className="overflow-x-auto rounded-xl border border-border bg-card"
     >
-      <ol className="grid lg:min-w-[60rem] lg:grid-cols-7">
+      <ol className="grid lg:grid-cols-7">
         {Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((d) => {
           const list = visits.filter((v) => toLocal(v.starts, timeZone).date === d);
           const { closure, open } = hoursOn(c, d);
           return (
-            <li key={d} className="min-w-0 border-b border-border p-2 last:border-b-0 lg:min-h-72 lg:border-b-0 lg:border-l lg:first:border-l-0">
+            <li key={d} className="min-w-0 border-b border-border p-2 last:border-b-0 lg:min-h-72 lg:border-b-0 lg:max-xl:px-1 lg:border-l lg:first:border-l-0">
               <button
                 type="button"
                 onClick={() => onDay(d)}
                 className={cn(
-                  'mb-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2 text-left hover:bg-secondary lg:min-h-14 lg:flex-col lg:items-start lg:justify-center lg:gap-0',
+                  'mb-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2 text-left hover:bg-secondary lg:min-h-14 lg:flex-col lg:items-start lg:justify-center lg:gap-0 lg:max-xl:px-1',
                   d === today && 'bg-secondary',
                 )}
               >
@@ -59,7 +59,7 @@ export function Week({
                         type="button"
                         data-visit={v.code}
                         onClick={() => onVisit(v.id)}
-                        className="flex min-h-11 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary lg:flex-wrap"
+                        className="flex min-h-11 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary lg:flex-wrap lg:max-xl:px-1"
                       >
                         <span className="tabular font-bold">{time(v.starts, timeZone)}</span>
                         <span className="min-w-0 flex-1 break-words lg:order-last lg:truncate lg:basis-full">{v.client ?? v.code}</span>

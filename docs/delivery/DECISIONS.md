@@ -157,3 +157,5 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Finding someone in the team | Team members and accounts have a search by name from nine people on | A long list was read through name by name | None | TBL-076 |
 | Payouts, system use, own reports, returning clients and the access log on a phone | Rows as blocks, like margin and team hours. A count of zero is left out in the system's days | Tables that scrolled sideways | None | TBL-078, TBL-088, TBL-090, TBL-093 |
 | Page headings on a tablet | The description breaks into lines and the buttons stay beside the title from 640 px on | A long description pushed the main button below it on some pages and not on others | None | TBL-015 |
+| Calendar week on a sideways tablet | Seven narrower columns that fit the width | Sunday was cut off at the edge | None | TBL-046 |
+| Products used after a visit | A link back to the visit, or to the recipes when opened from the shortages. The product search is open when nothing is listed yet | No way back, and the folded search looked like plain text | None | TBL-074 |
