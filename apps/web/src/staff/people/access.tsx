@@ -8,6 +8,7 @@ import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { AccessReview } from './access-review.tsx';
+import { FindName, useFind } from './find-name.tsx';
 import { InviteForm, RolePicker } from './invite-form.tsx';
 import { type Grant, OneTimeLink, Roles } from './parts.tsx';
 import { teamQuery } from './team.tsx';
@@ -38,6 +39,7 @@ export default function AccessPage() {
   const [link, setLink] = useState<{ name: string; token: string; lost: Lost } | null>(null);
   const query = useQuery({ queryKey: ['access'], queryFn: () => get<Access>('/v1/access') });
   const team = useQuery(teamQuery(branch.id));
+  const find = useFind();
   const close = () => setOpen(null);
   const sessions = useAction({ refresh, success: 'people.signed_out', onDone: close });
   const end = useAction({ refresh, onDone: close });
@@ -50,6 +52,7 @@ export default function AccessPage() {
       <Loaded query={query}>
         {(d) => {
           const active = d.users.filter((u) => u.status === 'active');
+          const shown = active.filter((u) => find.fits(`${u.name} ${u.handle}`));
           const ended = d.users.filter((u) => u.status === 'ended');
           return (
             <>
@@ -87,8 +90,9 @@ export default function AccessPage() {
                 </Section>
               )}
               <Section title={t('people.accounts')}>
-                <List label={t('people.accounts')}>
-                  {active.map((u) => (
+                <FindName find={find} among={active.length} shown={shown.length} />
+                <List label={t('people.accounts')} className="empty:hidden">
+                  {shown.map((u) => (
                     <AccountRow key={u.id} u={u} onOpen={(what) => setOpen({ what, user: u })} onLink={(token, lost) => setLink({ name: u.name, token, lost })} />
                   ))}
                 </List>

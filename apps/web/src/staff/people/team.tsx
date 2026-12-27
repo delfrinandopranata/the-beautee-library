@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
+import { FindName, useFind } from './find-name.tsx';
 import type { Person, Team } from './parts.tsx';
 import { ProfileForm } from './profile-form.tsx';
 
@@ -22,12 +23,14 @@ export default function TeamPage() {
   const [adding, setAdding] = useState(false);
   const query = useQuery(teamQuery(branch.id));
   const manage = can('staff.manage');
+  const find = useFind();
   return (
     <>
       <PageHeader title={t('people.title')} description={t('people.lead')} actions={manage && <Button onClick={() => setAdding(true)}>{t('people.add')}</Button>} />
       <Loaded query={query}>
         {(d) => {
           const here = d.people.filter((p) => p.status === 'active');
+          const shown = here.filter((p) => find.fits(p.name));
           const left = d.people.filter((p) => p.status === 'ended');
           return (
             <>
@@ -36,11 +39,14 @@ export default function TeamPage() {
                   <Empty title={t('people.empty')}>{t('people.empty_hint')}</Empty>
                 </div>
               ) : (
-                <List label={t('people.title')} className="mb-8">
-                  {here.map((p) => (
-                    <PersonRow key={p.id} p={p} team={d} />
-                  ))}
-                </List>
+                <div className="mb-8">
+                  <FindName find={find} among={here.length} shown={shown.length} />
+                  <List label={t('people.title')} className="empty:hidden">
+                    {shown.map((p) => (
+                      <PersonRow key={p.id} p={p} team={d} />
+                    ))}
+                  </List>
+                </div>
               )}
               {manage && <Accounts />}
               {left.length > 0 && (

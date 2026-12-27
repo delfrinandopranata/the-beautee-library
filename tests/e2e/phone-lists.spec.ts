@@ -1,0 +1,58 @@
+import type { Page } from '@playwright/test';
+import { as } from './env.ts';
+import { checkPage, expect, test } from './fixtures.ts';
+import { colleague } from './relations-scene.ts';
+
+test.use({ ...as('owner'), viewport: { width: 390, height: 844 } });
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem('tbl.locale') ?? localStorage.setItem('tbl.locale', 'en'));
+});
+
+/** What has to be moved sideways to be read. */
+const sideways = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('main *')]
+      .filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowX) && !e.matches('[role=tablist]') && e.scrollWidth > e.clientWidth + 2)
+      .map((e) => e.textContent?.slice(0, 40)),
+  );
+
+test('accounts are found by name or sign-in name, and a team member by name (TBL-076)', async ({ page }) => {
+  const mark = Date.now();
+  await Promise.all(['Wening', 'Yuana', 'Zahra'].map((n) => colleague(`${n} Cari ${mark}`)));
+  for (const [path, list] of [
+    ['access', 'Accounts'],
+    ['people', 'Team members'],
+  ] as const) {
+    await page.goto(`/team/${path}`);
+    const people = page.getByRole('list', { name: list });
+    await expect(people.getByText(`Yuana Cari ${mark}`)).toBeVisible();
+    const find = page.getByRole('searchbox', { name: 'Search by name' });
+    await find.fill(`zahra cari ${mark}`);
+    await expect(people.getByRole('listitem')).toHaveCount(1);
+    await expect(people.getByText(`Zahra Cari ${mark}`)).toBeVisible();
+    await checkPage(page);
+    await find.fill('tidak ada orang ini');
+    await expect(page.getByText('No name matches.')).toBeVisible();
+    await checkPage(page);
+    await find.fill('');
+    await expect(people.getByText(`Yuana Cari ${mark}`)).toBeVisible();
+  }
+});
+
+test('a name on the roster opens the person on a phone too (TBL-031)', async ({ page }) => {
+  await page.goto('/team/roster');
+  await page.getByRole('main').getByRole('link', { name: 'Mira', exact: true }).click();
+  await expect(page).toHaveURL(/\/team\/people\/\w+/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mira' })).toBeVisible();
+});
+
+test('no report on a phone has to be moved sideways (TBL-088, TBL-090, TBL-093)', async ({ page }) => {
+  for (const path of ['operations', 'reports/retention', 'reports/margin', 'reports/capacity', 'privacy?tab=log', 'reports/custom']) {
+    await page.goto(`/team/${path}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('status', { name: 'Loading' })).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(await sideways(page), path).toEqual([]);
+    await checkPage(page);
+  }
+});

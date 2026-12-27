@@ -2,14 +2,17 @@ import { RefreshCw } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Facts, Field, Input, Loaded, Note, Table } from '@/components/ui';
+import { Badge, Button, Facts, Field, Input, Loaded, Note } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { WideTable } from '../insight/wide-table.tsx';
 import { Section } from '../stock/parts.tsx';
 import { type Operations, useOperations, useWords, type Warning } from './data.ts';
 import { Drills } from './drills.tsx';
 import { FailedTasks } from './failed-tasks.tsx';
 import { TraceResult } from './trace.tsx';
+
+const COUNTED = ['requests', 'read', 'written', 'scheduled', 'errors', 'conflicts', 'throttled'] as const;
 
 export default function OperationsPage() {
   const { t, time } = useI18n();
@@ -151,33 +154,26 @@ function Allowance({ operations: o }: { operations: Operations }) {
         <p>{t('system.cpu_hint')}</p>
       </div>
       <h3 className="mt-6 mb-2">{t('system.days')}</h3>
-      <Table
+      <WideTable
         caption={t('system.days')}
-        className="[&_td]:py-2"
-        head={[
-          { key: 'day', label: t('system.day') },
-          { key: 'requests', label: t('system.limit.requests'), align: 'right' },
-          { key: 'read', label: t('system.limit.read'), align: 'right' },
-          { key: 'written', label: t('system.limit.written'), align: 'right' },
-          { key: 'scheduled', label: t('system.scheduled'), align: 'right' },
-          { key: 'errors', label: t('system.errors'), align: 'right' },
-          { key: 'conflicts', label: t('system.conflicts'), align: 'right' },
-          { key: 'throttled', label: t('system.throttled'), align: 'right' },
+        name={t('system.day')}
+        lead="requests"
+        columns={[
+          { key: 'requests', label: t('system.limit.requests') },
+          { key: 'read', label: t('system.limit.read') },
+          { key: 'written', label: t('system.limit.written') },
+          { key: 'scheduled', label: t('system.scheduled') },
+          { key: 'errors', label: t('system.errors') },
+          { key: 'conflicts', label: t('system.conflicts') },
+          { key: 'throttled', label: t('system.throttled') },
         ]}
-      >
-        {o.days.map((d) => (
-          <tr key={d.day}>
-            <th scope="row" className="font-normal whitespace-nowrap">
-              {localDate(d.day)}
-            </th>
-            {(['requests', 'read', 'written', 'scheduled', 'errors', 'conflicts', 'throttled'] as const).map((k) => (
-              <td key={k} className="text-right">
-                {number(d[k])}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </Table>
+        rows={o.days.map((d) => ({
+          key: d.day,
+          title: localDate(d.day),
+          cells: Object.fromEntries(COUNTED.map((k) => [k, number(d[k])])),
+          quiet: COUNTED.filter((k) => d[k] === 0),
+        }))}
+      />
       <p className="mt-2 text-sm text-muted-foreground">{t('system.day_utc')}</p>
     </Section>
   );

@@ -13,6 +13,7 @@ import { Section } from '../stock/parts.tsx';
 import { Bars } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { PeriodPicker, usePeriod } from './period.tsx';
+import { PhoneBlocks } from './wide-table.tsx';
 
 type Unit = 'money' | 'count' | 'minutes' | 'quantity';
 /** What may be combined. The server holds the same list and refuses anything else. */
@@ -283,6 +284,7 @@ function ResultView({ d, definition }: { d: Result; definition: Definition }) {
   const write = (v: number | null, unit: Unit | undefined) => (v === null ? t('insight.unknown') : unit === 'money' ? money(v) : unit === 'minutes' ? hours(v) : number(v));
   const several = d.branches.length > 1;
   const outlet = (id: string) => d.branches.find((b) => b.id === id)?.name ?? '';
+  const titleOf = (r: (typeof d.rows)[number]) => [...(several ? [outlet(r.branchId)] : []), ...r.keys.map((k, i) => name(dims[i], k))].join(', ');
   const charted = d.rows.length > 1 && d.rows.length <= 31 && d.rows.every((r) => (r.values[0] ?? 0) >= 0);
   if (!d.rows.length) return <Empty title={t('insight.no_rows')}>{t('insight.no_rows_hint')}</Empty>;
   return (
@@ -294,15 +296,26 @@ function ResultView({ d, definition }: { d: Result; definition: Definition }) {
           format={(n) => write(n, d.units[0])}
           rows={d.rows.map((r) => ({
             key: `${r.branchId}${r.keys.join('|')}`,
-            label: [...(several ? [outlet(r.branchId)] : []), ...r.keys.map((k, i) => name(dims[i], k))].join(', '),
+            label: titleOf(r),
             value: r.values[0] ?? null,
             missing: t('insight.unknown'),
           }))}
         />
       )}
       <Section title={t('insight.table')}>
+        <PhoneBlocks
+          caption={t('insight.table')}
+          lead={measures[0] ?? ''}
+          columns={measures.map((m) => ({ key: m, label: t(`insight.measure.${m}`) }))}
+          rows={d.rows.map((r) => ({
+            key: `${r.branchId}${r.keys.join('|')}`,
+            title: titleOf(r),
+            cells: Object.fromEntries(measures.map((m, i) => [m, write(r.values[i] ?? null, d.units[i])])),
+          }))}
+        />
         <Table
           caption={t('insight.table')}
+          className="hidden sm:block"
           head={[
             ...(several ? [{ key: 'o', label: t('common.outlet') }] : []),
             ...dims.map((x) => ({ key: x, label: t(`insight.dim.${x}`) })),
