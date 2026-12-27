@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { qrisChecksum } from '../src/modules/finance/settings.ts';
 import { openDay, pass } from './care-helpers.ts';
+import { account, drain } from './desk-helpers.ts';
 import { balance, ok, openDrawer, url } from './finance-helpers.ts';
-import { at, bookOnline, type Client, guest, member, now, pick, sql, type World, world } from './helpers.ts';
+import { at, bookDesk, bookOnline, type Client, guest, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -39,6 +40,55 @@ describe('TBL-062 how to pay a deposit', () => {
     // Once it is paid there is nothing left to pay.
     expect(ok(await verify(v.id, 'BCA-W1')).outcome).toBe('confirmed');
     expect(await seen(v)).toBeNull();
+  });
+});
+
+describe('TBL-062 reminding a guest who still has to pay', () => {
+  const messages = async (id: string) => ok(await w.desk.get(url(w, 'handoffs'))).items.filter((m: any) => m.visitId === id);
+  it('gives the desk a message with the amount, the time limit and a link that works', async () => {
+    const v = await held();
+    await drain();
+    const [m, ...more] = await messages(v.id);
+    expect(more).toEqual([]);
+    const [visit] = await sql('SELECT hold_expires FROM visits WHERE id = ?', v.id);
+    expect(m).toMatchObject({ kind: 'visit_awaiting_deposit', params: { amount: 150_000, expires: visit?.hold_expires } });
+    // It has minutes, so it comes before messages about earlier visits.
+    ok(await bookDesk(w, at(2, '10:00'), [pick(w.service.cut, w.staff.mira)]));
+    await drain();
+    const kinds = ok(await w.desk.get(url(w, 'handoffs'))).items.map((x: any) => x.kind);
+    expect(kinds).toContain('visit_confirmed');
+    expect(kinds[0]).toBe('visit_awaiting_deposit');
+    const { link } = ok(await w.desk.post(url(w, `handoffs/${m.id}/compose`)));
+    const later = await guest();
+    later.visitToken = link.split('#')[1];
+    expect(ok(await later.get('/v1/visit-link'))).toMatchObject({ state: 'held', deposit: { required: 150_000 } });
+  });
+
+  it('stops once the client says it was sent, a payment is recorded or the hold ends', async () => {
+    const [said, paid, over] = [await held(), await held(), await held()];
+    await drain();
+    for (const v of [said, paid, over]) expect(await messages(v.id)).toHaveLength(1);
+    const [late] = await messages(over.id);
+    ok(await say(said.client, said.id));
+    expect(await messages(said.id)).toEqual([]);
+    // Finance found nothing, so the client is asked again.
+    ok(await w.finance.post(url(w, `deposits/${said.id}/claim`), { open: false }));
+    expect(await messages(said.id)).toHaveLength(1);
+    ok(await verify(paid.id, 'BCA-R1', 50_000));
+    expect(await messages(paid.id)).toEqual([]);
+    await sql('DROP TRIGGER IF EXISTS hold_locked');
+    await sql('UPDATE visits SET hold_expires = unixepoch() - 1 WHERE id = ?', over.id);
+    expect(await messages(over.id)).toEqual([]);
+    expect((await w.desk.post(url(w, `handoffs/${late.id}/compose`))).body.code).toBe('message_outdated');
+  });
+
+  it('leaves a client with an account to their own inbox', async () => {
+    const c = await account('Intan');
+    const id = ok(await bookOnline(w, c, at(++n, '10:00'), [pick(w.service.colour, w.staff.rani)])).visitId as string;
+    await drain();
+    expect(await messages(id)).toEqual([]);
+    const { items } = ok(await c.get('/v1/me/notices'));
+    expect(items[0]).toMatchObject({ kind: 'visit_awaiting_deposit', visitId: id });
   });
 });
 

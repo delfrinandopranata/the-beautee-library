@@ -50,10 +50,12 @@ function noticeView(n: NoticeRow, withClient: boolean) {
 
 /**
  * A message is only worth passing on while it is still true: the visit has not moved, been cancelled
- * or started, an offer is still open, and feedback has not been given yet. The same rule filters the list and is checked again on sending.
+ * or started, a deposit is still fully unpaid and not said to be sent, an offer is still open, and feedback has not been given yet. The same rule filters the list and is checked again on sending.
  */
 const STILL_TRUE = `(CASE
   WHEN n.kind IN ('visit_confirmed','visit_moved','reminder_day') THEN v.state = 'confirmed' AND v.starts = json_extract(n.params, '$.starts') AND v.starts > unixepoch()
+  WHEN n.kind = 'visit_awaiting_deposit' THEN v.state = 'held' AND v.hold_expires > unixepoch()
+    AND NOT EXISTS (SELECT 1 FROM deposit_events d WHERE d.visit_id = n.visit_id AND (d.kind = 'verified' OR (d.kind = 'pending' AND d.closed_at IS NULL)))
   WHEN n.kind = 'visit_cancelled' THEN v.state = 'cancelled' AND v.starts > unixepoch() - 86400
   WHEN n.kind = 'waitlist_offer' THEN EXISTS (SELECT 1 FROM waitlist_offers o WHERE o.id = json_extract(n.params, '$.offerId') AND o.state = 'open' AND o.expires_at > unixepoch())
   WHEN n.kind = 'visit_feedback' THEN n.created_at > unixepoch() - 14 * 86400 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.visit_id = n.visit_id)
@@ -110,7 +112,8 @@ export function inboxRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/handoffs',
     tag: 'desk',
-    summary: 'Messages waiting to be passed on to clients. Outdated ones are left out, and asking how it was comes after everything that cannot wait',
+    summary:
+      'Messages waiting to be passed on to clients. Outdated ones are left out. Deposits with a time limit come first, and asking how it was comes after everything that cannot wait',
     access: 'staff',
     params: () => z.object({ branchId: id }),
     query: () => z.object({ shown: shown(50) }),
@@ -118,7 +121,7 @@ export function inboxRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY n.kind = 'visit_feedback', COALESCE(v.starts, 0), n.id LIMIT ?`,
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE n.kind WHEN 'visit_awaiting_deposit' THEN 0 WHEN 'visit_feedback' THEN 2 ELSE 1 END, COALESCE(v.starts, 0), n.id LIMIT ?`,
         args: [params.branchId, query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);

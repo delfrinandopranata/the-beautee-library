@@ -2,6 +2,10 @@ import { as, BASE } from './env.ts';
 import { heldBooking, outlet, person } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
+const tick = async () => {
+  for (let i = 0; i < 3; i++) await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+};
+
 test('TBL-062: a client says the transfer was sent, and finance finds nothing', async ({ browser, viewport }, info) => {
   const h = await heldBooking('Laras Transfer', info.project.name === 'phone' ? 5 : 6);
   const mine = await browser.newContext({ viewport, baseURL: BASE });
@@ -64,5 +68,35 @@ test('TBL-062: a client sees how to pay the deposit, and takes the code and the 
   await page.getByRole('button', { name: 'I have sent the transfer' }).click();
   await expect(page.getByText(/The visit is not confirmed until the money is seen/)).toBeVisible();
   await expect(page.getByRole('img', { name: /QRIS code/ })).toHaveCount(0);
+  await mine.close();
+});
+
+test('TBL-062: reception reminds a guest who closed the page, and the link leads back to the payment', async ({ browser, viewport }, info) => {
+  const name = `Laras Lupa ${info.project.name}`;
+  await heldBooking(name, info.project.name === 'phone' ? 19 : 20);
+  await tick();
+  const office = await browser.newContext({ ...as('desk'), viewport, baseURL: BASE });
+  const desk = await office.newPage();
+  await desk.goto('/team/messages');
+  const message = desk.getByRole('listitem').filter({ hasText: name });
+  await expect(message).toContainText(/Deposit of .+ for .+, to pay before/);
+  await checkPage(desk);
+  await message.getByRole('button', { name: 'Prepare the message' }).click();
+  const compose = desk.getByRole('dialog', { name: `Message for ${name}` });
+  const text = await compose.getByLabel('Message', { exact: true }).inputValue();
+  expect(text).not.toMatch(/[{}]/);
+  await checkPage(desk);
+  const link = new URL(/https?:\/\/\S+/.exec(text)?.[0] ?? '');
+  const mine = await browser.newContext({ viewport, baseURL: BASE });
+  const page = await mine.newPage();
+  await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  await page.goto(`${link.pathname}${link.hash}`);
+  await page.getByRole('button', { name: 'I have sent the transfer' }).click();
+  await expect(page.getByText(/The visit is not confirmed until the money is seen/)).toBeVisible();
+  // Nobody has to be reminded any more.
+  await desk.reload();
+  await expect(desk.getByRole('heading', { name: 'Messages' }).first()).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await office.close();
   await mine.close();
 });
