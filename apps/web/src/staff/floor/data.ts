@@ -178,10 +178,50 @@ export function useToday(): string {
 /** The later of two local dates. They are text, so they cannot go through Math.max. */
 export const later = (a: string, b: string): string => [a, b].sort()[1] ?? a;
 
-/** Where the same services are booked for the same client once more. */
 /** The page for a new visit, with a free time of one person from the calendar filled in. */
 export const bookAt = (date: string, minute: number, staffId: string) => `/team/calendar/new?${new URLSearchParams({ date, at: String(minute), staff: staffId })}`;
+/** Where the same services are booked for the same client once more. */
 export const bookNext = (visitId: string) => `/team/calendar/new?again=${visitId}`;
+
+interface ClientVisit {
+  id: string;
+  starts: number;
+  items: { serviceId: string; title: Bilingual; staffId: string | null; staff: string | null; optionIds: string[] }[];
+}
+
+/** What a client already has booked here, and what was done last time. */
+export function useClientVisits(clientId: string | null) {
+  const b = useBranch();
+  return useQuery({
+    queryKey: ['client-visits', b.id, clientId ?? ''],
+    queryFn: () => get<{ locale: string; next: ClientVisit[]; last: ClientVisit | null }>(`/v1/branches/${b.id}/desk/clients/${clientId}/visits`),
+    enabled: Boolean(clientId),
+  });
+}
+
+/** The services of an earlier visit as a new choice, by the same people where they still do them, and what is no longer offered. */
+export function sameAgain(
+  items: Pick<ClientVisit['items'][number], 'serviceId' | 'title' | 'staffId' | 'optionIds'>[],
+  c: DeskCatalog,
+  by?: string | null,
+): { selections: Selection[]; gone: Bilingual[] } {
+  const able = (staffId: string | null | undefined, serviceId: string) => c.people.some((p) => p.id === staffId && p.services.includes(serviceId));
+  const offered = items.map((i) => ({ i, service: c.services.find((s) => s.id === i.serviceId) }));
+  return {
+    selections: offered.flatMap(({ i, service }) =>
+      service
+        ? [
+            {
+              serviceId: service.id,
+              optionIds: i.optionIds.filter((o) => service.options.some((x) => x.id === o)),
+              staffId: [by, i.staffId].find((s) => able(s, service.id)) ?? null,
+            },
+          ]
+        : [],
+    ),
+    gone: offered.filter((x) => !x.service).map((x) => x.i.title),
+  };
+}
 
 export const calendarKey = (branchId: string) => ['calendar', branchId] as const;
 export const visitKey = (branchId: string, id: string) => ['desk-visit', branchId, id] as const;
@@ -195,6 +235,7 @@ export const visitLists = (branchId: string) => [
   ['series', branchId],
   ['party', branchId],
   ['handoffs', branchId],
+  ['client-visits', branchId],
 ];
 
 export function useCalendar(from: string, days: number, paid = false) {
