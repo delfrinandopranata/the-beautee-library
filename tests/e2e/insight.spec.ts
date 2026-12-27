@@ -118,3 +118,23 @@ test('TBL-086 a manager finds what waits for a decision behind the bell of any p
   await expect(page.getByRole('listitem').filter({ hasText: 'Lia Cuti' }).first()).toBeVisible();
   await context.close();
 });
+
+test('TBL-013, TBL-087: the owner starts at the overview, and a phone shows what is left of each item without scrolling sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/team');
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
+  expect(await bar.evaluateAll((all) => all.map((a) => a.getAttribute('href')))).toEqual(['/team/overview', '/team/calendar', '/team/arrivals', '/team/till']);
+  for (const [path, list, figure] of [
+    ['margin', 'Details', 'Contribution'],
+    ['capacity', 'Team hours', 'Worked'],
+  ] as const) {
+    await page.goto(`/team/reports/${path}`);
+    const total = page.getByRole('list', { name: list }).getByRole('listitem').filter({ hasText: 'Total' });
+    await total.scrollIntoViewIfNeeded();
+    await expect(total.getByText(figure, { exact: true })).toBeInViewport({ ratio: 1 });
+    const box = await total.getByText(figure, { exact: true }).boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(390);
+    await checkPage(page);
+  }
+});

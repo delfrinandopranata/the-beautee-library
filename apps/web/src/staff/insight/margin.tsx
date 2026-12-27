@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/chrome';
-import { Empty, Loaded, Note, Table } from '@/components/ui';
+import { Empty, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useOutlet } from '../clients/data.ts';
@@ -8,6 +8,7 @@ import { Section, type Unit, useAmount } from '../stock/parts.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { PeriodPicker, usePeriod } from './period.tsx';
+import { WideTable } from './wide-table.tsx';
 
 type Included = 'products' | 'commission' | 'payment_fees';
 type Excluded = 'wages' | 'rent' | 'marketing' | 'waste' | 'other_expenses';
@@ -56,7 +57,6 @@ function Report({ d }: { d: Margin }) {
   const { amount } = useAmount();
   const waiting = d.items.filter((i) => i.feesWaiting > 0).length;
   const known = d.items.filter((i) => i.contribution !== null && i.contribution > 0);
-  const td = 'tabular text-right';
   return (
     <>
       <Note className="mb-6" title={t('insight.what_is_in')}>
@@ -88,101 +88,100 @@ function Report({ d }: { d: Margin }) {
       )}
       <Section title={t('insight.per_item')} hint={t('insight.per_item_hint')}>
         {d.items.length ? (
-          <Table
+          <WideTable
             caption={t('insight.per_item')}
-            head={[
-              { key: 'n', label: t('insight.what') },
-              { key: 'q', label: t('insight.sold'), align: 'right' },
-              { key: 'net', label: t('insight.kind.net'), align: 'right' },
-              { key: 'c', label: t('insight.term.cost'), align: 'right' },
-              { key: 'k', label: t('insight.kind.commission'), align: 'right' },
-              { key: 'f', label: t('insight.fees'), align: 'right' },
-              { key: 'l', label: t('insight.term.contribution'), align: 'right' },
-              { key: 's', label: t('insight.share'), align: 'right' },
+            name={t('insight.what')}
+            lead="left"
+            columns={[
+              { key: 'sold', label: t('insight.sold') },
+              { key: 'net', label: t('insight.kind.net') },
+              { key: 'cost', label: t('insight.term.cost') },
+              { key: 'commission', label: t('insight.kind.commission') },
+              { key: 'fees', label: t('insight.fees') },
+              { key: 'left', label: t('insight.term.contribution') },
+              { key: 'share', label: t('insight.share') },
             ]}
-          >
-            {d.items.map((i) => (
-              <tr key={`${i.kind}${i.id}`}>
-                <th scope="row">{pick(i.name)}</th>
-                <td className={td}>{number(i.qty)}</td>
-                <td className={td}>{money(i.net)}</td>
-                <td className={td}>{money(i.cost)}</td>
-                <td className={td}>{money(i.commission)}</td>
-                <td className={td}>{money(i.fees)}</td>
-                <td className={`${td} font-bold`}>{money(i.contribution)}</td>
-                <td className={td}>{i.contribution === null ? t('insight.unknown') : percent(i.share)}</td>
-              </tr>
-            ))}
-            <tr>
-              <th scope="row">{t('common.total')}</th>
-              <td />
-              <td className={`${td} font-bold`}>{money(d.total.net)}</td>
-              <td className={`${td} font-bold`}>{money(d.total.cost)}</td>
-              <td className={`${td} font-bold`}>{money(d.total.commission)}</td>
-              <td className={`${td} font-bold`}>{money(d.total.fees)}</td>
-              <td className={`${td} font-bold`}>{money(d.total.contribution)}</td>
-              <td />
-            </tr>
-          </Table>
+            rows={[
+              ...d.items.map((i) => ({
+                key: `${i.kind}${i.id}`,
+                title: pick(i.name),
+                cells: {
+                  sold: number(i.qty),
+                  net: money(i.net),
+                  cost: money(i.cost),
+                  commission: money(i.commission),
+                  fees: money(i.fees),
+                  left: money(i.contribution),
+                  share: i.contribution === null ? t('insight.unknown') : percent(i.share),
+                },
+              })),
+              {
+                key: 'total',
+                title: t('common.total'),
+                total: true,
+                cells: {
+                  net: money(d.total.net),
+                  cost: money(d.total.cost),
+                  commission: money(d.total.commission),
+                  fees: money(d.total.fees),
+                  left: money(d.total.contribution),
+                },
+              },
+            ]}
+          />
         ) : (
           <Empty title={t('insight.no_sales')} />
         )}
       </Section>
       <Section title={t('insight.product_use')} hint={t('insight.product_use_hint')}>
         {d.products.length ? (
-          <Table
+          <WideTable
             caption={t('insight.product_use')}
-            head={[
-              { key: 'n', label: t('insight.product') },
-              { key: 'e', label: t('insight.by_recipe'), align: 'right' },
-              { key: 'a', label: t('insight.really_used'), align: 'right' },
-              { key: 'd', label: t('insight.difference'), align: 'right' },
-              { key: 'c', label: t('insight.cost_head'), align: 'right' },
-              { key: 'w', label: t('insight.waste'), align: 'right' },
-              { key: 'wc', label: t('insight.waste_cost'), align: 'right' },
-              { key: 'h', label: t('insight.on_hand'), align: 'right' },
+            name={t('insight.product')}
+            lead="difference"
+            columns={[
+              { key: 'recipe', label: t('insight.by_recipe') },
+              { key: 'used', label: t('insight.really_used') },
+              { key: 'difference', label: t('insight.difference') },
+              { key: 'cost', label: t('insight.cost_head') },
+              { key: 'waste', label: t('insight.waste') },
+              { key: 'wasteCost', label: t('insight.waste_cost') },
+              { key: 'onHand', label: t('insight.on_hand') },
             ]}
-          >
-            {d.products.map((p) => {
+            rows={d.products.map((p) => {
               const diff = p.actual - p.expected;
-              return (
-                <tr key={p.id}>
-                  <th scope="row">{p.name}</th>
-                  <td className={td}>{amount(p.expected, p.unit)}</td>
-                  <td className={td}>{amount(p.actual, p.unit)}</td>
-                  <td className={td}>{diff === 0 ? amount(0, p.unit) : `${diff > 0 ? '+' : '−'}${amount(Math.abs(diff), p.unit)}`}</td>
-                  <td className={td}>{money(p.cost)}</td>
-                  <td className={td}>{amount(p.waste, p.unit)}</td>
-                  <td className={td}>{money(p.wasteCost)}</td>
-                  <td className={td}>{amount(p.onHand, p.unit)}</td>
-                </tr>
-              );
+              return {
+                key: p.id,
+                title: p.name,
+                cells: {
+                  recipe: amount(p.expected, p.unit),
+                  used: amount(p.actual, p.unit),
+                  difference: diff === 0 ? amount(0, p.unit) : `${diff > 0 ? '+' : '−'}${amount(Math.abs(diff), p.unit)}`,
+                  cost: money(p.cost),
+                  waste: amount(p.waste, p.unit),
+                  wasteCost: money(p.wasteCost),
+                  onHand: amount(p.onHand, p.unit),
+                },
+              };
             })}
-          </Table>
+          />
         ) : (
           <Empty title={t('insight.no_use')} />
         )}
       </Section>
       {d.staff.length > 0 && (
         <Section title={t('insight.per_person')} hint={t('insight.per_person_hint')}>
-          <Table
+          <WideTable
             caption={t('insight.per_person')}
-            head={[
-              { key: 'n', label: t('common.name') },
-              { key: 'l', label: t('insight.lines'), align: 'right' },
-              { key: 's', label: t('insight.kind.net'), align: 'right' },
-              { key: 'c', label: t('insight.kind.commission'), align: 'right' },
+            name={t('common.name')}
+            lead="net"
+            columns={[
+              { key: 'lines', label: t('insight.lines') },
+              { key: 'net', label: t('insight.kind.net') },
+              { key: 'commission', label: t('insight.kind.commission') },
             ]}
-          >
-            {d.staff.map((s) => (
-              <tr key={s.id}>
-                <th scope="row">{s.name}</th>
-                <td className={td}>{number(s.lines)}</td>
-                <td className={td}>{money(s.net)}</td>
-                <td className={td}>{money(s.commission)}</td>
-              </tr>
-            ))}
-          </Table>
+            rows={d.staff.map((s) => ({ key: s.id, title: s.name, cells: { lines: number(s.lines), net: money(s.net), commission: money(s.commission) } }))}
+          />
         </Section>
       )}
       <Definitions items={DEFINED.map((k) => ({ term: t(`insight.term.${k}`), text: t(`insight.def.${k}`) }))} />
