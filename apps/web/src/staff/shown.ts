@@ -1,5 +1,6 @@
 import type { QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useKept } from './memory.ts';
 
 /** The most rows the server gives for one list. */
 export const MOST_SHOWN = 500;
@@ -9,9 +10,11 @@ export interface Shown {
   grow(): void;
 }
 
-/** How many rows of a list are asked for. `of` names the list, and another list starts short again. */
-export function useShown(first = 50, of = ''): Shown {
-  const [asked, setAsked] = useState({ of, n: first });
+/** How many rows of a list are asked for. `of` names the list, and another list starts short again. With `keep`, it is still as long after opening a row and going back. */
+export function useShown(first = 50, of = '', keep?: string): Shown {
+  const forNow = useState({ of, n: first });
+  const forLater = useKept(`shown.${keep}`, { of, n: first });
+  const [asked, setAsked] = keep ? forLater : forNow;
   const n = asked.of === of ? asked.n : first;
   return { n, grow: () => setAsked({ of, n: Math.min(MOST_SHOWN, n * 2) }) };
 }

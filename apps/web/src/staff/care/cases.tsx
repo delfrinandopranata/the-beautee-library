@@ -7,6 +7,7 @@ import { Badge, Button, Empty, Field, Input, Loaded, Select, Sheet, TabPanel, Ta
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
+import { useKept } from '../memory.ts';
 import { More } from '../more.tsx';
 import { longer, useShown } from '../shown.ts';
 import { useCareAction, workKey } from './data.ts';
@@ -39,9 +40,9 @@ export default function CasesPage() {
   const { t } = useI18n();
   const b = useBranch();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState('active');
+  const [tab, setTab] = useKept('cases.tab', 'active');
   const [adding, setAdding] = useState(params.has('visit'));
-  const shown = useShown(50, tab);
+  const shown = useShown(50, tab, 'cases');
   const q = useQuery({
     ...longer([...workKey(b.id), 'cases', tab], shown.n),
     queryFn: () => get<Cases>(`/v1/branches/${b.id}/cases?state=${tab}&shown=${shown.n}`),

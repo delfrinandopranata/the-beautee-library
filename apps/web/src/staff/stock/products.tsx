@@ -7,6 +7,7 @@ import { Badge, Button, Choices, Empty, Field, Input, Loaded } from '@/component
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useKept } from '../memory.ts';
 import { LowNote } from './low-note.tsx';
 import { type AttentionLot, exact, LinkRow, List, matches, type Product, type ProductList, Section, useAmount } from './parts.tsx';
 import { ProductForm } from './product-form.tsx';
@@ -47,9 +48,9 @@ function Shelf({ data }: { data: ProductList }) {
   const { t } = useI18n();
   const go = useNavigate();
   const { can } = useSession();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<Filter>('active');
-  const [all, setAll] = useState(false);
+  const [q, setQ] = useKept('products.q', '');
+  const [filter, setFilter] = useKept<Filter>('products.filter', 'active');
+  const [all, setAll] = useKept('products.all', false);
   const low = data.products.filter((p) => p.low);
   const shown = data.products.filter((p) => SHOW[filter](p) && matches(p, q));
   const page = all ? shown : shown.slice(0, 60);

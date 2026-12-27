@@ -39,7 +39,7 @@ export default function AccessPage() {
   const [link, setLink] = useState<{ name: string; token: string; lost: Lost } | null>(null);
   const query = useQuery({ queryKey: ['access'], queryFn: () => get<Access>('/v1/access') });
   const team = useQuery(teamQuery(branch.id));
-  const find = useFind();
+  const find = useFind('access');
   const close = () => setOpen(null);
   const sessions = useAction({ refresh, success: 'people.signed_out', onDone: close });
   const end = useAction({ refresh, onDone: close });

@@ -6,6 +6,7 @@ import { Badge, Button, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, 
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { useKept } from '../memory.ts';
 import { BackLink, LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
@@ -316,7 +317,7 @@ function Journals({ first, range, account }: { first: Ledger; range: Range; acco
   const signed = useSigned();
   const { can } = useSession();
   const at = useOutletPath();
-  const [pages, setPages] = useState<string[]>([]);
+  const [pages, setPages] = useKept<string[]>(`ledger:${range.from}:${range.to}:${account ?? ''}`, []);
   const [reverse, setReverse] = useState<Journal | null>(null);
   const before = pages.at(-1);
   const more = useOutletQuery<Ledger>(

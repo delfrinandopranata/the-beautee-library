@@ -14,6 +14,7 @@ import { Bell } from './bell.tsx';
 import { Ended } from './ended.tsx';
 import { Jump, JumpPanel, useGo } from './jump.tsx';
 import { IdleLock, lockNow } from './lock.tsx';
+import { usePlace } from './place.ts';
 
 type NavRoute = StaffRoute & { nav: NonNullable<StaffRoute['nav']> };
 
@@ -165,11 +166,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
   const go = useGo(more, closeMenu);
   const { pathname } = useLocation();
   const logout = useAction({ success: null, onDone: refresh });
-  // Recent browsers return a promise from scrollTo, which React would take for a clean-up function.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts at the top
-  useEffect(() => {
-    void scrollTo(0, 0);
-  }, [pathname]);
+  usePlace();
   // The menu is longer than most screens, so the open page is brought into view in it.
   const side = useRef<HTMLElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the menu moves when another page opens
