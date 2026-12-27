@@ -9,6 +9,7 @@ import { useAction } from '@/lib/use-action';
 import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
+import { CashCount } from './cash-count.tsx';
 import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
 import { FormSheet } from './draft-sheets.tsx';
 import { AloneBadge } from './ending.tsx';
@@ -112,9 +113,7 @@ function Opening({ last, first }: { last: number; first: boolean }) {
   return (
     <Section title={t('pos.open_drawer')}>
       <form className="grid max-w-md gap-5" onSubmit={onSubmit(() => open.run({ path: at('drawers'), body: { opening, difference } }))}>
-        <Field label={t('pos.float')} hint={first ? t('pos.float_first') : t('pos.float_hint', { amount: money(last) })}>
-          <MoneyInput value={opening} onValue={setOpening} />
-        </Field>
+        <CashCount label={t('pos.float')} hint={first ? t('pos.float_first') : t('pos.float_hint', { amount: money(last) })} value={opening} onValue={setOpening} />
         {moved && (
           <div className="grid gap-2">
             <p className="font-bold" aria-hidden>
@@ -202,9 +201,7 @@ function Shift({ data: d, current: c }: { data: Drawers; current: Current }) {
           onClose={() => setCounting(false)}
           onSave={() => count.run({ path: at(`drawers/${c.id}/count`), body: { counted, note: note.trim(), version: c.version } })}
         >
-          <Field label={t('pos.counted_cash')}>
-            <MoneyInput value={counted} onValue={setCounted} />
-          </Field>
+          <CashCount label={t('pos.counted_cash')} value={counted} onValue={setCounted} />
           <Field label={t('common.note')} optional>
             <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>

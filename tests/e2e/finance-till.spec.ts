@@ -262,7 +262,15 @@ test('TBL-068: the drawer is counted blind and a difference needs another person
   await desk.getByRole('button', { name: 'Count and close' }).click();
   const sheet = desk.getByRole('dialog');
   await expect(sheet).not.toContainText(/Rp\d/);
+  // The app adds up the notes and coins. A sum typed by hand puts them aside.
+  await sheet.getByText('Count by note and coin').click();
+  await sheet.getByLabel('How many Rp50.000').fill('3');
+  await sheet.getByLabel('How many Rp500', { exact: true }).fill('4');
+  await expect(sheet.getByLabel('Cash counted')).toHaveValue('152.000');
+  await expect(sheet.getByRole('listitem').filter({ hasText: 'Rp50.000' })).toContainText('Rp150.000');
+  await checkPage(desk);
   await sheet.getByLabel('Cash counted').fill('1000');
+  await expect(sheet.getByLabel('How many Rp50.000')).toHaveValue('');
   await sheet.getByRole('button', { name: 'Save count' }).click();
   await expect(desk.getByRole('heading', { name: /short$/ })).toBeVisible();
   await expect(desk.getByText('Waiting for another person')).toBeVisible();
