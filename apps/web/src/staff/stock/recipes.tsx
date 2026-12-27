@@ -276,7 +276,9 @@ function Shortages({ products }: { products: Product[] }) {
                   }
                   end={
                     <Button variant="outline" asChild>
-                      <Link to={`/team/usage/${s.visitId}`}>{t('stock.correct_use')}</Link>
+                      <Link to={`/team/usage/${s.visitId}`} state={{ from: 'recipes' }}>
+                        {t('stock.correct_use')}
+                      </Link>
                     </Button>
                   }
                 />

@@ -32,3 +32,17 @@ test('the places in the bar of a tablet are equally wide (TBL-013)', async ({ pa
   expect(widths).toHaveLength(5);
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(2);
 });
+
+test('a sideways tablet shows the whole week, Sunday included (TBL-046)', async ({ page }) => {
+  for (const width of [1024, 1180, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto('/team/calendar?view=week');
+    const week = page.getByRole('region', { name: 'Week' });
+    const sunday = week.getByRole('button', { name: /^Sun,/ });
+    await expect(sunday).toBeVisible();
+    const box = await sunday.boundingBox();
+    expect((box?.x ?? width) + (box?.width ?? 0), `${width}`).toBeLessThanOrEqual(width);
+    expect(await week.evaluate((e) => e.scrollWidth - e.clientWidth), `${width}`).toBeLessThan(2);
+    await checkPage(page);
+  }
+});

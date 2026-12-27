@@ -249,4 +249,8 @@ test('a practitioner corrects what a service really used', async ({ page }) => {
   await expect(page.getByText('Recorded', { exact: true })).toBeVisible();
   const { lots } = await (await api('stock')).get(`${outlet()}/stock/products/${id}`);
   expect(lots[0].qty).toBe(955);
+  await page.getByText('Add another product').click();
+  await expect(page.getByLabel('Product', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'The visit' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sari Bahan' })).toBeVisible();
 });

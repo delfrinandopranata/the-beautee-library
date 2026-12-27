@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck } from 'lucide-react';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Card, Empty, Field, Input, Loaded, Note, Select } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { NumberInput, ProductPicker, type Unit, useAmount } from './parts.tsx';
+import { More } from '../menu/fields.tsx';
+import { BackLink, NumberInput, ProductPicker, type Unit, useAmount } from './parts.tsx';
 
 interface UsageLine {
   stageId: string;
@@ -42,10 +43,18 @@ export default function UsagePage() {
   const { visitId = '' } = useParams();
   const { t } = useI18n();
   const branch = useBranch();
+  const { can } = useSession();
+  const { state } = useLocation();
+  // The stock keeper comes from the shortages and may not open the visit itself.
+  const toVisit = (can('stages.work') || can('stages.supervise')) && state?.from !== 'recipes';
   const query = useQuery({ queryKey: ['stock', branch.id, 'usage', visitId], queryFn: () => get<Usage>(`/v1/branches/${branch.id}/usage/${visitId}`) });
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageHeader title={t('stock.usage')} description={query.data ? t('stock.usage_hint', { code: query.data.visit.code }) : undefined} />
+    <div className="max-w-2xl">
+      <PageHeader
+        back={toVisit ? <BackLink to={`/team/care/${visitId}`}>{t('stock.to_visit')}</BackLink> : <BackLink to="/team/recipes">{t('stock.recipes')}</BackLink>}
+        title={t('stock.usage')}
+        description={query.data ? t('stock.usage_hint', { code: query.data.visit.code }) : undefined}
+      />
       <Loaded query={query}>
         {(d) => {
           if (!['in_service', 'completed'].includes(d.visit.state)) return <Note tone="attention">{t('error.visit_not_started')}</Note>;
@@ -71,6 +80,7 @@ function ItemForm({ item, data }: { item: UsageItem; data: Usage }) {
   const branch = useBranch();
   const [lines, setLines] = useState<Draft[]>(() => item.lines.map(({ lots: _, ...l }) => ({ ...l, waste: l.waste || null })));
   const [stageId, setStage] = useState(item.stages[0]?.id ?? '');
+  const [nothingYet] = useState(item.lines.length === 0);
   const save = useAction({ refresh: [['stock', branch.id]] });
   const change = (at: number, patch: Partial<Draft>) => setLines((all) => all.map((l, i) => (i === at ? { ...l, ...patch } : l)));
   const missingReason = lines.some((l) => l.waste && !l.wasteReason.trim());
@@ -138,9 +148,8 @@ function ItemForm({ item, data }: { item: UsageItem; data: Usage }) {
           })}
         </ul>
       )}
-      <details className="border-t border-border pt-3">
-        <summary className="flex min-h-11 cursor-pointer items-center font-bold">{t('stock.add_used')}</summary>
-        <div className="grid gap-4 py-3">
+      <div className="mb-5">
+        <More title={t('stock.add_used')} open={nothingYet}>
           {item.stages.length > 1 && (
             <Field label={t('stock.used_during')}>
               <Select value={stageId} onChange={(e) => setStage(e.target.value)}>
@@ -157,8 +166,8 @@ function ItemForm({ item, data }: { item: UsageItem; data: Usage }) {
             products={data.products.filter((p) => !lines.some((l) => l.stageId === stageId && l.productId === p.id))}
             onPick={(p) => setLines([...lines, { stageId, productId: p.id, expected: 0, actual: null, waste: null, wasteReason: '', lotId: null }])}
           />
-        </div>
-      </details>
+        </More>
+      </div>
       {missingReason && <p className="mb-3 text-sm font-bold text-attention">{t('stock.waste_reason_missing')}</p>}
       <Button
         size="wide"
