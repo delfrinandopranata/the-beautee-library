@@ -1,7 +1,14 @@
 @import "tailwindcss";
 
-/* A phone held sideways, or large text on a small phone: bars that stay in place would leave too little of the page. */
-@custom-variant short (@media (height < 25rem));
+/* A phone held sideways, or very large text on a phone: bars that stay in place would leave too little of the page. */
+@custom-variant short {
+  @media (height < 25rem) {
+    @slot;
+  }
+  @media (width < 20rem) {
+    @slot;
+  }
+}
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @font-face {
@@ -180,9 +187,9 @@
   }
   h1 {
     font-size: 2.25rem;
-    /* A small phone with enlarged text: a long word such as Pengembalian stays in one piece. */
+    /* A small phone with enlarged text: a long word such as Keterlambatan stays in one piece. */
     @media (max-width: 17rem) {
-      font-size: 1.875rem;
+      font-size: min(1.875rem, 13vw);
     }
   }
   h2 {

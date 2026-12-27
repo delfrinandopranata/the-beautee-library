@@ -581,4 +581,34 @@ test.describe('words and amounts on a small phone with enlarged text', () => {
     }
     await guest.close();
   });
+
+  test('TBL-015 with text at twice the size a form can be filled in and saved on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await inIndonesian(page);
+    await largeText(page);
+    await page.goto('/team/equipment');
+    await page.getByRole('button', { name: 'Tambah tempat atau alat' }).click();
+    const sheet = page.getByRole('dialog');
+    const save = sheet.locator('footer').getByRole('button').last();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    for (const field of await sheet.locator('input[type=text]:visible, input:not([type]):visible').all()) {
+      await field.focus();
+      await expectUncovered(field);
+    }
+    await checkPage(page);
+  });
+
+  test('TBL-015 with text at twice the size the day sheet and the service editor stay inside the screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await inIndonesian(page);
+    await largeText(page);
+    for (const [path, button] of [
+      ['day-sheet', 'Cetak lembar'],
+      ['services/new', 'Periksa dan terbitkan'],
+    ] as const) {
+      await page.goto(`/team/${path}`);
+      await expect(page.getByRole('button', { name: button })).toBeInViewport({ ratio: 1 });
+      await checkPage(page);
+    }
+  });
 });

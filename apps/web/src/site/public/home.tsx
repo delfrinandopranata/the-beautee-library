@@ -24,7 +24,7 @@ export default function Home() {
         </picture>
       </div>
       <div className="px-5 pb-16 pt-7 lg:px-0 lg:pt-2">
-        <h1 className="max-w-xl text-[2.6rem] sm:text-5xl lg:text-6xl">{t('site.home_title')}</h1>
+        <h1 className="max-w-xl text-[min(2.6rem,17vw)] sm:text-5xl lg:text-6xl">{t('site.home_title')}</h1>
         <p className="mt-4 max-w-prose text-lg text-muted-foreground">{t('site.home_text')}</p>
         <div className="mt-8">
           <Loaded query={q} rows={6}>

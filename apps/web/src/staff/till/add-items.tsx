@@ -142,8 +142,8 @@ export function ClientSearch({ onPick, busy }: { onPick(c: { id: string; name: s
   });
   return (
     <div className="grid gap-4">
-      <form className="flex items-end gap-2" onSubmit={onSubmit(() => search.mutate())}>
-        <Field label={t('pos.find_client')} className="flex-1">
+      <form className="flex items-end gap-2 max-[20rem]:flex-wrap" onSubmit={onSubmit(() => search.mutate())}>
+        <Field label={t('pos.find_client')} className="flex-1 max-[20rem]:basis-full">
           <Input type="search" autoComplete="off" minLength={2} maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} />
         </Field>
         <Button type="submit" variant="secondary" busy={search.isPending} disabled={q.trim().length < 2}>

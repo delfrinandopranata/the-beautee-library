@@ -78,7 +78,7 @@ function BackCloses({ onBack }: { onBack(): void }) {
 
 /**
  * A sheet from the bottom on phones and a panel at the side or centre on larger screens.
- * Focus is trapped inside and returns to the control that opened it. On a short screen its heading scrolls away and only the buttons stay.
+ * Focus is trapped inside and returns to the control that opened it. On a short screen or in very large text its heading scrolls away and only the buttons stay.
  * Escape, a tap beside it and the back button ask first once something was written. The close button is meant, so it closes.
  */
 export function Sheet({
@@ -131,23 +131,21 @@ export function Sheet({
           onPointerDownOutside={keep}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-card text-card-foreground animate-[sheet-up_.18s_ease-out] focus:outline-none short:overflow-y-auto short:scroll-pb-20',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-card text-card-foreground animate-[sheet-up_.18s_ease-out] focus:outline-none short:overflow-y-auto short:scroll-pb-28',
             side === 'right'
               ? 'md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[28rem] md:rounded-none md:rounded-l-xl'
               : 'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:max-h-[88dvh] md:w-[32rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:animate-[fade-in_.15s]',
             wide && 'md:w-[44rem]',
           )}
         >
-          <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 short:py-2">
-            <div className="min-w-0">
-              <D.Title className="text-2xl">{title}</D.Title>
-              {description && <D.Description className="mt-1 text-muted-foreground">{description}</D.Description>}
-            </div>
+          <header className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-border px-5 py-4 short:gap-x-2 short:py-2">
+            <D.Title className="min-w-0 flex-1 text-[min(1.5rem,10.5vw)] leading-[1.33]">{title}</D.Title>
             <D.Close asChild>
               <Button variant="ghost" size="icon" className="-mr-2 -mt-1" aria-label={t('common.close')}>
                 <X aria-hidden />
               </Button>
             </D.Close>
+            {description && <D.Description className="basis-full text-muted-foreground">{description}</D.Description>}
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 short:flex-none short:overflow-visible">{children}</div>
           {footer && (
@@ -207,7 +205,7 @@ export function Confirm({
           {...focus}
           className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground"
         >
-          <A.Title className="text-2xl">{title}</A.Title>
+          <A.Title className="text-[min(1.5rem,10.5vw)] leading-[1.33]">{title}</A.Title>
           <A.Description asChild>
             <div className="mt-2 text-muted-foreground">{body}</div>
           </A.Description>
