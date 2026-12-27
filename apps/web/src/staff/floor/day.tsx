@@ -1,6 +1,6 @@
 import { dayBounds, toLocal } from '@tbl/domain';
-import { TriangleAlert } from 'lucide-react';
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, TriangleAlert } from 'lucide-react';
+import { type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { STATE_ICON } from '@/components/visits';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
@@ -81,6 +81,12 @@ interface Drag {
   dy: number;
 }
 
+/** A free time of one person, where a new visit can start. */
+export interface Spot {
+  staffId: string;
+  start: number;
+}
+
 export function DayGrid({
   calendar: c,
   visits,
@@ -89,6 +95,7 @@ export function DayGrid({
   onVisit,
   onBlock,
   onDrop,
+  onFree,
 }: {
   calendar: Calendar;
   visits: readonly CalendarVisit[];
@@ -97,6 +104,7 @@ export function DayGrid({
   onVisit(id: string): void;
   onBlock(b: Block): void;
   onDrop?: (visitId: string, to: Wish) => void;
+  onFree?: (at: Spot) => void;
 }) {
   const { t, time, pick } = useI18n();
   const { timeZone } = useBranch();
@@ -119,6 +127,8 @@ export function DayGrid({
   const today = toLocal(now, timeZone).date === date;
   const [drag, setDrag] = useState<Drag | null>(null);
   const moved = useRef(false);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const touch = useRef(false);
 
   // Open at the current time today, or at the first visit on another day.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when another day is shown
@@ -168,12 +178,30 @@ export function DayGrid({
     });
   };
 
+  /** Where the pointer is, if a visit can still start there. Places are left out, since a visit is given its place by the app. */
+  const freeAt = (e: MouseEvent<HTMLElement>, lane: (typeof lanes)[number]): Spot | null => {
+    const minutes = first + (e.clientY - e.currentTarget.getBoundingClientRect().top) / PPM;
+    const start = day.start + Math.floor((minutes * 60) / SNAP) * SNAP;
+    const busy = (x: { starts: number; ends: number }) => x.starts < start + SNAP && x.ends > start;
+    if (start < now || list.some((p) => p.lane === lane.id && busy(p)) || blocks.some((b) => b.resourceId === lane.id && busy(b))) return null;
+    return { staffId: lane.id, start };
+  };
+  const press = (to: Spot | null) => {
+    // Without a pointer that hovers, the first tap shows the time and the second one takes it.
+    if (to && (!touch.current || (spot?.staffId === to.staffId && spot.start === to.start))) onFree?.(to);
+    else setSpot(to);
+  };
+
   if (!lanes.length) return <p className="text-muted-foreground">{t('desk.no_lanes')}</p>;
   const height = (last - first) * PPM;
   const ghost = drag && moved.current ? target(drag) : null;
   return (
     <>
-      {onDrop && <p className="mb-2 hidden text-sm text-muted-foreground lg:block">{t('desk.drag_hint')}</p>}
+      {(onFree || onDrop) && (
+        <p className="mb-2 text-sm text-muted-foreground">
+          {onFree && day.end > now && t('desk.free_hint')} {onDrop && <span className="hidden lg:inline">{t('desk.drag_hint')}</span>}
+        </p>
+      )}
       <section
         ref={box}
         aria-label={t('desk.schedule')}
@@ -201,9 +229,29 @@ export function DayGrid({
                 </span>
               </div>
             ))}
-            {lanes.map((l, n) => (
-              <div key={l.id} style={{ left: GUTTER + n * LANE, width: LANE, height }} className="absolute top-0 border-l border-border" />
-            ))}
+            {lanes.map((l, n) => {
+              const style = { left: GUTTER + n * LANE, width: LANE, height };
+              if (!onFree || l.kind !== 'person') return <div key={l.id} style={style} className="absolute top-0 border-l border-border" />;
+              return (
+                // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a shortcut for a pointer. The New visit button does the same by keyboard
+                <div
+                  key={l.id}
+                  data-lane={l.id}
+                  style={style}
+                  className={cn('absolute top-0 border-l border-border', spot?.staffId === l.id && 'cursor-pointer')}
+                  onPointerDown={(e) => {
+                    touch.current = e.pointerType === 'touch';
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.pointerType === 'touch') return;
+                    const at = freeAt(e, l);
+                    if (at?.start !== spot?.start || at?.staffId !== spot?.staffId) setSpot(at);
+                  }}
+                  onPointerLeave={(e) => e.pointerType !== 'touch' && setSpot(null)}
+                  onClick={(e) => press(freeAt(e, l))}
+                />
+              );
+            })}
             {closedParts(open, first, last).map((p) => (
               <div key={p.from} aria-hidden style={{ left: GUTTER, right: 0, top: (p.from - first) * PPM, height: (p.to - p.from) * PPM }} className="absolute bg-muted/60" />
             ))}
@@ -269,6 +317,16 @@ export function DayGrid({
                 </button>
               );
             })}
+            {spot && !drag && spot.start >= day.start && spot.start < day.end && lanes.some((l) => l.id === spot.staffId) && (
+              <div
+                aria-hidden
+                data-spot
+                style={{ left: GUTTER + lanes.findIndex((l) => l.id === spot.staffId) * LANE + 3, width: LANE - 7, top: y(spot.start) + 1, height: 28 }}
+                className="tabular pointer-events-none absolute z-10 flex items-center gap-1 rounded-md border-2 border-dashed border-primary bg-card px-2 text-sm font-bold"
+              >
+                <Plus className="size-4 shrink-0" /> {time(spot.start, timeZone)}
+              </div>
+            )}
             {ghost && drag && (
               <div
                 aria-hidden

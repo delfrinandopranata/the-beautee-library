@@ -7,17 +7,17 @@ import { type DeskCatalog, type DeskOption, type DeskService, type Selection, us
 
 const MAX = 5;
 
-/** Build the list of services for one person: service, options and who does it. */
-export function ServicePicker({ value, onValue }: { value: Selection[]; onValue(v: Selection[]): void }) {
+/** Build the list of services for one person: service, options and who does it. With `by`, that practitioner is chosen wherever they can do the service. */
+export function ServicePicker({ value, onValue, by }: { value: Selection[]; onValue(v: Selection[]): void; by?: string | undefined }) {
   const catalog = useDeskCatalog();
   return (
     <Loaded query={catalog} rows={2}>
-      {(c) => <Picker catalog={c} value={value} onValue={onValue} />}
+      {(c) => <Picker catalog={c} value={value} onValue={onValue} by={c.people.find((p) => p.id === by)} />}
     </Loaded>
   );
 }
 
-function Picker({ catalog, value, onValue }: { catalog: DeskCatalog; value: Selection[]; onValue(v: Selection[]): void }) {
+function Picker({ catalog, value, onValue, by }: { catalog: DeskCatalog; value: Selection[]; onValue(v: Selection[]): void; by: DeskCatalog['people'][number] | undefined }) {
   const { t, pick } = useI18n();
   const set = (n: number, change: Partial<Selection>) => onValue(value.map((s, i) => (i === n ? { ...s, ...change } : s)));
   const { can } = useSession();
@@ -42,7 +42,14 @@ function Picker({ catalog, value, onValue }: { catalog: DeskCatalog; value: Sele
               service && (
                 // The same service may be chosen twice, so its place in the list is part of the key.
                 <li key={`${s.serviceId}-${String(n)}`} className="grid gap-3 rounded-lg border border-border bg-card p-4">
-                  <Chosen service={service} people={catalog.people} selection={s} onChange={(change) => set(n, change)} onRemove={() => onValue(value.filter((_, i) => i !== n))} />
+                  <Chosen
+                    service={service}
+                    people={catalog.people}
+                    selection={s}
+                    by={by}
+                    onChange={(change) => set(n, change)}
+                    onRemove={() => onValue(value.filter((_, i) => i !== n))}
+                  />
                 </li>
               )
             );
@@ -51,7 +58,10 @@ function Picker({ catalog, value, onValue }: { catalog: DeskCatalog; value: Sele
       )}
       {value.length < MAX && (
         <Field label={t(value.length ? 'desk.add_service' : 'desk.service')}>
-          <Select value="" onChange={(e) => e.target.value && onValue([...value, { serviceId: e.target.value, optionIds: [], staffId: null }])}>
+          <Select
+            value=""
+            onChange={(e) => e.target.value && onValue([...value, { serviceId: e.target.value, optionIds: [], staffId: by?.services.includes(e.target.value) ? by.id : null }])}
+          >
             <option value="">{t('desk.choose_service')}</option>
             {catalog.categories.map((c) => (
               <optgroup key={c.id} label={pick(c.name)}>
@@ -75,12 +85,14 @@ function Chosen({
   service,
   people,
   selection,
+  by,
   onChange,
   onRemove,
 }: {
   service: DeskService;
   people: DeskCatalog['people'];
   selection: Selection;
+  by: DeskCatalog['people'][number] | undefined;
   onChange(change: Partial<Selection>): void;
   onRemove(): void;
 }) {
@@ -142,7 +154,7 @@ function Chosen({
             onCheckedChange={(v) => onChange({ optionIds: v === true ? [...selection.optionIds, o.id] : selection.optionIds.filter((x) => x !== o.id) })}
           />
         ))}
-      <Field label={t('desk.practitioner')}>
+      <Field label={t('desk.practitioner')} hint={by && !by.services.includes(service.id) ? t('desk.not_by', { name: by.name }) : undefined}>
         <Select value={selection.staffId ?? ''} onChange={(e) => onChange({ staffId: e.target.value || null })}>
           <option value="">{t('desk.anyone')}</option>
           {able.map((p) => (

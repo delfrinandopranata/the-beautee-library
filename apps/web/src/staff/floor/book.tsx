@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { addDays, toLocal } from '@tbl/domain';
+import { addDays, dayBounds, toLocal } from '@tbl/domain';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -57,6 +57,8 @@ interface Start {
   selections: Selection[];
   date: string;
   language: 'id' | 'en' | null;
+  /** The free time in the calendar that this was started from. */
+  spot?: { staffId: string; start: number } | null;
   /** The visit this was copied from, and what of it is no longer offered. */
   copied: { on: number; gone: Bilingual[]; due: boolean } | null;
 }
@@ -64,11 +66,15 @@ interface Start {
 /** One visit, or the same visit repeated, booked at the desk or by phone. */
 export default function BookPage() {
   const today = useToday();
+  const { timeZone } = useBranch();
   const [params] = useSearchParams();
   const state = useLocation().state as { client?: { id: string; name: string } } | null;
   const again = params.get('again');
   if (again) return <Again key={again} visitId={again} />;
-  return <Book from={{ client: state?.client ?? null, selections: [], date: dateOr(params.get('date'), today), language: null, copied: null }} />;
+  const date = dateOr(params.get('date'), today);
+  const [at, staffId] = [Number(params.get('at') ?? Number.NaN), params.get('staff')];
+  const spot = staffId && Number.isInteger(at) && at >= 0 && at < 1440 ? { staffId, start: dayBounds(date, timeZone).start + at * 60 } : null;
+  return <Book from={{ client: state?.client ?? null, selections: [], date, language: null, spot, copied: null }} />;
 }
 
 /** The next visit starts from the last one: the same client, services, options and practitioner, on the day the client is due back. */
@@ -119,7 +125,8 @@ function Book({ from }: { from: Start }) {
   const [given] = useState(from.selections);
   const [selections, setSelections] = useState(given);
   const [date, setDate] = useState(from.date);
-  const [start, setStart] = useState<number | null>(null);
+  const [spot, setSpot] = useState(from.spot ?? null);
+  const [start, setStart] = useState<number | null>(spot?.start ?? null);
   const [quote, setQuote] = useState<Availability | null>(null);
   const [language, setLanguage] = useState<'id' | 'en'>(from.language ?? locale);
   const [note, setNote] = useState('');
@@ -128,7 +135,7 @@ function Book({ from }: { from: Start }) {
   const [every, setEvery] = useState('28');
   const [times, setTimes] = useState('3');
   const [booked, setBooked] = useState<Booked | null>(null);
-  useUnsaved(!booked && ((selections !== given && selections.length > 0) || start !== null || note.trim() !== '' || personWritten(person)));
+  useUnsaved(!booked && ((selections !== given && selections.length > 0) || (start !== null && start !== spot?.start) || note.trim() !== '' || personWritten(person)));
   const ready = selectionReady(selections, catalog.data?.services ?? []);
   const slot = quote?.slots.find((s) => s.start === start) ?? null;
   const save = useAction<Booked>({ refresh: [...visitLists(b.id), ['desk-times', b.id]], success: 'desk.booked', onDone: setBooked });
@@ -167,6 +174,7 @@ function Book({ from }: { from: Start }) {
       setBooked(null);
       setPerson(null);
       setCopied(null);
+      setSpot(null);
       setSelections([]);
       setStart(null);
       setNote('');
@@ -232,11 +240,20 @@ function Book({ from }: { from: Start }) {
               {copied.gone.length > 0 && <p className="mt-1 font-bold">{t('desk.copied_gone', { list: copied.gone.map(pick).join(', ') })}</p>}
             </Note>
           )}
+          {spot && spot.start === start && catalog.data && (
+            <Note>
+              {t('desk.from_spot', {
+                date: day(spot.start, b.timeZone),
+                time: time(spot.start, b.timeZone),
+                name: catalog.data.people.find((p) => p.id === spot.staffId)?.name ?? t('desk.anyone'),
+              })}
+            </Note>
+          )}
           <Section id={PLACE['desk.need_client']} title={t('desk.client')}>
             <PersonPicker value={person} onValue={setPerson} />
           </Section>
           <Section id={PLACE['desk.need_service']} title={t('desk.services')}>
-            <ServicePicker value={selections} onValue={setSelections} />
+            <ServicePicker value={selections} onValue={setSelections} by={spot?.staffId} />
           </Section>
           <Section id={PLACE['desk.need_time']} title={t('desk.when')}>
             <DateAndTime

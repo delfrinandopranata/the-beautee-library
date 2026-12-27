@@ -1,4 +1,5 @@
-import { at, book, day, member, outlet, seen } from './desk-scene.ts';
+import type { Page } from '@playwright/test';
+import { at, book, day, member, outlet, phone, seen } from './desk-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
@@ -206,4 +207,82 @@ test('leaving a half-filled new visit asks first, and staying keeps it (TBL-014)
   await page.goBack();
   await ask.getByRole('button', { name: 'Leave without saving' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New visit' })).toHaveCount(0);
+});
+
+/** The free time that starts at a clock time in one person's column. One hour is 75 pixels, and the column starts at the first hour shown. */
+async function free(page: Page, staff: 'rani' | 'sinta', hour: number) {
+  const lane = page.locator(`[data-lane="${salon().staff[staff]}"]`);
+  await expect(lane).toBeVisible();
+  const first = Number(
+    (
+      await page
+        .getByRole('region', { name: 'Schedule' })
+        .getByText(/^\d\d:00$/)
+        .first()
+        .innerText()
+    ).slice(0, 2),
+  );
+  return { lane, position: { x: 80, y: (hour - first) * 75 + 5 } };
+}
+
+test('a free time in the calendar starts a visit with that person, day and time (TBL-034, TBL-046)', async ({ page }) => {
+  const other = await book('Ira Penuh', at(7, '10:00'), 'cut', 'rani');
+  await page.goto(calendar(7, 'day'));
+  await expect(page.locator(`[data-visit="${other.code}"]`).first()).toBeVisible();
+  const { lane, position } = await free(page, 'rani', 14.25);
+  await lane.hover({ position });
+  await expect(page.locator('[data-spot]')).toHaveText('14:15');
+  await checkPage(page);
+  await lane.click({ position });
+  await expect(page.getByRole('heading', { name: 'New visit' })).toBeVisible();
+  await expect(page.getByText(/at 14:15, with Rani\. You can still change everything\./)).toBeVisible();
+
+  // A service this person does not do goes to anyone, and says so.
+  const add = page.getByLabel('Service', { exact: true });
+  await add.selectOption(salon().service.manicure);
+  await expect(page.getByText('Rani does not do this service.')).toBeVisible();
+  await expect(page.getByLabel(/^Practitioner/)).toHaveValue('');
+  await page.getByRole('button', { name: /^Remove/ }).click();
+  await add.selectOption(salon().service.cut);
+  await expect(page.getByLabel(/^Practitioner/)).toHaveValue(salon().staff.rani);
+  await expect(page.getByRole('radio', { name: '14:15' })).toBeChecked();
+  await checkPage(page);
+
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel(/^Name/).fill('Lala Kosong');
+  await page.getByLabel(/phone/i).last().fill(phone());
+  await page.getByRole('checkbox', { name: /^Price and cancellation terms/ }).check();
+  await page.getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: /Lala Kosong/ })).toBeVisible();
+  await page.getByRole('link', { name: 'See in the calendar' }).click();
+  await expect(page.getByRole('button', { name: /Lala Kosong\s*14:15/ }).first()).toBeVisible();
+});
+
+test('nothing starts in the past or on a place, and leaving at once asks nothing (TBL-046)', async ({ page }) => {
+  await page.goto(calendar(-1, 'day'));
+  await expect(page.getByText('Press a free time')).toHaveCount(0);
+  const past = await free(page, 'rani', 12);
+  await past.lane.click({ position: past.position });
+  await expect(page).toHaveURL(/calendar\?/);
+  await page.goto(calendar(4, 'day'));
+  const { lane, position } = await free(page, 'rani', 12);
+  for (const unit of Object.values(salon().unit)) await expect(page.locator(`[data-lane="${unit}"]`)).toHaveCount(0);
+  await lane.click({ position });
+  await expect(page.getByText(/at 12:00, with Rani/)).toBeVisible();
+  await page.getByRole('link', { name: 'Back to the calendar' }).click();
+  await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible();
+});
+
+test('on a touch screen the first tap shows the free time and the second takes it (TBL-046)', async ({ browser }) => {
+  const context = await browser.newContext({ ...as('desk'), viewport: { width: 834, height: 1112 }, hasTouch: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  await page.goto(calendar(4, 'day'));
+  const { lane, position } = await free(page, 'rani', 15);
+  await lane.tap({ position });
+  await expect(page.locator('[data-spot]')).toHaveText('15:00');
+  await expect(page).toHaveURL(/calendar\?/);
+  await lane.tap({ position });
+  await expect(page.getByText(/at 15:00, with Rani/)).toBeVisible();
+  await context.close();
 });

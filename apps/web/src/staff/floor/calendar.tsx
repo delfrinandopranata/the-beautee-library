@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { addDays, weekday } from '@tbl/domain';
+import { addDays, toLocal, weekday } from '@tbl/domain';
 import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -13,8 +13,8 @@ import { useBranch, useSession } from '@/lib/session';
 import { StepsLeft } from '../settings/steps-left.tsx';
 import { Agenda } from './agenda.tsx';
 import { BlockDialog, ReleaseDialog } from './blocks.tsx';
-import { type Block, type Calendar, type CalendarVisit, hoursOn, isPlace, later, useCalendar, useToday } from './data.ts';
-import { DayGrid } from './day.tsx';
+import { type Block, bookAt, type Calendar, type CalendarVisit, hoursOn, isPlace, later, useCalendar, useToday } from './data.ts';
+import { DayGrid, type Spot } from './day.tsx';
 import { FindVisit, type FoundClient } from './lookup.tsx';
 import { VisitDrawer, type Wish } from './visit-drawer.tsx';
 import { Week } from './week.tsx';
@@ -48,6 +48,7 @@ const mondayOf = (date: string) => addDays(date, -((weekday(date) + 6) % 7));
 export default function CalendarPage() {
   const { t, localDate } = useI18n();
   const { can } = useSession();
+  const { timeZone } = useBranch();
   const today = useToday();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -165,6 +166,7 @@ export default function CalendarPage() {
                           setWish(to);
                           set({ visit: id }, false);
                         },
+                        onFree: (at: Spot) => navigate(bookAt(date, toLocal(at.start, timeZone).minute, at.staffId)),
                       }
                     : {})}
                 />
