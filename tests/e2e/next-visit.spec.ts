@@ -165,3 +165,31 @@ test('for a client who calls, the page shows what is booked already and takes la
   await page.getByRole('link', { name: /Brow shaping$/ }).click();
   await expect(page.getByRole('dialog').getByText('Mega Telepon').first()).toBeVisible();
 });
+
+test('writing down a new client with a number on record offers the client who has it, also on the waiting list (TBL-036, TBL-038)', async ({ page }) => {
+  const a = await book('Kenanga Nomor', at(33, '09:00'), 'cut', null);
+  const { client } = await (await person('desk')).get(`${outlet()}/visits/${a.id}`);
+  await page.goto(`/team/calendar/new?date=${day(33)}`);
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Kenanga');
+  await page.getByLabel(/^Phone/).fill(client.phone.replace('+62', '0'));
+  const same = page.getByText('This number is already on record. Is it the same person?');
+  await expect(same).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('button', { name: /^Kenanga Nomor/ }).click();
+  await expect(page.getByText('This client is already booked')).toBeVisible();
+  // Another number of the same length belongs to nobody.
+  await page.getByRole('button', { name: 'Change client' }).click();
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel(/^Phone/).fill(phone());
+  await page.waitForResponse((r) => r.url().endsWith('/desk/find'));
+  await expect(same).toHaveCount(0);
+
+  await page.goto('/team/waitlist');
+  await page.getByRole('button', { name: /^Add/ }).first().click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Add a new client' }).click();
+  await sheet.getByLabel(/^Phone/).fill(client.phone);
+  await sheet.getByRole('button', { name: /^Kenanga Nomor/ }).click();
+  await expect(sheet.getByRole('button', { name: 'Change client' })).toBeVisible();
+});
