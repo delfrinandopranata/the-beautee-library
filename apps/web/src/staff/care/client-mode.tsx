@@ -45,7 +45,7 @@ export default function ClientMode() {
           onInteractOutside={(e) => e.preventDefault()}
           className="fixed inset-0 z-40 overflow-y-auto bg-background text-foreground outline-none"
         >
-          <div className="mx-auto grid max-w-2xl gap-8 px-5 pb-28 pt-6">
+          <div className="mx-auto grid max-w-2xl gap-8 px-5 pb-28 pt-6 max-[20rem]:pb-8">
             <div className="flex items-center justify-between gap-4">
               <Wordmark />
               <Preferences />
@@ -55,7 +55,7 @@ export default function ClientMode() {
             </D.Title>
             <Loaded query={q}>{(d) => <Parts base={base} care={d} />}</Loaded>
           </div>
-          <div className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-safe pt-3">
+          <div className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-safe pt-3 max-[20rem]:static">
             <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 px-5 sm:flex-nowrap">
               <p className="text-muted-foreground">{t('care.client.return')}</p>
               <Button

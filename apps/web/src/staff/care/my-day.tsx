@@ -142,7 +142,7 @@ function Next({ visit: v, zone, clock }: { visit: DayVisit; zone: string; clock:
           <StateBadge state={v.state} />
           <Readiness visit={v} />
         </div>
-        <h2 id={v.id} className="text-3xl">
+        <h2 id={v.id} className="text-3xl max-[20rem]:text-[8.8vw]">
           {v.client ?? t('care.no_name')}
         </h2>
         <p className="tabular text-lg">

@@ -146,12 +146,12 @@ export function StageBoard({ w, receivedAt }: { w: Work; receivedAt: number }) {
   );
 }
 
-/** Fixed at the thumb on small screens, in the page on large ones. */
+/** Fixed at the thumb on small screens, in the page on large ones. In very large text it would cover most of a phone, so it is in the page there too. */
 function Dock({ children }: { children: React.ReactNode }) {
   return (
     <div
       data-dock
-      className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 pb-safe pt-3 lg:static lg:border-0 lg:bg-transparent lg:p-0"
+      className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 pb-safe pt-3 max-[20rem]:static max-[20rem]:border-0 max-[20rem]:bg-transparent max-[20rem]:p-0 lg:static lg:border-0 lg:bg-transparent lg:p-0"
     >
       {children}
     </div>
@@ -171,16 +171,16 @@ function StageRow({ stage: s, seconds, service, many }: { stage: Stage; seconds:
           {service.staff && `, ${service.staff}`}
         </p>
       )}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-[20rem]:flex-wrap">
         <Icon className={cn('size-5 shrink-0', s.state === 'complete' ? 'text-success' : live ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className={cn(live && 'text-lg font-bold')}>{pick(s.name)}</p>
+          <p className={cn(live && 'text-lg font-bold max-[20rem]:text-base')}>{pick(s.name)}</p>
           <p className="text-sm text-muted-foreground">
             {t(`care.step.state.${s.state}`)}
             {live && !s.handsOn && `. ${t('care.step.hands_free')}`}
           </p>
         </div>
-        <p className="tabular text-right">
+        <p className="tabular text-right max-[20rem]:basis-full max-[20rem]:pl-8 max-[20rem]:text-left">
           <span className={cn('block', live && 'text-2xl font-bold')}>{s.state === 'planned' ? t('common.minutes', { n: s.plannedMinutes }) : clock(seconds)}</span>
           {live && (
             <span className={cn('block text-sm', over > 0 ? 'font-bold text-attention' : 'text-muted-foreground')}>
