@@ -78,7 +78,7 @@ export function ChooseTime({
             onDate(d);
           }}
         />
-        <Field label={t('booking.other_date')} className="max-w-80 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3">
+        <Field label={t('booking.other_date')} className="max-w-80 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 max-[20rem]:grid-cols-1">
           <Input
             type="date"
             min={today}
@@ -118,7 +118,7 @@ export function ChooseTime({
               <>
                 <TimeChoices label={t('booking.time')} starts={a.slots.map((s) => s.start)} zone={b.timeZone} value={picked} onValue={setPicked} />
                 {chosen && (
-                  <div className="sticky bottom-24 z-20 lg:bottom-4">
+                  <div className="sticky bottom-24 z-20 max-[20rem]:bottom-28 lg:bottom-4">
                     <Note
                       action={
                         <Button busy={holding !== null} onClick={() => onHold(chosen.start)}>

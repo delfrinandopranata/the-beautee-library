@@ -106,7 +106,7 @@ function Rows({ visits, past }: { visits: Listed[]; past?: boolean }) {
             <span>{v.items.map((i) => pick(i.title)).join(', ')}</span>
             <span className="text-muted-foreground">{v.branch}</span>
           </Link>
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-3">
             <StateBadge state={v.state} deposit={v.holdExpires !== null} />
             {past && v.items.length > 0 && (
               <Button asChild variant="outline">

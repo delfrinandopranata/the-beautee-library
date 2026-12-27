@@ -189,7 +189,7 @@
     font-size: 2.25rem;
     /* A small phone with enlarged text: a long word such as Keterlambatan stays in one piece. */
     @media (max-width: 17rem) {
-      font-size: min(1.875rem, 13vw);
+      font-size: min(1.875rem, 12vw);
     }
   }
   h2 {
