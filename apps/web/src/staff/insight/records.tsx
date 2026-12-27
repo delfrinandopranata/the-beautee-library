@@ -122,8 +122,8 @@ function EntryRow({ r, onOpen }: { r: Entry; onOpen(): void }) {
   const when = r.at !== null ? `${date(r.at, branch.timeZone, 'medium')}, ${time(r.at, branch.timeZone)}` : r.date ? localDate(r.date, 'medium') : '';
   const link = r.visitId && can('visits.read') ? `/team/calendar?visit=${r.visitId}` : null;
   return (
-    <li className="flex items-start justify-between gap-4 border-b border-border py-3">
-      <span className="min-w-0">
+    <li className="flex items-start justify-between gap-4 border-b border-border py-3 max-[20rem]:flex-wrap">
+      <span className="min-w-0 max-[20rem]:basis-full">
         {link ? (
           <Link to={link} onClick={onOpen} className="font-bold underline underline-offset-4">
             {r.ref || t('insight.record.visit')}

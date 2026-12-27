@@ -59,14 +59,16 @@ export function Week({
                         type="button"
                         data-visit={v.code}
                         onClick={() => onVisit(v.id)}
-                        className="flex min-h-11 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary lg:flex-wrap lg:max-xl:px-1"
+                        className="flex min-h-11 w-full items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-secondary max-[20rem]:flex-wrap lg:flex-wrap lg:max-xl:px-1"
                       >
                         <span className="tabular font-bold">{time(v.starts, timeZone)}</span>
-                        <span className="min-w-0 flex-1 break-words lg:order-last lg:truncate lg:basis-full">{v.client ?? v.code}</span>
+                        <span className="min-w-0 flex-1 break-words max-[20rem]:order-last max-[20rem]:basis-full lg:order-last lg:truncate lg:basis-full">
+                          {v.client ?? v.code}
+                        </span>
                         {v.attention ? (
-                          <TriangleAlert className="size-4 shrink-0 text-attention lg:ml-auto" aria-label={t('desk.needs_attention')} />
+                          <TriangleAlert className="size-4 shrink-0 text-attention max-[20rem]:ml-auto lg:ml-auto" aria-label={t('desk.needs_attention')} />
                         ) : (
-                          <Icon className="size-4 shrink-0 text-muted-foreground lg:ml-auto" aria-label={t(`visit.state.${v.state}`)} />
+                          <Icon className="size-4 shrink-0 text-muted-foreground max-[20rem]:ml-auto lg:ml-auto" aria-label={t(`visit.state.${v.state}`)} />
                         )}
                       </button>
                     </li>

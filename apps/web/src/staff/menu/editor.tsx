@@ -236,7 +236,7 @@ function Editor({ first, service, menu, onSaved }: { first: MenuService | null; 
       {!retired && !locked && (dirty || l?.draft || !base) && (
         <div data-dock className="fixed inset-x-0 bottom-0 z-30 grid gap-1 border-t border-border bg-card px-4 pb-safe pt-3 lg:hidden">
           <Unsaved shown={dirty} missing={tried && !ready} onDrop={drop} />
-          <div className="flex gap-2">{actions}</div>
+          <div className="flex gap-2 max-[20rem]:flex-wrap">{actions}</div>
         </div>
       )}
       {checking && (

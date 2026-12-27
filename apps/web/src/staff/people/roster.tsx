@@ -76,11 +76,11 @@ export default function RosterPage() {
       />
       <AffectedVisits visits={affected} onClose={() => setAffected([])} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="flex w-full items-center gap-2 max-[20rem]:flex-wrap sm:w-auto">
           <Button variant="outline" size="icon" aria-label={t('people.week_before')} onClick={() => setFrom(addDays(from, -7))}>
             <ChevronLeft aria-hidden />
           </Button>
-          <h2 className="min-w-0 flex-1 text-center sm:min-w-44 sm:flex-none" aria-live="polite">
+          <h2 className="min-w-0 flex-1 text-center max-[20rem]:order-first max-[20rem]:basis-full max-[20rem]:text-left sm:min-w-44 sm:flex-none" aria-live="polite">
             {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'short') })}
           </h2>
           <Button variant="outline" size="icon" aria-label={t('people.week_after')} onClick={() => setFrom(addDays(from, 7))}>

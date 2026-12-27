@@ -69,7 +69,7 @@ function SearchBox({ q, onQ, onSearch, busy, label, hint }: { q: string; onQ(v: 
   const { t } = useI18n();
   return (
     <Field label={label} hint={hint}>
-      <div className="flex gap-2">
+      <div className="flex gap-2 max-[20rem]:flex-wrap">
         <SearchInput q={q} onQ={onQ} onSearch={onSearch} />
         <Button variant="outline" busy={busy} disabled={q.trim().length < 2} onClick={onSearch}>
           <Search aria-hidden /> {t('common.search')}

@@ -94,7 +94,10 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
               c.claims.filter((x) => x.visitId === v.id).flatMap((x) => (lane.get(x.resourceId)?.kind === 'person' ? [] : [lane.get(x.resourceId)?.name ?? ''])),
             );
             return (
-              <li key={v.id} className="grid break-inside-avoid grid-cols-[3.5rem_1fr] gap-x-3 py-3 sm:grid-cols-[3.5rem_1fr_auto] print:grid-cols-[3.5rem_1fr_auto]">
+              <li
+                key={v.id}
+                className="grid break-inside-avoid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 py-3 max-[20rem]:grid-cols-1 sm:grid-cols-[3.5rem_1fr_auto] print:grid-cols-[3.5rem_1fr_auto]"
+              >
                 <span className="tabular font-bold">{time(v.starts, b.timeZone)}</span>
                 <div className="min-w-0">
                   <p>
@@ -115,7 +118,7 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
                     {v.depositRequired > 0 && `. ${t('system.sheet_deposit', { price: money(v.depositRequired) })}`}
                   </p>
                 </div>
-                <p className="col-start-2 mt-2 flex gap-5 sm:col-start-3 sm:mt-0 print:col-start-3 print:mt-0">
+                <p className="col-start-2 mt-2 flex flex-wrap gap-x-5 max-[20rem]:col-start-1 sm:col-start-3 sm:mt-0 print:col-start-3 print:mt-0">
                   <Tick on={HERE.includes(v.state)} label={t('system.sheet_arrived')} />
                   <Tick on={c.paid?.includes(v.id) ?? false} label={t('system.sheet_paid')} />
                 </p>
