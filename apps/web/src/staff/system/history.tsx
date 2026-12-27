@@ -157,7 +157,8 @@ function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: bo
               {t('audit.same_thing')}
             </button>
           )}
-          <span className="py-2 break-all text-muted-foreground">{t('audit.reference', { code: e.requestId })}</span>
+          {/* A long code on every row hides what happened, so it stands with the changes to one thing. */}
+          {(focused || !e.target) && <span className="py-2 break-all text-muted-foreground">{t('audit.reference', { code: e.requestId })}</span>}
         </p>
       </div>
     </li>

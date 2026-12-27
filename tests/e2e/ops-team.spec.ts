@@ -80,6 +80,50 @@ test('clocking in, correcting the entry and clocking out', async ({ page, browse
 test.describe('as manager', () => {
   test.use(as('manager'));
 
+  test('TBL-077: who still has to be checked comes first, and the chosen dates stay', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const who = await colleague('Zahra Lembur');
+    const boss = await api('manager');
+    const sunday = addDays(weekStart(day(0)), -1);
+    const back = (Date.parse(sunday) - Date.parse(day(0))) / 86_400_000;
+    for (const [kind, time] of [
+      ['in', '09:00'],
+      ['out', '12:00'],
+    ] as const) {
+      const r = await who.api.post(`${outlet()}/clock/requests`, { action: 'add', kind, at: at(back, time), reason: 'Lupa' });
+      await boss.post(`${outlet()}/clock/requests/${r.id}/decide`, { approve: true });
+    }
+    await page.goto('/team/attendance');
+    const sheets = page.getByRole('list', { name: 'Timesheets' }).getByRole('button');
+    const row = sheets.filter({ hasText: 'Zahra Lembur' });
+    await expect(row).toContainText('3 h over 1 day');
+    await expect(page.getByText(/still to check$/)).toBeVisible();
+    // Nobody without hours stands above someone with hours, although the name comes last in the alphabet.
+    const all = await sheets.allInnerTexts();
+    expect(all.findIndex((x) => x.includes('Zahra Lembur'))).toBeLessThan(all.findIndex((x) => x.includes('No hours')));
+    await checkPage(page);
+    await page.getByLabel('From').fill(sunday);
+    await expect(page).toHaveURL(new RegExp(`from=${sunday}`));
+    await row.click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Approve 3 h/ })
+      .click();
+    await expect(row).toContainText('Approved');
+    await page.goto('/team/roster');
+    await page.goBack();
+    await expect(page.getByLabel('From')).toHaveValue(sunday);
+
+    await page.goto('/team/roster');
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await expect(page).toHaveURL(/week=/);
+    await expect(page.getByRole('button', { name: 'This week' })).toBeVisible();
+    const week = await page.getByRole('heading', { level: 2 }).first().innerText();
+    await page.goto('/team/people');
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(week);
+  });
+
   test('a day off in the roster flags the visit it uncovers', async ({ page }) => {
     const who = await colleague('Citra Jadwal');
     await book(at(22, '10:00'), 'cut', who.staffId, 'Maya Putri');

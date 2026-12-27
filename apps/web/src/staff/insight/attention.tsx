@@ -17,7 +17,7 @@ export function Attention() {
   const day = useDay();
   const [open, setOpen] = useState<Listed | null>(null);
   const q = useQuery({ ...attentionQuery(branch.id), refetchInterval: 120_000 });
-  const line = 'flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-left hover:bg-secondary';
+  const line = 'flex min-h-14 w-full flex-col justify-center gap-x-4 px-4 py-2 text-left hover:bg-secondary sm:flex-row sm:items-center sm:justify-between';
   return (
     <Section title={t('insight.attention')}>
       <Loaded query={q} rows={2}>
