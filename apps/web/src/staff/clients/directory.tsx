@@ -7,10 +7,10 @@ import { Badge, Button, Choices, Empty, Field, Input, Loaded, PartFailed, Select
 import { ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { useKept } from '../memory.ts';
 import { ShowMore } from '../more.tsx';
 import { LinkRow, List } from '../stock/parts.tsx';
 import { type ClientRow, useDay, useOutlet, useTags } from './data.ts';
-import { recallHere, rememberHere } from './memory.ts';
 
 const SHOW = ['all', 'due', 'lapsed', 'new'] as const;
 type Show = (typeof SHOW)[number];
@@ -22,21 +22,18 @@ interface Page {
 
 export default function ClientsPage() {
   const { t } = useI18n();
-  const { can, session } = useSession();
+  const { can } = useSession();
   const { branch, at } = useOutlet();
-  const mine = `clients:${branch.id}:${session?.user?.name}`;
   // The search text never goes into the address, because it can hold a name or a phone number.
-  const [saved] = useState(() => recallHere<{ q: string; tag: string; show: Show }>(mine));
-  const [text, setText] = useState(saved?.q ?? '');
+  const [text, setText] = useKept('clients.q', '');
   const [q, setQ] = useState(text);
-  const [tag, setTag] = useState(saved?.tag ?? '');
-  const [show, setShow] = useState<Show>(saved?.show ?? 'all');
+  const [tag, setTag] = useKept('clients.tag', '');
+  const [show, setShow] = useKept<Show>('clients.show', 'all');
   const tags = useTags();
   useEffect(() => {
     const wait = setTimeout(() => setQ(text.trim()), 300);
     return () => clearTimeout(wait);
   }, [text]);
-  useEffect(() => rememberHere(mine, { q: text, tag, show }), [mine, text, tag, show]);
   const list = useInfiniteQuery({
     queryKey: ['clients', branch.id, q, tag, show],
     queryFn: ({ pageParam }) => ask<Page>(at('clients/search'), { q, tag, show, after: pageParam }),

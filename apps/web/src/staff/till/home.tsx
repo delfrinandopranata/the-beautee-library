@@ -17,7 +17,7 @@ export default function TillHome() {
   const { can } = useSession();
   const [search] = useSearchParams();
   const visit = search.get('visit');
-  const shown = useShown();
+  const shown = useShown(50, '', 'till');
   const query = useTill(shown.n);
   const start = useStart();
   if (visit && can('pos.sell')) return <OpenVisit visitId={visit} />;

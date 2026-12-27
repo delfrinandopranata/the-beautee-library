@@ -6,6 +6,7 @@ import { Badge, Button, Empty, Field, Input, Loaded, Select } from '@/components
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { duration, usePrice } from '@/site/public/catalog.ts';
+import { useKept } from '../memory.ts';
 import { LinkRow, List, Section } from '../stock/parts.tsx';
 import { CategoriesSheet } from './categories.tsx';
 import { face, type Menu, type MenuService, timeline, useMenu } from './data.ts';
@@ -63,8 +64,8 @@ const AddLink = ({ label }: { label: string }) => (
 
 function Library({ menu }: { menu: Menu }) {
   const { t, pick } = useI18n();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<Filter>('current');
+  const [q, setQ] = useKept('services.q', '');
+  const [filter, setFilter] = useKept<Filter>('services.filter', 'current');
   const words = q.trim().toLowerCase();
   const found = menu.services.filter((s) => {
     if (filter === 'current' ? s.status === 'retired' : s.status !== filter) return false;

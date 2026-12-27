@@ -37,7 +37,7 @@ export function PeriodBadge({ state }: { state: PeriodState }) {
 
 export default function Payouts() {
   const { t, money, localDate } = useI18n();
-  const shown = useShown();
+  const shown = useShown(50, '', 'payouts');
   const query = useOutletQuery<Data>('payouts', 'payouts', { shown: shown.n });
   const [sheet, setSheet] = useState<'period' | 'adjust' | null>(null);
   return (

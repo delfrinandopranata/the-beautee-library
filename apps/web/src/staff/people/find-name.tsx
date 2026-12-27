@@ -1,12 +1,13 @@
-import { useState } from 'react';
 import { Field, Input } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { useKept } from '../memory.ts';
 
 /** From this many names on, looking for one takes longer than typing it. */
 const LONG = 9;
 
-export function useFind() {
-  const [q, setQ] = useState('');
+/** `list` names the list, so that its search is still there after opening someone and going back. */
+export function useFind(list: string) {
+  const [q, setQ] = useKept(`${list}.q`, '');
   const words = q.trim().toLowerCase();
   return { q, setQ, fits: (text: string) => text.toLowerCase().includes(words) };
 }

@@ -68,7 +68,7 @@ function Orders() {
   const { t, money, date, localDate } = useI18n();
   const branch = useBranch();
   const today = useToday();
-  const shown = useShown();
+  const shown = useShown(50, '', 'purchases');
   const query = useQuery({
     ...longer(['stock', branch.id, 'orders'], shown.n),
     queryFn: () => get<{ orders: OrderRow[]; more: boolean }>(`/v1/branches/${branch.id}/stock/orders?shown=${shown.n}`),

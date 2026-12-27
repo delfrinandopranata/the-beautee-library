@@ -23,7 +23,7 @@ export default function TeamPage() {
   const [adding, setAdding] = useState(false);
   const query = useQuery(teamQuery(branch.id));
   const manage = can('staff.manage');
-  const find = useFind();
+  const find = useFind('team');
   return (
     <>
       <PageHeader title={t('people.title')} description={t('people.lead')} actions={manage && <Button onClick={() => setAdding(true)}>{t('people.add')}</Button>} />

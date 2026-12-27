@@ -8,6 +8,7 @@ import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
+import { useKept } from '../memory.ts';
 import { List, NumberInput, type Product, ProductPicker, Row, useAmount } from './parts.tsx';
 import { productsQuery } from './products.tsx';
 
@@ -35,7 +36,7 @@ interface Service {
 export default function Recipes() {
   const { t } = useI18n();
   const branch = useBranch();
-  const [view, setView] = useState('recipes');
+  const [view, setView] = useKept('recipes.view', 'recipes');
   const [edit, setEdit] = useState<Service | null>(null);
   const query = useQuery({ queryKey: ['stock', branch.id, 'recipes'], queryFn: () => get<{ services: Service[] }>(`/v1/branches/${branch.id}/stock/recipes?days=90`) });
   const products = useQuery(productsQuery(branch.id));
