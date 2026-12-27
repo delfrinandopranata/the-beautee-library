@@ -1,5 +1,6 @@
 import { at, book, day, member, outlet, phone, seen } from './desk-scene.ts';
 import { as, BASE, salon } from './env.ts';
+import { colleague, doneVisit } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
 test.use(as('desk'));
@@ -240,6 +241,73 @@ test('walk-ins are called in order and seated once (TBL-045)', async ({ page, br
     .click();
   await page.getByRole('menuitem', { name: 'Guest left' }).click();
   await expect(row('Wulan Antre')).toHaveCount(0);
+});
+
+test('a guest who walks in is joined to the client they already are (TBL-045, TBL-048)', async ({ page }) => {
+  const who = await colleague('Tuti Pintu');
+  const past = await doneVisit(who, 'Melati Pintu', 'brows');
+  const { client } = await seen({ ...past, name: 'Melati Pintu', start: 0 });
+  await page.goto('/team/arrivals');
+  await page.getByRole('button', { name: 'Add a walk-in' }).click();
+  const add = page.getByRole('dialog', { name: 'Add a walk-in' });
+  await add.getByLabel('Name', { exact: true }).fill('Mel');
+  // The number finds the client in whatever way it is written.
+  await add.getByLabel(/^Phone/).fill(client.phone.replace('+62', '0'));
+  await expect(add.getByText('This number is already on record. Is it the same person?')).toBeVisible();
+  await checkPage(page);
+  await add.getByRole('button', { name: /^Melati Pintu/ }).click();
+  await expect(add.getByText('Brow shaping, by Tuti Pintu')).toBeVisible();
+  await add.getByRole('button', { name: 'Same services' }).click();
+  await expect(add.getByLabel('Practitioner')).toHaveValue(who.staffId);
+  await checkPage(page);
+  await add.getByRole('button', { name: 'Give a number' }).click();
+  await expect(add.getByText('Number for Melati Pintu')).toBeVisible();
+  await add.getByRole('button', { name: 'Close' }).last().click();
+
+  const row = page.getByRole('listitem').filter({ hasText: 'Melati Pintu' });
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Start the visit' }).click();
+  const start = page.getByRole('dialog', { name: /Start Melati Pintu/ });
+  await expect(start.getByRole('button', { name: 'Change client' })).toBeVisible();
+  await start.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await checkPage(page);
+  const [sent] = await Promise.all([
+    page.waitForRequest((r) => r.url().endsWith('/start') && r.method() === 'POST'),
+    start.getByRole('button', { name: 'Start the visit' }).click(),
+  ]);
+  expect(sent.postDataJSON().clientId).toBe(client.id);
+  await expect(page.getByText(/The visit has started/)).toBeVisible();
+});
+
+test('a walk-in who shares a number is not taken for someone else, and is found by name too (TBL-045)', async ({ page }) => {
+  const known = await book('Anggrek Pintu', at(6, '09:00'), 'cut', null);
+  const { client } = await seen(known);
+  await page.goto('/team/arrivals');
+  await page.getByRole('button', { name: 'Add a walk-in' }).click();
+  const add = page.getByRole('dialog', { name: 'Add a walk-in' });
+  await add.getByLabel('Name', { exact: true }).fill('Anak Anggrek');
+  await add.getByLabel(/^Phone/).fill(client.phone);
+  await expect(add.getByRole('button', { name: /^Anggrek Pintu/ })).toBeVisible();
+  await add.getByRole('button', { name: 'Give a number' }).click();
+  await add.getByRole('button', { name: 'Close' }).last().click();
+  const row = page.getByRole('listitem').filter({ hasText: 'Anak Anggrek' });
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Start the visit' }).click();
+  const start = page.getByRole('dialog', { name: /Start Anak Anggrek/ });
+  await expect(start.getByRole('button', { name: /^Anggrek Pintu/ })).toBeVisible();
+  await expect(start.getByRole('button', { name: 'Change client' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Guest left' }).click();
+  await expect(row).toHaveCount(0);
+
+  // Someone who only says their name is told that they have a booking.
+  await page.getByRole('button', { name: 'Add a walk-in' }).click();
+  await add.getByLabel('Name', { exact: true }).fill('Anggrek P');
+  await add.getByRole('button', { name: 'This client has been here before' }).click();
+  await add.getByRole('button', { name: /^Anggrek Pintu/ }).click();
+  await expect(add.getByText('This client is already booked')).toBeVisible();
+  await expect(add.getByRole('link', { name: /Haircut$/ })).toBeVisible();
 });
 
 test('early arrival needs only how the client was verified, and stays harmless twice (TBL-047)', async ({ page }) => {

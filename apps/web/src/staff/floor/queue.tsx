@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { toInstant } from '@tbl/domain';
 import { Ellipsis, MonitorSmartphone, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
@@ -11,6 +11,7 @@ import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { type DeskReadiness, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
+import { KnownGuest, useByPhone } from './known-guest.tsx';
 import { onSubmit, type Person, PersonPicker } from './lookup.tsx';
 import { ServicePicker } from './services.tsx';
 import { FormsLine, LinkBox, useCheckIn } from './visit-actions.tsx';
@@ -20,6 +21,8 @@ interface Ticket {
   id: string;
   number: number;
   name: string;
+  /** Empty for those who may not look up clients. */
+  phone: string;
   state: 'waiting' | 'called';
   at: number;
   services: Bilingual[];
@@ -311,15 +314,28 @@ function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [selections, setSelections] = useState<Selection[]>([]);
+  const [person, setPerson] = useState<Person | null>(null);
+  const [linking, setLinking] = useState(false);
   const [number, setNumber] = useState<number | null>(null);
+  const matches = useByPhone(phone, open && !person);
   const add = useAction<{ number: number }>({ refresh: [['queue', b.id]], success: null, onDone: (r) => setNumber(r.number) });
   useEffect(() => {
     if (!open) return;
     setName('');
     setPhone('');
+    setPerson(null);
+    setLinking(false);
     setSelections([]);
     setNumber(null);
   }, [open]);
+  const know = (p: Person | null) => {
+    setPerson(p);
+    if (p?.kind !== 'known') return;
+    // The ticket keeps the name and number, by which the client is found again when the visit starts.
+    setName(p.client.name);
+    if (p.client.phone) setPhone(p.client.phone);
+    setLinking(false);
+  };
   const ok = name.trim() && (!selections.length || selectionReady(selections, catalog.data?.services ?? []));
   return (
     <Sheet
@@ -349,12 +365,37 @@ function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
           className="grid gap-5"
           onSubmit={onSubmit(() => add.run({ path: `/v1/branches/${b.id}/queue`, body: { name: name.trim(), phone: phone.trim(), selections } }))}
         >
-          <Field label={t('common.name')}>
-            <Input required maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label={t('common.phone')} optional>
-            <Input type="tel" maxLength={20} autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </Field>
+          {linking ? (
+            <div className="grid gap-2">
+              <PersonPicker knownOnly value={person} onValue={know} first={name.trim()} />
+              <div>
+                <Button variant="link" onClick={() => setLinking(false)}>
+                  {t('desk.guest_new')}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {!person && (
+                <>
+                  <Field label={t('common.name')}>
+                    <Input required maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+                  </Field>
+                  <Field label={t('common.phone')} optional>
+                    <Input type="tel" maxLength={20} autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  </Field>
+                </>
+              )}
+              <KnownGuest matches={matches} phone={phone} person={person} onPerson={know} onAgain={selections.length ? undefined : setSelections} />
+              {!person && (
+                <div>
+                  <Button variant="link" onClick={() => setLinking(true)}>
+                    {t('desk.start_known')}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
           <ServicePicker value={selections} onValue={setSelections} />
         </form>
       )}
@@ -371,6 +412,15 @@ function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(
   const [selections, setSelections] = useState(x.selections);
   const [person, setPerson] = useState<Person | null>(null);
   const [linking, setLinking] = useState(false);
+  const matches = useByPhone(x.phone, !person);
+  const met = useRef(false);
+  useEffect(() => {
+    // The same number and the same name is the same client. A family that shares a number is asked who it is.
+    const [only] = matches;
+    if (met.current || !only || matches.length > 1) return;
+    met.current = true;
+    if (only.here && only.name.trim().toLowerCase() === x.name.trim().toLowerCase()) setPerson({ kind: 'known', client: only });
+  }, [matches, x.name]);
   const [explained, setExplained] = useState(false);
   const [done, setDone] = useState<{ visitId: string; token: string; ends: number } | null>(null);
   const start = useAction<{ visitId: string; token: string; ends: number }>({
@@ -435,19 +485,22 @@ function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(
               )}
             </Note>
           )}
-          <ServicePicker value={selections} onValue={setSelections} />
-          {linking || person ? (
+          {linking && !person ? (
             <div className="grid gap-2">
               <p className="font-bold">{t('desk.start_known')}</p>
-              <PersonPicker knownOnly value={person} onValue={setPerson} />
+              <PersonPicker knownOnly value={person} onValue={setPerson} first={x.name} />
             </div>
           ) : (
+            <KnownGuest matches={matches} phone={x.phone} person={person} onPerson={setPerson} onAgain={selections.length ? undefined : setSelections} />
+          )}
+          {!linking && !person && (
             <div>
               <Button variant="link" onClick={() => setLinking(true)}>
                 {t('desk.start_known')}
               </Button>
             </div>
           )}
+          <ServicePicker value={selections} onValue={setSelections} />
           <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(v) => setExplained(v === true)} />
         </form>
       )}
