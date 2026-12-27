@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { booked, openDay, pass } from './care-helpers.ts';
 import { drain } from './desk-helpers.ts';
 import { balance, booksBalance, complete, draft, issue, ok, openDrawer, payCash, sale, url } from './finance-helpers.ts';
-import { at, bookOnline, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
+import { at, bookDesk, bookOnline, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -122,9 +122,14 @@ describe('TBL-062 deposits', () => {
     expect(await told()).toEqual([]);
     ok(await w.desk.post(url(w, `refunds/${r.id}/payout`), { sent: true, reference: 'OUT-SEEN' }));
     expect(await back()).toEqual({ ...waiting, returning: 0, returned: 150_000 });
+    ok(await bookDesk(w, at(2, '10:00'), [pick(w.service.cut, w.staff.mira)]));
     const [message, ...more] = await told();
     expect(more).toEqual([]);
     expect(message).toMatchObject({ code: v.code, params: { amount: 150_000 } });
+    // The visit was weeks away, but the news is from today. It comes before confirmations of visits still to come.
+    const kinds = ok(await w.desk.get(url(w, 'handoffs'))).items.map((n: any) => n.kind);
+    expect(kinds).toContain('visit_confirmed');
+    expect(kinds.indexOf('deposit_returned')).toBeLessThan(kinds.indexOf('visit_confirmed'));
     // The message says it all, so no new private link is made for it.
     expect(ok(await w.desk.post(url(w, `handoffs/${message.id}/compose`), {})).link).toBeNull();
   });

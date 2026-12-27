@@ -116,7 +116,7 @@ export function inboxRoutes(app: App): void {
     path: '/v1/branches/:branchId/handoffs',
     tag: 'desk',
     summary:
-      'Messages waiting to be passed on to clients. Outdated ones are left out. Deposits with a time limit come first, and asking how it was comes after everything that cannot wait',
+      'Messages waiting to be passed on to clients. Outdated ones are left out. Deposits with a time limit come first, news about returned money goes by the day it is from, and asking how it was comes after everything that cannot wait',
     access: 'staff',
     params: () => z.object({ branchId: id }),
     query: () => z.object({ shown: shown(50) }),
@@ -124,7 +124,7 @@ export function inboxRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE n.kind WHEN 'visit_awaiting_deposit' THEN 0 WHEN 'visit_feedback' THEN 2 ELSE 1 END, COALESCE(v.starts, 0), n.id LIMIT ?`,
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE n.kind WHEN 'visit_awaiting_deposit' THEN 0 WHEN 'visit_feedback' THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
         args: [params.branchId, query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);

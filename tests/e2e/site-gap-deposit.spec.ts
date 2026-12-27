@@ -1,10 +1,7 @@
+import { messageFor } from './desk-scene.ts';
 import { as, BASE } from './env.ts';
 import { heldBooking, outlet, person } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
-
-const tick = async () => {
-  for (let i = 0; i < 3; i++) await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
-};
 
 test('TBL-062: a client says the transfer was sent, and finance finds nothing', async ({ browser, viewport }, info) => {
   const h = await heldBooking('Laras Transfer', info.project.name === 'phone' ? 5 : 6);
@@ -74,7 +71,7 @@ test('TBL-062: a client sees how to pay the deposit, and takes the code and the 
 test('TBL-062: reception reminds a guest who closed the page, and the link leads back to the payment', async ({ browser, viewport }, info) => {
   const name = `Laras Lupa ${info.project.name}`;
   await heldBooking(name, info.project.name === 'phone' ? 19 : 20);
-  await tick();
+  await messageFor(name, 'visit_awaiting_deposit');
   const office = await browser.newContext({ ...as('desk'), viewport, baseURL: BASE });
   const desk = await office.newPage();
   await desk.goto('/team/messages');
@@ -128,7 +125,7 @@ test('TBL-062: a guest who cancels in time sees where the deposit is until it is
   await checkPage(page);
   await mine.close();
 
-  await tick();
+  await messageFor(name, 'deposit_returned');
   const office = await browser.newContext({ ...as('desk'), viewport, baseURL: BASE });
   const messages = await office.newPage();
   await messages.goto('/team/messages');

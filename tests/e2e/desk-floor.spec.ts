@@ -1,4 +1,4 @@
-import { at, book, day, member, outlet, phone, seen } from './desk-scene.ts';
+import { at, book, day, member, messageFor, outlet, phone, seen } from './desk-scene.ts';
 import { as, BASE, salon } from './env.ts';
 import { colleague, doneVisit } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -382,7 +382,7 @@ test('an offer goes to the first in line and is passed on by hand (TBL-038, TBL-
 
 test('the bell counts messages to pass on, and never leaves the outlet (TBL-044)', async ({ page }) => {
   await book('Lia Lonceng', at(17, '09:00'), 'brows', 'sinta');
-  await tick();
+  await messageFor('Lia Lonceng', 'visit_confirmed');
   await page.goto('/team/arrivals');
   await page.getByRole('button', { name: /^Notices/ }).click();
   await expect(page.getByText(/waiting to be passed on/)).toBeVisible();
