@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Search, UserRound } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useState } from 'react';
 import { Button, Choices, Failed, Field, Input } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { ask } from '@/lib/api';
@@ -148,6 +148,50 @@ export function ClientLine({ client: c }: { client: FoundClient }) {
   );
 }
 
+/** Clients with this phone number, looked up once the number is long enough and nobody is typing any more. */
+export function useByPhone(phone: string, on: boolean): FoundClient[] {
+  const b = useBranch();
+  const [asked, setAsked] = useState('');
+  const full = phone.replace(/\D/g, '').length >= 9 ? phone.trim() : '';
+  useEffect(() => {
+    const wait = setTimeout(() => setAsked(full), 400);
+    return () => clearTimeout(wait);
+  }, [full]);
+  const found = useQuery({
+    queryKey: ['desk-find', b.id, asked],
+    queryFn: () => ask<Found>(`/v1/branches/${b.id}/desk/find`, { q: asked }),
+    enabled: on && asked !== '' && asked === full,
+    gcTime: 0,
+  });
+  return (on && asked === full && found.data?.clients) || [];
+}
+
+/** The clients who already have the number that is being written down, so nobody gets a second record. */
+export function SameNumber({ matches, phone, onPick }: { matches: FoundClient[]; phone: string; onPick(c: FoundClient): void }) {
+  const { t } = useI18n();
+  const welcome = useWelcome(onPick);
+  return (
+    <div role="status" className="empty:absolute">
+      {matches.length > 0 && (
+        <div className="grid gap-2">
+          <p className="font-bold">{t('desk.guest_known')}</p>
+          {matches.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              disabled={welcome.busy}
+              onClick={() => welcome.choose(c, phone)}
+              className="min-h-11 rounded-lg border border-input bg-card px-4 py-2 text-left hover:bg-secondary"
+            >
+              <ClientLine client={c} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const CONTACT = ['whatsapp', 'phone', 'email', 'none'] as const;
 
 /** Choose a known client or write down a new one. Similar names stay separate records. */
@@ -168,7 +212,10 @@ export function PersonPicker({
   const { t } = useI18n();
   const f = useFind(first);
   const name = useId();
-  const welcome = useWelcome((c: FoundClient) => onValue({ kind: 'known', client: { id: c.id, name: c.name, phone: c.phone } }));
+  const know = (c: FoundClient) => onValue({ kind: 'known', client: { id: c.id, name: c.name, phone: c.phone } });
+  const welcome = useWelcome(know);
+  const typedPhone = value?.kind === 'new' ? value.contact.phone : '';
+  const matches = useByPhone(typedPhone, value?.kind === 'new');
   if (value?.kind === 'known')
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary px-4 py-2">
@@ -196,6 +243,7 @@ export function PersonPicker({
             <Input type="tel" autoComplete="off" required maxLength={20} value={c.phone} onChange={(e) => set({ phone: e.target.value })} />
           </Field>
         </div>
+        <SameNumber matches={matches} phone={typedPhone} onPick={know} />
         <div className="grid gap-2">
           <p className="font-bold">{t('desk.contact_by')}</p>
           <Choices
