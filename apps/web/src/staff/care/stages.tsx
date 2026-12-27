@@ -2,6 +2,7 @@ import { Check, Circle, Clock, Pause, Play } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Choices, Confirm, Note, Sheet } from '@/components/ui';
+import { useAwake } from '@/lib/awake';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -30,6 +31,9 @@ function Theirs({ w }: { w: Work }) {
   );
 }
 
+/** A tablet that was left behind goes dark again this long after its step should have ended. */
+const FORGOTTEN = 15 * 60;
+
 /** Steps with their time. The large button always does the next sensible thing. */
 export function StageBoard({ w, receivedAt }: { w: Work; receivedAt: number }) {
   const { t, pick } = useI18n();
@@ -41,6 +45,7 @@ export function StageBoard({ w, receivedAt }: { w: Work; receivedAt: number }) {
   const finish = useCareAction({ success: 'care.finish.done', onDone: () => setFinishing(false) });
   const path = carePath(b.id, w.id);
   const may = (s: Stage) => w.supervisor || Boolean(w.items.find((i) => i.id === s.itemId)?.mine);
+  useAwake(w.state === 'in_service' && w.stages.some((s) => s.state === 'active' && may(s) && elapsed(s, now) < s.plannedMinutes * 60 + FORGOTTEN));
   const step = (s: Stage, action: string, startNext = false) => act.run({ path: `${path}/stages/${s.id}`, body: { action, version: s.version, startNext } });
 
   if (w.state === 'confirmed') return <Note>{t('care.wait_arrival')}</Note>;

@@ -32,7 +32,7 @@ export async function joins(name: string, handle: string, role: string, branchId
   await api.open();
   return { api, secret, used };
 }
-/** A practitioner of our own with every skill and a chair, so these tests never compete with others for time. */
+/** A practitioner of our own with every skill, a chair and a basin, so these tests never compete with others for time. */
 export async function colleague(name: string): Promise<Colleague> {
   const owner = await person('owner');
   const { branch, service } = salon();
@@ -41,6 +41,8 @@ export async function colleague(name: string): Promise<Colleague> {
   await owner.put(`${outlet()}/team/${staffId}/skills`, { skills: Object.values(service).map((serviceId) => ({ serviceId, validFrom: '2024-01-01' })) });
   await owner.put(`${outlet()}/team/${staffId}/roster`, { from: '2024-01-01', rules: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, kind: 'work', starts: 0, ends: 1440 })) });
   await owner.post(`${outlet()}/units`, { kind: 'chair', name: `Kursi ${name}` });
+  // The colour service needs a basin, and the salon has one. Two tests that colour at the same time would wait for each other.
+  await owner.post(`${outlet()}/units`, { kind: 'basin', name: `Wastafel ${name}` });
   return { staffId, name, ...(await joins(name, handle, 'practitioner', branch, staffId)) };
 }
 /** Use the app as this person, in English. */

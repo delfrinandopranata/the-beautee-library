@@ -113,6 +113,41 @@ test('TBL-051 the chosen day is still there after a look at one of its visits', 
   await expect(page.getByRole('heading', { level: 1, name: 'My day' })).toBeVisible();
 });
 
+test('TBL-053 the screen stays on while a step runs, and may go dark once it is paused', async ({ page }) => {
+  // The browser's own answer is replaced, because a test has no screen that could go dark.
+  await page.addInitScript(() => {
+    const lock = { released: true };
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        request: async () => {
+          const mine = { released: false, release: async () => Object.assign(mine, { released: true }) };
+          Object.assign(window, { lock: mine });
+          return mine;
+        },
+      },
+    });
+    Object.assign(window, { lock });
+  });
+  const on = () => page.evaluate(() => !(window as unknown as { lock: { released: boolean } }).lock.released);
+  const v = await bookVisit(await ownService(me, 'Hand massage', 20), me.staffId, 'Ratih Layar');
+  await arriveVisit(v);
+  await page.goto(`/team/care/${v.id}`);
+  await expect(page.getByRole('button', { name: 'Start the treatment' })).toBeVisible();
+  expect(await on()).toBe(false);
+  await page.getByRole('button', { name: 'Start the treatment' }).click();
+  await expect.poll(on).toBe(true);
+  // Private notes are not kept in view on a device that someone put down.
+  await page.getByRole('tab', { name: 'Private notes' }).click();
+  await expect.poll(on).toBe(false);
+  await page.getByRole('tab', { name: 'Work' }).click();
+  await expect.poll(on).toBe(true);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(on).toBe(false);
+  await page.getByRole('button', { name: /^Resume/ }).click();
+  await expect.poll(on).toBe(true);
+  await finishVisit(me.api, v);
+});
+
 test('TBL-052 the start waits for a review by the practitioner', async ({ page }) => {
   const service = await ownService(me, 'Scalp care', 20);
   await publishForm('cek-kulit', 'Cek kulit kepala', 'Scalp check', [ask('sore', 'Apakah kulit kepala sedang luka?', 'Is your scalp sore today?', { flag: ['yes'] })], [service]);
