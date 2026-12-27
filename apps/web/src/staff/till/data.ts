@@ -188,7 +188,7 @@ export interface Till {
   bankDetails: string;
 }
 export interface TillItems {
-  products: { id: string; sku: string; name: string; price: number; available: number }[];
+  products: { id: string; sku: string; barcode: string; name: string; price: number; available: number }[];
   packages: { id: string; nameId: string; nameEn: string; price: number; visits: number; validDays: number }[];
   memberships: { id: string; nameId: string; nameEn: string; price: number; periodDays: number }[];
   staff: Person[];

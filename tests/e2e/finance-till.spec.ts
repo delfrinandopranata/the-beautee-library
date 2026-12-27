@@ -131,6 +131,26 @@ test('TBL-064: the client opens the receipt of a finished visit without staff na
   await context.close();
 });
 
+test('TBL-061: a scanned pack goes on the bill at once, and one that is sold out says so', async ({ browser }) => {
+  await retail('Clay mask 50 g', 120_000, 20, '8990002220001');
+  await retail('Rose water 60 ml', 70_000, 0, '8990002220002');
+  const context = await browser.newContext({ ...as('desk'), viewport: phone });
+  const desk = await context.newPage();
+  await desk.goto('/team/till');
+  await desk.getByRole('button', { name: 'New sale' }).click();
+  await desk.getByRole('button', { name: 'Add a product' }).click();
+  const find = desk.getByLabel('Search by product name or code');
+  await find.fill('8990002220002');
+  await find.press('Enter');
+  await expect(desk.getByRole('dialog').getByRole('button', { name: /Rose water 60 ml/ })).toBeDisabled();
+  await checkPage(desk);
+  await find.fill('8990002220001');
+  await find.press('Enter');
+  await expect(desk.getByRole('dialog')).toBeHidden();
+  await expect(desk.getByRole('list', { name: 'Items' })).toContainText('Clay mask 50 g');
+  await context.close();
+});
+
 test('TBL-061: a discount from reception waits until a manager approves it', async ({ browser }) => {
   await retail('Serum', 200_000);
   const desk = await (await browser.newContext(as('desk'))).newPage();

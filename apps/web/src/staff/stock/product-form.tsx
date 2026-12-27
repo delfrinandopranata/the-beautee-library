@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { KINDS, NumberInput, type Product, type ProductKind, type Unit } from './parts.tsx';
+import { ScanButton } from './scan.tsx';
 
 type Editable = Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'lotTracked' | 'status' | 'version'> & { used: boolean };
 
@@ -81,6 +82,7 @@ export function ProductForm({ product, onClose, onSaved }: { product?: Editable;
               }}
             />
           </Field>
+          <ScanButton className="self-end justify-self-start" onCode={(barcode) => set({ barcode })} />
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label={t('stock.unit')} hint={product?.used ? t('stock.unit_fixed') : t('stock.unit_hint')}>
