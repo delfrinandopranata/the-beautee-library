@@ -33,3 +33,36 @@ test('TBL-062: a client says the transfer was sent, and finance finds nothing', 
   await office.close();
   await mine.close();
 });
+
+test('TBL-062: a client sees how to pay the deposit, and takes the code and the account number along', async ({ browser, viewport }, info) => {
+  const h = await heldBooking('Laras Bayar', info.project.name === 'phone' ? 12 : 13);
+  const mine = await browser.newContext({ viewport, baseURL: BASE, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await mine.newPage();
+  await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  // All tests share one outlet, so its payment settings are filled in on the way to this page only.
+  const qris = '00020101021126180014ID.CO.QRIS.WWW5303360540105802ID6304ABCD';
+  await page.route('**/v1/visit-link', async (route) => {
+    const answer = await route.fetch();
+    const visit = await answer.json();
+    await route.fulfill({
+      response: answer,
+      json: { ...visit, deposit: { ...visit.deposit, ways: { qris, qrisName: 'The Beautee Library', bank: 'BCA 123 456 7890\nPT Beautee Library' } } },
+    });
+  });
+  await page.goto(`/visit#${h.token}`);
+  await expect(page.getByRole('img', { name: /QRIS code/ })).toBeVisible();
+  await expect(page.getByText('PT Beautee Library')).toBeVisible();
+  await checkPage(page);
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.getByRole('button', { name: 'Copy the account number' }).click();
+  await expect.poll(copied).toBe('1234567890');
+  await page.getByRole('button', { name: 'Copy the amount' }).click();
+  await expect.poll(copied).toBe(String(h.deposit));
+  const [picture] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save the code as a picture' }).click()]);
+  expect(picture.suggestedFilename()).toBe('qris.png');
+  await expect(page.getByText('The picture was sent to your downloads.')).toBeVisible();
+  await page.getByRole('button', { name: 'I have sent the transfer' }).click();
+  await expect(page.getByText(/The visit is not confirmed until the money is seen/)).toBeVisible();
+  await expect(page.getByRole('img', { name: /QRIS code/ })).toHaveCount(0);
+  await mine.close();
+});

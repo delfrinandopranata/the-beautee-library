@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { qrisChecksum } from '../src/modules/finance/settings.ts';
 import { openDay, pass } from './care-helpers.ts';
 import { balance, ok, openDrawer, url } from './finance-helpers.ts';
 import { at, bookOnline, type Client, guest, member, now, pick, sql, type World, world } from './helpers.ts';
@@ -22,6 +23,24 @@ const claims = (id: string) =>
 const queue = async (c = w.finance) => ok(await c.get(url(w, 'deposits')));
 const verify = (visitId: string, reference: string, amount = 150_000) =>
   w.desk.post(url(w, 'deposits/verify'), { visitId, channel: 'transfer', amount, reference, seenInMerchantRecord: true });
+
+describe('TBL-062 how to pay a deposit', () => {
+  it('is shown to the client who still has to pay it, and to nobody else', async () => {
+    const seen = async (v: { id: string; client: Client }) => ok(await v.client.get(`/v1/visits/${v.id}`)).deposit.ways;
+    const v = await held();
+    expect(await seen(v)).toBeNull();
+    const start = '00020101021126180014ID.CO.QRIS.WWW5303360540105802ID6304';
+    const qris = start + qrisChecksum(start);
+    const { version } = ok(await w.owner.get(url(w, 'finance-settings')));
+    const bank = 'BCA 123 456 7890\nThe Beautee Library';
+    ok(await w.owner.put(url(w, 'finance-settings'), { serviceBps: 0, qrisPayload: qris, qrisName: 'Beautee', bankDetails: bank, version }));
+    expect(await seen(v)).toEqual({ qris, qrisName: 'Beautee', bank });
+    expect((await (await guest()).get(`/v1/visits/${v.id}`)).status).toBe(404);
+    // Once it is paid there is nothing left to pay.
+    expect(ok(await verify(v.id, 'BCA-W1')).outcome).toBe('confirmed');
+    expect(await seen(v)).toBeNull();
+  });
+});
 
 describe('TBL-062 a transfer the client says they sent', () => {
   it('is written down once and shown to finance, and is never counted as money', async () => {

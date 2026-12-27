@@ -139,12 +139,17 @@ export async function clientVisit(ctx: Ctx, visitId: string): Promise<VisitRow> 
 
 /** What a client sees about their own visit. No staff notes, other guests or internal states. */
 export async function clientView(ctx: Ctx, v: VisitRow) {
-  const [b, items, policy, deposit, claim] = await Promise.all([
+  const [b, items, policy, deposit, claim, ways] = await Promise.all([
     getBranch(ctx, v.branch_id),
     getItems(ctx, v.id),
     acceptedPolicy(ctx, v),
     depositHeld(ctx, v.id),
     ctx.db.one<{ at: number }>(sql`SELECT at FROM deposit_events WHERE visit_id = ${v.id} AND kind = 'pending' AND closed_at IS NULL`),
+    v.state === 'held' && v.deposit_required > 0
+      ? ctx.db.one<{ qris: string; qrisName: string; bank: string }>(
+          sql`SELECT qris_payload AS qris, qris_name AS qrisName, bank_details AS bank FROM finance_settings WHERE branch_id = ${v.branch_id} AND (qris_payload <> '' OR bank_details <> '')`,
+        )
+      : null,
   ]);
   const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
   const outcome = cancelOutcome({ policy: policy.rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: deposit, reason: 'client' });
@@ -173,7 +178,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     total: v.quote_total,
     totalMax: v.quote_max,
     priceState: v.price_state,
-    deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null },
+    deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null, ways: (state === 'held' && deposit < v.deposit_required && ways) || null },
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
     canChange: state === 'confirmed' && !outcome.late,
     canCancel: state === 'confirmed' && v.starts > ctx.now,
