@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Field, Input, Loaded, MoneyInput, Note, Sheet } from '@/components/ui';
+import { Button, Field, Input, Loaded, MoneyInput, Note, Sheet } from '@/components/ui';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { CHANNEL_LABEL, type Channel, type IssuedSale, type LineKind, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
@@ -50,6 +50,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
   const covered = Object.values(split).reduce<number>((a, v) => a + (v ?? 0), 0);
   const over = lines.some((l) => (amounts[l.id] ?? 0) > l.left) || (tip ?? 0) > data.tip || data.payments.some((p) => (split[p.id] ?? 0) > p.refundable);
   const back = lines.filter((l) => l.kind === 'product' && (amounts[l.id] ?? 0) > 0 && Number(restock[l.id]) > 0);
+  const everything = lines.reduce((a, l) => a + l.left, 0) + data.tip;
   // Changing what is refunded starts the split over payments again.
   const set = (id: string, v: number | null) => {
     setAmounts({ ...amounts, [id]: v });
@@ -76,6 +77,20 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
         })
       }
     >
+      {lines.length + (data.tip > 0 ? 1 : 0) > 1 && everything <= most && (
+        <Button
+          variant="outline"
+          className="justify-self-start"
+          disabled={total === everything}
+          onClick={() => {
+            setAmounts(Object.fromEntries(lines.map((l) => [l.id, l.left])));
+            setTip(data.tip || null);
+            setParts(null);
+          }}
+        >
+          {t('pos.refund_everything', { amount: money(everything) })}
+        </Button>
+      )}
       {lines.map((l) => (
         <div key={l.id} className="grid gap-3 border-b border-border pb-4">
           <Field

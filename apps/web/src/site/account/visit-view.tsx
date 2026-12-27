@@ -44,7 +44,14 @@ export interface ClientVisit {
   total: number;
   totalMax: number;
   priceState: 'agreed' | 'estimate';
-  deposit: { required: number; verified: number; claimedAt: number | null; ways: { qris: string; qrisName: string; bank: string } | null };
+  deposit: {
+    required: number;
+    verified: number;
+    claimedAt: number | null;
+    ways: { qris: string; qrisName: string; bank: string } | null;
+    /** What became of a deposit that was not used. */
+    back: { returning: number; returned: number; kept: number; undecided: number } | null;
+  };
   policy: { rules: { freeCancelMinutes: number }; terms: Bilingual };
   canChange: boolean;
   canCancel: boolean;
@@ -151,6 +158,7 @@ export function VisitView({
           </Button>
         )}
         {v.state === 'expired' && v.deposit.claimedAt && <Note tone="attention">{t('account.deposit_late')}</Note>}
+        {v.deposit.back && <DepositBack back={v.deposit.back} />}
         {fresh && <KeepLink token={fresh} moved={moved} />}
         <section className={over ? 'grid gap-1 text-muted-foreground' : 'grid gap-1'}>
           <p className={over ? 'font-serif text-3xl font-bold line-through decoration-2' : 'font-serif text-3xl font-bold'}>{date(v.starts, z, 'full')}</p>
@@ -323,6 +331,20 @@ function KeepLink({ token, moved }: { token: string; moved: boolean }) {
           {t('account.link_copy_failed')} <span className="select-all break-all">{url}</span>
         </p>
       )}
+    </Note>
+  );
+}
+
+/** After a visit fell through, the first question is where the deposit went. */
+function DepositBack({ back }: { back: NonNullable<ClientVisit['deposit']['back']> }) {
+  const { t, money } = useI18n();
+  const parts = (['returning', 'returned', 'undecided', 'kept'] as const).filter((k) => back[k] > 0);
+  if (!parts.length) return null;
+  return (
+    <Note tone={parts.every((k) => k === 'returned') ? 'success' : 'info'} title={t('account.deposit_back')}>
+      {parts.map((k) => (
+        <p key={k}>{t(`account.deposit_back.${k}`, { amount: money(back[k]) })}</p>
+      ))}
     </Note>
   );
 }

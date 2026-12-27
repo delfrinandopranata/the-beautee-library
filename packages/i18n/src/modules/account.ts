@@ -99,6 +99,11 @@ export const account = define({
     'account.deposit_late':
       'Anda memberi tahu salon bahwa deposit sudah ditransfer, tetapi jadwal ini sudah tidak ditahan. Hubungi salon agar uangnya dicek, lalu dipakai untuk kunjungan lain atau dikembalikan.',
     'account.deposit_received': 'Deposit diterima: {amount}',
+    'account.deposit_back': 'Deposit Anda',
+    'account.deposit_back.returning': '{amount} akan dikembalikan. Salon sedang mengurusnya.',
+    'account.deposit_back.returned': '{amount} sudah dikembalikan.',
+    'account.deposit_back.undecided': '{amount} ditahan. Salon belum memutuskan apakah dikembalikan.',
+    'account.deposit_back.kept': '{amount} disimpan salon sesuai ketentuan pembatalan.',
     'account.map': 'Buka peta',
     'account.whatsapp': 'WhatsApp salon',
     'account.phone': 'Telepon salon',
@@ -346,6 +351,11 @@ export const account = define({
     'account.deposit_late':
       'You told the salon the deposit was sent, but this time is no longer held. Contact the salon so they can find the money and use it for another visit or give it back.',
     'account.deposit_received': 'Deposit received: {amount}',
+    'account.deposit_back': 'Your deposit',
+    'account.deposit_back.returning': '{amount} will be given back. The salon is arranging it.',
+    'account.deposit_back.returned': '{amount} has been given back.',
+    'account.deposit_back.undecided': '{amount} is on hold. The salon has not decided yet whether it is given back.',
+    'account.deposit_back.kept': '{amount} was kept by the salon under the cancellation terms.',
     'account.map': 'Open the map',
     'account.whatsapp': 'WhatsApp the salon',
     'account.phone': 'Call the salon',

@@ -85,6 +85,24 @@ export async function depositHeld(ctx: Ctx, visitId: string): Promise<number> {
   return row?.held ?? 0;
 }
 
+/** What became of a deposit that was not used: on its way back, given back, kept, or waiting for the salon to decide. */
+async function depositBack(ctx: Ctx, visitId: string) {
+  const row = await ctx.db.one<{ released: number; withheld: number; decision: 'keep' | 'return' | null; returned: number; counted: number }>(sql`
+    SELECT (SELECT COALESCE(SUM(amount), 0) FROM deposit_events WHERE visit_id = ${visitId} AND kind = 'released') AS released,
+      (SELECT COALESCE(SUM(amount), 0) FROM deposit_events WHERE visit_id = ${visitId} AND kind = 'withheld') AS withheld,
+      (SELECT decision FROM deposit_reviews WHERE visit_id = ${visitId}) AS decision,
+      COALESCE(SUM(r.amount), 0) AS returned, COALESCE(SUM(CASE WHEN t.state <> 'unmatched' THEN r.amount END), 0) AS counted
+    FROM tenders t JOIN refunds r ON r.tender_id = t.id AND r.invoice_id IS NULL AND r.state = 'succeeded' WHERE t.visit_id = ${visitId}`);
+  if (!row) return null;
+  const { released, withheld, decision, returned, counted } = row;
+  return {
+    returning: Math.max(0, released + (decision === 'return' ? withheld : 0) - counted),
+    returned,
+    kept: decision === 'keep' ? withheld : 0,
+    undecided: decision ? 0 : withheld,
+  };
+}
+
 /** The balance above still holds when the batch commits. Money can arrive without a new version of the visit. */
 export const heldGuard = (visitId: string, held: number): Guard =>
   guard(
@@ -146,7 +164,7 @@ export const neverPaid = (v: VisitRow, held: number) => v.state === 'held' && he
 
 /** What a client sees about their own visit. No staff notes, other guests or internal states. */
 export async function clientView(ctx: Ctx, v: VisitRow) {
-  const [b, items, policy, deposit, claim, ways] = await Promise.all([
+  const [b, items, policy, deposit, claim, ways, back] = await Promise.all([
     getBranch(ctx, v.branch_id),
     getItems(ctx, v.id),
     acceptedPolicy(ctx, v),
@@ -157,6 +175,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
           sql`SELECT qris_payload AS qris, qris_name AS qrisName, bank_details AS bank FROM finance_settings WHERE branch_id = ${v.branch_id} AND (qris_payload <> '' OR bank_details <> '')`,
         )
       : null,
+    v.deposit_required > 0 && v.state !== 'confirmed' ? depositBack(ctx, v.id) : null,
   ]);
   const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
   const unpaid = neverPaid(v, deposit);
@@ -188,7 +207,7 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     total: v.quote_total,
     totalMax: v.quote_max,
     priceState: v.price_state,
-    deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null, ways: (state === 'held' && deposit < v.deposit_required && ways) || null },
+    deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null, ways: (state === 'held' && deposit < v.deposit_required && ways) || null, back },
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
     canChange: state === 'confirmed' && !outcome.late,
     canCancel: (state === 'confirmed' || (state === 'held' && unpaid && !claim)) && v.starts > ctx.now,

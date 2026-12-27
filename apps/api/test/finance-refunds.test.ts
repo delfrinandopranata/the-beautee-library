@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDay, pass } from './care-helpers.ts';
+import { drain } from './desk-helpers.ts';
 import { balance, booksBalance, cart, doneVisit, draft, issue, ok, openDrawer, payCash, payWith, product, rate, retail, sale, sold, url } from './finance-helpers.ts';
 import { at, key, member, sql, type World, world } from './helpers.ts';
 
@@ -87,7 +88,11 @@ describe('TBL-066 refunds', () => {
     expect(await earned(w.staff.rani, 'tip_reversal')).toBe(-10_000);
     // One event for each credit note. Loyalty reacts to these and counts each only once.
     expect((await sql("SELECT COUNT(*) AS n FROM outbox WHERE topic = 'refund.settled' AND payload LIKE ?", `%${id}%`))[0].n).toBe(2);
+    // The cash was put in the client's hand. Only the part that was sent needs a message.
+    await drain();
+    const told = ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: any) => n.kind === 'refund_done');
     const s = await sale(w, id);
+    expect(told.map((n: any) => n.params)).toEqual([{ amount: 110_000, number: s.number }]);
     expect(s.totals.refunded).toBe(310_000);
     expect(s.refunds.every((x: any) => /^CN-\d{4}-\d{6}$/.test(x.number))).toBe(true);
     expect(s.totals.total).toBe(310_000);

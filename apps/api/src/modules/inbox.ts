@@ -62,6 +62,9 @@ const STILL_TRUE = `(CASE
     AND NOT EXISTS (SELECT 1 FROM cases k WHERE k.visit_id IN (n.visit_id, v.corrective_of) AND k.state <> 'resolved')
   ELSE n.created_at > unixepoch() - 14 * 86400 END)`;
 
+/** These messages say all there is to say, so they carry no private link. */
+const NO_LINK = ['visit_cancelled', 'refund_done', 'deposit_returned'];
+
 const deskParams = lazy(() => z.object({ branchId: id, id }));
 
 /** Who the notices belong to. */
@@ -160,7 +163,7 @@ export function inboxRoutes(app: App): void {
           path: `/offer#${token}`,
           write: [insert('guest_links', { id: newId('lnk'), token_hash: await sha256(token), purpose: 'offer', target_id: offerId, expires_at: ctx.now + 7 * 86_400 })],
         };
-      } else if (n.visit_id && n.kind !== 'visit_cancelled') {
+      } else if (n.visit_id && !NO_LINK.includes(n.kind)) {
         const made = await newLink(ctx, await getVisit(ctx, n.visit_id, params.branchId), false);
         link = { path: `/visit${n.kind === 'visit_feedback' ? '?review' : ''}#${made.token}`, write: made.write };
       }
