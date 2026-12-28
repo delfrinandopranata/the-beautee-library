@@ -63,6 +63,23 @@ export const notices = define({
     'message.package_ending':
       'Halo {client}, paket {service} Anda di The Beautee Library {branch} berlaku sampai {expires}. Kunjungan yang belum dipakai: {left}. Balas pesan ini jika ingin memesan jadwal sebelum itu.',
     'handoff.package_ending': 'Paket {service} berlaku sampai {expires}, sisa kunjungan {left}',
+    'notice.credit_given': 'Salon memberi Anda saldo {amount}. Pakai saat membayar di {branch}.',
+    'message.credit_given': 'Halo {client}, Anda mendapat saldo {amount} dari The Beautee Library {branch}. Sebutkan nama Anda saat membayar, dan saldonya kami pakai.',
+    'handoff.credit_given': 'Kabar saldo {amount} untuk klien',
+    'notice.credit_given_until': 'Salon memberi Anda saldo {amount}. Pakai saat membayar di {branch} sampai {expires}.',
+    'message.credit_given_until':
+      'Halo {client}, Anda mendapat saldo {amount} dari The Beautee Library {branch}, berlaku sampai {expires}. Sebutkan nama Anda saat membayar, dan saldonya kami pakai.',
+    'handoff.credit_given_until': 'Kabar saldo {amount} untuk klien, berlaku sampai {expires}',
+    'notice.credit_ending': 'Saldo Anda {amount} di {branch} berlaku sampai {expires}.',
+    'message.credit_ending': 'Halo {client}, saldo Anda {amount} di The Beautee Library {branch} berlaku sampai {expires}. Balas pesan ini jika ingin memesan jadwal sebelum itu.',
+    'handoff.credit_ending': 'Saldo {amount} berlaku sampai {expires}',
+    'notice.membership_ending': 'Keanggotaan {service} Anda berlaku sampai {expires}.',
+    'message.membership_ending': 'Halo {client}, keanggotaan {service} Anda di The Beautee Library {branch} berlaku sampai {expires}. Balas pesan ini jika ingin memperpanjang.',
+    'handoff.membership_ending': 'Keanggotaan {service} berlaku sampai {expires}',
+    'notice.late_returned': '{amount} yang dibayar lebih untuk struk {number} sudah dikembalikan kepada Anda.',
+    'message.late_returned':
+      'Halo {client}, {amount} yang dibayar lebih untuk struk {number} di The Beautee Library {branch} sudah kami kembalikan. Balas pesan ini jika uangnya belum Anda terima.',
+    'handoff.late_returned': 'Kabar pembayaran lebih kembali {amount}, struk {number}',
     'notice.refund_done': '{amount} dari struk {number} sudah dikembalikan kepada Anda.',
     'notice.deposit_returned': 'Deposit {amount} untuk kunjungan {code} sudah dikembalikan kepada Anda.',
     'message.refund_done': 'Halo {client}, {amount} dari struk {number} di The Beautee Library {branch} sudah kami kembalikan. Balas pesan ini jika uangnya belum Anda terima.',
@@ -140,6 +157,25 @@ export const notices = define({
     'message.package_ending':
       'Hello {client}, your package {service} at The Beautee Library {branch} is valid until {expires}. Visits left: {left}. Reply to this message if you would like to book a time before then.',
     'handoff.package_ending': 'Package {service} valid until {expires}, visits left: {left}',
+    'notice.credit_given': 'The salon gave you credit of {amount}. Use it when you pay at {branch}.',
+    'message.credit_given': 'Hello {client}, you have credit of {amount} from The Beautee Library {branch}. Give your name when you pay and we will use it.',
+    'handoff.credit_given': 'News of {amount} in credit',
+    'notice.credit_given_until': 'The salon gave you credit of {amount}. Use it when you pay at {branch}, until {expires}.',
+    'message.credit_given_until':
+      'Hello {client}, you have credit of {amount} from The Beautee Library {branch}, valid until {expires}. Give your name when you pay and we will use it.',
+    'handoff.credit_given_until': 'News of {amount} in credit, valid until {expires}',
+    'notice.credit_ending': 'Your credit of {amount} at {branch} is valid until {expires}.',
+    'message.credit_ending':
+      'Hello {client}, your credit of {amount} at The Beautee Library {branch} is valid until {expires}. Reply to this message if you would like to book a time before then.',
+    'handoff.credit_ending': 'Credit of {amount} valid until {expires}',
+    'notice.membership_ending': 'Your membership {service} is valid until {expires}.',
+    'message.membership_ending':
+      'Hello {client}, your membership {service} at The Beautee Library {branch} is valid until {expires}. Reply to this message if you would like to renew it.',
+    'handoff.membership_ending': 'Membership {service} valid until {expires}',
+    'notice.late_returned': '{amount} paid on top of receipt {number} has been given back to you.',
+    'message.late_returned':
+      'Hello {client}, we have given back {amount} paid on top of receipt {number} at The Beautee Library {branch}. Reply to this message if the money has not reached you.',
+    'handoff.late_returned': 'Extra payment of {amount} given back, receipt {number}',
     'notice.refund_done': '{amount} from receipt {number} has been given back to you.',
     'notice.deposit_returned': 'Your deposit of {amount} for visit {code} has been given back to you.',
     'message.refund_done':

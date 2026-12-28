@@ -16,6 +16,7 @@ export const accountRoutes: RouteObject[] = [
       { path: '/offer/:offerId', ...page(() => import('./account/offer.tsx')) },
       { path: '/group', ...page(() => import('./account/group.tsx')) },
       { path: '/waitlist', ...page(() => import('./account/waitlist.tsx')) },
+      { path: '/gift', ...page(() => import('./receipt/gift.tsx')) },
       { path: '/account', ...page(() => import('./account/account.tsx')) },
       { path: '/account/prepaid', ...page(() => import('./receipt/prepaid.tsx')) },
       { path: '/account/notices', ...page(() => import('./account/notices.tsx')) },

@@ -199,3 +199,9 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | A change to someone's earnings | The person gets a notice that leads to the amount and the reason | The reason stood in the list, but nothing pointed to it | None | TBL-044, TBL-078 |
 | The day earnings were paid | Shown next to "Paid", taken from the books | Only that they were paid | None | TBL-078 |
 | Payout periods that wait | The overview lists periods that are over but not locked, and locked ones that are not paid | Only found by opening the payouts page | None | TBL-078, TBL-086 |
+| Looking up a gift card | Whoever holds the code sees what is left and where it works on /gift, without an account. Nothing is said about who bought or used it. Twenty wrong codes in 15 minutes from one address stop the page, and right ones do not count | Only the till could tell, by trying to take money from it | None | TBL-070 |
+| The paper of a gift code | Prints the code, value, outlet and a code to scan that opens /gift. The code stands after the # of the address, which browsers do not send | The sheet of the till was printed, buttons included | None | TBL-070 |
+| A gift code at the till | "See what is left" shows the balance and fills in no more than that | The desk had to guess the amount | None | TBL-064, TBL-070 |
+| Credit a client did not buy | Goodwill credit and referral rewards are announced once, in the account or through the desk. Credit from the client's own points is not, since they stand at the desk | Nobody was told | None | TBL-044, TBL-070, TBL-085 |
+| Credit and memberships that end | Announced once, two weeks before, like packages. Ones that last four weeks or less are left out | Only packages were | None | TBL-044, TBL-070 |
+| Money paid on top of a bill | The client hears when it was given back | Only refunds and deposits were announced | None | TBL-044, TBL-066 |

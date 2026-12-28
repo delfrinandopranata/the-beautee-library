@@ -1,13 +1,15 @@
 import * as z from 'zod';
+import { throttle } from '../../core/auth.ts';
 import { type Ctx, client, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, json, type Statement, sql } from '../../core/db.ts';
-import { conflict, invalid, notFound } from '../../core/errors.ts';
+import { ApiError, conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, money, obj, read, required, shown, version, write } from '../../core/router.ts';
 import { clientHere } from '../accounts.ts';
 import { featureOn } from '../branches.ts';
+import { tellCredit } from '../crm/credit.ts';
 import { getItems, getVisit } from '../visits.ts';
-import { newGiftCode } from './collect.ts';
+import { giftHash, newGiftCode } from './collect.ts';
 import { itemParams, needAny, outlet } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { refundWaits, usablePackages } from './prepaid-rules.ts';
@@ -77,6 +79,26 @@ export function prepaidRoutes(app: App): void {
     access: 'client',
     query: () => z.object({ shown: shown(50) }),
     handler: async (ctx, { query }) => entitlements(ctx, client(ctx).clientId, query.shown),
+  });
+
+  read(app, {
+    path: '/v1/gift-balance',
+    post: true,
+    tag: 'prepaid',
+    summary: 'What is left on a gift card, for whoever holds its code. Says nothing about who bought or used it',
+    access: 'guest',
+    body: () => obj({ code: required(40) }),
+    handler: async (ctx, { body }) => {
+      const tries = await throttle(ctx, 'gift-balance', ctx.ip, 20, 900);
+      const a = await ctx.db.one<{ state: string; expiresAt: number | null; branchId: string; branch: string; timeZone: string; balance: number }>(sql`
+        SELECT a.state, a.expires_at AS expiresAt, b.id AS branchId, b.name AS branch, b.time_zone AS timeZone, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance
+        FROM credit_accounts a JOIN branches b ON b.id = a.branch_id WHERE a.kind = 'gift' AND a.code_hash = ${await giftHash(body.code)}`);
+      if (!a) throw new ApiError(404, 'credit_unknown');
+      // A real card is not a guess, and everyone in the salon may share one address.
+      await ctx.db.write([tries.forgive]);
+      const { state, ...rest } = a;
+      return { ...rest, usable: state === 'active' && (a.expiresAt === null || a.expiresAt > ctx.now) };
+    },
   });
 
   read(app, {
@@ -275,8 +297,9 @@ export function prepaidRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       const actor = need(ctx, 'credit.issue', params.branchId);
       if (!(await featureOn(ctx, params.branchId, 'stored_value'))) throw conflict('stored_value_off');
-      const [{ date }] = await Promise.all([outlet(ctx, params.branchId), clientHere(ctx, params.branchId, body.clientId)]);
+      const [{ date }, them] = await Promise.all([outlet(ctx, params.branchId), clientHere(ctx, params.branchId, body.clientId)]);
       const accountId = newId('crd');
+      const expiresAt = body.validDays ? ctx.now + body.validDays * 86_400 : null;
       return {
         status: 201,
         body: { id: accountId },
@@ -286,7 +309,7 @@ export function prepaidRoutes(app: App): void {
             kind: 'goodwill',
             client_id: body.clientId,
             branch_id: params.branchId,
-            expires_at: body.validDays ? ctx.now + body.validDays * 86_400 : null,
+            expires_at: expiresAt,
             created_by: actor.id,
             created_at: ctx.now,
           }),
@@ -301,6 +324,7 @@ export function prepaidRoutes(app: App): void {
               [ACCOUNT.credit, -body.amount],
             ],
           }),
+          ...(await tellCredit(ctx, body.clientId, { accountId, branchId: params.branchId, amount: body.amount, expiresAt, byHand: !them.user_id })),
         ],
         audit: { action: 'credit.issue', target: accountId, branchId: params.branchId, detail: { amount: body.amount } },
       };

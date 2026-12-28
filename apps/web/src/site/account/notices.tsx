@@ -18,8 +18,11 @@ export default function NoticesPage() {
   return client ? <Inbox /> : <SignInNeeded title={t('account.notices')} next="/account/notices" />;
 }
 
+/** News about what a client can still use. */
+const PREPAID = ['package_ending', 'membership_ending', 'credit_ending', 'credit_given', 'credit_given_until'];
+
 const target = (n: Notice) =>
-  n.kind === 'package_ending'
+  PREPAID.includes(n.kind)
     ? '/account/prepaid'
     : n.kind === 'waitlist_offer' && n.params.offerId
       ? `/offer/${n.params.offerId}`
@@ -78,7 +81,9 @@ function Inbox() {
                                   ? 'crm.review_write'
                                   : n.kind === 'package_ending'
                                     ? 'account.pack_see'
-                                    : 'account.visit_see',
+                                    : PREPAID.includes(n.kind)
+                                      ? 'fin.my_prepaid'
+                                      : 'account.visit_see',
                             )}
                           </Link>
                         </p>

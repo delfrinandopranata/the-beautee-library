@@ -99,6 +99,21 @@ describe('TBL-066 refunds', () => {
     expect(await booksBalance()).toBe(true);
   });
 
+  it('tells the client when money that was paid on top goes back', async () => {
+    const id = await paidVisit(3);
+    await payCash(w, id);
+    const late = ok(await w.manager.post(url(w, `sales/${id}/late-payment`), { channel: 'qris', amount: 40_000, reference: 'QR-LATE-1', seenInMerchantRecord: true }));
+    ok(await w.desk.post(url(w, `deposits/${late.id}/refund`), { kind: 'payment', reason: 'Dibayar dua kali' }));
+    const [{ id: refund }] = await sql('SELECT id FROM refunds WHERE tender_id = ?', late.id);
+    ok(await w.owner.post(url(w, `refunds/${refund}/decide`), { approve: true }));
+    ok(await w.desk.post(url(w, `refunds/${refund}/payout`), { sent: true, reference: 'QR-BACK-2' }));
+    await drain();
+    const told = ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: any) => n.kind === 'late_returned');
+    expect(told.map((n: any) => n.params)).toEqual([{ amount: 40_000, number: (await sale(w, id)).number }]);
+    expect(ok(await w.desk.post(url(w, `handoffs/${told[0].id}/compose`))).link).toBeNull();
+    expect(await booksBalance()).toBe(true);
+  });
+
   it('refuses approval by the person who asked', async () => {
     const id = await sold(w, { lines: [product(serum)] });
     const r = await refundable(id);

@@ -51,6 +51,11 @@ export default function MyPrepaid() {
               )
             }
           </Loaded>
+          <p className="mt-6">
+            <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/gift">
+              {t('fin.gift_title')}
+            </Link>
+          </p>
         </>
       )}
     </Spread>

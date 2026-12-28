@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { CURRENCIES, cashFor, likelyCash } from '@tbl/domain';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MerchantQr } from '@/components/merchant-qr.tsx';
-import { Button, Checkbox, Choices, Field, Input, Loaded, MoneyInput, Note, PartFailed } from '@/components/ui';
+import { Button, Checkbox, Choices, Failed, Field, Input, Loaded, MoneyInput, Note, PartFailed } from '@/components/ui';
+import { giftBalance } from '@/lib/gift';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -159,7 +161,36 @@ function CreditChoice({
           />
         </Field>
       )}
+      {value.accountId === null && <GiftLeft key={value.code} code={value.code} onAmount={onAmount} />}
     </>
+  );
+}
+
+/** What is left behind a typed code, so the client can be told before anything is taken from it. */
+function GiftLeft({ code, onAmount }: { code: string; onAmount(left: number): void }) {
+  const { t, money } = useI18n();
+  const branch = useBranch();
+  const [asked, setAsked] = useState(false);
+  const q = useQuery({ ...giftBalance(code), enabled: asked });
+  const g = q.data;
+  const here = g?.branchId === branch.id;
+  const left = g?.usable && here ? g.balance : 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the amount is filled in once, when the answer is there
+  useEffect(() => {
+    if (left > 0) onAmount(left);
+  }, [left]);
+  return (
+    <div className="-mt-2 grid justify-items-start gap-2">
+      <Button type="button" variant="outline" disabled={!code.trim()} busy={q.isFetching} onClick={() => (asked ? void q.refetch() : setAsked(true))}>
+        {t('pos.gift_check')}
+      </Button>
+      <div role="status">
+        {g && !q.isFetching && (
+          <p className="font-bold">{!g.usable ? t('pos.gift_blocked') : !here ? t('pos.gift_at', { branch: g.branch }) : t('pos.balance', { amount: money(g.balance) })}</p>
+        )}
+      </div>
+      {q.error && !q.isFetching && <Failed error={q.error} />}
+    </div>
   );
 }
 

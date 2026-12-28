@@ -288,6 +288,26 @@ test.describe('prepaid value', () => {
     await checkPage(page);
   });
 
+  test('TBL-070: the till shows what is left on a gift code before it is used', async ({ page }) => {
+    await storedValue(true);
+    const code = await giftCode(40_000);
+    const b = await bill([product(await retail(`Rose balm ${Date.now()}`, 90_000))]);
+    await page.goto(`/team/till/${b.id}`);
+    await page.getByRole('button', { name: 'Credit', exact: true }).click();
+    const sheet = page.getByRole('dialog');
+    const check = sheet.getByRole('button', { name: 'See what is left' });
+    await expect(check).toBeDisabled();
+    await sheet.getByLabel('Gift code').fill('WRONG-CODE');
+    await check.click();
+    await expect(sheet.getByText('This gift code is not known. Check it again.')).toBeVisible();
+    await sheet.getByLabel('Gift code').fill(code.toLowerCase());
+    await check.click();
+    await expect(sheet.getByRole('status')).toContainText('Rp40.000');
+    // No more than the card holds is taken from it.
+    await expect(sheet.getByLabel('Amount')).toHaveValue(/^40\.?000$/);
+    await checkPage(page);
+  });
+
   test('TBL-070: a gift code is shown once, after payment, and must be handed over', async ({ page }) => {
     await storedValue(true);
     const b = await bill([gift(150_000)]);
@@ -299,6 +319,12 @@ test.describe('prepaid value', () => {
     await page.getByRole('button', { name: 'Money received' }).click();
     const codes = page.getByRole('dialog', { name: 'The gift code is ready' });
     await expect(codes).toContainText('Worth Rp150.000');
+    await expect(codes.getByRole('img', { name: 'Code to see what is left' })).toBeVisible();
+    // The paper for the client holds the code and nothing of the till.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('[data-gift-paper]')).toContainText('Worth Rp150.000');
+    await expect(codes).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
     await expect(codes.getByRole('button', { name: 'Close' }).last()).toBeDisabled();
     await checkPage(page);
     await codes.getByRole('checkbox').click();
@@ -307,6 +333,36 @@ test.describe('prepaid value', () => {
     await expect(page.getByRole('heading', { name: b.number })).toBeVisible();
     await expect(codes).toHaveCount(0);
   });
+});
+
+/** Sell a gift card and give back its code. */
+async function giftCode(amount: number): Promise<string> {
+  const b = await bill([gift(amount)]);
+  return (await pay(b.id, 'card')).gifts[0].code;
+}
+
+test('TBL-070: whoever holds a gift card sees what is left on it, by scanning or typing the code', async ({ browser }) => {
+  await storedValue(true);
+  const code = await giftCode(120_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' });
+  const page = await context.newPage();
+  await page.goto(`/gift#${code}`);
+  await expect(page.getByRole('status').filter({ hasText: /120\.000/ })).toBeVisible();
+  // The code works like cash, so it does not stay in the address.
+  expect(new URL(page.url()).hash).toBe('');
+  await checkPage(page);
+  await page.goto('/account');
+  await page.locator('main a[href="/gift"]').click();
+  await expect(page).toHaveURL(/\/gift$/);
+  const field = page.locator('main input[maxlength="40"]');
+  await field.fill('AAAA-BBBB-CCCC');
+  await page.locator('main button[type=submit]').click();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill(code.replaceAll('-', ''));
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await page.locator('main button[type=submit]').click();
+  await expect(page.getByRole('status').filter({ hasText: /120\.000/ })).toBeVisible();
+  await context.close();
 });
 
 test('TBL-070: a client sees the credit the salon gave them in their account', async ({ browser }) => {
@@ -322,6 +378,10 @@ test('TBL-070: a client sees the credit the salon gave them in their account', a
   await page.getByRole('link', { name: 'Packages and credit' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Credit from the salon' })).toContainText('Rp75.000');
   await checkPage(page);
+  await page.goto('/account/notices');
+  const news = page.getByRole('listitem').filter({ hasText: 'The salon gave you credit of Rp75.000.' });
+  await news.getByRole('link', { name: 'Packages and credit' }).click();
+  await expect(page).toHaveURL(/\/account\/prepaid$/);
   await context.close();
 });
 

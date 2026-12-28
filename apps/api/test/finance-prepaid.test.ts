@@ -21,7 +21,7 @@ import {
   storedValue,
   url,
 } from './finance-helpers.ts';
-import { at, member, pick, sql, type World, world } from './helpers.ts';
+import { at, guest, member, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 let serum: string;
@@ -195,6 +195,52 @@ describe('TBL-070 stored value', () => {
     expect(await booksBalance()).toBe(true);
   });
 
+  it('tells whoever holds the code what is left, and nothing else', async () => {
+    const code = await newGift(90_000);
+    const holder = await guest();
+    const look = (c: string) => holder.post('/v1/gift-balance', { code: c });
+    const seen = ok(await look(code.toLowerCase().replaceAll('-', ' ')));
+    expect(Object.keys(seen).sort()).toEqual(['balance', 'branch', 'branchId', 'expiresAt', 'timeZone', 'usable']);
+    expect(seen).toMatchObject({ balance: 90_000, branchId: w.branch, usable: true });
+    expect((await (await spend(code, 70_000)).pay()).status).toBe(201);
+    expect(ok(await look(code)).balance).toBe(20_000);
+    const [{ id }] = await sql('SELECT id FROM credit_accounts WHERE code_hint = ? AND branch_id = ?', code.slice(-4), w.branch);
+    ok(await w.manager.post(url(w, `credits/${id}/state`), { action: 'freeze', reason: 'Hilang' }));
+    expect(ok(await look(code)).usable).toBe(false);
+    // Guessing is stopped soon. Real codes were not counted.
+    for (let i = 0; i < 20; i++) expect((await look(`TIDAK-ADA-${i}`)).body.code).toBe('credit_unknown');
+    expect((await look(code)).body.code).toBe('too_many_attempts');
+  });
+
+  it('tells a client about credit they get, and once more two weeks before it ends', async () => {
+    const me = await account('Penerima');
+    const news = async () =>
+      ok(await me.get('/v1/me/notices'))
+        .items.map((n: { kind: string; params: { amount: number } }) => `${n.kind} ${n.params.amount}`)
+        .sort();
+    const give = async (c: string, amount: number, validDays: number | null) =>
+      ok(await w.manager.post(url(w, 'credits'), { clientId: c, amount, reason: 'Maaf', validDays })).id as string;
+    const id = await give(me.clientId, 60_000, 90);
+    await give(me.clientId, 15_000, null);
+    const given = ['credit_given 15000', 'credit_given_until 60000'];
+    expect(await news()).toEqual(given);
+    await runJobs();
+    expect(await news()).toEqual(given);
+    await sql('UPDATE credit_accounts SET created_at = created_at - 80 * 86400, expires_at = expires_at - 80 * 86400 WHERE id = ?', id);
+    await runJobs();
+    await runJobs();
+    expect(await news()).toEqual(['credit_ending 60000', ...given]);
+    // Someone without an account hears it from the desk, as long as the amount is still right.
+    await sql("UPDATE clients SET contact = 'whatsapp', phone = '081234567890' WHERE id = ?", clientId);
+    const theirs = await give(clientId, 30_000, 90);
+    const waiting = async () => ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { params: { accountId?: string } }) => n.params.accountId === theirs);
+    expect(await waiting()).toMatchObject([{ kind: 'credit_given_until', params: { amount: 30_000 } }]);
+    const d = await draft(w, { clientId, lines: [product(serum)] });
+    await issue(w, d);
+    ok(await w.desk.post(url(w, `sales/${d.id}/tenders`), { method: 'credit', amount: 10_000, accountId: theirs, version: (await sale(w, d.id)).version }));
+    expect(await waiting()).toEqual([]);
+  });
+
   it('stops new value when switched off, while old balances still work and still reconcile', async () => {
     const code = await newGift(50_000);
     await storedValue(w, false);
@@ -247,6 +293,17 @@ describe('TBL-070 stored value', () => {
     await sold(w, { clientId, lines: [prepaid('membership', id)] });
     const live = async () => (await sql("SELECT id, ends_at, price, version FROM memberships WHERE client_id = ? AND state = 'active'", clientId))[0];
     const one = await live();
+    const ending = () =>
+      sql("SELECT audience, json_extract(params, '$.expires') AS at FROM notifications WHERE kind = 'membership_ending' AND json_extract(params, '$.membershipId') = ?", one.id);
+    await runJobs();
+    expect(await ending()).toEqual([]);
+    await sql('UPDATE memberships SET starts_at = starts_at - 20 * 86400, ends_at = ends_at - 20 * 86400 WHERE id = ?', one.id);
+    await runJobs();
+    await runJobs();
+    expect(await ending()).toEqual([{ audience: 'desk', at: one.ends_at - 20 * 86_400 }]);
+    const about = async () => ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { kind: string }) => n.kind === 'membership_ending');
+    expect(await about()).toMatchObject([{ service: { id: 'Anggota', en: 'Member' } }]);
+    await sql('UPDATE memberships SET starts_at = starts_at + 20 * 86400, ends_at = ends_at + 20 * 86400 WHERE id = ?', one.id);
     await complete(first.id);
     const d = await draft(w, {}, first.id);
     expect(d.totals.total).toBe(162_000);

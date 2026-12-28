@@ -94,10 +94,10 @@ async function recogniseMemberships(ctx: Ctx): Promise<void> {
  * Money went back to a client. Someone without an account hears it from the desk, unless it was cash,
  * which was put in their hand.
  */
-async function tellReturned(ctx: Ctx, e: OutboxEvent, kind: 'refund_done' | 'deposit_returned'): Promise<Delivery> {
+async function tellReturned(ctx: Ctx, e: OutboxEvent, kind: 'refund_done' | 'deposit_returned' | 'late_returned'): Promise<Delivery> {
   const r = await ctx.db.one<{ amount: number; method: string; visit_id: string | null; client_id: string | null; user_id: string | null; number: string | null }>(sql`
     SELECT r.amount, t.method, COALESCE(i.visit_id, v.id) AS visit_id, c.id AS client_id, c.user_id, i.number
-    FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = r.invoice_id LEFT JOIN visits v ON v.id = t.visit_id AND r.invoice_id IS NULL
+    FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = COALESCE(r.invoice_id, t.invoice_id) LEFT JOIN visits v ON v.id = t.visit_id AND r.invoice_id IS NULL
       LEFT JOIN clients c ON c.id = COALESCE(i.client_id, v.client_id) WHERE r.id = ${String(e.payload.refundId ?? '')}`);
   if (!r?.client_id) return { suppress: 'no_client' };
   return {
@@ -113,25 +113,59 @@ async function tellReturned(ctx: Ctx, e: OutboxEvent, kind: 'refund_done' | 'dep
 }
 
 const ENDING = 14 * 86_400;
-/** Two weeks before a package ends, a client who still has visits to book hears about it. Short packages are left out: they were just bought. */
-async function packagesEnding(ctx: Ctx): Promise<void> {
-  const rows = await ctx.db.all<{ id: string; expires_at: number; client_id: string; user_id: string | null; branch_id: string; left: number }>({
-    sql: `SELECT p.id, p.expires_at, p.client_id, c.user_id, i.branch_id, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
+/** Someone who can be told, in their account or by the desk, and was not told about this end yet. */
+const untold = (
+  kind: string,
+  idColumn: string,
+  endColumn: string,
+) => `c.anonymized_at IS NULL AND c.merged_into IS NULL AND (c.user_id IS NOT NULL OR c.contact IN ('whatsapp','phone','email'))
+  AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.event_id IN ('${kind}:' || ${idColumn} || ':' || ${endColumn} || ':inbox', '${kind}:' || ${idColumn} || ':' || ${endColumn} || ':desk'))`;
+
+/**
+ * Two weeks before a package, a membership or credit ends, a client who still has something left hears about it.
+ * Short ones are left out: they were just given. What waits for a refund is left out too.
+ */
+const ENDINGS = [
+  {
+    kind: 'package_ending',
+    key: 'packageId',
+    value: 'left',
+    find: `SELECT p.id, p.expires_at AS ends, p.client_id, c.user_id, i.branch_id, p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') AS left
       FROM packages p JOIN clients c ON c.id = p.client_id JOIN invoice_lines l ON l.id = p.invoice_line_id JOIN invoices i ON i.id = l.invoice_id
       WHERE p.state = 'active' AND p.expires_at > ? AND p.expires_at <= ? AND p.expires_at - p.created_at > ? AND left > 0 AND NOT ${refundWaits('p.invoice_line_id')}
-        AND c.anonymized_at IS NULL AND c.merged_into IS NULL AND (c.user_id IS NOT NULL OR c.contact IN ('whatsapp','phone','email'))
-        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.event_id IN ('package_ending:' || p.id || ':' || p.expires_at || ':inbox', 'package_ending:' || p.id || ':' || p.expires_at || ':desk'))
-      ORDER BY p.expires_at LIMIT 10`,
+        AND ${untold('package_ending', 'p.id', 'p.expires_at')}`,
+  },
+  {
+    kind: 'credit_ending',
+    key: 'accountId',
+    value: 'amount',
+    find: `SELECT a.id, a.expires_at AS ends, a.client_id, c.user_id, a.branch_id, (SELECT COALESCE(SUM(e.amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS left
+      FROM credit_accounts a JOIN clients c ON c.id = a.client_id
+      WHERE a.state = 'active' AND a.expires_at IS NOT NULL AND a.expires_at > ? AND a.expires_at <= ? AND a.expires_at - a.created_at > ? AND left > 0
+        AND ${untold('credit_ending', 'a.id', 'a.expires_at')}`,
+  },
+  {
+    kind: 'membership_ending',
+    key: 'membershipId',
+    value: null,
+    find: `SELECT m.id, m.ends_at AS ends, m.client_id, c.user_id, json_extract(m.terms, '$.branchId') AS branch_id, 1 AS left FROM memberships m JOIN clients c ON c.id = m.client_id
+      WHERE m.state = 'active' AND m.ends_at > ? AND m.ends_at <= ? AND m.ends_at - m.starts_at > ? AND NOT ${refundWaits('m.invoice_line_id')}
+        AND ${untold('membership_ending', 'm.id', 'm.ends_at')}`,
+  },
+] as const;
+async function tellEnding(ctx: Ctx, e: (typeof ENDINGS)[number]): Promise<void> {
+  const rows = await ctx.db.all<{ id: string; ends: number; client_id: string; user_id: string | null; branch_id: string; left: number }>({
+    sql: `${e.find} ORDER BY ends LIMIT 10`,
     args: [ctx.now + 86_400, ctx.now + ENDING, 2 * ENDING],
   });
-  for (const p of rows) {
+  for (const r of rows) {
     await ctx.db.write(
-      await tellClient(ctx, p.client_id, {
-        kind: 'package_ending',
-        key: `package_ending:${p.id}:${p.expires_at}`,
-        branchId: p.branch_id,
-        params: { packageId: p.id, left: p.left, expires: p.expires_at },
-        byHand: !p.user_id,
+      await tellClient(ctx, r.client_id, {
+        kind: e.kind,
+        key: `${e.kind}:${r.id}:${r.ends}`,
+        branchId: r.branch_id,
+        params: { [e.key]: r.id, ...(e.value ? { [e.value]: r.left } : {}), expires: r.ends },
+        byHand: !r.user_id,
       }),
     );
   }
@@ -159,6 +193,9 @@ export function financeEvents(): void {
   });
   onEvent('refund.settled', (ctx, e) => tellReturned(ctx, e, 'refund_done'));
   onEvent('deposit.returned', (ctx, e) => tellReturned(ctx, e, 'deposit_returned'));
+  onEvent('late.returned', (ctx, e) => tellReturned(ctx, e, 'late_returned'));
   every('membership_revenue', false, recogniseMemberships);
-  every('packages_ending', false, packagesEnding);
+  every('packages_ending', false, async (ctx) => {
+    for (const e of ENDINGS) await tellEnding(ctx, e);
+  });
 }

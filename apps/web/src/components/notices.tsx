@@ -19,6 +19,8 @@ export interface Notice {
   person?: string | null;
 }
 
+const HALF_A_YEAR = 180 * 86_400;
+
 /**
  * Fill `notice.<kind>` (in the app), `message.<kind>` (to send by hand) or `handoff.<kind>` (what the desk still has to send). Every kind can use {when},
  * {service}, {branch}, {code}, {client}, {person}, its own numbers, and {amount}, {expires} and the days {span} already written out.
@@ -30,7 +32,14 @@ export function useNoticeText() {
     const key = [`${scope}.${n.kind}`, `notice.${n.kind}`].find(isKey);
     // Messages use the client's language, which may differ from the screen.
     const day = (at: number, timeZone = zone) =>
-      new Intl.DateTimeFormat(locale === 'en' ? 'en-ID' : 'id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone }).format(new Date(at * 1000));
+      new Intl.DateTimeFormat(locale === 'en' ? 'en-ID' : 'id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        // Credit can last a year or more, and then the day alone would read as this year's.
+        ...(Math.abs(at - Date.now() / 1000) > HALF_A_YEAR ? { year: 'numeric' } : {}),
+        timeZone,
+      }).format(new Date(at * 1000));
     const date = (d: string) => day(Date.parse(d) / 1000, 'UTC');
     const when = (at: number) => `${day(at)}, ${i18n.time(at, zone)} ${i18n.zone(zone)}`;
     const own = Object.fromEntries(Object.entries(n.params).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));

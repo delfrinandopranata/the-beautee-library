@@ -13,18 +13,25 @@ function squares(payload: string): { size: number; dark: [number, number][] } {
   return { size: n + 8, dark };
 }
 
-/** The salon's own static merchant QR. The app only draws it and never talks to the provider. */
-export function MerchantQr({ payload, name }: { payload: string; name: string }) {
-  const { t } = useI18n();
+/** Any text as a code to scan, always black on white. */
+export function Qr({ payload, label, className }: { payload: string; label: string; className: string }) {
   const { size, d } = useMemo(() => {
     const { size, dark } = squares(payload);
     return { size, d: dark.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('') };
   }, [payload]);
   return (
+    <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} className={`max-w-full rounded-lg bg-white ${className}`} shapeRendering="crispEdges">
+      <path d={d} fill="#000" />
+    </svg>
+  );
+}
+
+/** The salon's own static merchant QR. The app only draws it and never talks to the provider. */
+export function MerchantQr({ payload, name }: { payload: string; name: string }) {
+  const { t } = useI18n();
+  return (
     <figure className="grid justify-items-center gap-2">
-      <svg role="img" aria-label={t('pos.qr_label')} viewBox={`0 0 ${size} ${size}`} className="w-64 max-w-full rounded-lg bg-white" shapeRendering="crispEdges">
-        <path d={d} fill="#000" />
-      </svg>
+      <Qr payload={payload} label={t('pos.qr_label')} className="w-64" />
       {name && <figcaption className="font-bold">{name}</figcaption>}
     </figure>
   );
