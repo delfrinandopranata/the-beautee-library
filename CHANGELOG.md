@@ -11,7 +11,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 ### Changed
 
 - The waiting list form, for guests and at reception, names what is missing. Its button stayed off without saying why.
-- The same for the sheets of the till and finance, and for sheets of care, clients, equipment, attendance and stock: the button can be pressed, each missing part says what it needs, and the page goes to the first one.
+- The same for the sheets of the till and finance, and for sheets of care, clients, equipment, attendance, stock, recipes, promotion codes, points and pictures: the button can be pressed, each missing part says what it needs, and the page goes to the first one.
 
 ### Fixed
 

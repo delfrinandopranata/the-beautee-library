@@ -370,7 +370,9 @@ test('TBL-024 a practitioner offers a picture, a manager publishes it and takes 
   });
   await sheet.getByLabel('Choose a picture').setInputFiles({ name: 'contoh.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(sheet.getByRole('img', { name: 'The chosen picture' })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Send for approval' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(sheet.getByRole('checkbox')).toBeFocused();
+  await expect(sheet.getByText('Tick this to continue.')).toBeVisible();
   await sheet.getByRole('checkbox').click();
   await sheet.getByLabel('What it shows, in Indonesian').fill('Warna rambut cokelat plum');
   await sheet.getByLabel('What it shows, in English').fill('Plum brown hair colour');

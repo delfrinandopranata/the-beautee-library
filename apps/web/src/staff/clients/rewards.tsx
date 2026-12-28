@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
-import { Badge, Button, Empty, Facts, Field, Loaded, MoneyInput, Note, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Empty, Facts, Field, Loaded, MoneyInput, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -88,31 +89,31 @@ function PointsForm({ now, onClose }: { now: PointsPolicy | undefined; onClose()
   const [share, setShare] = useState<number | null>(now ? now.maxShareBps / 100 : 50);
   const save = useAction({ refresh: [['loyalty']], success: 'crm.points_published', onDone: onClose });
   const generous = Boolean(earn && value && value * 2 > earn);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    save.run({ path: '/v1/loyalty', body: { earnPer: earn, pointValue: value, validDays: days, maxShareBps: Math.min(100, share ?? 0) * 100 } });
-  };
+  const submit = () => save.run({ path: '/v1/loyalty', body: { earnPer: earn, pointValue: value, validDays: days, maxShareBps: Math.min(100, share ?? 0) * 100 } });
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={t(now ? 'crm.points_change' : 'crm.points_start')} description={t('crm.points_form_hint')}>
-      <form onSubmit={submit} className="grid gap-5">
-        <Field label={t('crm.points_earn_per')} hint={t('crm.points_earn_hint')}>
-          <MoneyInput required value={earn} onValue={setEarn} />
-        </Field>
-        <Field label={t('crm.points_value')} error={generous ? t('error.points_too_generous') : undefined}>
-          <MoneyInput required value={value} onValue={setValue} />
-        </Field>
-        {earn && value && !generous ? <p className="text-muted-foreground">{t('crm.points_example', { spend: money(earn * 10), back: money(value * 10) })}</p> : null}
-        <Field label={t('crm.points_valid')}>
-          <NumberInput required value={days} onValue={setDays} unit={t('crm.days')} />
-        </Field>
-        <Field label={t('crm.points_share')} hint={t('crm.points_share_hint')}>
-          <NumberInput required value={share} onValue={setShare} unit="%" />
-        </Field>
-        <Button type="submit" busy={save.busy} disabled={generous || !earn || !value || !days || !share}>
-          {t('crm.points_publish')}
-        </Button>
-      </form>
-    </Sheet>
+    <FormSheet
+      title={t(now ? 'crm.points_change' : 'crm.points_start')}
+      description={t('crm.points_form_hint')}
+      action={t('crm.points_publish')}
+      busy={save.busy}
+      disabled={generous}
+      onClose={onClose}
+      onSave={submit}
+    >
+      <Field label={t('crm.points_earn_per')} needed={!earn && t('common.wrong.missing')} hint={t('crm.points_earn_hint')}>
+        <MoneyInput value={earn} onValue={setEarn} />
+      </Field>
+      <Field label={t('crm.points_value')} error={generous ? t('error.points_too_generous') : undefined} needed={!value && t('common.wrong.missing')}>
+        <MoneyInput value={value} onValue={setValue} />
+      </Field>
+      {earn && value && !generous ? <p className="text-muted-foreground">{t('crm.points_example', { spend: money(earn * 10), back: money(value * 10) })}</p> : null}
+      <Field label={t('crm.points_valid')} needed={!days && t('common.wrong.missing')}>
+        <NumberInput value={days} onValue={setDays} unit={t('crm.days')} />
+      </Field>
+      <Field label={t('crm.points_share')} needed={!share && t('common.wrong.missing')} hint={t('crm.points_share_hint')}>
+        <NumberInput value={share} onValue={setShare} unit="%" />
+      </Field>
+    </FormSheet>
   );
 }
 

@@ -207,7 +207,9 @@ test('prepares a code with its margin, sends an approved campaign by hand, and h
   await sheet.getByLabel('First day').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10));
   await sheet.getByLabel('Last day').fill(new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
   await sheet.getByLabel('All services').click();
-  await expect(sheet.getByRole('button', { name: 'Save code' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Save code' }).click();
+  await expect(sheet.getByLabel('All services')).toBeFocused();
+  await checkQuiet(page);
   await sheet.getByLabel('Haircut').click();
   await sheet.getByRole('button', { name: 'Save code' }).click();
   await page.getByRole('button', { name: `Switch on code LAGI${s}` }).click();

@@ -279,6 +279,8 @@ export const menu = define({
     'menu.no_client_photos': 'Belum ada foto yang bisa dipakai',
     'menu.no_client_photos_hint':
       'Yang muncul di sini adalah foto sebelum dan sesudah dari kunjungan Anda seminggu terakhir, kalau kliennya mengizinkan foto pribadi dan portofolio.',
+    'menu.picture': 'Gambar',
+    'menu.picture_needed': 'Pilih gambarnya dulu.',
     'menu.picture_choose': 'Pilih gambar',
     'menu.picture_other': 'Pilih gambar lain',
     'menu.picture_chosen': 'Gambar yang dipilih',
@@ -587,6 +589,8 @@ export const menu = define({
     'menu.picture_from_client_hint': 'Only photos of clients who allow portfolio use.',
     'menu.no_client_photos': 'No photo can be used yet',
     'menu.no_client_photos_hint': 'Before and after photos from your visits of the past week appear here, if the client allows both private photos and portfolio use.',
+    'menu.picture': 'Picture',
+    'menu.picture_needed': 'Choose the picture first.',
     'menu.picture_choose': 'Choose a picture',
     'menu.picture_other': 'Choose another',
     'menu.picture_chosen': 'The chosen picture',
