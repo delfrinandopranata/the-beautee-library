@@ -33,7 +33,7 @@ decision for every text column and fails when a new one has none.
 | Person and sign-in | `clients`, `users`, `sessions`, `invites` | Erased. The sign-in is closed for good |
 | Desk records | `client_notes`, `client_tags`, `client_preferences`, `client_merges.reason`, `client_outlets`, `birthday_consents`, `referral_codes`, `guest_links`, `notifications` | Erased |
 | Care | `intakes`, `care_notes`, `care_grants.purpose`, `photos`, `stage_handoffs.note`, `visit_stages.handover`, `start_overrides.reason` | Words and pictures erased. Who did something and when stays |
-| Visits | `visits.request_note`, notes in `visit_events` and `visit_changes`, `interventions.note`, `parties.name`, `queue_tickets` | Erased. A ticket that never became a visit is found by the phone number. A group loses its name also for the other guests |
+| Visits | `visits.request_note`, `visits.home_note`, notes in `visit_events` and `visit_changes`, `interventions.note`, `parties.name`, `queue_tickets` | Erased. A ticket that never became a visit is found by the phone number. A group loses its name also for the other guests |
 | Opinions and complaints | `reviews`, `review_decisions.note`, `cases`, `case_notes` | Words erased |
 | Requests about data | `privacy_requests.detail`, `legal_holds.note` | Erased |
 | Reasons about money | `tenders.note`, `refunds.reason`, `deposit_reviews.reason`, `invoices.void_reason`, discount reasons in `invoices.cart`, `journals.memo` of a cancelled sale or goodwill credit | Words erased. Amounts, dates and accounts stay |

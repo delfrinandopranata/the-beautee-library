@@ -24,7 +24,7 @@ test.beforeAll(async () => {
 });
 test.beforeEach(({ page }) => enter(page, me.api));
 
-test('TBL-053 a practitioner works through a visit, a reload keeps the time, and the chair waits to be cleaned', async ({ page }) => {
+test('TBL-053 a practitioner works through a visit, a reload keeps the time, and the chair waits to be cleaned', async ({ page, browser }) => {
   const v = await bookVisit('cut', me.staffId, 'Sekar Arum');
   await arriveVisit(v);
   await page.goto('/team/my-day');
@@ -53,7 +53,23 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
   await confirm.getByRole('button', { name: 'Finish the visit' }).click();
   await expect(page.getByRole('heading', { name: 'Looking after it at home' })).toBeVisible();
   await expect(page.getByText('Trim every five weeks.')).toBeVisible();
+  await page.getByLabel('Note for the client').fill('Dry it with a soft towel.');
+  await page.getByRole('button', { name: 'Save the note' }).click();
+  await expect(page.getByText('Saved. The client can read it now.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save the note' })).toBeDisabled();
   await checkScreen(page);
+
+  // The client reads it with the advice, and looks for the next time where they were.
+  const client = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await client.goto(`/visit#${v.token}`);
+  await expect(client.getByText('Dry it with a soft towel.')).toBeVisible();
+  await client.getByText('Dry it with a soft towel.').scrollIntoViewIfNeeded();
+  await checkScreen(client);
+  await client.getByRole('link', { name: 'Find a time' }).click();
+  await expect(client).toHaveURL(new RegExp(`branch=.*pick=.*${me.staffId}.*date=`));
+  // This colleague cannot be booked online, so the page offers anyone who is free.
+  await expect(client.getByLabel('With whom')).toBeVisible();
+  await client.context().close();
 
   const chair = (await work(me.api, v)).units[0].name as string;
   await page.goto('/team/resets');

@@ -84,6 +84,7 @@ export interface Work {
   changes: Offer[];
   photos: { state: 'on' | 'feature_off' | 'storage_unavailable'; allowed: boolean | null };
   aftercare: Aftercare[];
+  homeNote: string;
 }
 
 export const workKey = (branchId: string) => ['care', branchId];

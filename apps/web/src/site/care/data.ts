@@ -18,9 +18,11 @@ export interface Offer {
 export interface Aftercare {
   itemId: string;
   serviceId: string;
+  staffId: string | null;
+  optionIds: string[];
   title: Bilingual;
   text: Bilingual;
-  rebook: { from: number; to: number; days: number } | null;
+  rebook: { from: number; to: number; days: number; date: string } | null;
 }
 export interface ClientForm {
   key: string;
@@ -48,6 +50,9 @@ export interface ClientCare {
   consents: ClientConsent[];
   changes: Offer[];
   aftercare: Aftercare[];
+  /** The outlet, as the booking page names it in its address. */
+  branch: string;
+  homeNote: string;
 }
 
 export const clientCareKey = (base: string) => ['client-care', base];

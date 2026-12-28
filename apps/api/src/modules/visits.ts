@@ -31,6 +31,8 @@ export interface VisitRow {
   deposit_required: number;
   locale: 'id' | 'en';
   request_note: string;
+  /** For the client, from the practitioner, once the visit is over. */
+  home_note: string;
   version: number;
   created_at: number;
   confirmed_at: number | null;

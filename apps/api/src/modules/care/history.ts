@@ -3,7 +3,8 @@ import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
-import { type App, cut, id, obj, read, required, shown, write } from '../../core/router.ts';
+import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
+import { tellClient } from '../reminders.ts';
 import { auditRead, careScope, careVisit, GRANTEES, stillAssigned } from './access.ts';
 import { type IntakeRow, intakeView } from './intake.ts';
 
@@ -117,6 +118,32 @@ export function historyRoutes(app: App): void {
           }),
         ],
         audit: { action: 'care.note', target: threadId, branchId: v.branch_id, detail: { kind: body.kind, visitId: v.id } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/care/visits/:id/home-note',
+    tag: 'care',
+    summary: 'Write what the client should know at home. They read it on their visit page, and hear of it once',
+    access: 'staff',
+    params: () => z.object({ branchId: id, id }),
+    // `was` is the text the writer had in front of them, so two people cannot replace each other's words unseen.
+    body: () => obj({ note: text(1000), was: z.string().max(1000) }),
+    handler: async (ctx, { params, body }) => {
+      const { visit: v } = await careVisit(ctx, params.branchId, params.id);
+      if (!v.client_id || v.state !== 'completed') throw conflict('invalid_transition');
+      const key = `home_note:${v.id}`;
+      const told = !body.note || (await ctx.db.one(sql`SELECT 1 FROM notifications WHERE event_id = ${`${key}:inbox`}`));
+      return {
+        body: { homeNote: body.note },
+        write: [
+          stillAssigned(ctx, v.id),
+          guard('stale_version', sql`(SELECT home_note FROM visits WHERE id = ${v.id}) = ${body.was}`),
+          sql`UPDATE visits SET home_note = ${body.note} WHERE id = ${v.id}`,
+          ...(told ? [] : await tellClient(ctx, v.client_id, { kind: 'home_note', key, branchId: v.branch_id, visitId: v.id, params: { code: v.code } })),
+        ],
+        audit: { action: 'care.home_note', target: v.id, branchId: v.branch_id, detail: { written: body.note !== '' } },
       };
     },
   });

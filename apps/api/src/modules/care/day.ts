@@ -132,15 +132,15 @@ export function dayRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       const { visit: v, actor, mine } = await workVisit(ctx, params.branchId, params.id);
       if (v.state === 'held' || v.state === 'expired') throw invalid('visit_closed');
-      const [b, items, stages, r, changes, consents, photos, care, rest] = await Promise.all([
-        getBranch(ctx, v.branch_id),
+      const b = await getBranch(ctx, v.branch_id);
+      const [items, stages, r, changes, consents, photos, care, rest] = await Promise.all([
         getItems(ctx, v.id),
         stagesOf(ctx, v.id),
         readiness(ctx, v),
         changesOf(ctx, v.id),
         currentConsents(ctx, v.client_id),
         photoState(ctx, v.branch_id),
-        aftercare(ctx, v),
+        aftercare(ctx, v, b),
         ctx.db.many([
           sql`SELECT name, locale FROM clients WHERE id = ${v.client_id}`,
           sql`SELECT key, value FROM client_preferences WHERE client_id = ${v.client_id}`,
@@ -257,6 +257,7 @@ export function dayRoutes(app: App): void {
         changes: changes.map(changeView),
         photos: { state: photos, allowed: consents.get('private_photo')?.granted ?? null },
         aftercare: care,
+        homeNote: v.home_note,
       };
     },
   });

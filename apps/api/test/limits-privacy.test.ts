@@ -13,7 +13,7 @@ const ERASED = `birthday_consents.document care_grants.purpose care_notes.body c
   guest_links.target_id idempotency.response intakes.answers intakes.flagged intakes.review_note interventions.note invites.handle invites.name invoices.cart invoices.void_reason journals.memo
   legal_holds.note notifications.params parties.name photos.alt_id photos.alt_en privacy_requests.detail queue_tickets.name queue_tickets.phone refunds.reason
   review_decisions.note reviews.body reviews.display_name reviews.reply sessions.device stage_handoffs.note start_overrides.reason stock_moves.reason tenders.note usage_sheets.waste
-  users.handle users.name users.password_hash users.totp_secret visit_changes.selection visit_events.detail visit_stages.handover visits.request_note`;
+  users.handle users.name users.password_hash users.totp_secret visit_changes.selection visit_events.detail visit_stages.handover visits.request_note visits.home_note`;
 /** Belongs to one client and stays, because the books or the proof of a choice would be wrong without it. */
 const KEPT = `consents.document invoices.snapshot memberships.terms packages.terms privacy_requests.outcome receipts.reference refunds.reference settlement_lines.reference settlements.bank_reference
   tenders.reference tenders.merchant`;
@@ -80,7 +80,7 @@ const EXPORTED: Record<string, RegExp> = {
   visit_changes: /"changes":\[\{/,
   visit_events: /QZX visit_events\.detail/,
   visit_items: /"practitioner":"/,
-  visits: /QZX visits\.request_note/,
+  visits: /QZX visits\.request_note.*QZX visits\.home_note/,
   waitlist: /"date_from":"2031-02-03"/,
   waitlist_offers: /"offers":\[\{"starts":5050/,
 };
@@ -160,7 +160,7 @@ describe('the records of one client', () => {
     const [item] = await sql('SELECT id, service_id FROM visit_items WHERE visit_id = ?', visit_id);
     const [stage] = await sql('SELECT id FROM visit_stages WHERE visit_id = ?', visit_id);
     const staff = w.staff.rani;
-    await sql('UPDATE visits SET request_note = ? WHERE id = ?', m('visits.request_note'), visit_id);
+    await sql('UPDATE visits SET request_note = ?, home_note = ? WHERE id = ?', m('visits.request_note'), m('visits.home_note'), visit_id);
     const stageId: string = stage?.id ?? 'stg_q';
     if (stage) await sql('UPDATE visit_stages SET handover = ? WHERE id = ?', m('visit_stages.handover'), stage.id);
     else await row('visit_stages', { id: 'stg_q', visit_id, branch_id, item_id: item.id, state: 'complete', kind: 'service', handover: m('visit_stages.handover') });
