@@ -4,6 +4,7 @@ import type { Notice } from '@/components/notices';
 const PLACES: Record<string, readonly [path: string, permissions: readonly string[]]> = {
   absence: ['/team/attendance', ['time.manage']],
   leave: ['/team/time', ['time.own']],
+  shift: ['/team/time?week={from}', ['time.own']],
   clock: ['/team/time', ['time.own']],
   refund: ['/team/refunds', ['pos.sell', 'ledger.read']],
   journal: ['/team/ledger', ['ledger.read']],

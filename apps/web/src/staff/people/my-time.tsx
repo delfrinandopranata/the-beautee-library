@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section, useToday } from '../stock/parts.tsx';
+import { MyRoster } from './my-roster.tsx';
 import { useHours } from './parts.tsx';
 import { type ClockEntry, type ClockKind, CorrectionForm, DecisionBadge, EntryText, type LeaveKind, type LeaveState } from './time-parts.tsx';
 
@@ -83,6 +84,7 @@ function View({ d }: { d: Mine }) {
           ))}
         </div>
       </Card>
+      <MyRoster />
       <Section
         title={t('people.last_two_weeks')}
         action={

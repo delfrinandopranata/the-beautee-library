@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays } from '@tbl/domain';
-import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -14,7 +14,7 @@ import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { useToday } from '../stock/parts.tsx';
 import { draft, EntriesEditor, type EntryDraft, entryProblem, usualShift } from './entries.tsx';
-import { type Affected, AffectedVisits, clockText, type Entry, monday, useHours } from './parts.tsx';
+import { type Affected, AffectedVisits, clockText, type Entry, monday, useHours, WeekNav } from './parts.tsx';
 
 interface Cell {
   date: string;
@@ -40,7 +40,7 @@ interface Roster {
 }
 
 export default function RosterPage() {
-  const { t, localDate } = useI18n();
+  const { t } = useI18n();
   const { can } = useSession();
   const branch = useBranch();
   const today = useToday();
@@ -75,24 +75,7 @@ export default function RosterPage() {
         }
       />
       <AffectedVisits visits={affected} onClose={() => setAffected([])} />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex w-full items-center gap-2 max-[20rem]:flex-wrap sm:w-auto">
-          <Button variant="outline" size="icon" aria-label={t('people.week_before')} onClick={() => setFrom(addDays(from, -7))}>
-            <ChevronLeft aria-hidden />
-          </Button>
-          <h2 className="min-w-0 flex-1 text-center max-[20rem]:order-first max-[20rem]:basis-full max-[20rem]:text-left sm:min-w-44 sm:flex-none" aria-live="polite">
-            {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'short') })}
-          </h2>
-          <Button variant="outline" size="icon" aria-label={t('people.week_after')} onClick={() => setFrom(addDays(from, 7))}>
-            <ChevronRight aria-hidden />
-          </Button>
-        </div>
-        {from !== monday(today) && (
-          <Button variant="ghost" onClick={() => setFrom(monday(today))}>
-            {t('people.this_week')}
-          </Button>
-        )}
-      </div>
+      <WeekNav from={from} onFrom={setFrom} />
       <Loaded query={query}>
         {(d) => {
           if (d.people.length === 0)

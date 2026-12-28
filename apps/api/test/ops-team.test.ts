@@ -107,6 +107,70 @@ describe('rosters', () => {
   });
 });
 
+describe('own hours', () => {
+  const news = () => sql("SELECT kind, params, read_at IS NULL AS unread FROM notifications WHERE user_id = ? AND kind LIKE 'shift_%' ORDER BY id", w.rani.userId);
+  const mine = async (from: string, who = w.rani) => (await who.get(b(`my-roster?from=${from}`))).body;
+  const date = (n: number, entries: object[]) => w.manager.post(b(`team/${w.staff.rani}/exceptions`), { date: day(n), entries });
+
+  it('everyone sees their own coming week, in every outlet, and nobody else in it', async () => {
+    await date(40, [
+      { kind: 'work', starts: 600, ends: 900 },
+      { kind: 'break', starts: 720, ends: 750 },
+    ]);
+    await date(41, [{ kind: 'off', starts: 0, ends: 1440 }]);
+    const seen = await mine(day(40));
+    expect(seen.days).toHaveLength(7);
+    expect(seen.days[0]).toEqual({
+      date: day(40),
+      leave: null,
+      shifts: [
+        {
+          branch: null,
+          closed: false,
+          changed: true,
+          entries: [
+            { kind: 'work', starts: 600, ends: 900 },
+            { kind: 'break', starts: 720, ends: 750 },
+          ],
+        },
+      ],
+    });
+    const other = await mine(day(40), w.mira);
+    expect(seen.planned).toBeLessThan(other.planned);
+    // A closed outlet and approved leave are not hours to work.
+    await sql("INSERT INTO branch_closures (id, branch_id, date_from, date_to) VALUES ('clo_own', ?, ?, ?)", w.branch, day(40), day(40));
+    const closed = await mine(day(40));
+    expect(closed.days[0].shifts[0].closed).toBe(true);
+    expect(closed.planned).toBe(seen.planned - 270);
+    await sql("DELETE FROM branch_closures WHERE id = 'clo_own'");
+    expect((await w.rani.get(b(`my-roster?from=2027-02-30`))).status).toBe(422);
+  });
+
+  it('someone hears when their hours change, once per day that is still unread, and not when nothing changes', async () => {
+    const start = (await news()).length;
+    await date(44, [{ kind: 'work', starts: 600, ends: 720 }]);
+    await date(44, [{ kind: 'work', starts: 600, ends: 720 }]);
+    expect(await news()).toHaveLength(start + 1);
+    await date(44, [{ kind: 'work', starts: 660, ends: 720 }]);
+    const later = (await news()).slice(start);
+    expect(later.map((n) => [n.kind, n.unread])).toEqual([
+      ['shift_day', 0],
+      ['shift_day', 1],
+    ]);
+    expect(JSON.parse(later[1].params)).toEqual({ from: day(44), to: day(44) });
+    // Going back to the usual week and then saving that week as it is.
+    await date(44, []);
+    const before = (await news()).length;
+    const week = (await w.manager.get(b(`team?from=${day(0)}&to=${day(1)}`))).body.rules.filter((r: any) => r.staffId === w.staff.rani && !r.validTo);
+    const rules = week.map(({ weekday, kind, starts, ends }: any) => ({ weekday, kind, starts, ends }));
+    expect((await w.manager.put(b(`team/${w.staff.rani}/roster`), { from: day(50), rules })).status).toBe(200);
+    expect(await news()).toHaveLength(before);
+    await w.manager.put(b(`team/${w.staff.rani}/roster`), { from: day(50), rules: rules.map((r: any) => ({ ...r, ends: r.ends - 60 })) });
+    expect((await news()).at(-1)).toMatchObject({ kind: 'shift_usual', params: JSON.stringify({ from: day(50), to: day(50) }) });
+    await w.manager.put(b(`team/${w.staff.rani}/roster`), { from: day(50), rules });
+  });
+});
+
 describe('units and equipment', () => {
   it('closing one of two chairs reduces availability by one and lists its bookings', async () => {
     const id = await book(5, '10:00', w.staff.rani, { pins: [w.unit.chair1] });

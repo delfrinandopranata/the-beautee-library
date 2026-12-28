@@ -7,6 +7,7 @@ import { forbidden, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, minuteOfDay, obj, read, required, text, version, write } from '../core/router.ts';
 import { getBranch } from './branches.ts';
 import { datesBetween, doubleBooked, flagResource, loadRosters, personClaims, settle, uncovered } from './operations/cover.ts';
+import { fortnight, tellHours } from './operations/roster-news.ts';
 import { affectedVisits, bumpSchedule, flag } from './scheduling-writes.ts';
 
 const FAR = 9_999_999_999;
@@ -275,6 +276,7 @@ export function teamRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       const horizon = addDays(body.from, 180);
       const rosters = await loadRosters(ctx, [params.id], body.from, horizon);
+      const before = { ...rosters };
       rosters.rules = [
         ...rosters.rules.filter((r) => r.branchId !== b.id),
         ...body.rules.map((r) => ({ ...r, staffId: params.id, branchId: b.id, validFrom: body.from, validTo: null })),
@@ -284,6 +286,8 @@ export function teamRoutes(app: App): void {
       if (clash) throw invalid('roster_other_outlet', { date: clash });
       const visits = uncovered(rosters, b.id, await personClaims(ctx, b.id, [params.id], dayBounds(body.from, b.time_zone).start, dayBounds(horizon, b.time_zone).end));
       const source = newId('rst');
+      const about = { kind: 'shift_usual', from: body.from, to: body.from } as const;
+      const news = await tellHours(ctx, b, [params.id], before, rosters, about, fortnight(ctx, b, body.from));
       const dayBefore = new Date(Date.parse(`${body.from}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       return {
         body: { ok: true, affected: visits },
@@ -303,6 +307,7 @@ export function teamRoutes(app: App): void {
           ),
           ...flag(b.id, visits, 'roster', source),
           bumpSchedule(),
+          ...news,
         ],
         audit: { action: 'roster.week', target: params.id, branchId: params.branchId, detail: { from: body.from, affected: visits.length } },
       };
@@ -326,6 +331,7 @@ export function teamRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       const day = dayBounds(body.date, b.time_zone);
       const rosters = await loadRosters(ctx, [params.id], addDays(body.date, -1), addDays(body.date, 1));
+      const before = { ...rosters };
       rosters.exceptions = [
         ...rosters.exceptions.filter((e) => e.branchId !== b.id || e.date !== body.date),
         ...body.entries.map((e) => ({ ...e, id: '', staffId: params.id, branchId: b.id, date: body.date })),
@@ -334,6 +340,7 @@ export function teamRoutes(app: App): void {
       // Visits that no longer sit inside working time, breaks included, need a decision.
       const visits = uncovered(rosters, b.id, await personClaims(ctx, b.id, [params.id], day.start, day.end)).filter((v) => toLocal(v.from, b.time_zone).date === body.date);
       const source = newId('rst');
+      const news = await tellHours(ctx, b, [params.id], before, rosters, { kind: 'shift_day', from: body.date, to: body.date }, [body.date]);
       return {
         body: { affected: visits },
         write: [
@@ -351,6 +358,7 @@ export function teamRoutes(app: App): void {
           ),
           ...flag(b.id, visits, 'roster', source),
           bumpSchedule(),
+          ...news,
         ],
         audit: { action: 'roster.exception', target: params.id, branchId: b.id, detail: { date: body.date, affected: visits.length } },
       };

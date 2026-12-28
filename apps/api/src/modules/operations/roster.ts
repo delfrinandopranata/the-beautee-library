@@ -7,9 +7,11 @@ import { forbidden, invalid } from '../../core/errors.ts';
 import { type App, localDate, obj, read, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { bumpSchedule, flag } from '../scheduling-writes.ts';
+import { selfStaff } from './attendance.ts';
 import { datesBetween, doubleBooked, loadRosters, personClaims, settle, uncovered } from './cover.ts';
-import { entriesOn, openMinutes } from './hours.ts';
+import { entriesOn, openMinutes, plannedMinutes } from './hours.ts';
 import { branchParam } from './products.ts';
+import { tellHours } from './roster-news.ts';
 
 export function rosterRoutes(app: App): void {
   read(app, {
@@ -85,6 +87,47 @@ export function rosterRoutes(app: App): void {
     },
   });
 
+  read(app, {
+    path: '/v1/branches/:branchId/my-roster',
+    tag: 'time',
+    summary: 'The own planned hours of one week, in every outlet the person works in. Nobody else is shown',
+    access: 'staff',
+    params: branchParam,
+    query: () => z.object({ from: localDate }),
+    handler: async (ctx, { params, query }) => {
+      const staffId = selfStaff(need(ctx, 'time.own', params.branchId));
+      if (!isLocalDate(query.from)) throw invalid('invalid_date');
+      const to = addDays(query.from, 6);
+      const r = await loadRosters(ctx, [staffId], query.from, to);
+      const [outlets, closures, away] = (await ctx.db.many([
+        sql`SELECT b.id, b.name, s.last_day AS lastDay FROM assignments a JOIN branches b ON b.id = a.branch_id JOIN staff s ON s.id = a.resource_id WHERE a.resource_id = ${staffId} AND a.active = 1 ORDER BY b.name`,
+        sql`SELECT branch_id AS branchId, date_from AS dateFrom, date_to AS dateTo FROM branch_closures WHERE date_to >= ${query.from} AND date_from <= ${to}`,
+        sql`SELECT date_from AS dateFrom, date_to AS dateTo, state FROM leave_requests WHERE staff_id = ${staffId} AND state IN ('requested','approved') AND date_to >= ${query.from} AND date_from <= ${to}`,
+      ])) as [
+        { id: string; name: string; lastDay: string | null }[],
+        { branchId: string; dateFrom: string; dateTo: string }[],
+        { dateFrom: string; dateTo: string; state: string }[],
+      ];
+      const covers = (date: string) => (x: { dateFrom: string; dateTo: string }) => x.dateFrom <= date && date <= x.dateTo;
+      let planned = 0;
+      const days = datesBetween(query.from, to).map((date) => {
+        const leave = away.find(covers(date))?.state ?? null;
+        const shifts = outlets
+          .filter((o) => !(o.lastDay && o.lastDay < date))
+          .flatMap((o) => {
+            const { rows, changed } = entriesOn(r.rules, r.exceptions, staffId, o.id, date);
+            const closed = closures.some((c) => c.branchId === o.id && covers(date)(c));
+            if (!closed && leave !== 'approved') planned += plannedMinutes(rows);
+            if (rows.length === 0) return [];
+            const entries = rows.map(({ kind, starts, ends }) => ({ kind, starts, ends })).sort((x, y) => x.starts - y.starts);
+            return [{ branch: o.id === params.branchId ? null : o.name, closed, changed, entries }];
+          });
+        return { date, leave, shifts };
+      });
+      return { days, planned };
+    },
+  });
+
   write(app, {
     path: '/v1/branches/:branchId/roster/copy',
     tag: 'team',
@@ -112,6 +155,7 @@ export function rosterRoutes(app: App): void {
           return copy.map(({ kind, starts, ends }) => ({ id: newId('rex'), staffId, branchId: b.id, date, kind, starts, ends, note: '' }));
         }),
       );
+      const before = { ...target };
       target.exceptions = [...target.exceptions.filter((e) => e.branchId !== b.id || !targetDates.includes(e.date)), ...rows];
       for (const staffId of ids) {
         const clash = doubleBooked(target, staffId, b.id, targetDates);
@@ -119,6 +163,7 @@ export function rosterRoutes(app: App): void {
       }
       const [start, end] = [dayBounds(body.to, b.time_zone).start, dayBounds(addDays(body.to, 6), b.time_zone).end];
       const visits = uncovered(target, b.id, await personClaims(ctx, b.id, ids, start, end));
+      const news = await tellHours(ctx, b, ids, before, target, { kind: 'shift_week', from: body.to, to: addDays(body.to, 6) }, targetDates);
       return {
         body: { ok: true, affected: visits },
         write: [
@@ -136,6 +181,7 @@ export function rosterRoutes(app: App): void {
           ),
           ...flag(b.id, visits, 'roster', newId('rst')),
           bumpSchedule(),
+          ...news,
         ],
         audit: { action: 'roster.copy', target: b.id, branchId: b.id, detail: { from: body.from, to: body.to, affected: visits.length } },
       };

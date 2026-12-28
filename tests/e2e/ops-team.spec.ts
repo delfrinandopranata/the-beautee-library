@@ -1,5 +1,6 @@
 import { addDays, toLocal } from '../../packages/domain/src/index.ts';
 import { type Colleague, colleague, enter } from './care-scene.ts';
+import { member } from './desk-scene.ts';
 import { as, BASE, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { api, at, book, day, now } from './ops-helpers.ts';
@@ -81,6 +82,28 @@ test('leave is asked for, approved by a manager and its visit goes to someone el
   await expect(page.getByRole('dialog').getByText(/is now with someone else/)).toBeVisible();
   await boss.close();
   await front.close();
+});
+
+test('TBL-031: someone sees their own coming shifts, and a changed day leads to its week', async ({ page }) => {
+  const who = await colleague('Sari Jadwal');
+  await enter(page, who.api);
+  await page.goto('/team/time');
+  const shifts = page.getByRole('list', { name: 'My shifts' });
+  await expect(shifts.getByRole('listitem')).toHaveCount(7);
+  await expect(shifts).toContainText('Today');
+  await (await member('owner')).post(`${outlet()}/team/${who.staffId}/exceptions`, { date: day(9), entries: [{ kind: 'work', starts: 660, ends: 900 }] });
+  await page.reload();
+  await page.getByRole('button', { name: /^Notices/ }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Your hours changed: / })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`week=${day(9)}`));
+  const row = shifts.getByRole('listitem').filter({ hasText: 'this day only' });
+  await expect(row).toContainText('11:00–15:00');
+  await checkPage(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkPage(page);
 });
 
 test('clocking in, correcting the entry and clocking out', async ({ page, browser }) => {
