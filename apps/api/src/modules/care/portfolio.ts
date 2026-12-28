@@ -1,11 +1,11 @@
 import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId, randomToken } from '../../core/crypto.ts';
-import { type Guard, guard, insert, sql } from '../../core/db.ts';
+import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, lazy, obj, read, required, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
-import { notice, tellManagers } from '../notices.ts';
+import { notice, settled, tellManagers } from '../notices.ts';
 import { auditRead, CLOSES_AFTER, OPENS_BEFORE, stillAssigned } from './access.ts';
 import { consentGuard } from './consents.ts';
 import { inspectImage, MAX_IMAGE_BYTES } from './image.ts';
@@ -277,7 +277,6 @@ export function portfolioRoutes(app: App): void {
       need(ctx, 'staff.manage', params.branchId);
       if (!ctx.env.PHOTOS) throw conflict('storage_unavailable');
       const row = await onePicture(ctx, params, false);
-      const owner = await ctx.db.one<{ user_id: string | null }>(sql`SELECT user_id FROM staff WHERE id = ${params.id}`);
       return {
         body: { ok: true },
         write: [
@@ -285,9 +284,8 @@ export function portfolioRoutes(app: App): void {
           guard('stale_version', sql`EXISTS (SELECT 1 FROM photos WHERE id = ${row.id} AND state = 'private')`),
           guard('consent_missing', { sql: `EXISTS (SELECT 1 FROM photos p WHERE p.id = ? AND ${ALLOWED})`, args: [row.id] }),
           sql`UPDATE photos SET state = 'published' WHERE id = ${row.id} AND state = 'private'`,
-          ...(owner?.user_id && owner.user_id !== staff(ctx).userId
-            ? [notice(ctx, { audience: 'staff', userId: owner.user_id }, { kind: 'portfolio_published', key: `portfolio:${row.id}:published`, branchId: params.branchId })]
-            : []),
+          settled(ctx, `portfolio:${row.id}`),
+          ...(await tellOwner(ctx, params, row.id, 'published')),
         ],
         audit: { action: 'portfolio.publish', target: row.id, branchId: params.branchId, detail: { staffId: params.id, ofClient: row.visit_id !== null } },
       };
@@ -304,12 +302,23 @@ export function portfolioRoutes(app: App): void {
       const row = await onePicture(ctx, params, whose(ctx, params.branchId, params.id).self);
       return {
         body: { ok: true },
-        write: [withdrawPhotos(sql`id = ${row.id}`, ctx.now)],
+        write: [
+          withdrawPhotos(sql`id = ${row.id}`, ctx.now),
+          settled(ctx, `portfolio:${row.id}`),
+          ...(row.state === 'private' || row.state === 'published' ? await tellOwner(ctx, params, row.id, row.state === 'private' ? 'refused' : 'removed') : []),
+        ],
         events: [{ topic: 'photos.withdrawn', branchId: params.branchId, payload: { clientId: null }, dedupe: `photos.withdrawn:${row.id}` }],
         audit: { action: 'portfolio.remove', target: row.id, branchId: params.branchId, detail: { staffId: params.id, was: row.state } },
       };
     },
   });
+}
+
+/** Tell the person whose portfolio it is what someone else did with a picture. */
+async function tellOwner(ctx: Ctx, at: { branchId: string; id: string }, photoId: string, what: 'published' | 'refused' | 'removed'): Promise<Statement[]> {
+  const owner = await ctx.db.one<{ user_id: string | null }>(sql`SELECT user_id FROM staff WHERE id = ${at.id}`);
+  if (!owner?.user_id || owner.user_id === staff(ctx).userId) return [];
+  return [notice(ctx, { audience: 'staff', userId: owner.user_id }, { kind: `portfolio_${what}`, key: `portfolio:${photoId}:${what}`, branchId: at.branchId })];
 }
 
 async function refuse(ctx: Ctx, rules: readonly Guard[]): Promise<void> {

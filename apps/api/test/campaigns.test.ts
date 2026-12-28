@@ -248,6 +248,22 @@ describe('TBL-084 automatic follow-up', () => {
     const [{ completed_at }] = await sql('SELECT completed_at FROM visits WHERE id = ?', v.id);
     expect(f.checkin).toMatchObject({ state: 'waiting', due_at: completed_at + 86_400 });
     expect(f.rebooking).toMatchObject({ state: 'waiting', due_at: completed_at + 35 * 86_400 });
+    // The practitioner knows better than the menu when this client should be back.
+    const choose = async (days: number | null) => ok(await w.rani.post(url(w, `care/visits/${v.id}/return`), { days }));
+    const due = async () => (await follow(v.id)).rebooking?.due_at;
+    await choose(14);
+    expect(await due()).toBe(completed_at + 14 * 86_400);
+    await choose(null);
+    expect(await due()).toBe(completed_at + 35 * 86_400);
+    // The person at the desk meets the same day, on the client's page and when booking the next visit.
+    await choose(21);
+    expect(ok(await w.desk.get(url(w, `visits/${v.id}`)))).toMatchObject({ rebookDays: 21, returnAsked: true });
+    expect(ok(await w.desk.get(url(w, `clients/${v.clientId}`))).rebookDue).toBe(completed_at + 21 * 86_400);
+    // A reminder that already went out stays as it is, and no second one is made.
+    await sql("UPDATE outreach SET state = 'sent' WHERE visit_id = ? AND kind = 'rebooking'", v.id);
+    await choose(28);
+    expect((await follow(v.id)).rebooking).toMatchObject({ state: 'sent', due_at: completed_at + 21 * 86_400 });
+    expect(await sql("SELECT COUNT(*) AS n FROM outreach WHERE visit_id = ? AND kind = 'rebooking'", v.id)).toEqual([{ n: 1 }]);
   });
 
   it('leads from the message to the page to book with the same service, or to the visit, and counts what came of it', async () => {

@@ -120,6 +120,26 @@ describe('TBL-024 portfolio', () => {
   });
 });
 
+it('TBL-024 the practitioner hears that a picture was refused or taken down, unless they did it', async () => {
+  const add = async () => ok(await w.rani.post(team(), own())).id as string;
+  const news = async (id: string) =>
+    (await sql("SELECT kind, user_id FROM notifications WHERE event_id LIKE ? AND kind <> 'portfolio_waiting' AND read_at IS NULL", `portfolio:${id}:%`)).map((n) => n.kind);
+  const waiting = async (id: string) =>
+    (await sql("SELECT COUNT(*) AS n FROM notifications WHERE event_id LIKE ? AND kind = 'portfolio_waiting' AND read_at IS NULL", `portfolio:${id}:%`))[0].n;
+  const refused = await add();
+  expect(await waiting(refused)).toBe(2);
+  ok(await w.manager.post(`${team()}/${refused}/remove`));
+  expect([await news(refused), await waiting(refused)]).toEqual([['portfolio_refused'], 0]);
+  const shown = await add();
+  ok(await w.manager.post(`${team()}/${shown}/publish`));
+  expect([await news(shown), await waiting(shown)]).toEqual([['portfolio_published'], 0]);
+  ok(await w.owner.post(`${team()}/${shown}/remove`));
+  expect(await news(shown)).toEqual(['portfolio_removed']);
+  const mine = await add();
+  ok(await w.rani.post(`${team()}/${mine}/remove`));
+  expect([await news(mine), await waiting(mine)]).toEqual([[], 0]);
+});
+
 describe('TBL-024 TBL-056 a picture of a client', () => {
   let v: Booked;
   let source: string;

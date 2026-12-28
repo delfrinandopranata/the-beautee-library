@@ -38,24 +38,26 @@ export async function aftercare(ctx: Ctx, v: VisitRow, b: Pick<BranchRow, 'time_
     const day = toLocal((v.completed_at ?? v.ends) + days * 86_400, b.time_zone).date;
     return day >= today && day <= addDays(today, b.horizon_days) ? day : '';
   };
-  return rows.map((r) => ({
-    itemId: r.item_id,
-    serviceId: r.service_id,
-    staffId: r.staff_id,
-    optionIds: json<string[]>(r.options, []),
-    title: { id: r.title_id, en: r.title_en },
-    text: { id: r.care_id, en: r.care_en },
-    // A suggestion only. Booking it goes through the normal search for a free time.
-    rebook:
-      r.rebook_days && r.active
-        ? {
-            from: (v.completed_at ?? v.ends) + Math.max(1, r.rebook_days - 7) * 86_400,
-            to: (v.completed_at ?? v.ends) + (r.rebook_days + 7) * 86_400,
-            days: r.rebook_days,
-            date: best(r.rebook_days),
-          }
-        : null,
-  }));
+  return rows
+    .map((r) => ({ ...r, rebook_days: v.return_days ?? r.rebook_days }))
+    .map((r) => ({
+      itemId: r.item_id,
+      serviceId: r.service_id,
+      staffId: r.staff_id,
+      optionIds: json<string[]>(r.options, []),
+      title: { id: r.title_id, en: r.title_en },
+      text: { id: r.care_id, en: r.care_en },
+      // A suggestion only. Booking it goes through the normal search for a free time.
+      rebook:
+        r.rebook_days && r.active
+          ? {
+              from: (v.completed_at ?? v.ends) + Math.max(1, r.rebook_days - 7) * 86_400,
+              to: (v.completed_at ?? v.ends) + (r.rebook_days + 7) * 86_400,
+              days: r.rebook_days,
+              date: best(r.rebook_days),
+            }
+          : null,
+    }));
 }
 
 /** The client's side of a visit. Answers are never sent back, because a private link can be shared. */

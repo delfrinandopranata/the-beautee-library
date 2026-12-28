@@ -4,6 +4,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
+import { moveReturn } from '../crm/outreach.ts';
 import { tellClient } from '../reminders.ts';
 import { auditRead, careScope, careVisit, GRANTEES, stillAssigned } from './access.ts';
 import { type IntakeRow, intakeView } from './intake.ts';
@@ -144,6 +145,31 @@ export function historyRoutes(app: App): void {
           ...(told ? [] : await tellClient(ctx, v.client_id, { kind: 'home_note', key, branchId: v.branch_id, visitId: v.id, params: { code: v.code } })),
         ],
         audit: { action: 'care.home_note', target: v.id, branchId: v.branch_id, detail: { written: body.note !== '' } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/care/visits/:id/return',
+    tag: 'care',
+    summary: 'Choose when this client should come back. Without a choice the time that the menu gives counts',
+    access: 'staff',
+    params: () => z.object({ branchId: id, id }),
+    body: () => obj({ days: z.number().int().min(1).max(365).nullable() }),
+    handler: async (ctx, { params, body }) => {
+      const { visit: v } = await careVisit(ctx, params.branchId, params.id);
+      if (!v.client_id || v.state !== 'completed') throw conflict('invalid_transition');
+      const usual = await ctx.db.one<{ days: number | null }>(
+        sql`SELECT MIN(s.rebook_days) AS days FROM visit_items i JOIN service_versions s ON s.id = i.service_version_id WHERE i.visit_id = ${v.id}`,
+      );
+      return {
+        body: { returnDays: body.days },
+        write: [
+          stillAssigned(ctx, v.id),
+          sql`UPDATE visits SET return_days = ${body.days} WHERE id = ${v.id}`,
+          ...moveReturn(ctx, { ...v, client_id: v.client_id }, v.completed_at ?? v.ends, body.days ?? usual?.days ?? null),
+        ],
+        audit: { action: 'care.return', target: v.id, branchId: v.branch_id, detail: { days: body.days } },
       };
     },
   });

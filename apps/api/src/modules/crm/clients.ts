@@ -59,9 +59,9 @@ export function clientRoutes(app: App): void {
               (SELECT MIN(completed_at) FROM visits v WHERE v.branch_id = ${b} AND v.state = 'completed' AND v.client_id = c.id) AS first,
               (SELECT MAX(completed_at) FROM visits v WHERE v.branch_id = ${b} AND v.state = 'completed' AND v.client_id = c.id) AS last,
               (SELECT MIN(starts) FROM visits v WHERE v.client_id = c.id AND v.branch_id = ${b} AND v.state = 'confirmed' AND v.starts > ${ctx.now}) AS next,
-              (SELECT v.completed_at + MIN(sv.rebook_days) * 86400 FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
+              (SELECT v.completed_at + MIN(COALESCE(v.return_days, sv.rebook_days)) * 86400 FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
                 WHERE v.id = (SELECT id FROM visits z WHERE z.branch_id = ${b} AND z.state = 'completed' AND z.client_id = c.id ORDER BY z.completed_at DESC LIMIT 1)
-                  AND sv.rebook_days IS NOT NULL) AS due,
+                  AND COALESCE(v.return_days, sv.rebook_days) IS NOT NULL) AS due,
               (SELECT json_group_array(tag) FROM client_tags t WHERE t.client_id = c.id) AS tags,
           `,
           marketingOk('c.id'),
@@ -134,8 +134,8 @@ export function clientRoutes(app: App): void {
                 WHERE x.client_id = ${c.id} AND x.branch_id = ${b.id} AND x.state = 'settled' AND r.state = 'succeeded'),0) AS net, MAX(settled_at) AS last
               FROM invoices WHERE client_id = ${c.id} AND branch_id = ${b.id} AND state = 'settled'`
           : sql`SELECT NULL AS invoices WHERE 0`,
-        sql`SELECT v.completed_at + MIN(sv.rebook_days) * 86400 AS at FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
-            WHERE v.id = (SELECT id FROM visits z WHERE z.branch_id = ${b.id} AND z.state = 'completed' AND z.client_id = ${c.id} ORDER BY z.completed_at DESC LIMIT 1) AND sv.rebook_days IS NOT NULL`,
+        sql`SELECT v.completed_at + MIN(COALESCE(v.return_days, sv.rebook_days)) * 86400 AS at FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
+            WHERE v.id = (SELECT id FROM visits z WHERE z.branch_id = ${b.id} AND z.state = 'completed' AND z.client_id = ${c.id} ORDER BY z.completed_at DESC LIMIT 1) AND COALESCE(v.return_days, sv.rebook_days) IS NOT NULL`,
         sql`SELECT COUNT(*) AS n FROM visits WHERE client_id = ${c.id} AND branch_id = ${b.id} AND state = 'completed'`,
       ])) as [
         { id: string; code: string; state: string; starts: number; source: string; completedAt: number | null; items: string; staff: string | null }[],

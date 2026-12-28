@@ -258,6 +258,7 @@ export function dayRoutes(app: App): void {
         photos: { state: photos, allowed: consents.get('private_photo')?.granted ?? null },
         aftercare: care,
         homeNote: v.home_note,
+        returnDays: v.return_days,
       };
     },
   });

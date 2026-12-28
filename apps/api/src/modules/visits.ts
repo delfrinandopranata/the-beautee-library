@@ -34,6 +34,8 @@ export interface VisitRow {
   request_note: string;
   /** For the client, from the practitioner, once the visit is over. */
   home_note: string;
+  /** After how many days the practitioner asks the client back, when that differs from the menu. */
+  return_days: number | null;
   version: number;
   created_at: number;
   confirmed_at: number | null;
