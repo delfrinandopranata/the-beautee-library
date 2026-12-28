@@ -7,7 +7,7 @@
 3. Claude should follow [CLAUDE.md](CLAUDE.md), [the plan](MASTER-PLAN.md) and [bootstrap steps](docs/delivery/BOOTSTRAP.md). The target is https://github.com/delfrinandopranata/the-beautee-library. The owner described an empty repo. This distribution makes no remote changes.
 4. Inspect [all documentation](docs/INDEX.md), [the 100-item backlog](docs/delivery/DELIVERY-BACKLOG.md), [progress](docs/delivery/STATUS.md) and [verification scope](qa/REVIEW.md).
 
-To take part, read [how to contribute](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and [how to report a security problem](SECURITY.md). The [changelog](CHANGELOG.md) names what each version brings.
+To take part, read [how to contribute](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and [how to report a security problem](SECURITY.md). The [changelog](CHANGELOG.md) names what each version brings, the [roadmap](ROADMAP.md) what may come next. The [policies](policies/README.md) are drafts for the salon's owner to decide on.
 
 ## Develop the app
 

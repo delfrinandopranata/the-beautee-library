@@ -1,6 +1,6 @@
 # Documents
 
-[Home](../README.md) · [How to contribute](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md)
+[Home](../README.md) · [How to contribute](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md) · [Roadmap](../ROADMAP.md)
 
 The documents follow [Diátaxis](https://diataxis.fr): four kinds, one for each need. A page belongs to one kind and links to the others.
 
@@ -41,6 +41,10 @@ The documents follow [Diátaxis](https://diataxis.fr): four kinds, one for each 
 - [Interaction, accessibility and languages](explanation/EXPERIENCE.md)
 - [A busy day against the free plan](explanation/CAPACITY.md)
 - [What is in the first launch](explanation/SCOPE.md)
+
+## Policies
+
+- [Drafts for the salon's clients](../policies/README.md), waiting for the owner's decisions
 
 ## Records of the project
 
