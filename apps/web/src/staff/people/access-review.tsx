@@ -85,7 +85,7 @@ export function AccessReview() {
           </>
         )}
       </Loaded>
-      {open && <ReviewForm review={open} onClose={() => setOpen(null)} />}
+      {open && <ReviewForm review={open} onReview={setOpen} onClose={() => setOpen(null)} />}
       {past && (
         <Sheet
           open
@@ -114,8 +114,11 @@ export function AccessReview() {
   );
 }
 
-/** The accounts stay as they were when this opened. If anything changes meanwhile, saving is refused. */
-function ReviewForm({ review: r, onClose }: { review: Review; onClose(): void }) {
+/** Everything a decision was based on. */
+const basis = (a: Account) => JSON.stringify([a.onTeam, a.grants.map((g) => `${g.role}@${g.branchId ?? ''}`).sort()]);
+
+/** The accounts stay as they were when this opened. If any changes meanwhile, saving is refused and only those are asked again. */
+function ReviewForm({ review: r, onReview, onClose }: { review: Review; onReview(r: Review): void; onClose(): void }) {
   const { t, date, time } = useI18n();
   const { timeZone } = useBranch();
   const queries = useQueryClient();
@@ -128,10 +131,16 @@ function ReviewForm({ review: r, onClose }: { review: Review; onClose(): void })
   const changing = names('change');
   const submit = () =>
     save.runAsync({ path: '/v1/access/reviews', body: { stamp: r.stamp, note: note.trim(), accounts: r.accounts.map((a) => ({ id: a.id, decision: made[a.id] })) } }).catch((e) => {
-      // The decisions were about an older list. The message says so, and the page shows the current one.
       if (!(e instanceof ApiFailure && e.code === 'review_changed')) return;
-      onClose();
-      return queries.invalidateQueries({ queryKey: ['access'] });
+      // The current list takes the place of the older one. A decision stays where nothing about the account has changed.
+      return queries.fetchQuery({ queryKey: ['access', 'review'], queryFn: () => get<Review>('/v1/access/review'), staleTime: 0 }).then(
+        (now) => {
+          const before = new Map(r.accounts.map((a) => [a.id, basis(a)]));
+          setMade((m) => Object.fromEntries(now.accounts.flatMap((a) => (m[a.id] && before.get(a.id) === basis(a) ? [[a.id, m[a.id] as Decision]] : []))));
+          onReview(now);
+        },
+        () => undefined,
+      );
     });
   return (
     <FormSheet

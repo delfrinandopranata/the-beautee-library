@@ -65,8 +65,15 @@ test('the filter of the calendar stays beside the views on a small phone (TBL-03
     const views = page.getByRole('radiogroup', { name: /^(Tampilan kalender|Calendar view)$/ });
     const filter = page.getByRole('button', { name: /^(Saring|Filter)/ });
     await expect(filter).toBeVisible();
-    const middle = async (l: typeof filter) => l.evaluate((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2);
-    expect(Math.abs((await middle(filter)) - (await middle(views)))).toBeLessThan(2);
+    // Measured in one moment, because lists above can still arrive and push both down.
+    const apart = await filter.evaluate(
+      (e, v) => {
+        const middle = (x: Element | null | undefined) => (x ? x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2 : Number.NaN);
+        return Math.abs(middle(e) - middle(v));
+      },
+      await views.elementHandle(),
+    );
+    expect(apart).toBeLessThan(2);
   }
   await checkPage(page);
 });
