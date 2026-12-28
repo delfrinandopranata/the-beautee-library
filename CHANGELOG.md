@@ -8,6 +8,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 - Links that open a new tab show an arrow and say so to screen readers.
 
+### Changed
+
+- An access review keeps the decisions already made when an account changes meanwhile, and asks only about that account.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

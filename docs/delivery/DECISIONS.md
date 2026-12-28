@@ -304,3 +304,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Accessibility | The A11Y Project's checklist, with one table that says how each part is met; links that open a new tab say so; a test walks through the pages | WCAG 2.2 AA rules in the browser tests only | None | TBL-016 |
 | Policies for clients | Drafts modelled on Basecamp's, in English and Indonesian, with the salon's figures left open; not in force and not shown in the app until the owner decides | None beside the page about data and each outlet's terms | None | TBL-001 |
 | Public roadmap | Issues with labels for phase and area and a quarter as milestone, as GitHub does it | None | None | TBL-001 |
+| An account changes during an access review | The review stays open, keeps every other decision and the note, and asks only about the changed account | It closed, and all decisions were lost | None | TBL-076 |
