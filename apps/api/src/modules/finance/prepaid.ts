@@ -8,6 +8,7 @@ import { type App, cut, id, money, obj, read, required, shown, version, write } 
 import { clientHere } from '../accounts.ts';
 import { featureOn } from '../branches.ts';
 import { tellCredit } from '../crm/credit.ts';
+import { tellClient } from '../reminders.ts';
 import { getItems, getVisit } from '../visits.ts';
 import { giftHash, newGiftCode } from './collect.ts';
 import { itemParams, needAny, outlet } from './common.ts';
@@ -62,6 +63,20 @@ export async function entitlements(ctx: Ctx, clientId: string, n: number) {
     more: found.some((rows) => rows.length > n),
   };
 }
+
+/** Tell a client that what they bought was paused, goes on or was cancelled. The reason stays with the salon. */
+const tellState = async (
+  ctx: Ctx,
+  of: { client_id: string; user_id: string | null; frozen_at: number | null; ends: number; version: number },
+  n: { of: 'package' | 'membership'; id: string; branchId: string; to: 'paused' | 'continued' | 'cancelled' },
+) =>
+  tellClient(ctx, of.client_id, {
+    kind: `${n.of}_${n.to}`,
+    key: `${n.of}_${n.to}:${n.id}:${of.version}`,
+    branchId: n.branchId,
+    params: { [`${n.of}Id`]: n.id, ...(n.to === 'continued' ? { expires: of.ends + Math.max(0, ctx.now - (of.frozen_at ?? ctx.now)) } : {}) },
+    byHand: !of.user_id,
+  });
 
 /** Set one package visit aside for a service. The database refuses it when none is left, and nothing is used while the package is being refunded. */
 export function reserveWrites(ctx: Ctx, visitId: string, itemId: string, packageId: string): (Statement | Guard)[] {
@@ -207,8 +222,8 @@ export function prepaidRoutes(app: App): void {
     body: () => obj({ frozen: z.boolean(), reason: required(200), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.adjust', params.branchId);
-      const p = await ctx.db.one<{ state: string; frozen_at: number | null }>(
-        sql`SELECT state, frozen_at FROM packages WHERE id = ${params.id} AND EXISTS (SELECT 1 FROM json_each(terms, '$.branchIds') WHERE value = ${params.branchId})`,
+      const p = await ctx.db.one<{ state: string; client_id: string; user_id: string | null; frozen_at: number | null; ends: number; version: number }>(
+        sql`SELECT state, client_id, (SELECT user_id FROM clients WHERE id = client_id) AS user_id, frozen_at, expires_at AS ends, version FROM packages WHERE id = ${params.id} AND EXISTS (SELECT 1 FROM json_each(terms, '$.branchIds') WHERE value = ${params.branchId})`,
       );
       if (!p) throw notFound();
       if (p.state !== (body.frozen ? 'active' : 'frozen')) throw conflict('invalid_transition');
@@ -224,6 +239,7 @@ export function prepaidRoutes(app: App): void {
             : [
                 sql`UPDATE packages SET state = 'active', expires_at = expires_at + MAX(0, ${ctx.now} - frozen_at), frozen_at = NULL, version = version + 1 WHERE id = ${params.id}`,
               ]),
+          ...(await tellState(ctx, p, { of: 'package', id: params.id, branchId: params.branchId, to: body.frozen ? 'paused' : 'continued' })),
         ],
         audit: { action: body.frozen ? 'package.freeze' : 'package.unfreeze', target: params.id, branchId: params.branchId },
       };
@@ -239,7 +255,9 @@ export function prepaidRoutes(app: App): void {
     body: () => obj({ action: z.enum(['freeze', 'unfreeze', 'cancel']), reason: required(200), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'pos.adjust', params.branchId);
-      const m = await ctx.db.one<{ state: string }>(sql`SELECT state FROM memberships WHERE id = ${params.id} AND json_extract(terms, '$.branchId') = ${params.branchId}`);
+      const m = await ctx.db.one<{ state: string; client_id: string; user_id: string | null; frozen_at: number | null; ends: number; version: number }>(
+        sql`SELECT state, client_id, (SELECT user_id FROM clients WHERE id = client_id) AS user_id, frozen_at, ends_at AS ends, version FROM memberships WHERE id = ${params.id} AND json_extract(terms, '$.branchId') = ${params.branchId}`,
+      );
       if (!m) throw notFound();
       const from = { freeze: ['active'], unfreeze: ['frozen'], cancel: ['active', 'frozen'] }[body.action];
       if (!from.includes(m.state)) throw conflict('invalid_transition');
@@ -250,7 +268,16 @@ export function prepaidRoutes(app: App): void {
       }[body.action];
       return {
         body: { ok: true },
-        write: [guard('stale_version', sql`(SELECT version FROM memberships WHERE id = ${params.id}) = ${body.version}`), step],
+        write: [
+          guard('stale_version', sql`(SELECT version FROM memberships WHERE id = ${params.id}) = ${body.version}`),
+          step,
+          ...(await tellState(ctx, m, {
+            of: 'membership',
+            id: params.id,
+            branchId: params.branchId,
+            to: ({ freeze: 'paused', unfreeze: 'continued', cancel: 'cancelled' } as const)[body.action],
+          })),
+        ],
         audit: { action: `membership.${body.action}`, target: params.id, branchId: params.branchId },
       };
     },

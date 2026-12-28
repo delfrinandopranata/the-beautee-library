@@ -1,4 +1,4 @@
-import { addDays, dayBounds, depositRequired, isLocalDate, toInstant, toLocal, weekday } from '@tbl/domain';
+import { addDays, dayBounds, isLocalDate, toInstant, toLocal, weekday } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, client, need } from '../core/context.ts';
@@ -8,10 +8,11 @@ import { ApiError, conflict, invalid, notFound } from '../core/errors.ts';
 import { type OutboxEvent, onEvent } from '../core/jobs.ts';
 import { type App, cut, id, instant, lazy, localDate, minuteOfDay, obj, read, shown, version, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
-import { consentWrites, contact, DEPOSIT_HOLD_SECONDS, newClient, quoteView } from './booking.ts';
-import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
+import { asItems, consentWrites, contact, DEPOSIT_HOLD_SECONDS, newClient, quoteView } from './booking.ts';
+import { type BranchRow, getBranch, intakeOpen } from './branches.ts';
 import { publishedServices } from './catalog.ts';
 import { confirmWrites, holdWrites, loadSnapshot, occupy, type PricedItem, placeAt, placeIn, priceItem, priceSelections, type Selection, selections, startsOn } from './engine.ts';
+import { termsFor } from './finance/prepaid-rules.ts';
 import { tellClient } from './reminders.ts';
 import { clientView, getItems, moveVisit, newLink, type VisitRow, visitEvent } from './visits.ts';
 
@@ -430,13 +431,9 @@ export function waitlistRoutes(app: App): void {
 
   const offerView = async (ctx: Ctx, o: OfferRow, e: EntryRow) => {
     const b = await getBranch(ctx, o.branch_id);
-    const [items, policy, deposits] = await Promise.all([
-      priceSelections(ctx, b.id, json<Selection[]>(e.selections, [])),
-      currentPolicy(ctx, b.id),
-      featureOn(ctx, b.id, 'deposits'),
-    ]);
-    const quote = quoteView(items);
-    return { b, items, policy, quote, deposit: deposits && policy ? depositRequired(policy.rules, quote.total) : 0 };
+    const items = await priceSelections(ctx, b.id, json<Selection[]>(e.selections, []));
+    const { policy, deposit } = await termsFor(ctx, b, { clientId: e.client_id, at: o.starts, items: asItems(items) });
+    return { b, items, policy, quote: quoteView(items), deposit };
   };
 
   /**

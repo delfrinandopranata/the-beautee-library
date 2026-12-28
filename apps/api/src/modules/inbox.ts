@@ -28,8 +28,8 @@ interface NoticeRow {
 /** What a notice is about: the first service of its visit, or the package or membership it names. */
 const title = (
   language: 'id' | 'en',
-) => `CASE WHEN n.kind = 'package_ending' THEN (SELECT l.name_${language} FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.id = json_extract(n.params, '$.packageId'))
-  WHEN n.kind = 'membership_ending' THEN (SELECT l.name_${language} FROM memberships m JOIN membership_plans l ON l.id = m.plan_id WHERE m.id = json_extract(n.params, '$.membershipId'))
+) => `CASE WHEN n.kind IN ('package_ending','package_paused','package_continued') THEN (SELECT l.name_${language} FROM packages p JOIN package_plans l ON l.id = p.plan_id WHERE p.id = json_extract(n.params, '$.packageId'))
+  WHEN n.kind IN ('membership_ending','membership_paused','membership_continued','membership_cancelled') THEN (SELECT l.name_${language} FROM memberships m JOIN membership_plans l ON l.id = m.plan_id WHERE m.id = json_extract(n.params, '$.membershipId'))
   ELSE (SELECT title_${language} FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) END`;
 /** Names and titles are read when a notice is shown. The stored row holds ids, codes and numbers only. */
 const DETAIL = `n.id, n.kind, n.params, n.visit_id, n.branch_id, n.client_id, n.created_at, n.read_at, v.code, v.starts, b.name AS branch, b.time_zone AS zone, c.name AS client,
@@ -72,6 +72,10 @@ const STILL_TRUE = `(CASE
   WHEN n.kind = 'package_ending' THEN EXISTS (SELECT 1 FROM packages p WHERE p.id = json_extract(n.params, '$.packageId') AND p.state = 'active' AND p.expires_at = json_extract(n.params, '$.expires')
     AND p.expires_at > unixepoch() AND p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') = json_extract(n.params, '$.left'))
   WHEN n.kind = 'membership_ending' THEN EXISTS (SELECT 1 FROM memberships m WHERE m.id = json_extract(n.params, '$.membershipId') AND m.state = 'active' AND m.ends_at = json_extract(n.params, '$.expires') AND m.ends_at > unixepoch())
+  WHEN n.kind IN ('package_paused','package_continued') THEN n.created_at > unixepoch() - 14 * 86400 AND EXISTS (SELECT 1 FROM packages p WHERE p.id = json_extract(n.params, '$.packageId')
+    AND CASE n.kind WHEN 'package_paused' THEN p.state = 'frozen' ELSE p.state = 'active' AND p.expires_at = json_extract(n.params, '$.expires') AND p.expires_at > unixepoch() END)
+  WHEN n.kind IN ('membership_paused','membership_continued') THEN n.created_at > unixepoch() - 14 * 86400 AND EXISTS (SELECT 1 FROM memberships m WHERE m.id = json_extract(n.params, '$.membershipId')
+    AND CASE n.kind WHEN 'membership_paused' THEN m.state = 'frozen' ELSE m.state = 'active' AND m.ends_at = json_extract(n.params, '$.expires') AND m.ends_at > unixepoch() END)
   WHEN n.kind IN ('credit_given','credit_given_until','credit_ending') THEN n.created_at > unixepoch() - 14 * 86400 AND EXISTS (SELECT 1 FROM credit_accounts a WHERE a.id = json_extract(n.params, '$.accountId')
     AND a.state = 'active' AND (a.expires_at IS NULL OR a.expires_at > unixepoch()) AND (SELECT SUM(amount) FROM credit_entries e WHERE e.account_id = a.id) = json_extract(n.params, '$.amount'))
   ELSE n.created_at > unixepoch() - 14 * 86400 END)`;

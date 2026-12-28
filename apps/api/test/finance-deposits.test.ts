@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { booked, openDay, pass } from './care-helpers.ts';
-import { drain } from './desk-helpers.ts';
-import { balance, booksBalance, complete, draft, issue, ok, openDrawer, payCash, sale, url } from './finance-helpers.ts';
-import { at, bookDesk, bookOnline, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
+import { account, drain } from './desk-helpers.ts';
+import { balance, booksBalance, complete, draft, issue, ok, openDrawer, payCash, prepaid, sale, sold, storedValue, url } from './finance-helpers.ts';
+import { at, bookDesk, bookOnline, day, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -55,6 +55,45 @@ describe('TBL-062 deposits', () => {
     expect((await verify(v.id, 'PART-1', { amount: 50_000 })).body.outcome).toBe('partial');
     expect(await state(v.id)).toBe('held');
     expect((await verify(v.id, 'PART-2', { amount: 100_000 })).body.outcome).toBe('confirmed');
+  });
+
+  it('asks no deposit for what a package already paid for, and counts each package visit once', async () => {
+    await storedValue(w, true);
+    const me = await account('Paketan');
+    const plan = {
+      kind: 'package',
+      nameId: 'Paket warna',
+      nameEn: 'Colour course',
+      price: 500_000,
+      serviceIds: [w.service.colour],
+      branchIds: [w.branch],
+      visits: 2,
+      validDays: 90,
+    };
+    const planId = ok(await w.manager.post('/v1/plans', plan)).id;
+    ok(await w.manager.post(`/v1/plans/${planId}/state`, { kind: 'package', state: 'active' }));
+    await sold(w, { clientId: me.clientId, lines: [prepaid('package', planId)] });
+    const colour = pick(w.service.colour, w.staff.rani);
+    const quoted = async (c: typeof me, picks: object[]) => ok(await c.ask('/v1/availability', { branchId: w.branch, selections: picks, date: day(30) })).quote.deposit;
+    // Someone else pays the deposit, and what the package does not cover still needs one.
+    expect(await quoted((await guest()) as typeof me, [colour])).toBe(150_000);
+    expect(await quoted(me, [colour])).toBe(0);
+    expect(await quoted(me, [colour, pick(w.service.cut, w.staff.rani)])).toBe(90_000);
+    const first = await bookOnline(w, me, at(30, '09:00'), [colour]);
+    expect(first.body).toMatchObject({ state: 'confirmed', deposit: 0 });
+    // Set aside in the same step, and not a second time by the news of the booking.
+    const uses = () => sql('SELECT state FROM package_uses WHERE visit_id = ?', first.body.visitId);
+    expect(await uses()).toEqual([{ state: 'reserved' }]);
+    await drain();
+    expect(await uses()).toHaveLength(1);
+    expect((await bookOnline(w, me, at(30, '13:00'), [colour])).body.state).toBe('confirmed');
+    expect((await bookOnline(w, me, at(31, '09:00'), [colour])).body).toMatchObject({ state: 'awaiting_deposit', deposit: 150_000 });
+    // A quote from before the package was used up is looked at again, not taken.
+    await sql("UPDATE package_uses SET state = 'released' WHERE visit_id = ?", first.body.visitId);
+    const q = ok(await me.ask('/v1/availability', { branchId: w.branch, selections: [colour], date: day(31) }));
+    expect(q.quote.deposit).toBe(0);
+    expect((await bookOnline(w, me, at(32, '09:00'), [colour])).body.state).toBe('confirmed');
+    expect((await me.post('/v1/holds', { branchId: w.branch, quoteId: q.quote.id, offerId: q.slots[0].offerId })).body.code).toBe('quote_changed');
   });
 
   it('sends money that arrives after the hold ended to review, without taking a place or counting as revenue', async () => {

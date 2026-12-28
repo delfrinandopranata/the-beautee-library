@@ -1,6 +1,8 @@
+import { dayBounds, depositRequired, toLocal } from '@tbl/domain';
 import type { Ctx } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { notFound } from '../../core/errors.ts';
+import { type BranchRow, currentPolicy, featureOn, type PolicyRow } from '../branches.ts';
 import type { VisitRow } from '../visits.ts';
 
 /** Billed visits of a package. A void or open invoice does not count. */
@@ -54,7 +56,7 @@ export function usablePackages(ctx: Ctx, v: Pick<VisitRow, 'client_id' | 'branch
 
 type Fit = { itemId: string; packageId: string; nameId: string; nameEn: string };
 /** Which packages would cover the services of a visit. A package is never counted for more visits than it has left. */
-export async function fittingPackages(ctx: Ctx, v: VisitRow, items: readonly { id: string; service_id: string }[]): Promise<Fit[]> {
+export async function fittingPackages(ctx: Ctx, v: Pick<VisitRow, 'client_id' | 'branch_id' | 'starts'>, items: readonly { id: string; service_id: string }[]): Promise<Fit[]> {
   const taken = new Map<string, number>();
   const found: Fit[] = [];
   const options = await Promise.all(items.map((i) => usablePackages(ctx, v, i.service_id)));
@@ -65,6 +67,25 @@ export async function fittingPackages(ctx: Ctx, v: VisitRow, items: readonly { i
     found.push({ itemId: i.id, packageId: p.id, nameId: p.nameId, nameEn: p.nameEn });
   });
   return found;
+}
+
+/**
+ * The terms in force and the deposit they ask for. What the client's packages already paid for needs no deposit. Packages are
+ * looked at for the whole day, so the answer is the same for a list of times and for the one that is taken.
+ */
+export async function termsFor(
+  ctx: Ctx,
+  b: Pick<BranchRow, 'id' | 'time_zone'>,
+  want: { clientId: string | null; at: number; items: readonly { id: string; service_id: string; price: number }[] },
+): Promise<{ policy: PolicyRow | null; deposit: number; covers: Fit[] }> {
+  const [policy, on] = await Promise.all([currentPolicy(ctx, b.id), featureOn(ctx, b.id, 'deposits')]);
+  const total = (items: typeof want.items) => items.reduce((sum, i) => sum + i.price, 0);
+  const full = on && policy ? depositRequired(policy.rules, total(want.items)) : 0;
+  if (!policy || !full || !want.clientId) return { policy, deposit: full, covers: [] };
+  const lastMoment = dayBounds(toLocal(want.at, b.time_zone).date, b.time_zone).end - 1;
+  const covers = await fittingPackages(ctx, { client_id: want.clientId, branch_id: b.id, starts: lastMoment }, want.items);
+  const open = want.items.filter((i) => !covers.some((c) => c.itemId === i.id));
+  return { policy, deposit: open.length ? depositRequired(policy.rules, total(open)) : 0, covers };
 }
 
 /**
