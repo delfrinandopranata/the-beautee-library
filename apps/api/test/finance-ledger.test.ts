@@ -101,6 +101,46 @@ describe('TBL-069 ledger', () => {
     expect(await booksBalance()).toBe(true);
   });
 
+  it('TBL-069 takes back a statement that was imported wrongly, and the right one can follow', async () => {
+    const one = await draft(w, { lines: [product(serum, 1)] });
+    await issue(w, one);
+    await payWith(w, one.id, 'qris', 'QR-WRONG');
+    const [fees, clearing] = [await balance(w, '5300'), await balance(w, '1100')];
+    const body = (statementId: string, fee: number) => ({
+      provider: 'Bank Merchant',
+      method: 'qris',
+      statementId,
+      date: day(0),
+      lines: [
+        { reference: 'QR-WRONG', gross: 50_000, fee },
+        { reference: 'QR-NONE', gross: 9_000, fee: 0 },
+      ],
+    });
+    const wrong = ok(await w.finance.post(url(w, 'settlements'), body('ST-WRONG', 3500)));
+    const { lines } = ok(await w.finance.get(url(w, `settlements/${wrong.id}`)));
+    expect(lines.map((l: any) => [l.reference, l.state, l.issue])).toEqual([
+      ['QR-NONE', 'exception', 'unknown_reference'],
+      ['QR-WRONG', 'matched', ''],
+    ]);
+    expect(lines[1].invoiceId).toBe(one.id);
+    // A second statement skipped the rows of the first, so the first has to stay as long as that one does.
+    const later = ok(await w.finance.post(url(w, 'settlements'), body('ST-LATER', 350)));
+    const back = (id: string, who = w.finance) => who.post(url(w, `settlements/${id}/withdraw`), {});
+    expect((await back(wrong.id)).body.code).toBe('statement_needed');
+    expect((await back(wrong.id, w.desk)).status).toBe(403);
+    ok(await back(later.id));
+    ok(await back(wrong.id));
+    expect((await back(wrong.id)).status).toBe(404);
+    expect([await balance(w, '5300'), await balance(w, '1100')]).toEqual([fees, clearing]);
+    expect(ok(await w.finance.get(url(w, 'settlements?shown=200'))).open.map((p: any) => p.reference)).toContain('QR-WRONG');
+    const right = ok(await w.finance.post(url(w, 'settlements'), { ...body('ST-WRONG', 350), lines: [{ reference: 'QR-WRONG', gross: 50_000, fee: 350 }] }));
+    expect(right).toMatchObject({ matched: 1, exceptions: 0, net: 49_650 });
+    // Once the money is at the bank, the statement stays.
+    ok(await w.finance.post(url(w, `settlements/${right.id}/bank`), { bankReference: 'BANK-RIGHT', amount: 49_650, date: day(0) }));
+    expect((await back(right.id)).body.code).toBe('already_matched');
+    expect(await booksBalance()).toBe(true);
+  });
+
   it('closes a finished month for good and still adds up afterwards', async () => {
     const date = lastMonth();
     await journal(w, {

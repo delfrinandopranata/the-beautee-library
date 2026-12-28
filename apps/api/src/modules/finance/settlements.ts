@@ -5,7 +5,7 @@ import { guard, insert, insertMany, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, localDate, money, obj, read, required, shown, write } from '../../core/router.ts';
 import { branchParams, cleanReference, itemParams, outlet, periodGuard, reference } from './common.ts';
-import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites } from './ledger.ts';
+import { ACCOUNT, CHANNEL_ACCOUNT, journalWrites, reverseWrites } from './ledger.ts';
 
 export function settlementRoutes(app: App): void {
   read(app, {
@@ -121,6 +121,66 @@ export function settlementRoutes(app: App): void {
           }),
         ],
         audit: { action: 'settlement.import', target: settlementId, branchId: params.branchId, detail: { lines: lines.length, gross, fee } },
+      };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/settlements/:id',
+    tag: 'settlements',
+    summary: 'The rows of one statement, with the bill each belongs to and what was found about the others',
+    access: 'staff',
+    params: itemParams,
+    handler: async (ctx, { params }) => {
+      need(ctx, 'ledger.read', params.branchId);
+      const s = await ctx.db.one<{ id: string }>(sql`SELECT id FROM settlements WHERE id = ${params.id} AND branch_id = ${params.branchId}`);
+      if (!s) throw notFound();
+      const lines = await ctx.db.all<{ state: string; issue: string }>(sql`
+        SELECT l.id, l.reference, l.gross, l.fee, l.state, l.issue, t.invoice_id AS invoiceId, i.number AS invoice, u.name AS resolvedBy
+        FROM settlement_lines l LEFT JOIN tenders t ON t.id = l.tender_id LEFT JOIN invoices i ON i.id = t.invoice_id LEFT JOIN users u ON l.resolved_by IN (u.id, 'staff:' || u.id)
+        WHERE l.settlement_id = ${s.id} ORDER BY l.state = 'matched', l.rowid`);
+      // The reason a row was set aside is a fixed word. What someone found out follows it.
+      return {
+        lines: lines.map((l) => {
+          const [issue, ...note] = l.issue.split(': ');
+          return { ...l, issue, note: note.join(': ') };
+        }),
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/settlements/:id/withdraw',
+    tag: 'settlements',
+    summary: 'Take back a statement that was imported wrongly, before its money is matched with the bank. Its fees are reversed and its payments wait again',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({}),
+    handler: async (ctx, { params }) => {
+      need(ctx, 'ledger.manage', params.branchId);
+      const s = await ctx.db.one<{ gross: number; fee: number; lines: number }>(
+        sql`SELECT gross, fee, (SELECT COUNT(*) FROM settlement_lines WHERE settlement_id = settlements.id) AS lines FROM settlements WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
+      );
+      if (!s) throw notFound();
+      const { date } = await outlet(ctx, params.branchId);
+      return {
+        body: { ok: true },
+        write: [
+          periodGuard(params.branchId, date),
+          // A statement with nothing new on it is closed from the start, without money at the bank.
+          guard('already_matched', sql`EXISTS (SELECT 1 FROM settlements WHERE id = ${params.id} AND bank_reference IS NULL)`),
+          // A later statement left out the rows that this one had counted. Without this one they would be counted nowhere.
+          guard(
+            'statement_needed',
+            sql`NOT EXISTS (SELECT 1 FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id JOIN settlement_lines o ON o.reference = l.reference AND o.gross = l.gross AND o.settlement_id <> s.id
+              JOIN settlements p ON p.id = o.settlement_id AND p.branch_id = s.branch_id AND p.method = s.method
+              WHERE s.id = ${params.id} AND l.issue NOT LIKE 'already_settled%' AND o.issue LIKE 'already_settled%')`,
+          ),
+          ...(await reverseWrites(ctx, { type: 'settlement', id: params.id }, date, '')),
+          sql`DELETE FROM settlement_lines WHERE settlement_id = ${params.id}`,
+          sql`DELETE FROM settlements WHERE id = ${params.id}`,
+        ],
+        audit: { action: 'settlement.withdraw', target: params.id, branchId: params.branchId, detail: { lines: s.lines, gross: s.gross, fee: s.fee } },
       };
     },
   });
