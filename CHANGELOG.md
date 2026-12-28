@@ -2,7 +2,7 @@
 
 What changes for the people who use the app. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every single choice is in the [decision log](docs/delivery/DECISIONS.md).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-28
 
 ### Added
 
