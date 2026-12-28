@@ -153,9 +153,40 @@ test('prepares a code with its margin, sends an approved campaign by hand, and h
   await sheet.getByRole('button', { name: 'I sent it' }).click();
   await expect(page.getByRole('button', { name: `Read and send the message for Maya Kampanye ${s}` })).toHaveCount(0);
 
+  // A live code can get more days or more uses, and an ended one is the start of the next.
+  await page.goto('/team/marketing');
+  await page.getByRole('tab', { name: 'Discount codes' }).click();
+  await page.getByRole('button', { name: `Extend code TES${s}` }).click();
+  sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Total uses').fill('4');
+  await expect(sheet.getByText('It cannot be below 5.')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Extend', exact: true })).toBeDisabled();
+  await sheet.getByLabel('Total uses').fill('8');
+  await checkQuiet(page);
+  await sheet.getByRole('button', { name: 'Extend', exact: true }).click();
+  await expect(page.getByText('Used 0 of 8 times.').first()).toBeVisible();
+  await page.getByRole('button', { name: `End code TES${s}`, exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End code' }).click();
+  await page.getByRole('button', { name: `Make a similar code to TES${s}` }).click();
+  sheet = page.getByRole('dialog');
+  await expect(sheet.getByLabel('Name in English')).toHaveValue('Test discount');
+  await expect(sheet.getByLabel('Code', { exact: true })).toHaveValue('');
+  await sheet.getByLabel('Code', { exact: true }).fill(`lagi${s}`);
+  await sheet.getByLabel('First day').fill(new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10));
+  await sheet.getByLabel('Last day').fill(new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
+  await sheet.getByLabel('All services').click();
+  await expect(sheet.getByRole('button', { name: 'Save code' })).toBeDisabled();
+  await sheet.getByLabel('Haircut').click();
+  await sheet.getByRole('button', { name: 'Save code' }).click();
+  await page.getByRole('button', { name: `Switch on code LAGI${s}` }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('The till can use it from');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Switch on' }).click();
+  const later = page.getByRole('listitem').filter({ hasText: `LAGI${s}` });
+  await expect(later.getByText(/^Starts /)).toBeVisible();
+  await expect(later).toContainText('Only for Haircut. At most 1 time per client.');
+  await checkQuiet(page);
+
   // A finished campaign can be the start of the next one, without a code that has ended meanwhile.
-  const { items: codes } = await manager.get(`${outlet()}/promotions?shown=50`);
-  await manager.post(`${outlet()}/promotions/${codes.find((p: { code: string }) => p.code === `TES${s}`).id}/state`, { to: 'ended' });
   await tickUntil(async () =>
     (await manager.get(`${outlet()}/campaigns?shown=50`)).items.some((c: { name: string; state: string }) => c.name === `Uji ${s}` && c.state === 'done'),
   );
