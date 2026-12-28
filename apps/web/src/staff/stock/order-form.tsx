@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Failed, Field, Input, MoneyInput, Note, Select, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Failed, Field, Group, Input, MoneyInput, Note, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -99,27 +100,21 @@ function Form({
     },
   });
   const change = (id: string, patch: Partial<Line>) => setLines((all) => all.map((l) => (l.productId === id ? { ...l, ...patch } : l)));
-  const ready = supplierId && lines.length > 0 && lines.every((l) => l.qty && l.cost !== null);
   const submit = () => {
     const body = { supplierId, expectedOn: expectedOn || null, note, lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, cost: l.cost })) };
     if (order) save.run({ method: 'PUT', path: `/v1/branches/${branch.id}/stock/orders/${order.id}`, body: { order: body, version: order.version } });
     else save.run({ path: `/v1/branches/${branch.id}/stock/orders`, body });
   };
   return (
-    <Sheet
-      open
+    <FormSheet
       wide
-      onOpenChange={onClose}
       title={title}
       description={t('stock.order_hint')}
-      footer={
-        <>
-          <p className="mr-auto self-center font-bold">{t('stock.order_total', { total: money(lines.reduce((a, l) => a + (l.cost ?? 0), 0)) })}</p>
-          <Button busy={save.busy} disabled={!ready} onClick={submit}>
-            {t('stock.save_order')}
-          </Button>
-        </>
-      }
+      extra={<p className="mr-auto self-center font-bold">{t('stock.order_total', { total: money(lines.reduce((a, l) => a + (l.cost ?? 0), 0)) })}</p>}
+      action={t('stock.save_order')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={submit}
     >
       <div className="grid gap-6">
         {suppliers.length === 0 && (
@@ -131,7 +126,7 @@ function Form({
           </Note>
         )}
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label={t('stock.supplier')}>
+          <Field label={t('stock.supplier')} needed={!supplierId && t('common.wrong.choose')}>
             <Select value={supplierId} onChange={(e) => setSupplier(e.target.value)}>
               <option value="">{t('stock.choose_supplier')}</option>
               {suppliers.map((s) => (
@@ -145,14 +140,16 @@ function Form({
             <Input type="date" value={expectedOn} onChange={(e) => setExpected(e.target.value)} />
           </Field>
         </div>
-        <ProductPicker
-          label={t('stock.add_line')}
-          products={products.filter((p) => !lines.some((l) => l.productId === p.id))}
-          onPick={(p) => {
-            setLines([...lines, lineFor(p)]);
-            if (!supplierId) setSupplier(usual([p]));
-          }}
-        />
+        <Group label={<span className="sr-only">{t('stock.add_line')}</span>} needed={!lines.length && t('stock.send_needed')}>
+          <ProductPicker
+            label={t('stock.add_line')}
+            products={products.filter((p) => !lines.some((l) => l.productId === p.id))}
+            onPick={(p) => {
+              setLines([...lines, lineFor(p)]);
+              if (!supplierId) setSupplier(usual([p]));
+            }}
+          />
+        </Group>
         {lines.length > 0 && (
           <ul className="divide-y divide-border border-y border-border">
             {lines.map((l) => {
@@ -187,11 +184,12 @@ function Form({
                   <AmountInput
                     label={t('stock.quantity')}
                     value={l.qty}
+                    needed={!l.qty && t('common.wrong.missing')}
                     onValue={(qty) => change(l.productId, before && !l.priced ? { qty, cost: atLastPrice(before, qty) } : { qty })}
                     unit={l.baseUnit}
                     packSize={l.packSize}
                   />
-                  <Field label={t('stock.line_cost')} className="max-w-60">
+                  <Field label={t('stock.line_cost')} className="max-w-60" needed={l.cost === null && t('common.wrong.missing')}>
                     <MoneyInput value={l.cost} onValue={(cost) => change(l.productId, { cost, priced: true })} />
                   </Field>
                 </li>
@@ -203,6 +201,6 @@ function Form({
           <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </div>
-    </Sheet>
+    </FormSheet>
   );
 }

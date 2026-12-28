@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { SmallForm } from '@/components/form-sheet';
 import { LoadedPage } from '@/components/page';
 import { Button, Checkbox, Choices, Confirm, Failed, Note } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
@@ -150,22 +151,20 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
           )}
         </section>
         {(accept.error || decline.error) && <Failed error={accept.error ?? decline.error} onRetry={onReload} />}
-        <section className="grid gap-4">
+        <SmallForm
+          className="grid gap-4"
+          onSave={() =>
+            accept.run(
+              moving
+                ? { path: `/v1/offers/${o.id}/move`, body: { visitId: moving.visitId, version: moving.version } }
+                : { path: `/v1/offers/${o.id}/accept`, body: { acceptTotal: o.total, acceptMax: o.totalMax, acceptDeposit: o.deposit, policyId: o.policyId } },
+            )
+          }
+        >
           {!moving && terms && <p className="max-w-prose whitespace-pre-line text-muted-foreground">{terms}</p>}
-          {!moving && <Checkbox label={t('account.offer_agree')} checked={agreed} onCheckedChange={(x) => setAgreed(x === true)} />}
+          {!moving && <Checkbox label={t('account.offer_agree')} needed={!agreed && t('booking.need_terms')} checked={agreed} onCheckedChange={(x) => setAgreed(x === true)} />}
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="lg"
-              disabled={!agreed && !moving}
-              busy={accept.busy}
-              onClick={() =>
-                accept.run(
-                  moving
-                    ? { path: `/v1/offers/${o.id}/move`, body: { visitId: moving.visitId, version: moving.version } }
-                    : { path: `/v1/offers/${o.id}/accept`, body: { acceptTotal: o.total, acceptMax: o.totalMax, acceptDeposit: o.deposit, policyId: o.policyId } },
-                )
-              }
-            >
+            <Button type="submit" size="lg" busy={accept.busy}>
               {t('account.offer_accept')}
             </Button>
             <Button size="lg" variant="outline" busy={decline.busy} onClick={() => decline.run({ path: `/v1/offers/${o.id}/decline` })}>
@@ -174,7 +173,7 @@ function Answer({ offer: o, onReload }: { offer: Offer; onReload(): void }) {
           </div>
           <p className="text-muted-foreground">{t('account.offer_no_promise')}</p>
           <Leave offerId={o.id} onLeft={onReload} />
-        </section>
+        </SmallForm>
       </div>
     </>
   );

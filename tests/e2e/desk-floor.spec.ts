@@ -584,7 +584,10 @@ test('an offer moves the visit someone already has instead of booking a second o
   await checkPage(page);
   // Booking both asks for the price and terms again.
   await page.getByRole('radio', { name: 'Keep that visit and book this time too' }).click();
-  await expect(page.getByRole('button', { name: 'Take this time' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Take this time' }).click();
+  const agree = page.getByRole('checkbox', { name: /^I agree/ });
+  await expect(agree).toBeFocused();
+  await expect(agree).toHaveAccessibleDescription('Tick this to continue.');
   await checkPage(page);
   await page.getByRole('radio', { name: 'Move that visit to this time' }).click();
   await page.getByRole('button', { name: 'Take this time' }).click();

@@ -48,3 +48,36 @@ test.describe('reception', () => {
     await checkPage(page);
   });
 });
+
+test.describe('a manager', () => {
+  test.use(as('manager'));
+  test('TBL-016: sharing a job says who and how much is missing', async ({ page }) => {
+    const who = await colleague('Bagi Kerja');
+    const v = await doneVisit(who, 'Klien Bagi');
+    const { id } = await (await person('desk')).post(`${outlet()}/sales`, { visitId: v.id });
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto(`/team/till/${id}`);
+    await page.getByRole('button', { name: 'Actions for Haircut' }).first().click();
+    await page.getByRole('menuitem', { name: 'Who worked on this' }).click();
+    const sheet = page.getByRole('dialog');
+    const save = sheet.getByRole('button', { name: 'Save shares' });
+    const people = sheet.getByLabel('Person');
+    await people.first().selectOption('');
+    await save.click();
+    await expect(people.first()).toBeFocused();
+    await expect(people.first()).toHaveAccessibleDescription('Choose one.');
+    await people.first().selectOption({ label: who.name });
+    await sheet.getByRole('button', { name: 'Add a person' }).click();
+    await people.nth(1).selectOption({ label: who.name });
+    await save.click();
+    await expect(people.nth(1)).toHaveAccessibleDescription('This person is already on this list.');
+    await people.nth(1).selectOption('');
+    await sheet.getByLabel('Share').first().fill('0');
+    await save.click();
+    await expect(sheet.getByLabel('Share').first()).toHaveAccessibleDescription('Enter a number from 1 to 10,000.');
+    await checkPage(page);
+    await sheet.getByLabel('Share').first().fill('2');
+    await save.click();
+    await expect(sheet).toBeHidden();
+  });
+});

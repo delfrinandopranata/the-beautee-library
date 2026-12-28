@@ -31,6 +31,12 @@ test('a product is added, ordered, approved by someone else and received in part
   await stock.goto('/team/purchases');
   await stock.getByRole('button', { name: 'New order' }).click();
   const order = stock.getByRole('dialog');
+  // The only supplier is chosen from the start.
+  await order.getByLabel('Supplier').selectOption('');
+  await order.getByRole('button', { name: 'Save order' }).click();
+  await expect(order.getByLabel('Supplier')).toBeFocused();
+  await expect(order.getByText('Add at least one product.')).toBeVisible();
+  await checkPage(stock);
   await order.getByLabel('Supplier').selectOption({ label: 'Toko Uji Jaya' });
   // A scanner types the barcode and ends with Enter.
   await order.getByLabel('Add a product').fill('8990001112223');
@@ -377,7 +383,9 @@ test('a practitioner corrects what a service really used', async ({ page }) => {
   await expect(page.getByText('Usually 35 ml')).toBeVisible();
   await page.getByLabel('Used', { exact: true }).fill('40');
   await page.getByLabel('Thrown away', { exact: true }).fill('5');
-  await expect(page.getByRole('button', { name: 'Save what was used' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Save what was used' }).click();
+  await expect(page.getByLabel('Why was it thrown away?')).toBeFocused();
+  await expect(page.getByLabel('Why was it thrown away?')).toHaveAccessibleDescription('Fill this in.');
   await page.getByLabel('Why was it thrown away?').fill('Tersisa di mangkuk');
   await checkPage(page);
   await page.getByRole('button', { name: 'Save what was used' }).click();

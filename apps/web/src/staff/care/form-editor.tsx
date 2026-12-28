@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, LockKeyhole, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useParams } from 'react-router';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Switch } from '@/components/ui';
+import { useCheck } from '@/components/form-sheet';
+import { Badge, Button, Choices, Confirm, Empty, Field, Group, Input, Loaded, Note, Refused, Switch } from '@/components/ui';
 import { get, send } from '@/lib/api';
 import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
@@ -75,6 +76,10 @@ function Editor({ formKey, versions }: { formKey: string | null; versions: Versi
   const changed = JSON.stringify(form) !== saved;
   useUnsaved(changed);
   const complete = Boolean(form.titleId.trim() && form.titleEn.trim() && form.questions.length);
+  const page = useRef<HTMLFormElement>(null);
+  const { refused, check } = useCheck();
+  /** Both buttons stand at the top of the page and lead to what is missing. */
+  const whenComplete = (go: () => void) => page.current && check(page.current, go);
 
   const store = async (publish: boolean) => {
     setBusy(true);
@@ -111,116 +116,120 @@ function Editor({ formKey, versions }: { formKey: string | null; versions: Versi
         }
         actions={
           <>
-            <Button variant="outline" disabled={!changed || !complete} busy={busy} onClick={() => store(false)}>
+            <Button variant="outline" disabled={complete && !changed} busy={busy} onClick={() => whenComplete(() => void store(false))}>
               {t('care.forms.save_draft')}
             </Button>
-            <Button disabled={!complete || (!changed && !draft)} onClick={() => setPublishing(true)}>
+            <Button disabled={complete && !changed && !draft} onClick={() => whenComplete(() => setPublishing(true))}>
               {t('care.forms.publish')}
             </Button>
           </>
         }
       />
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">
-        <div className="grid content-start gap-8">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('care.forms.name_id')}>
-              <Input maxLength={120} value={form.titleId} onChange={(e) => set({ titleId: e.target.value })} />
-            </Field>
-            <Field label={t('care.forms.name_en')}>
-              <Input maxLength={120} value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} />
-            </Field>
-          </div>
-          <div className="grid gap-2">
-            <p className="font-bold">{t('care.forms.who')}</p>
-            <Choices
-              label={t('care.forms.who')}
-              value={form.audience}
-              onValue={(audience) => set({ audience })}
-              options={[
-                { value: 'client', label: t('care.forms.by_client'), hint: t('care.forms.by_client_hint') },
-                { value: 'team', label: t('care.forms.by_team'), hint: t('care.forms.by_team_hint') },
-              ]}
-            />
-          </div>
-          {published.length > 0 && (
-            <Switch label={t('care.forms.again')} hint={t('care.forms.again_hint')} checked={form.reReview} onCheckedChange={(reReview) => set({ reReview })} />
-          )}
-          <Section
-            title={t('care.forms.questions')}
-            action={
-              form.questions.length < 40 && (
-                <Button variant="outline" onClick={() => setEditing('new')}>
-                  <Plus aria-hidden /> {t('care.question.add')}
-                </Button>
-              )
-            }
-          >
-            {form.questions.length === 0 ? (
-              <Empty title={t('care.forms.no_questions')}>{t('care.forms.no_questions_hint')}</Empty>
-            ) : (
-              <Lines label={t('care.forms.questions')}>
-                {form.questions.map((q, i) => {
-                  const name = pick({ id: q.label_id, en: q.label_en });
-                  const on = q.show_if && form.questions.find((x) => x.id === q.show_if?.question);
-                  return (
-                    <Line
-                      key={q.id}
-                      title={name}
-                      detail={
-                        <>
-                          <p>
-                            {t(`care.question.type.${q.type}`)}
-                            {!q.required && `, ${t('common.optional')}`}
-                          </p>
-                          {on && <p>{t('care.question.shown_if', { question: pick({ id: on.label_id, en: on.label_en }) })}</p>}
-                          <p className="mt-1 flex flex-wrap gap-2">
-                            {q.restricted ? <Badge icon={LockKeyhole}>{t('care.question.private')}</Badge> : <Badge>{t('care.question.shared')}</Badge>}
-                            {q.flag.length > 0 && <Badge tone="attention">{t('care.question.flags')}</Badge>}
-                          </p>
-                        </>
-                      }
-                      end={
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t('care.question.up', { name })}
-                            disabled={!moveIsSafe(form.questions, i, -1)}
-                            onClick={() => move(i, -1)}
-                          >
-                            <ArrowUp aria-hidden />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t('care.question.down', { name })}
-                            disabled={!moveIsSafe(form.questions, i, 1)}
-                            onClick={() => move(i, 1)}
-                          >
-                            <ArrowDown aria-hidden />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t('care.question.remove', { name })}
-                            disabled={earlierUses(form.questions, q.id)}
-                            onClick={() => set({ questions: withoutQuestion(form.questions, q.id) })}
-                          >
-                            <Trash2 aria-hidden />
-                          </Button>
-                          <Button variant="outline" onClick={() => setEditing(q)}>
-                            {t('common.edit')}
-                            <span className="sr-only">: {name}</span>
-                          </Button>
-                        </>
-                      }
-                    />
-                  );
-                })}
-              </Lines>
+        <form ref={page} noValidate className="grid content-start gap-8" onSubmit={(e) => e.preventDefault()}>
+          <Refused value={refused}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('care.forms.name_id')} needed={!form.titleId.trim() && t('common.wrong.missing')}>
+                <Input maxLength={120} value={form.titleId} onChange={(e) => set({ titleId: e.target.value })} />
+              </Field>
+              <Field label={t('care.forms.name_en')} needed={!form.titleEn.trim() && t('common.wrong.missing')}>
+                <Input maxLength={120} value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} />
+              </Field>
+            </div>
+            <div className="grid gap-2">
+              <p className="font-bold">{t('care.forms.who')}</p>
+              <Choices
+                label={t('care.forms.who')}
+                value={form.audience}
+                onValue={(audience) => set({ audience })}
+                options={[
+                  { value: 'client', label: t('care.forms.by_client'), hint: t('care.forms.by_client_hint') },
+                  { value: 'team', label: t('care.forms.by_team'), hint: t('care.forms.by_team_hint') },
+                ]}
+              />
+            </div>
+            {published.length > 0 && (
+              <Switch label={t('care.forms.again')} hint={t('care.forms.again_hint')} checked={form.reReview} onCheckedChange={(reReview) => set({ reReview })} />
             )}
-          </Section>
-        </div>
+            <Group label={<span className="sr-only">{t('care.forms.questions')}</span>} needed={!form.questions.length && t('care.forms.need_question')}>
+              <Section
+                title={t('care.forms.questions')}
+                action={
+                  form.questions.length < 40 && (
+                    <Button variant="outline" onClick={() => setEditing('new')}>
+                      <Plus aria-hidden /> {t('care.question.add')}
+                    </Button>
+                  )
+                }
+              >
+                {form.questions.length === 0 ? (
+                  <Empty title={t('care.forms.no_questions')}>{t('care.forms.no_questions_hint')}</Empty>
+                ) : (
+                  <Lines label={t('care.forms.questions')}>
+                    {form.questions.map((q, i) => {
+                      const name = pick({ id: q.label_id, en: q.label_en });
+                      const on = q.show_if && form.questions.find((x) => x.id === q.show_if?.question);
+                      return (
+                        <Line
+                          key={q.id}
+                          title={name}
+                          detail={
+                            <>
+                              <p>
+                                {t(`care.question.type.${q.type}`)}
+                                {!q.required && `, ${t('common.optional')}`}
+                              </p>
+                              {on && <p>{t('care.question.shown_if', { question: pick({ id: on.label_id, en: on.label_en }) })}</p>}
+                              <p className="mt-1 flex flex-wrap gap-2">
+                                {q.restricted ? <Badge icon={LockKeyhole}>{t('care.question.private')}</Badge> : <Badge>{t('care.question.shared')}</Badge>}
+                                {q.flag.length > 0 && <Badge tone="attention">{t('care.question.flags')}</Badge>}
+                              </p>
+                            </>
+                          }
+                          end={
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t('care.question.up', { name })}
+                                disabled={!moveIsSafe(form.questions, i, -1)}
+                                onClick={() => move(i, -1)}
+                              >
+                                <ArrowUp aria-hidden />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t('care.question.down', { name })}
+                                disabled={!moveIsSafe(form.questions, i, 1)}
+                                onClick={() => move(i, 1)}
+                              >
+                                <ArrowDown aria-hidden />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t('care.question.remove', { name })}
+                                disabled={earlierUses(form.questions, q.id)}
+                                onClick={() => set({ questions: withoutQuestion(form.questions, q.id) })}
+                              >
+                                <Trash2 aria-hidden />
+                              </Button>
+                              <Button variant="outline" onClick={() => setEditing(q)}>
+                                {t('common.edit')}
+                                <span className="sr-only">: {name}</span>
+                              </Button>
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </Lines>
+                )}
+              </Section>
+            </Group>
+          </Refused>
+        </form>
         <div className="grid content-start gap-3">
           <h2>{t('care.forms.preview')}</h2>
           <div className="rounded-xl border border-border bg-card p-5">

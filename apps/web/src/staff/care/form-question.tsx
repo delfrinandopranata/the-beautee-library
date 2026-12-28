@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Checkbox, Choices, Field, Input, Select, Sheet, Switch } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Checkbox, Choices, Field, Input, Select, Switch } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import type { FormQuestion } from '@/site/care/questions';
 
@@ -78,24 +79,14 @@ export function QuestionSheet({ list, question, onSave, onClose }: { list: reado
           { id: 'no', label: t('common.no') },
         ]
       : x.options.map((o) => ({ id: o.id, label: pick({ id: o.label_id, en: o.label_en }) }));
-  const ready = q.label_id.trim() && q.label_en.trim() && (!picks || (q.options.length >= 2 && q.options.every((o) => o.label_id.trim() && o.label_en.trim())));
+  const empty = (text: string) => !text.trim() && t('common.wrong.missing');
   const option = (id: string, part: object) => set({ options: q.options.map((o) => (o.id === id ? { ...o, ...part } : o)) });
   const save = () => {
     const allowed = q.type === 'yes_no' ? ['yes', 'no'] : q.type === 'text' ? ['any'] : q.options.map((o) => o.id);
     onSave({ ...q, options: picks ? q.options : [], flag: q.flag.filter((f) => allowed.includes(f)) });
   };
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
-      wide
-      title={t(question ? 'care.question.edit' : 'care.question.add')}
-      footer={
-        <Button disabled={!ready} onClick={save}>
-          {t('care.question.done')}
-        </Button>
-      }
-    >
+    <FormSheet wide title={t(question ? 'care.question.edit' : 'care.question.add')} action={t('care.question.done')} busy={false} onClose={onClose} onSave={save}>
       <div className="grid gap-6">
         <Choices
           layout="chips"
@@ -105,10 +96,10 @@ export function QuestionSheet({ list, question, onSave, onClose }: { list: reado
           options={TYPES.map((v) => ({ value: v, label: t(`care.question.type.${v}`), disabled: depends && v !== q.type }))}
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('care.question.label_id')}>
+          <Field label={t('care.question.label_id')} needed={empty(q.label_id)}>
             <Input maxLength={300} value={q.label_id} onChange={(e) => set({ label_id: e.target.value })} />
           </Field>
-          <Field label={t('care.question.label_en')}>
+          <Field label={t('care.question.label_en')} needed={empty(q.label_en)}>
             <Input maxLength={300} value={q.label_en} onChange={(e) => set({ label_en: e.target.value })} />
           </Field>
           <Field label={t('care.question.hint_id')} optional>
@@ -122,16 +113,17 @@ export function QuestionSheet({ list, question, onSave, onClose }: { list: reado
           <fieldset className="grid gap-3">
             <legend className="mb-2 font-bold">{t('care.question.options')}</legend>
             {q.options.map((o, i) => (
-              <div key={o.id} className="grid grid-cols-[1fr_auto] items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                <Field label={t('care.question.option_id', { n: i + 1 })}>
+              <div key={o.id} className="grid grid-cols-[1fr_auto] items-start gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <Field label={t('care.question.option_id', { n: i + 1 })} needed={empty(o.label_id)}>
                   <Input maxLength={120} value={o.label_id} onChange={(e) => option(o.id, { label_id: e.target.value })} />
                 </Field>
-                <Field label={t('care.question.option_en', { n: i + 1 })} className="max-sm:col-start-1">
+                <Field label={t('care.question.option_en', { n: i + 1 })} className="max-sm:col-start-1" needed={empty(o.label_en)}>
                   <Input maxLength={120} value={o.label_en} onChange={(e) => option(o.id, { label_en: e.target.value })} />
                 </Field>
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="mt-7.5"
                   aria-label={t('care.question.option_remove', { n: i + 1 })}
                   disabled={q.options.length <= 2 || list.some((x) => x.show_if?.question === q.id && x.show_if.value === o.id)}
                   onClick={() => set({ options: q.options.filter((x) => x.id !== o.id) })}
@@ -195,7 +187,7 @@ export function QuestionSheet({ list, question, onSave, onClose }: { list: reado
           </div>
         )}
       </div>
-    </Sheet>
+    </FormSheet>
   );
 }
 
