@@ -1,7 +1,7 @@
 import { toLocal } from '@tbl/domain';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { arrive, begin, booked, clean, finish, nextDay, ok, openDay, pass, work } from './care-helpers.ts';
-import { drain } from './desk-helpers.ts';
+import { account, drain } from './desk-helpers.ts';
 import { at, bookDesk, COLOUR, key, member, now, pick, sql, type World, world, ZONE } from './helpers.ts';
 
 let w: World;
@@ -296,6 +296,33 @@ describe('one visit a day', () => {
     ok(await bookDesk(w, slot, [pick(w.service.colour, w.staff.rani)]));
     expect(await free()).not.toContain(slot);
     expect((await sql("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'aftercare_ready' AND visit_id = ?", v.id))[0].n).toBe(1);
+    // Booking again starts with the same outlet, person and options, on a day that can be booked.
+    expect(care[0]).toMatchObject({ staffId: w.staff.rani, optionIds: [], rebook: { date: toLocal(care[0].rebook.from + 7 * 86_400, ZONE).date } });
+    await clean();
+  });
+
+  it('TBL-059 the practitioner leaves the client a note for at home, which the client hears of once', async () => {
+    const c = await account('Tari');
+    const v = await booked(w, at(0, '12:00'), [pick(w.service.colour, w.staff.rani)], { clientId: c.clientId });
+    const path = `${v.care}/home-note`;
+    await begin(w, w.rani, v);
+    expect((await w.rani.post(path, { note: 'Too early', was: '' })).body.code).toBe('invalid_transition');
+    pass(100);
+    await finish(w.rani, v);
+    const mine = async () => ok(await v.client.get(v.own)).homeNote;
+    expect(await mine()).toBe('');
+    ok(await w.rani.post(path, { note: 'Wait two days before washing.', was: '' }));
+    expect(await mine()).toBe('Wait two days before washing.');
+    // Someone who still sees the empty field cannot replace the words of a colleague.
+    expect((await w.rani.post(path, { note: 'Other', was: '' })).body.code).toBe('stale_version');
+    ok(await w.rani.post(path, { note: '', was: 'Wait two days before washing.' }));
+    ok(await w.rani.post(path, { note: 'Wait three days.', was: '' }));
+    expect((await sql("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'home_note' AND visit_id = ?", v.id))[0].n).toBe(1);
+    // A supervisor and a colleague who did not do the work cannot write in the practitioner's name.
+    for (const other of [w.manager, w.desk]) expect((await other.post(path, { note: 'x', was: 'Wait three days.' })).status).toBeGreaterThanOrEqual(403);
+    await sql('UPDATE visits SET completed_at = completed_at - 8 * 86400 WHERE id = ?', v.id);
+    expect((await w.rani.post(path, { note: 'Late', was: 'Wait three days.' })).status).toBeGreaterThanOrEqual(403);
+    expect(await mine()).toBe('Wait three days.');
     await clean();
   });
 });

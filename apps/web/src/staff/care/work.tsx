@@ -5,12 +5,13 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage, Missing } from '@/components/page';
-import { Badge, Button, Facts, Note, TabPanel, Tabs } from '@/components/ui';
+import { Badge, Button, Facts, Field, Note, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { ApiFailure } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
-import { useWork, type Work, workKey } from './data.ts';
+import { useUnsaved } from '@/lib/unsaved';
+import { carePath, useCareAction, useWork, type Work, workKey } from './data.ts';
 import { Handoff } from './handoff.tsx';
 import { OfferPanel } from './offers.tsx';
 import { Back, Section } from './parts.tsx';
@@ -180,11 +181,53 @@ function About({ w }: { w: Work }) {
   );
 }
 
+/** A few words of the practitioner's own, for this client. */
+function HomeNote({ w }: { w: Work }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const [note, setNote] = useState(w.homeNote);
+  /** The saved text that the writer started from. */
+  const [was, setWas] = useState(w.homeNote);
+  const [seen, setSeen] = useState(w.homeNote);
+  const act = useCareAction<{ homeNote: string }>({
+    success: 'care.after.note_saved',
+    onDone: (saved) => {
+      setNote(saved.homeNote);
+      setWas(saved.homeNote);
+    },
+  });
+  const changed = note.trim() !== was;
+  // A colleague's words appear by themselves while nobody is typing here.
+  if (!changed && !act.busy && w.homeNote !== was && seen !== w.homeNote) {
+    setSeen(w.homeNote);
+    setNote(w.homeNote);
+    setWas(w.homeNote);
+  }
+  useUnsaved(changed);
+  return (
+    <div className="grid gap-3">
+      <Field label={t('care.after.note')} optional hint={t('care.after.note_hint')}>
+        <Textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <Button
+        className="justify-self-start"
+        variant="outline"
+        busy={act.busy}
+        disabled={!changed}
+        onClick={() => act.run({ path: `${carePath(b.id, w.id)}/home-note`, body: { note: note.trim(), was } })}
+      >
+        {t('care.after.note_save')}
+      </Button>
+    </div>
+  );
+}
+
 function Afterwards({ w }: { w: Work }) {
   const { t, pick, date } = useI18n();
   const items = w.aftercare.filter((a) => pick(a.text) || a.rebook);
   return (
     <Section title={t('care.after.title')} hint={t('care.after.sent')}>
+      {w.privateOpen && w.clientId ? <HomeNote w={w} /> : w.homeNote && <Note title={t('care.after.from_team')}>{w.homeNote}</Note>}
       {items.length === 0 && <p className="text-muted-foreground">{t('care.after.none')}</p>}
       {items.map((a) => (
         <div key={a.itemId} className="grid gap-1 border-t border-border pt-3">

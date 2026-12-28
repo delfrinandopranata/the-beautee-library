@@ -117,7 +117,7 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
     write: [
       ...(Object.keys(CHECKS) as Blocker[]).map((k) => guard(k === 'holds' ? 'legal_hold' : 'erase_blocked', compose('WITH m AS (', m, `) SELECT (${CHECKS[k]}) = 0`))),
       stopWaiting(clientId, 'erased'),
-      theirs("UPDATE visits SET request_note = ''", 'id'),
+      theirs("UPDATE visits SET request_note = '', home_note = ''", 'id'),
       theirs("UPDATE visit_events SET detail = json_remove(detail, '$.note')", 'visit_id'),
       // For a move the reason was typed in. For every other step it is a fixed word that reports count.
       theirs("UPDATE visit_events SET detail = json_remove(detail, '$.reason')", 'visit_id', " AND kind = 'moved'"),

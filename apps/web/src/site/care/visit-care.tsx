@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
-import { Button, Failed } from '@/components/ui';
+import { Button, Failed, Note } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { writePlan } from '../book/plan.ts';
 import { type ClientCare, useClientCare } from './data.ts';
 import { Consents, Forms, Offers } from './sections.tsx';
 
@@ -31,11 +32,16 @@ export function VisitConsents({ visitId }: { visitId: string }) {
 function After({ care }: { care: ClientCare }) {
   const { t, pick, date } = useI18n();
   const items = care.aftercare.filter((a) => pick(a.text) || a.rebook);
-  if (!items.length) return null;
+  if (!items.length && !care.homeNote) return null;
   return (
     <section className="grid gap-4" aria-labelledby="care-after">
       <h2 id="care-after">{t('care.after.title')}</h2>
-      <ul className="divide-y divide-border border-y border-border">
+      {care.homeNote && (
+        <Note title={t('care.after.from_team')}>
+          <span className="whitespace-pre-wrap break-words">{care.homeNote}</span>
+        </Note>
+      )}
+      <ul className="divide-y divide-border border-y border-border empty:hidden">
         {items.map((a) => (
           <li key={a.itemId} className="grid gap-3 py-4">
             <h3>{pick(a.title)}</h3>
@@ -46,7 +52,7 @@ function After({ care }: { care: ClientCare }) {
                   {t('care.after.return', { from: date(a.rebook.from, care.timeZone, 'short'), to: date(a.rebook.to, care.timeZone, 'short') })}
                 </p>
                 <Button asChild variant="outline">
-                  <Link to={`/book?service=${encodeURIComponent(a.serviceId)}`}>{t('care.after.book')}</Link>
+                  <Link to={`/book?${writePlan({ branch: care.branch, picks: [a], date: a.rebook.date })}`}>{t('care.after.book')}</Link>
                 </Button>
               </div>
             )}

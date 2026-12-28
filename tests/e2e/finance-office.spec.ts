@@ -96,6 +96,20 @@ test.describe('finance office', () => {
     await expect(page.getByText('This statement was already imported.')).toBeVisible();
     await again.getByRole('button', { name: 'Close' }).click();
     const row = page.getByRole('listitem').filter({ hasText: statement });
+    // It was the wrong file, so it is taken back, and the provider's own file with more columns follows.
+    await row.getByRole('button', { name: 'See the rows' }).click();
+    await expect(page.getByRole('dialog').getByRole('listitem').filter({ hasText: reference })).toContainText('Fee Rp700');
+    await checkPage(page);
+    await page.getByRole('button', { name: 'Take the statement back' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Take the statement back' }).click();
+    await expect(row).toBeHidden();
+    await page.getByRole('button', { name: 'Import statement' }).click();
+    const file = `Bank Test,,,,\nDate,RRN,Gross Amount,MDR Fee,Net\n2026-01-02,${reference},"100,000.00",700.00,"99,300.00"\n`;
+    await page.getByLabel('Choose a file').setInputFiles({ name: 'settlement.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+    await expect(page.getByText('Rp99.300 should reach the bank.')).toBeVisible();
+    await page.getByRole('dialog').getByLabel('Provider').fill('Bank Test');
+    await page.getByRole('dialog').getByLabel('Statement number').fill(statement);
+    await page.getByRole('dialog').getByRole('button', { name: 'Save statement' }).click();
     await row.getByRole('button', { name: 'Match with bank' }).click();
     await page.getByLabel('Amount on the statement').fill('99300');
     await page.getByLabel('Statement reference').fill(`BK${Date.now()}`);

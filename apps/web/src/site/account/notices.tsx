@@ -26,6 +26,7 @@ const booking = (n: Notice) => (n.kind === 'outreach' && typeof n.params.book ==
 
 const target = (n: Notice) =>
   booking(n) ??
+  (n.kind === 'privacy_answered' ? '/privacy' : null) ??
   (PREPAID.test(n.kind)
     ? '/account/prepaid'
     : n.kind === 'waitlist_offer' && n.params.offerId
@@ -81,17 +82,19 @@ function Inbox() {
                             {t(
                               booking(n)
                                 ? 'crm.notice_book'
-                                : n.kind === 'waitlist_offer'
-                                  ? 'account.offer_see'
-                                  : n.kind === 'visit_feedback'
-                                    ? 'crm.review_write'
-                                    : n.kind === 'review_answered'
-                                      ? 'crm.answer_see'
-                                      : n.kind === 'package_ending' || n.kind === 'package_continued'
-                                        ? 'account.pack_see'
-                                        : PREPAID.test(n.kind)
-                                          ? 'fin.my_prepaid'
-                                          : 'account.visit_see',
+                                : n.kind === 'privacy_answered'
+                                  ? 'crm.answer_see'
+                                  : n.kind === 'waitlist_offer'
+                                    ? 'account.offer_see'
+                                    : n.kind === 'visit_feedback'
+                                      ? 'crm.review_write'
+                                      : n.kind === 'review_answered'
+                                        ? 'crm.answer_see'
+                                        : n.kind === 'package_ending' || n.kind === 'package_continued'
+                                          ? 'account.pack_see'
+                                          : PREPAID.test(n.kind)
+                                            ? 'fin.my_prepaid'
+                                            : 'account.visit_see',
                             )}
                           </Link>
                           {n.kind === 'outreach' && (

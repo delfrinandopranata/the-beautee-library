@@ -166,9 +166,17 @@ describe('TBL-091 the salon’s queue', () => {
   it('declines only with a reason the client can read', async () => {
     const c = await known('Tolak', at(8, '10:00'));
     const { id } = ok(await c.post('/v1/me/privacy/requests', { kind: 'correction', detail: 'Ganti harga' }));
+    const news = () => sql('SELECT kind, audience, client_id, read_at IS NULL AS unread, params FROM notifications WHERE event_id LIKE ? ORDER BY rowid', `privacy:${id}:%`);
+    // The managers hear of the request, and it stops counting as news once it is answered.
+    const before = await news();
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every((n) => n.kind === 'privacy_correction' && n.audience === 'staff' && n.unread === 1 && !String(n.params).includes('Ganti'))).toBe(true);
     expect((await act(id, 'decline', { reason: 'x', version: 1 })).status).toBe(422);
     ok(await act(id, 'decline', { reason: 'Harga mengikuti nota', version: 1 }));
     expect(ok(await c.get('/v1/me/privacy')).requests[0]).toMatchObject({ state: 'declined', outcome: 'Harga mengikuti nota' });
+    const after = await news();
+    expect(after.filter((n) => n.audience === 'staff').every((n) => n.unread === 0)).toBe(true);
+    expect(after.find((n) => n.audience === 'client')).toMatchObject({ kind: 'privacy_answered', client_id: c.clientId, unread: 1, params: '{}' });
   });
 });
 

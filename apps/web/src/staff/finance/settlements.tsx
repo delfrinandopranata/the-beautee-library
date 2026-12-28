@@ -1,7 +1,9 @@
-import { CircleCheck, Clock, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { CircleCheck, Clock, FileUp, TriangleAlert } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
-import { asTyped, Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
+import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Sheet, Textarea } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -52,15 +54,33 @@ interface Data {
   more: { statements: boolean; exceptions: boolean; open: boolean };
 }
 
+interface StatementLine {
+  id: string;
+  reference: string;
+  gross: number;
+  fee: number;
+  state: 'matched' | 'exception' | 'resolved';
+  issue: '' | Problem['issue'];
+  note: string;
+  invoiceId: string | null;
+  invoice: string | null;
+  resolvedBy: string | null;
+}
+
+/** Providers usually pay out within a few days. After this many, a missing payment is worth a question. */
+const LATE = 7;
+
 export default function Settlements() {
   const { t, money, localDate, date } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<Statement | null>(null);
   const [bank, setBank] = useState<Statement | null>(null);
   const [fix, setFix] = useState<Problem | null>(null);
   const shown = useShown(200);
   const query = useOutletQuery<Data>('settlements', 'settlements', { shown: shown.n });
+  const now = Math.floor(query.dataUpdatedAt / 1000);
   const manages = can('ledger.manage');
   const more = (is: boolean) => <More more={is} shown={shown} busy={query.isPlaceholderData} />;
   return (
@@ -111,17 +131,22 @@ export default function Settlements() {
                       }
                       figure={money(s.net)}
                       end={
-                        s.bankMatchedAt ? (
-                          <Badge tone="success" icon={CircleCheck}>
-                            {t('fin.in_bank')}
-                          </Badge>
-                        ) : manages ? (
-                          <Button variant="outline" onClick={() => setBank(s)}>
-                            {t('fin.match_bank')}
+                        <>
+                          {s.bankMatchedAt ? (
+                            <Badge tone="success" icon={CircleCheck}>
+                              {t('fin.in_bank')}
+                            </Badge>
+                          ) : manages ? (
+                            <Button variant="outline" onClick={() => setBank(s)}>
+                              {t('fin.match_bank')}
+                            </Button>
+                          ) : (
+                            <Badge icon={Clock}>{t('fin.not_in_bank')}</Badge>
+                          )}
+                          <Button variant="outline" aria-label={t('fin.statement_open_of', { ref: s.statementId })} onClick={() => setOpen(s)}>
+                            {t('fin.statement_open')}
                           </Button>
-                        ) : (
-                          <Badge icon={Clock}>{t('fin.not_in_bank')}</Badge>
-                        )
+                        </>
                       }
                     />
                   ))}
@@ -140,6 +165,7 @@ export default function Settlements() {
                       title={p.reference}
                       detail={[t(CHANNEL_LABEL[p.channel]), p.invoice, date(p.at, timeZone, 'short')].filter(Boolean).join(', ')}
                       figure={money(p.amount)}
+                      end={now - p.at >= LATE * 86_400 && <Badge tone="attention">{t('fin.waiting_days', { n: Math.floor((now - p.at) / 86_400) })}</Badge>}
                     />
                   ))}
                 </List>
@@ -150,6 +176,7 @@ export default function Settlements() {
         )}
       </Loaded>
       {adding && <ImportSheet before={query.data?.statements ?? []} onClose={() => setAdding(false)} />}
+      {open && <StatementSheet statement={open} manages={manages} onClose={() => setOpen(null)} />}
       {bank && <BankSheet statement={bank} onClose={() => setBank(null)} />}
       {fix && <ResolveSheet problem={fix} payments={query.data?.open ?? []} onClose={() => setFix(null)} />}
     </>
@@ -168,7 +195,16 @@ function ImportSheet({ before, onClose }: { before: Statement[]; onClose(): void
   const [date, setDate] = useState(today);
   const [text, setText] = useState('');
   const save = useAction({ refresh: useMoneyKeys(), success: 'fin.imported', onDone: onClose });
+  const file = useRef<HTMLInputElement>(null);
   const { rows, bad } = parseStatement(text, currency);
+  const read = async (chosen: File | undefined) => {
+    if (file.current) file.current.value = '';
+    if (!chosen) return;
+    // A spreadsheet file is no text. It has to be saved as CSV first.
+    const content = chosen.size > 1_000_000 ? '' : await chosen.text();
+    if (!content.trim() || content.includes('\0')) toast.error(t('fin.file_unreadable'));
+    else setText(content);
+  };
   const gross = rows.reduce((a, r) => a + r.gross, 0);
   const fee = rows.reduce((a, r) => a + r.fee, 0);
   return (
@@ -197,11 +233,86 @@ function ImportSheet({ before, onClose }: { before: Statement[]; onClose(): void
       <Field label={t('common.date')}>
         <Input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
+      <div className="grid gap-1">
+        <input
+          ref={file}
+          type="file"
+          accept=".csv,.txt,.tsv,text/csv,text/plain"
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={t('fin.file')}
+          onChange={(e) => void read(e.target.files?.[0])}
+        />
+        <Button variant="outline" className="justify-self-start" onClick={() => file.current?.click()}>
+          <FileUp aria-hidden /> {t('fin.file')}
+        </Button>
+        <p className="text-sm text-muted-foreground">{t('fin.file_hint')}</p>
+      </div>
       <Field label={t('fin.rows')} hint={t('fin.rows_hint')} error={bad.length ? t('fin.rows_bad', { rows: bad.slice(0, 8).join(', ') }) : undefined}>
         <Textarea rows={7} className="font-mono" {...asTyped} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       {rows.length > 0 && <Note>{t('fin.rows_sum', { n: rows.length, gross: money(gross), fee: money(fee), net: money(gross - fee) })}</Note>}
     </FormSheet>
+  );
+}
+
+/** Every row of one statement, and the way back when it was imported wrongly. */
+function StatementSheet({ statement: s, manages, onClose }: { statement: Statement; manages: boolean; onClose(): void }) {
+  const { t, money, localDate } = useI18n();
+  const at = useOutletPath();
+  const query = useOutletQuery<{ lines: StatementLine[] }>(`settlement-${s.id}`, `settlements/${s.id}`);
+  const [asking, setAsking] = useState(false);
+  const undo = useAction({ refresh: useMoneyKeys(), success: 'fin.takeback_done', onDone: onClose });
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`${s.provider} ${s.statementId}`}
+      description={`${localDate(s.date)}, ${t('fin.statement_sum', { n: s.lines, gross: money(s.gross), fee: money(s.fee) })}`}
+      footer={
+        manages &&
+        !s.bankReference && (
+          <Button variant="outline" onClick={() => setAsking(true)}>
+            {t('fin.takeback')}
+          </Button>
+        )
+      }
+    >
+      <Loaded query={query}>
+        {(d) => (
+          <List label={t('fin.rows')}>
+            {d.lines.map((l) => (
+              <Row
+                key={l.id}
+                title={l.reference}
+                detail={
+                  <>
+                    {t('fin.line_fee', { fee: money(l.fee) })}
+                    {l.invoice && l.invoiceId && (
+                      <Link className="block w-fit underline underline-offset-4" to={`/team/till/${l.invoiceId}`}>
+                        {l.invoice}
+                      </Link>
+                    )}
+                    {l.note && <span className="block break-words">{[l.note, l.resolvedBy].filter(Boolean).join(', ')}</span>}
+                  </>
+                }
+                figure={money(l.gross)}
+                end={l.issue && <Badge tone={l.state === 'exception' ? 'attention' : 'neutral'}>{t(`fin.issue.${l.issue}`)}</Badge>}
+              />
+            ))}
+          </List>
+        )}
+      </Loaded>
+      <Confirm
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('fin.takeback_title')}
+        body={t('fin.takeback_hint')}
+        action={t('fin.takeback')}
+        busy={undo.busy}
+        onConfirm={() => undo.run({ path: at(`settlements/${s.id}/withdraw`), body: {} })}
+      />
+    </Sheet>
   );
 }
 
@@ -238,9 +349,17 @@ function BankSheet({ statement: s, onClose }: { statement: Statement; onClose():
 }
 
 function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; payments: OpenPayment[]; onClose(): void }) {
-  const { t, money } = useI18n();
+  const { t, money, date } = useI18n();
+  const { timeZone } = useBranch();
   const at = useOutletPath();
-  const [tender, setTender] = useState('');
+  const fits = payments.filter((p) => p.channel === x.method);
+  const same = fits.filter((p) => p.amount === x.gross);
+  const groups = [
+    { label: t('fin.same_amount'), list: same },
+    { label: t('fin.other_payments'), list: fits.filter((p) => p.amount !== x.gross) },
+  ].filter((g) => g.list.length > 0);
+  // The reference already says which payment it is when only the amount differs.
+  const [tender, setTender] = useState(fits.find((p) => p.reference === x.reference)?.id ?? '');
   const [note, setNote] = useState('');
   const save = useAction({ refresh: useMoneyKeys(), onDone: onClose });
   return (
@@ -257,13 +376,15 @@ function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; pay
       <Field label={t('fin.link_payment')} optional>
         <Select value={tender} onChange={(e) => setTender(e.target.value)}>
           <option value="">{t('fin.no_payment')}</option>
-          {payments
-            .filter((p) => p.channel === x.method)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {[p.reference, money(p.amount), p.invoice].filter(Boolean).join(', ')}
-              </option>
-            ))}
+          {groups.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.list.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {[p.reference, money(p.amount), p.invoice, date(p.at, timeZone, 'short')].filter(Boolean).join(', ')}
+                </option>
+              ))}
+            </optgroup>
+          ))}
         </Select>
       </Field>
       <Field label={t('fin.explanation')}>

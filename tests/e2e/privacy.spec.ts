@@ -61,8 +61,19 @@ test('hands over a copy without other guests, logs who opened what, and previews
   const name = `Tia Salinan ${stamp}`;
   const v = await finished(who, name);
   await finished(who, `Orang Lain ${stamp}`);
-  await (await person('manager')).post(`${outlet()}/clients/${v.clientId}/privacy-requests`, { kind: 'access', detail: '' });
-  await page.goto('/team/privacy');
+  await (await person('desk')).post(`${outlet()}/clients/${v.clientId}/privacy-requests`, { kind: 'access', detail: '' });
+  // The manager hears of it, and the news opens the request.
+  await page.goto('/team');
+  await page.getByRole('button', { name: /^Notices/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Notices' })
+    .getByRole('button', { name: /A client wants to see their data/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/privacy\?request=/);
+  await expect(page.getByRole('dialog', { name: 'See their data' })).toContainText(name);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(page).toHaveURL(/privacy$/);
   await checkQuiet(page);
   await page.getByRole('button', { name: new RegExp(name) }).click();
   const sheet = page.getByRole('dialog');

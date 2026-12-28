@@ -71,7 +71,14 @@ function Requests() {
   const { branch, at } = useOutlet();
   const day = useDay();
   const [show, setShow] = useState<'open' | 'closed'>('open');
-  const [open, setOpen] = useState<string | null>(null);
+  // News of a request leads straight to it.
+  const [params, setParams] = useSearchParams();
+  const [picked, setOpen] = useState<string | null>(null);
+  const open = picked ?? params.get('request');
+  const close = () => {
+    setOpen(null);
+    if (params.has('request')) setParams({}, { replace: true, preventScrollReset: true });
+  };
   const shown = useShown(50, show);
   const q = useQuery({
     ...longer(['privacy-requests', branch.id, show], shown.n),
@@ -128,7 +135,7 @@ function Requests() {
         }
       </Loaded>
       {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
-      {open && <RequestSheet key={open} id={open} onClose={() => setOpen(null)} />}
+      {open && <RequestSheet key={open} id={open} onClose={close} />}
     </>
   );
 }

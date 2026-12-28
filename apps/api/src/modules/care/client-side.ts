@@ -1,10 +1,11 @@
+import { addDays, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import type { Command } from '../../core/command.ts';
 import { type Ctx, can } from '../../core/context.ts';
 import { json, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { type App, id, lazy, obj, read, write } from '../../core/router.ts';
-import { getBranch } from '../branches.ts';
+import { type BranchRow, getBranch } from '../branches.ts';
 import { clientVisit, getItems, getVisit, type VisitRow } from '../visits.ts';
 import { isAssigned } from './access.ts';
 import { changesOf, changeView, decideChange } from './changes.ts';
@@ -15,7 +16,7 @@ import { answers, publicQuestions, type Question } from './questions.ts';
 import { readiness } from './readiness.ts';
 
 /** Aftercare of the exact service versions that were delivered. Later edits to the catalog do not reach back. */
-export async function aftercare(ctx: Ctx, v: VisitRow) {
+export async function aftercare(ctx: Ctx, v: VisitRow, b: Pick<BranchRow, 'time_zone' | 'horizon_days'>) {
   if (v.state !== 'completed') return [];
   const rows = await ctx.db.all<{
     item_id: string;
@@ -26,18 +27,33 @@ export async function aftercare(ctx: Ctx, v: VisitRow) {
     care_en: string;
     rebook_days: number | null;
     active: number;
+    staff_id: string | null;
+    options: string;
   }>(sql`
-    SELECT i.id AS item_id, i.service_id, i.title_id, i.title_en, sv.aftercare_id AS care_id, sv.aftercare_en AS care_en, sv.rebook_days, s.status = 'published' AS active
+    SELECT i.id AS item_id, i.service_id, i.title_id, i.title_en, sv.aftercare_id AS care_id, sv.aftercare_en AS care_en, sv.rebook_days, s.status = 'published' AS active, i.staff_id, i.options
     FROM visit_items i JOIN service_versions sv ON sv.id = i.service_version_id JOIN services s ON s.id = i.service_id WHERE i.visit_id = ${v.id} ORDER BY i.seq`);
+  const today = toLocal(ctx.now, b.time_zone).date;
+  /** The day in the middle of the window, or none when online booking cannot reach it. */
+  const best = (days: number) => {
+    const day = toLocal((v.completed_at ?? v.ends) + days * 86_400, b.time_zone).date;
+    return day >= today && day <= addDays(today, b.horizon_days) ? day : '';
+  };
   return rows.map((r) => ({
     itemId: r.item_id,
     serviceId: r.service_id,
+    staffId: r.staff_id,
+    optionIds: json<string[]>(r.options, []),
     title: { id: r.title_id, en: r.title_en },
     text: { id: r.care_id, en: r.care_en },
     // A suggestion only. Booking it goes through the normal search for a free time.
     rebook:
       r.rebook_days && r.active
-        ? { from: (v.completed_at ?? v.ends) + Math.max(1, r.rebook_days - 7) * 86_400, to: (v.completed_at ?? v.ends) + (r.rebook_days + 7) * 86_400, days: r.rebook_days }
+        ? {
+            from: (v.completed_at ?? v.ends) + Math.max(1, r.rebook_days - 7) * 86_400,
+            to: (v.completed_at ?? v.ends) + (r.rebook_days + 7) * 86_400,
+            days: r.rebook_days,
+            date: best(r.rebook_days),
+          }
         : null,
   }));
 }
@@ -45,12 +61,12 @@ export async function aftercare(ctx: Ctx, v: VisitRow) {
 /** The client's side of a visit. Answers are never sent back, because a private link can be shared. */
 export async function clientCare(ctx: Ctx, v: VisitRow) {
   const open = ['confirmed', 'arrived', 'in_service'].includes(v.state);
-  const [b, r, consents, changes, care, photos, items] = await Promise.all([
-    getBranch(ctx, v.branch_id),
+  const b = await getBranch(ctx, v.branch_id);
+  const [r, consents, changes, care, photos, items] = await Promise.all([
     readiness(ctx, v),
     currentConsents(ctx, v.client_id),
     changesOf(ctx, v.id),
-    aftercare(ctx, v),
+    aftercare(ctx, v, b),
     photoState(ctx, v.branch_id),
     getItems(ctx, v.id),
   ]);
@@ -84,6 +100,8 @@ export async function clientCare(ctx: Ctx, v: VisitRow) {
     }),
     changes: changes.filter((c) => c.state !== 'superseded').map(changeView),
     aftercare: care,
+    branch: b.slug,
+    homeNote: v.state === 'completed' ? v.home_note : '',
   };
 }
 
