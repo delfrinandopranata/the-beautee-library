@@ -66,6 +66,8 @@ test('shows hours, returning clients and margins with a table for every chart (T
 });
 
 test('builds, saves, reopens and downloads a custom report (TBL-090)', async ({ page }) => {
+  // A second row, so that there is something to add up.
+  await finished(await colleague(`Mega Angka ${stamp}`), `Dina Laporan ${stamp}`);
   await page.goto('/team/reports/custom');
   await page.getByText('Visits', { exact: true }).click();
   await page.getByLabel('Group by').selectOption('staff');
@@ -76,11 +78,15 @@ test('builds, saves, reopens and downloads a custom report (TBL-090)', async ({ 
   await page.getByRole('button', { name: 'Save report' }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Name').fill(`Kunjungan per orang ${stamp}`);
+  await expect(sheet.getByText('Its period follows the calendar: This month so far.')).toBeVisible();
   await checkQuiet(page);
   await sheet.getByRole('button', { name: 'Save report' }).click();
   await page.reload();
   await page.getByLabel('Saved reports').selectOption({ label: `Kunjungan per orang ${stamp}` });
   await expect(page.getByLabel('Group by')).toHaveValue('staff');
+  // The dates move along with the calendar, so the report is not stuck in the month that it was saved in.
+  await expect(page.getByLabel('Period')).toHaveValue('month');
+  await expect(page.getByText(/^Treatments: \d+ in total\.$/)).toBeVisible();
   const wait = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download CSV' }).click();
   const file = await wait;

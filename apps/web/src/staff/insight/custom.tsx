@@ -12,13 +12,13 @@ import { useAction } from '@/lib/use-action';
 import { Section } from '../stock/parts.tsx';
 import { Bars } from './charts.tsx';
 import { useFigures } from './format.ts';
-import { PeriodPicker, usePeriod } from './period.tsx';
+import { PeriodPicker, type Preset, usePeriod } from './period.tsx';
 import { PhoneBlocks } from './wide-table.tsx';
 
 type Unit = 'money' | 'count' | 'minutes' | 'quantity';
 /** What may be combined. The server holds the same list and refuses anything else. */
 const SETS = {
-  sales: { permission: 'reports.sales', dimensions: ['day', 'month', 'kind', 'item'], measures: { net: '', discount: '', tax: '', sold: '', bills: '' } },
+  sales: { permission: 'reports.sales', dimensions: ['day', 'month', 'kind', 'item', 'staff'], measures: { net: '', discount: '', tax: '', sold: '', bills: '' } },
   visits: {
     permission: 'reports.capacity',
     dimensions: ['day', 'month', 'weekday', 'state', 'source', 'item', 'staff'],
@@ -31,6 +31,8 @@ const DATASETS = Object.keys(SETS) as Dataset[];
 type Dimension = (typeof SETS)[Dataset]['dimensions'][number];
 type Measure = { [K in Dataset]: keyof (typeof SETS)[K]['measures'] }[Dataset];
 const measuresOf = (d: Dataset) => Object.entries(SETS[d].measures) as [Measure, string][];
+
+const ADDS_UP: ReadonlySet<Measure> = new Set<Measure>(['net', 'discount', 'tax', 'sold', 'treatments', 'quoted', 'moves', 'cost']);
 
 interface Definition {
   dataset: Dataset;
@@ -51,7 +53,8 @@ interface Result {
 interface Saved {
   id: string;
   name: string;
-  definition: Definition | null;
+  /** `period`: the report follows the calendar. Without it the dates stay as they were saved. */
+  definition: (Definition & { period?: Preset | null }) | null;
   version: number;
 }
 
@@ -109,7 +112,8 @@ export default function CustomPage() {
     setSecond(d.dimensions[1] ?? '');
     setMeasures(d.measures);
     setBranches(d.branchIds);
-    period.change({ period: 'custom', from: d.from, to: d.to });
+    if (d.period && period.presets.some((p) => p === d.period)) period.change({ period: d.period });
+    else period.change({ period: 'custom', from: d.from, to: d.to });
   };
   const download = async () => {
     setDownloading(true);
@@ -242,6 +246,7 @@ export default function CustomPage() {
         <NameSheet
           saved={saved}
           definition={definition}
+          period={period.preset === 'custom' ? null : period.preset}
           onClose={(done) => {
             setNaming(false);
             if (done) setSaved(done);
@@ -286,6 +291,24 @@ function ResultView({ d, definition }: { d: Result; definition: Definition }) {
   const outlet = (id: string) => d.branches.find((b) => b.id === id)?.name ?? '';
   const titleOf = (r: (typeof d.rows)[number]) => [...(several ? [outlet(r.branchId)] : []), ...r.keys.map((k, i) => name(dims[i], k))].join(', ');
   const charted = d.rows.length > 1 && d.rows.length <= 31 && d.rows.every((r) => (r.values[0] ?? 0) >= 0);
+  // Bills and visits can stand in more than one row, and amounts of stock have different units, so those are not added up.
+  const total =
+    !d.more &&
+    d.rows.length > 1 &&
+    measures
+      .flatMap((m, i) => {
+        const all = d.rows.map((r) => r.values[i] ?? null);
+        // Something that two people sold together counts for both.
+        if (!ADDS_UP.has(m) || all.includes(null) || (m === 'sold' && dims.includes('staff'))) return [];
+        return t('insight.total_of', {
+          figure: t(`insight.measure.${m}`),
+          amount: write(
+            all.reduce<number>((a, v) => a + (v ?? 0), 0),
+            d.units[i],
+          ),
+        });
+      })
+      .join(' ');
   if (!d.rows.length) return <Empty title={t('insight.no_rows')}>{t('insight.no_rows_hint')}</Empty>;
   return (
     <>
@@ -303,6 +326,7 @@ function ResultView({ d, definition }: { d: Result; definition: Definition }) {
         />
       )}
       <Section title={t('insight.table')}>
+        {total && <p className="tabular mb-3">{total}</p>}
         <PhoneBlocks
           caption={t('insight.table')}
           lead={measures[0] ?? ''}
@@ -348,14 +372,14 @@ function ResultView({ d, definition }: { d: Result; definition: Definition }) {
   );
 }
 
-function NameSheet({ saved, definition, onClose }: { saved: Saved | null; definition: Definition; onClose(done?: Saved): void }) {
-  const { t } = useI18n();
+function NameSheet({ saved, definition, period, onClose }: { saved: Saved | null; definition: Definition; period: Exclude<Preset, 'custom'> | null; onClose(done?: Saved): void }) {
+  const { t, localDate } = useI18n();
   const [name, setName] = useState(saved?.name ?? '');
-  const done = (r: { id: string; version: number }) => onClose({ id: r.id, version: r.version, name: name.trim(), definition });
+  const done = (r: { id: string; version: number }) => onClose({ id: r.id, version: r.version, name: name.trim(), definition: { ...definition, period } });
   const save = useAction<{ id: string; version: number }>({ refresh: [['saved-reports']], onDone: done });
   const change = saved
-    ? { method: 'PUT' as const, path: `/v1/reports/saved/${saved.id}`, body: { name: name.trim(), definition, version: saved.version } }
-    : { path: '/v1/reports/saved', body: { name: name.trim(), definition } };
+    ? { method: 'PUT' as const, path: `/v1/reports/saved/${saved.id}`, body: { name: name.trim(), definition, period, version: saved.version } }
+    : { path: '/v1/reports/saved', body: { name: name.trim(), definition, period } };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.run(change);
@@ -366,9 +390,19 @@ function NameSheet({ saved, definition, onClose }: { saved: Saved | null; defini
         <Field label={t('common.name')}>
           <Input required maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
+        <p>
+          {period
+            ? t('insight.view_follows', { period: t(`insight.period.${period}`) })
+            : t('insight.view_fixed', { from: localDate(definition.from, 'medium'), to: localDate(definition.to, 'medium') })}
+        </p>
         <div className="flex flex-wrap justify-end gap-2">
           {saved && (
-            <Button variant="outline" busy={save.busy} disabled={!name.trim()} onClick={() => save.run({ path: '/v1/reports/saved', body: { name: name.trim(), definition } })}>
+            <Button
+              variant="outline"
+              busy={save.busy}
+              disabled={!name.trim()}
+              onClick={() => save.run({ path: '/v1/reports/saved', body: { name: name.trim(), definition, period } })}
+            >
               {t('insight.view_copy')}
             </Button>
           )}

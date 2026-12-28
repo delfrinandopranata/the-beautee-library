@@ -219,6 +219,43 @@ describe('TBL-090 custom reports', () => {
     expect(visits.rows.every((x: any) => /^\d{4}-\d\d-\d\d$/.test(x.keys[0]))).toBe(true);
   });
 
+  it('starts a list of names with the largest, keeps days in order, and remembers a period that follows the calendar', async () => {
+    const values = async (extra: object) => ok(await w.manager.ask('/v1/reports/custom', report(extra))).rows as { keys: string[]; values: number[] }[];
+    const items = (await values({})).map((x) => x.values[0] ?? 0);
+    expect(items.length).toBeGreaterThan(1);
+    expect(items).toEqual([...items].sort((a, b) => b - a));
+    const days = (await values({ dimensions: ['day'], from: day(-30) })).map((x) => x.keys[0]);
+    expect(days).toEqual([...days].sort());
+
+    const saved = ok(await w.manager.post('/v1/reports/saved', { name: 'Bulan ini', definition: report(), period: 'month' }));
+    const mine = async () => ok(await w.manager.get('/v1/reports/saved')).items[0].definition;
+    expect(await mine()).toEqual({ ...report(), period: 'month' });
+    ok(await w.manager.put(`/v1/reports/saved/${saved.id}`, { name: 'Bulan ini', definition: report(), version: 1 }));
+    expect((await mine()).period).toBeNull();
+    expect((await w.manager.post('/v1/reports/saved', { name: 'x', definition: report(), period: 'forever' })).status).toBe(422);
+    ok(await w.manager.del(`/v1/reports/saved/${saved.id}`));
+  });
+
+  it('gives each person their part of the sales, and the parts add up to the whole', async () => {
+    const run = async (extra: object) => ok(await w.manager.ask('/v1/reports/custom', report({ measures: ['net', 'tax', 'discount', 'sold'], ...extra }))).rows as any[];
+    const sum = (rows: any[]) => [0, 1, 2].map((i) => rows.reduce((a, r) => a + r.values[i], 0));
+    const net = async (name: string) => (await run({ dimensions: ['staff'] })).find((r) => r.keys[0] === name)?.values[0] ?? 0;
+    const [rani, mira] = [await net('Rani'), await net('Mira')];
+    // A price that does not divide by three.
+    const cream = await retail(w, 101_000);
+    const people = [
+      { staffId: w.staff.rani, weight: 1 },
+      { staffId: w.staff.mira, weight: 2 },
+    ];
+    await issue(w, await draft(w, { lines: [product(cream, 1, people)] }));
+    const [{ earned }] = await sql('SELECT earned FROM invoice_lines WHERE ref_id = ?', cream);
+    expect(earned % 3).not.toBe(0);
+    expect((await net('Mira')) - mira).toBe(Math.floor((earned * 2) / 3));
+    expect((await net('Rani')) - rani).toBe(earned - Math.floor((earned * 2) / 3));
+    expect(sum(await run({ dimensions: ['staff'] }))).toEqual(sum(await run({})));
+    expect(sum(await run({ dimensions: ['day', 'staff'] }))).toEqual(sum(await run({})));
+  });
+
   it('cannot reach another outlet by changing the filter of a saved report', async () => {
     const saved = ok(await w.manager.post('/v1/reports/saved', { name: 'Penjualan', definition: report() }));
     const away = report({ branchIds: [w.other] });
