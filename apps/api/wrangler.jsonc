@@ -45,7 +45,7 @@
       ]
     },
     "production": {
-      "name": "beautee-library",
+      "name": "beautee",
       "vars": { "ENVIRONMENT": "production", "RELEASE": "production", "ALLOWANCE_SHARE": "0.8" },
       "secrets": { "required": ["SESSION_PEPPER", "SETUP_TOKEN"] },
       "triggers": { "crons": ["*/5 * * * *"] },
