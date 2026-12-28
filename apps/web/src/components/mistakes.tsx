@@ -19,7 +19,7 @@ export function Missing({ id, children }: { id: string; children: ReactNode }) {
 }
 
 function goTo(place: string) {
-  const field = document.getElementById(place)?.querySelector<HTMLElement>('input, textarea, select, button:not([disabled])');
+  const field = document.getElementById(place)?.querySelector<HTMLElement>('input, textarea, select, button:not([disabled]), a[href]');
   // The field, not the part around it: a list of services can be taller than the screen.
   field?.scrollIntoView({ block: 'center' });
   field?.focus({ preventScroll: true });
@@ -29,7 +29,7 @@ function goTo(place: string) {
  * For a form longer than a screen. One mistake moves the focus to its field. Several are listed above the form,
  * each leading to its field. A part put right stays in the list with a tick, so nothing moves while someone types.
  */
-export function useMistakes(parts: readonly Part[]): { list: ReactNode; stop(): boolean } {
+export function useMistakes(parts: readonly Part[]): { list: ReactNode; stop(): boolean; clear(): void } {
   const { t } = useI18n();
   const title = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -48,6 +48,7 @@ export function useMistakes(parts: readonly Part[]): { list: ReactNode; stop(): 
       setFound(wrong);
       return wrong.length > 0;
     },
+    clear: () => setFound([]),
     list: several && (
       // biome-ignore lint/a11y/useSemanticElements: a fieldset groups fields, this groups the ways to them
       <div ref={box} role="group" aria-labelledby={title} tabIndex={-1} className="rounded-lg border-2 border-destructive px-4 py-3">

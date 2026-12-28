@@ -4,9 +4,10 @@ import { Ellipsis, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { Missing, useMistakes } from '@/components/mistakes';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Loading, Menu, MenuItem, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
-import { WishFields, WishText, type WishValue, wishProblem } from '@/components/wish';
+import { WishFields, WishText, type WishValue, wishParts } from '@/components/wish';
 import { ApiFailure, get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { type Bilingual, useI18n } from '@/lib/i18n';
@@ -238,6 +239,16 @@ function OfferDialog({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
   );
 }
 
+function Services({ value, onValue, missing }: { value: Selection[]; onValue(v: Selection[]): void; missing: boolean }) {
+  const { t } = useI18n();
+  return (
+    <fieldset id="wait-services" aria-label={t('desk.services')} aria-describedby={missing ? 'wait-services-error' : undefined} className="grid gap-2">
+      <ServicePicker value={value} onValue={onValue} />
+      {missing && <Missing id="wait-services-error">{t('desk.need_service')}</Missing>}
+    </fieldset>
+  );
+}
+
 /** Other days, hours or services. The turn stays. */
 function ChangeEntry({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
   const { t } = useI18n();
@@ -246,7 +257,15 @@ function ChangeEntry({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
   const catalog = useDeskCatalog();
   const [selections, setSelections] = useState(e.selections);
   const [wish, setWish] = useState<WishValue>({ dateFrom: e.dateFrom, dateTo: e.dateTo, minuteFrom: e.minuteFrom, minuteTo: e.minuteTo, weekdays: e.weekdays });
+  const [tried, setTried] = useState(false);
   const save = useAction({ refresh: [['waitlist', b.id]], success: 'desk.waitlist_changed', onDone: onClose });
+  const noService = !selectionReady(selections, catalog.data?.services ?? []);
+  const mistakes = useMistakes([{ place: 'wait-services', label: t('desk.services'), wrong: noService }, ...wishParts(wish, t)]);
+  const send = () => {
+    setTried(true);
+    if (mistakes.stop()) return;
+    save.run({ method: 'PUT', path: `/v1/branches/${b.id}/waitlist/${e.id}`, body: { selections, ...wish, version: e.version } });
+  };
   return (
     <Sheet
       open
@@ -255,17 +274,14 @@ function ChangeEntry({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
       title={t('desk.waitlist_change_title', { name: e.client })}
       description={t('desk.waitlist_change_hint')}
       footer={
-        <Button type="submit" form="waitlist-change" busy={save.busy} disabled={wishProblem(wish) !== null || !selectionReady(selections, catalog.data?.services ?? [])}>
+        <Button type="submit" form="waitlist-change" busy={save.busy} disabled={!catalog.data}>
           {t('common.save')}
         </Button>
       }
     >
-      <form
-        id="waitlist-change"
-        className="grid gap-6"
-        onSubmit={onSubmit(() => save.run({ method: 'PUT', path: `/v1/branches/${b.id}/waitlist/${e.id}`, body: { selections, ...wish, version: e.version } }))}
-      >
-        <ServicePicker value={selections} onValue={setSelections} />
+      <form id="waitlist-change" className="grid gap-6" noValidate onSubmit={onSubmit(send)}>
+        {mistakes.list}
+        <Services value={selections} onValue={setSelections} missing={tried && noService} />
         <WishFields value={wish} onValue={setWish} min={[today, e.dateFrom].sort()[0] ?? today} />
       </form>
     </Sheet>
@@ -281,7 +297,21 @@ function AddEntry({ open, onClose }: { open: boolean; onClose(): void }) {
   const [selections, setSelections] = useState<Selection[]>([]);
   const [wish, setWish] = useState<WishValue>(() => freshWish(today));
   const [agreed, setAgreed] = useState(false);
+  const [tried, setTried] = useState(false);
   const save = useAction({ refresh: [['waitlist', b.id], ...visitLists(b.id)], success: 'desk.waitlist_added', onDone: onClose });
+  const noPerson = !personReady(person);
+  const noService = !selectionReady(selections, catalog.data?.services ?? []);
+  const mistakes = useMistakes([
+    { place: 'wait-client', label: t('desk.client'), wrong: noPerson },
+    { place: 'wait-services', label: t('desk.services'), wrong: noService },
+    ...wishParts(wish, t),
+    { place: 'wait-agreed', label: t('account.join_agree'), wrong: !agreed },
+  ]);
+  const send = () => {
+    setTried(true);
+    if (mistakes.stop() || !personReady(person)) return;
+    save.run({ path: `/v1/branches/${b.id}/waitlist`, body: { ...personBody(person), selections, ...wish, contactOk: true, locale } });
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: start fresh each time the panel opens
   useEffect(() => {
     if (!open) return;
@@ -289,6 +319,8 @@ function AddEntry({ open, onClose }: { open: boolean; onClose(): void }) {
     setSelections([]);
     setWish(freshWish(today));
     setAgreed(false);
+    setTried(false);
+    mistakes.clear();
   }, [open]);
   return (
     <Sheet
@@ -297,27 +329,28 @@ function AddEntry({ open, onClose }: { open: boolean; onClose(): void }) {
       wide
       title={t('desk.waitlist_add')}
       footer={
-        <Button
-          type="submit"
-          form="waitlist-form"
-          busy={save.busy}
-          disabled={!personReady(person) || !agreed || wishProblem(wish) !== null || !selectionReady(selections, catalog.data?.services ?? [])}
-        >
+        <Button type="submit" form="waitlist-form" busy={save.busy} disabled={!catalog.data}>
           {t('desk.waitlist_save')}
         </Button>
       }
     >
-      <form
-        id="waitlist-form"
-        className="grid gap-6"
-        onSubmit={onSubmit(
-          () => personReady(person) && save.run({ path: `/v1/branches/${b.id}/waitlist`, body: { ...personBody(person), selections, ...wish, contactOk: true, locale } }),
-        )}
-      >
-        <PersonPicker value={person} onValue={setPerson} contactNeeded />
-        <ServicePicker value={selections} onValue={setSelections} />
+      <form id="waitlist-form" className="grid gap-6" noValidate onSubmit={onSubmit(send)}>
+        {mistakes.list}
+        <fieldset id="wait-client" aria-label={t('desk.client')} aria-describedby={tried && noPerson ? 'wait-client-error' : undefined} className="grid gap-2">
+          <PersonPicker value={person} onValue={setPerson} contactNeeded />
+          {tried && noPerson && <Missing id="wait-client-error">{t('desk.need_client')}</Missing>}
+        </fieldset>
+        <Services value={selections} onValue={setSelections} missing={tried && noService} />
         <WishFields value={wish} onValue={setWish} min={today} />
-        <Checkbox label={t('desk.waitlist_agreed')} hint={t('desk.waitlist_agreed_hint')} checked={agreed} onCheckedChange={(x) => setAgreed(x === true)} />
+        <div id="wait-agreed">
+          <Checkbox
+            label={t('desk.waitlist_agreed')}
+            aria-invalid={tried && !agreed ? true : undefined}
+            hint={tried && !agreed ? <span className="font-bold text-destructive">{t('booking.need_terms')}</span> : t('desk.waitlist_agreed_hint')}
+            checked={agreed}
+            onCheckedChange={(x) => setAgreed(x === true)}
+          />
+        </div>
       </form>
     </Sheet>
   );

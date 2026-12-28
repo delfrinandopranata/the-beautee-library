@@ -402,6 +402,13 @@ test('an offer goes to the first in line and is passed on by hand (TBL-038, TBL-
   await page.goto('/team/waitlist');
   await checkPage(page);
   await page.getByRole('button', { name: 'Add to the waiting list' }).click();
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const missing = page.getByRole('group', { name: 'Complete these parts first' });
+  await expect(missing).toBeFocused();
+  await expect(missing.getByRole('button')).toHaveText(['Client', 'Services', 'Permission to contact']);
+  await checkPage(page);
+  await missing.getByRole('button', { name: 'Services' }).click();
+  await expect(page.getByLabel('Service', { exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Add a new client' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Citra Tunggu');
   await page.getByLabel('Phone number').fill('0812 3456 7890');

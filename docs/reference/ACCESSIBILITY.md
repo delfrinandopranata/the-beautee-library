@@ -22,7 +22,7 @@ The app follows the [checklist of the A11Y Project](https://www.a11yproject.com/
 
 ## Where the app goes another way
 
-- **List of mistakes above the form.** The checklist asks for one after a form is sent. The booking form, the care forms, a review and the sheets that change many prices show it when more than one part is missing. With one mistake, and in every other form, the app moves to the first field with a mistake, where a screen reader reads the message, and marks every other one at its field.
+- **List of mistakes above the form.** The checklist asks for one after a form is sent. The booking form, the care forms, a review, the waiting list form and the sheets that change many prices show it when more than one part is missing. With one mistake, and in every other form, the app moves to the first field with a mistake, where a screen reader reads the message, and marks every other one at its field.
 
 ## Not proven yet
 
