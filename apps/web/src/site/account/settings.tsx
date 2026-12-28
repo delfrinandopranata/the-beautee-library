@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
+import { PasswordInput } from '@/components/password.tsx';
 import { Badge, Button, Checkbox, Choices, Failed, Field, Input, Loaded, PartFailed, Switch, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -235,7 +236,7 @@ export function PasswordChange() {
         <PartFailed query={profile} part={t('account.title')} />
         {error !== null && <Failed error={error} />}
         <Field label={t('account.password_current')}>
-          <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <PasswordInput autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
         </Field>
         <PasswordFields value={password} onValue={setPassword} handle={handle} show={tried} />
         <div>

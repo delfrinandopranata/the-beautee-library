@@ -65,7 +65,7 @@ function List({ launch: d }: { launch: Launch }) {
           return (
             <li key={s} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
               <Icon className={done ? 'size-6 shrink-0 text-success' : 'size-6 shrink-0 text-muted-foreground'} aria-hidden />
-              <div className="min-w-0 flex-1 basis-56">
+              <div className="min-w-0 flex-1 basis-44">
                 <p className="font-bold">{t(`settings.step.${s}`)}</p>
                 <p className="text-muted-foreground">
                   {s === 'places' && !done && d.missingPlaces.length > 0

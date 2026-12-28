@@ -27,7 +27,7 @@ export const audit = define({
     'audit.other': 'melakukan perubahan lain',
     'audit.see_visit': 'Kunjungan {code}',
     'audit.see_client': 'Lihat klien',
-    'audit.same_thing': 'Semua perubahan pada hal ini',
+    'audit.same_thing': 'Semua tentang ini',
     'audit.until': 'Sampai tanggal',
     'audit.one_thing': 'Hanya perubahan pada satu hal yang ditampilkan.',
     'audit.show_all': 'Tampilkan semua',

@@ -1,17 +1,16 @@
 import qrcode from 'qrcode-generator';
 import { useMemo, useState } from 'react';
+import { PasswordInput } from '@/components/password.tsx';
 import { Button, Checkbox, Field, Input, Note } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { newTotpSecret, passwordProblem, totpUri } from '@/lib/password';
 
 export function PasswordFields({ value, onValue, handle, show }: { value: string; onValue(v: string): void; handle: string; show: boolean }) {
   const { t } = useI18n();
-  const [visible, setVisible] = useState(false);
   const problem = passwordProblem(value, handle);
   return (
     <Field label={t('staff.password_new')} hint={t('staff.password_hint')} error={show && problem ? t(`staff.password_${problem}`) : undefined}>
-      <Input type={visible ? 'text' : 'password'} autoComplete="new-password" required value={value} onChange={(e) => onValue(e.target.value)} />
-      <Checkbox label={t('staff.password_show')} checked={visible} onCheckedChange={(v) => setVisible(v === true)} />
+      <PasswordInput autoComplete="new-password" required value={value} onChange={(e) => onValue(e.target.value)} />
     </Field>
   );
 }
