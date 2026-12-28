@@ -291,3 +291,6 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | History of changes on a wide screen | The links of a change stand beside its text, and the filters share one line | Each change took two lines at every width | None | TBL-076 |
 | Stations and equipment on a wide screen | The kinds stand in two columns | One long column with an empty middle | None | TBL-059 |
 | Alerts while the app is closed | The server sends an empty message through the browser's own push service, only to devices that turned alerts on. It signs with a key that it makes itself. Clients get theirs after the quiet hours of the outlet | Alerts only came while the app was open in the background | None | TBL-019 |
+| Finding a guest at the till | From nine entries on, one search by name, visit code or bill number covers every list of the page | The lists had to be scrolled | None | TBL-061 |
+| An offer on the waiting list on a phone | Declined, accepted and the menu share one line | The menu stood alone on a line below | None | TBL-043 |
+| The check after a deploy | It waits up to three minutes for the new version, and names the release that still answers | It gave up after about 30 seconds, and a deploy that worked was reported as failed | None | TBL-097 |

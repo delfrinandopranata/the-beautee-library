@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { More } from '../more.tsx';
+import { FindName, useFindOnce } from '../people/find-name.tsx';
 import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { type Till, useMoneyKeys, useOutletPath, useTill } from './data.ts';
@@ -78,14 +79,20 @@ function Payer({ name }: { name: string | null }) {
   return name && <span className="block text-foreground">{t('pos.group_payer', { payer: name })}</span>;
 }
 
-function Lists({ till, more }: { till: Till; more(is: boolean): ReactNode }) {
+function Lists({ till: all, more }: { till: Till; more(is: boolean): ReactNode }) {
   const { t, money, time, date } = useI18n();
   const { timeZone } = useBranch();
   const { can } = useSession();
   const at = useOutletPath();
   const start = useStart();
   const sells = can('pos.sell');
-  const quiet = till.ready.length + till.open.length === 0;
+  const quiet = all.ready.length + all.open.length === 0;
+  // The guest at the desk is found by name or by the code on their phone, in every list of the page.
+  const find = useFindOnce();
+  const has = (x: { client: string | null; payer: string | null; code?: string | null; number?: string | null }) =>
+    find.fits([x.client, x.payer, x.code, x.number].filter(Boolean).join(' '));
+  const till = { ...all, ready: all.ready.filter(has), open: all.open.filter(has), recent: all.recent.filter(has) };
+  const count = (x: Till) => x.ready.length + x.open.length + x.recent.length;
   return (
     <>
       {!till.drawer && can('drawer.operate') && (
@@ -114,6 +121,7 @@ function Lists({ till, more }: { till: Till; more(is: boolean): ReactNode }) {
         </Note>
       )}
       {quiet && <Empty title={t('pos.nothing_open')}>{t('pos.nothing_open_hint')}</Empty>}
+      <FindName find={find} among={count(all)} shown={count(till)} label="pos.find" none="pos.find_none" />
       {till.ready.length > 0 && (
         <Section title={t('pos.ready')} hint={t('pos.ready_hint')}>
           <List>

@@ -12,6 +12,26 @@ test.beforeAll(async () => {
 test.describe('reception at the till', () => {
   test.use(as('desk'));
 
+  test('TBL-061: the guest at the desk is found by name or code in a long list', async ({ page }) => {
+    await page.setViewportSize(phone);
+    const desk = await person('desk');
+    // Sales that were begun make the list long, also when this test runs alone.
+    for (let n = 0; n < 9; n++) await desk.post(`${outlet()}/sales`, { visitId: null });
+    const visit = await doneVisit(who, 'Wulan Dicari');
+    await page.goto('/team/till');
+    const find = page.getByRole('searchbox', { name: 'Search by name or code' });
+    const rows = page.getByRole('main').getByRole('listitem');
+    await find.fill('wulan DIC');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByRole('button', { name: 'Check out' })).toBeVisible();
+    await checkPage(page);
+    await find.fill('tidak ada');
+    await expect(page.getByText('No visit or bill matches.')).toBeVisible();
+    await find.fill(visit.code);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('Wulan Dicari');
+  });
+
   test('TBL-061: a finished visit and a product are paid in cash with change on a phone', async ({ page }) => {
     await page.setViewportSize(phone);
     await ensureDrawer();

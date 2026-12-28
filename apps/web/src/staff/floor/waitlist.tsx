@@ -8,6 +8,7 @@ import { Badge, Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input,
 import { TimeChoices } from '@/components/visits';
 import { WishFields, WishText, type WishValue, wishProblem } from '@/components/wish';
 import { ApiFailure, get } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -102,13 +103,18 @@ function EntryRow({ entry: e, place }: { entry: Entry; place: number }) {
         {o && <span className="tabular block text-sm font-bold">{t('desk.offered', { date: date(o.starts, b.timeZone), time: time(o.starts, b.timeZone) })}</span>}
       </span>
       {can('visits.write') && (
-        <span className="flex flex-wrap gap-2">
+        <span className={cn('flex flex-wrap gap-2', o && 'w-full sm:w-auto')}>
           {o ? (
             <>
-              <Button variant="outline" busy={act.busy} onClick={() => act.run({ path: `/v1/branches/${b.id}/offers/${o.id}/decline` })}>
+              <Button
+                variant="outline"
+                className="flex-1 px-3 sm:flex-none sm:px-4"
+                busy={act.busy}
+                onClick={() => act.run({ path: `/v1/branches/${b.id}/offers/${o.id}/decline` })}
+              >
                 {t('desk.offer_declined')}
               </Button>
-              <Button asChild>
+              <Button asChild className="flex-1 px-3 sm:flex-none sm:px-4">
                 <Link to="/team/calendar/new" state={booking}>
                   {t('desk.offer_accepted')}
                 </Link>

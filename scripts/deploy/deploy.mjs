@@ -42,15 +42,18 @@ async function smoke(url, release) {
       '/v1/health',
       (res, body) => {
         const health = JSON.parse(body);
-        return res.ok && health.ok === true && health.environment === target && health.release === release;
+        if (!res.ok || health.ok !== true || health.environment !== target) return false;
+        // The address can go on answering with the version before for a while.
+        if (health.release !== release) throw new Error(`still answers with release ${health.release}`);
+        return true;
       },
     ],
   ];
   for (const [path, passes] of checks) {
     let last = 'no answer';
     let passed = false;
-    // A new address can take a short while to answer everywhere.
-    for (let attempt = 0; attempt < 6 && !passed; attempt++) {
+    // A new address or version can take a while to answer everywhere: three minutes at most.
+    for (let attempt = 0; attempt < 36 && !passed; attempt++) {
       if (attempt) await new Promise((done) => setTimeout(done, 5000));
       try {
         const res = await fetch(new URL(path, url), { signal: AbortSignal.timeout(10_000) });
