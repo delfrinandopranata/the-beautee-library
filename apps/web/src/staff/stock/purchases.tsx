@@ -22,6 +22,7 @@ interface OrderRow {
   total: number;
   createdAt: number;
   expectedOn: string | null;
+  sentAt: number | null;
   supplier: string;
   items: number;
 }
@@ -86,6 +87,7 @@ function Orders() {
             detail={
               <>
                 {t('stock.order_row', { number: o.number, date: date(o.createdAt, branch.timeZone, 'short'), n: o.items })}
+                {o.state === 'approved' && !o.sentAt && <span className="block font-bold text-attention">{t('stock.not_sent')}</span>}
                 {!done(o) && o.expectedOn && (
                   <span className="block">{t(o.expectedOn < today ? 'stock.was_expected' : 'stock.is_expected', { date: localDate(o.expectedOn) })}</span>
                 )}

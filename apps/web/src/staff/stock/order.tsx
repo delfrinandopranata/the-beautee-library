@@ -12,6 +12,7 @@ import { OrderForm } from './order-form.tsx';
 import { type Order, OrderBadge } from './order-parts.tsx';
 import { BackLink, List, Row, Section, useAmount } from './parts.tsx';
 import { ReceiveForm } from './receive.tsx';
+import { SendOrder } from './send-order.tsx';
 
 export default function OrderPage() {
   const { orderId = '' } = useParams();
@@ -30,7 +31,7 @@ function View({ o }: { o: Order }) {
   const { packs } = useAmount();
   const { can } = useSession();
   const branch = useBranch();
-  const [open, setOpen] = useState<'edit' | 'receive' | 'finish' | null>(null);
+  const [open, setOpen] = useState<'edit' | 'receive' | 'finish' | 'send' | null>(null);
   const [reason, setReason] = useState('');
   const refresh = [['stock', branch.id]];
   const approve = useAction({ refresh, success: 'stock.order_approved_done' });
@@ -61,6 +62,20 @@ function View({ o }: { o: Order }) {
         }
       />
       {o.state === 'draft' && !(can('stock.approve') && o.mayApprove) && <Note className="mb-6">{t('stock.waits_approval')}</Note>}
+      {o.state === 'approved' && !o.sentAt && (
+        <Note
+          tone="attention"
+          className="mb-6"
+          title={t('stock.not_sent')}
+          action={
+            <Button variant="outline" onClick={() => setOpen('send')}>
+              {t('stock.send_order')}
+            </Button>
+          }
+        >
+          {t('stock.not_sent_hint')}
+        </Note>
+      )}
       <div className="grid gap-x-10 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0">
           <Section title={t('stock.ordered')}>
@@ -128,19 +143,28 @@ function View({ o }: { o: Order }) {
               ...(o.expectedOn ? [{ key: 'exp', label: t('stock.expected_on'), value: localDate(o.expectedOn) }] : []),
               { key: 'by', label: t('stock.written_by'), value: o.createdBy },
               ...(o.approvedBy ? [{ key: 'ap', label: t('stock.approved_by'), value: o.approvedBy }] : []),
+              ...(o.sentAt ? [{ key: 's', label: t('stock.sent_on'), value: date(o.sentAt, branch.timeZone) }] : []),
               ...(o.supplier.contact ? [{ key: 'c', label: t('stock.supplier_contact'), value: o.supplier.contact }] : []),
               ...(o.supplier.terms ? [{ key: 't', label: t('stock.supplier_terms'), value: o.supplier.terms }] : []),
               ...(o.note ? [{ key: 'n', label: t('common.note'), value: <span className="whitespace-pre-line">{o.note}</span> }] : []),
             ]}
           />
-          {(waiting || o.state === 'draft') && (
-            <Button variant="outline" className="mt-5" onClick={() => setOpen('finish')}>
-              {finishLabel}
-            </Button>
-          )}
+          <div className="mt-5 flex flex-wrap gap-2 empty:hidden">
+            {(o.state === 'partial' || (waiting && o.sentAt)) && (
+              <Button variant="outline" onClick={() => setOpen('send')}>
+                {t('stock.send_again')}
+              </Button>
+            )}
+            {(waiting || o.state === 'draft') && (
+              <Button variant="outline" onClick={() => setOpen('finish')}>
+                {finishLabel}
+              </Button>
+            )}
+          </div>
         </aside>
       </div>
       {open === 'edit' && <OrderForm order={o} onClose={() => setOpen(null)} />}
+      {open === 'send' && <SendOrder o={o} onClose={() => setOpen(null)} />}
       {open === 'receive' && <ReceiveForm order={o} onClose={() => setOpen(null)} />}
       <Confirm
         open={open === 'finish'}

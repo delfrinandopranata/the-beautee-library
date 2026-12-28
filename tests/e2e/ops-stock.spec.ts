@@ -34,7 +34,7 @@ const camera = (page: Page, code: string | null) =>
   }, code);
 
 test('a product is added, ordered, approved by someone else and received in part', async ({ browser }) => {
-  await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Uji Jaya', contact: '', terms: '' });
+  await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Uji Jaya', contact: 'Budi, 0812-3456-7890', terms: '' });
   const keeper = await browser.newContext(as('stock'));
   const stock = await keeper.newPage();
   await stock.goto('/team/stock');
@@ -71,6 +71,17 @@ test('a product is added, ordered, approved by someone else and received in part
   await expect(manager.getByText('Approved', { exact: true })).toBeVisible();
 
   await stock.reload();
+  await expect(stock.getByText('Not sent to the supplier yet')).toBeVisible();
+  await stock.getByRole('button', { name: 'Send to supplier' }).click();
+  const letter = stock.getByRole('dialog');
+  const words = await letter.getByLabel('Message').inputValue();
+  expect(words).toContain('- Sampo uji 250 ml: 10 packs of 250 ml');
+  expect(words).not.toMatch(/900/);
+  await expect(letter.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/6281234567890\?text=Hello/);
+  await checkPage(stock);
+  await letter.getByRole('button', { name: 'Mark as sent' }).click();
+  await expect(stock.getByText('Not sent to the supplier yet')).toHaveCount(0);
+  await expect(stock.getByRole('button', { name: 'Write to the supplier again' })).toBeVisible();
   await stock.getByRole('button', { name: 'Record a delivery' }).click();
   const box = stock.getByRole('dialog');
   await box.getByLabel('Delivery note number').fill('SJ-E2E-1');
@@ -84,7 +95,6 @@ test('a product is added, ordered, approved by someone else and received in part
   await box.getByRole('button', { name: 'Save what arrived' }).click();
   await expect(stock.getByText('Partly delivered')).toBeVisible();
   await expect(stock.getByText('Still due: 5 packs')).toBeVisible();
-
   // The same delivery note a second time adds nothing.
   await stock.getByRole('button', { name: 'Record a delivery' }).click();
   await box.getByLabel('Delivery note number').fill('SJ-E2E-1');
@@ -95,6 +105,17 @@ test('a product is added, ordered, approved by someone else and received in part
   await stock.goto('/team/stock');
   await stock.getByLabel('Find a product').fill('E2E-250');
   await expect(stock.getByRole('link', { name: /Sampo uji 250 ml/ })).toContainText(/1[.,]250 ml/);
+  // The next order starts from this one: supplier, quantity and price.
+  await stock.goto('/team/purchases');
+  await stock.getByRole('button', { name: 'New order' }).click();
+  await order.getByLabel('Add a product').fill('8990001112223');
+  await order.getByLabel('Add a product').press('Enter');
+  await expect(order.getByLabel('Supplier').locator('option:checked')).toHaveText('Toko Uji Jaya');
+  await expect(order.getByLabel(/Quantity: full packs/)).toHaveValue('10');
+  await order.getByLabel(/Quantity: full packs/).fill('5');
+  await expect(order.getByLabel('Cost for this quantity')).toHaveValue(/^450[.,]000$/);
+  await expect(order.getByText(/^Last time: 10 packs/)).toBeVisible();
+  await checkPage(stock);
   await keeper.close();
   await boss.close();
 });

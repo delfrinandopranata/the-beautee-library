@@ -120,7 +120,7 @@ export function purchaseRoutes(app: App): void {
     handler: async (ctx, { params, query }) => {
       need(ctx, 'stock.manage', params.branchId);
       const found = await ctx.db.all(sql`
-        SELECT o.id, o.number, o.state, o.total, o.created_at AS createdAt, o.expected_on AS expectedOn, s.name AS supplier, json_array_length(o.lines) AS items
+        SELECT o.id, o.number, o.state, o.total, o.created_at AS createdAt, o.expected_on AS expectedOn, o.sent_at AS sentAt, s.name AS supplier, json_array_length(o.lines) AS items
         FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.branch_id = ${params.branchId}
         ORDER BY o.state IN ('received','cancelled'), o.created_at DESC LIMIT ${query.shown + 1}`);
       const { rows, more } = cut(found, query.shown);
@@ -144,7 +144,7 @@ export function purchaseRoutes(app: App): void {
         sql`SELECT r.id, r.reference, r.invoice_reference AS invoiceReference, r.lines, r.discrepancy, r.total, r.at, u.name AS receivedBy
             FROM receipts r LEFT JOIN users u ON u.id = r.received_by WHERE r.order_id = ${o.id} ORDER BY r.at`,
         sql`SELECT (SELECT name FROM users WHERE id = p.created_by) AS createdBy, (SELECT name FROM users WHERE id = p.approved_by) AS approvedBy FROM purchase_orders p WHERE p.id = ${o.id}`,
-        sql`SELECT expected_on AS expectedOn, note, created_at AS createdAt, approved_at AS approvedAt FROM purchase_orders WHERE id = ${o.id}`,
+        sql`SELECT p.expected_on AS expectedOn, p.note, p.created_at AS createdAt, p.approved_at AS approvedAt, p.sent_at AS sentAt, b.address FROM purchase_orders p JOIN branches b ON b.id = p.branch_id WHERE p.id = ${o.id}`,
       ])) as [unknown[], { id: string; lotTracked: number }[], { lines: string }[], object[], object[]];
       const got = receipts.map((r) => ({ ...r, lines: json<ReceiptLine[]>(r.lines, []) }));
       return {
@@ -164,6 +164,24 @@ export function purchaseRoutes(app: App): void {
         }),
         receipts: got,
       };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/stock/last-orders',
+    tag: 'stock',
+    summary: 'What was ordered of each product the last time, from whom and for how much',
+    access: 'staff',
+    params: branchParam,
+    handler: async (ctx, { params }) => {
+      need(ctx, 'stock.manage', params.branchId);
+      // The other columns of a row with MAX() come from the row that holds it.
+      const last = await ctx.db.all(sql`
+        SELECT json_extract(l.value, '$.productId') AS productId, json_extract(l.value, '$.qty') AS qty, json_extract(l.value, '$.cost') AS cost,
+          o.supplier_id AS supplierId, s.name AS supplier, MAX(o.created_at) AS at
+        FROM (SELECT * FROM purchase_orders WHERE branch_id = ${params.branchId} AND state IN ('approved','partial','received') ORDER BY created_at DESC LIMIT 150) o
+          JOIN suppliers s ON s.id = o.supplier_id, json_each(o.lines) l GROUP BY 1`);
+      return { last };
     },
   });
 
@@ -247,6 +265,27 @@ export function purchaseRoutes(app: App): void {
           }),
         ],
         audit: { action: 'order.approve', target: o.id, branchId: params.branchId, detail: { total: o.total } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/stock/orders/:id/sent',
+    tag: 'stock',
+    summary: 'Note that an approved order went to its supplier. The first time counts',
+    access: 'staff',
+    params: oneParam,
+    handler: async (ctx, { params }) => {
+      need(ctx, 'stock.manage', params.branchId);
+      const o = await getOrder(ctx, params.branchId, params.id);
+      if (!['approved', 'partial'].includes(o.state)) throw conflict(o.state === 'draft' ? 'order_not_approved' : 'order_finished');
+      return {
+        body: { ok: true },
+        write: [
+          guard('order_finished', sql`(SELECT state FROM purchase_orders WHERE id = ${o.id}) IN ('approved','partial')`),
+          sql`UPDATE purchase_orders SET sent_at = ${ctx.now} WHERE id = ${o.id} AND sent_at IS NULL`,
+        ],
+        audit: { action: 'order.sent', target: o.id, branchId: params.branchId },
       };
     },
   });

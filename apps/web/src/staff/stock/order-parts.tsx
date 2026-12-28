@@ -41,6 +41,9 @@ export interface Order {
   note: string;
   createdAt: number;
   approvedAt: number | null;
+  sentAt: number | null;
+  /** Where the outlet is, for the supplier. */
+  address: string;
   mayApprove: boolean;
   lines: OrderLine[];
   receipts: {
