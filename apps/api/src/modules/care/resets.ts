@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { type Ctx, can, need } from '../../core/context.ts';
+import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
@@ -176,12 +176,11 @@ export function resetRoutes(app: App): void {
             resource_id: row.resource_id,
             kind: 'fault',
             note: body.note,
-            passed: 0,
-            actor: ctx.actor.id,
+            actor: staff(ctx).userId,
             at: ctx.now,
           }),
-          ...flag(params.branchId, visits, 'maintenance', logId),
-          ...(await deskNotices(ctx, params.branchId, { kind: 'unit_fault', key: `fault:${logId}`, params: { unit: row.name } })),
+          ...flag(params.branchId, visits, 'maintenance', `fault:${logId}`),
+          ...(await deskNotices(ctx, params.branchId, { kind: 'unit_fault', key: `fault:${logId}`, params: { unit: row.name, unitId: row.resource_id } })),
           bumpSchedule(),
         ],
         audit: { action: 'unit.fault', target: row.resource_id, branchId: params.branchId, detail: { affected: visits.length } },

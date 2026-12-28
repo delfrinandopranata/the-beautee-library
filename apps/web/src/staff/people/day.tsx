@@ -19,7 +19,8 @@ type Key = Opening | Closing;
 interface CheckView {
   key: Key;
   count: number;
-  items: { id: string; label: string }[];
+  /** `sale` is the bill that a payment is for, empty for a deposit. */
+  items: { id: string; label: string; sale?: string }[];
 }
 interface Log {
   id: string;
@@ -46,7 +47,18 @@ interface Day {
 /** Labels that hold a date need reading in words. Payment methods are named instead of shown raw. */
 const DATED: readonly Key[] = ['handover', 'old_drawer', 'drawer', 'variance'];
 const VISITS: readonly Key[] = ['visits_to_decide', 'in_service', 'not_arrived', 'tomorrow'];
-const UNITS: readonly Key[] = ['resets', 'equipment', 'safety_checks'];
+/** Where an open item is put right, and what someone needs to go there. */
+const PLACES: Partial<Record<Key, readonly [path: (id: string) => string, permission: string]>> = {
+  resets: [(id) => `/team/equipment/${id}`, 'resets.work'],
+  equipment: [(id) => `/team/equipment/${id}`, 'resets.work'],
+  safety_checks: [(id) => `/team/equipment/${id}`, 'resets.work'],
+  old_drawer: [() => '/team/drawer', 'drawer.operate'],
+  drawer: [() => '/team/drawer', 'drawer.operate'],
+  variance: [(id) => `/team/drawer/${id}`, 'drawer.operate'],
+  invoices: [(id) => `/team/till/${id}`, 'pos.sell'],
+  payments: [(id) => (id ? `/team/till/${id}` : '/team/deposits'), 'pos.sell'],
+  clocked_in: [() => '/team/attendance', 'time.manage'],
+};
 
 export default function DayPage() {
   const { date } = useParams();
@@ -231,6 +243,8 @@ function Checks({ kind, d, may }: { kind: 'opening' | 'closing'; d: Day; may: bo
 
 function Items({ c }: { c: CheckView }) {
   const { t, localDate } = useI18n();
+  const { can } = useSession();
+  const [path, permission] = PLACES[c.key] ?? [];
   if (c.items.length === 0 || c.key === 'handover') return null;
   const label = (i: { label: string }) =>
     DATED.includes(c.key) ? localDate(i.label) : c.key === 'payments' ? t('ops.payment_waiting') : c.key === 'invoices' && !i.label ? t('ops.draft_bill') : i.label;
@@ -242,8 +256,8 @@ function Items({ c }: { c: CheckView }) {
             <Link className="underline underline-offset-4" to={`/team/calendar?visit=${i.id}`}>
               {t('ops.visit_code', { code: label(i) })}
             </Link>
-          ) : UNITS.includes(c.key) ? (
-            <Link className="underline underline-offset-4" to={`/team/equipment/${i.id}`}>
+          ) : path && permission && can(permission) ? (
+            <Link className="underline underline-offset-4" to={path(i.sale ?? i.id)}>
               {label(i)}
             </Link>
           ) : (

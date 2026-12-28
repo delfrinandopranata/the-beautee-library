@@ -16,6 +16,7 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   drawer: ['/team/drawer', ['drawer.operate']],
   order: ['/team/purchases/{orderId}', ['stock.manage']],
   transfer: ['/team/transfers', ['stock.manage']],
+  unit: ['/team/equipment/{unitId}', ['equipment.manage', 'resets.work']],
   count: ['/team/counts', ['stock.manage']],
 };
 

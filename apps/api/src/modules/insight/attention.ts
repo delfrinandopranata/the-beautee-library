@@ -6,6 +6,7 @@ import { type App, id, read } from '../../core/router.ts';
 import { byHand } from '../crm/outreach.ts';
 import { compose } from '../crm/shared.ts';
 import { colleague } from '../finance/two-people.ts';
+import { plannedChecks } from '../operations/equipment.ts';
 
 /*
  * Conditions such as "state <> 'closed'" repeat the wording of a partial index. The database only uses
@@ -112,6 +113,20 @@ function lists(ctx: Ctx, b: string): (readonly [string, Permission, Statement])[
       sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM purchase_orders WHERE branch_id = ${b} AND state = 'draft' AND (created_by <> ${userId} OR ${owner} = 1)`,
     ],
     ['counts', 'stock.approve', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM stock_counts WHERE branch_id = ${b} AND state = 'submitted' AND counted_by <> ${userId}`],
+    [
+      'faults',
+      'equipment.manage',
+      sql`SELECT COUNT(*) AS n, NULL AS since FROM resources r JOIN assignments a ON a.resource_id = r.id AND a.branch_id = ${b} AND a.active = 1 WHERE r.kind <> 'person' AND r.condition = 'fault'`,
+    ],
+    [
+      'checks_due',
+      'equipment.manage',
+      compose(
+        'SELECT COUNT(DISTINCT r.id) AS n, NULL AS since FROM (',
+        plannedChecks(b, new Date(ctx.now * 1000).toISOString().slice(0, 10)),
+        ") d JOIN resources r ON r.id = d.resourceId AND r.condition <> 'retired'",
+      ),
+    ],
     ['reviews', 'reviews.moderate', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM reviews WHERE branch_id = ${b} AND state = 'pending' AND private = 0`],
     [
       'privacy',

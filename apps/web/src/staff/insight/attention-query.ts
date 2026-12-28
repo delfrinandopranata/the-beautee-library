@@ -16,6 +16,8 @@ export const PLACES = {
   payouts_pay: '/team/payouts',
   orders: '/team/purchases',
   counts: '/team/counts',
+  faults: '/team/equipment',
+  checks_due: '/team/equipment',
   waivers: '/team/deposits',
   reviews: '/team/reviews',
   privacy: '/team/privacy',

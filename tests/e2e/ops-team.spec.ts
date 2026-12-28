@@ -302,6 +302,34 @@ test.describe('as manager', () => {
     await sheet.getByRole('checkbox', { name: /Back in use/ }).check();
     await sheet.getByRole('button', { name: 'Save record' }).click();
     await expect(page.getByText('Ready', { exact: true })).toBeVisible();
+
+    // The next check is as far ahead as the last one was. Without a date, nothing more is planned.
+    await (await api('manager')).post(`${outlet()}/equipment/${id}/logs`, { kind: 'check', topic: 'safety', note: 'Aman', passed: true, nextDue: day(90) });
+    await page.reload();
+    await page.getByRole('button', { name: 'Record a check' }).click();
+    await sheet.getByLabel('About').selectOption({ label: 'Safety' });
+    await expect(sheet.getByLabel('Check again by')).toHaveValue(day(90));
+    await sheet.getByLabel('Check again by').fill('');
+    await expect(sheet.getByText('If you leave this empty, no next check is planned.')).toBeVisible();
+    await sheet.getByLabel('What was done or found?').fill('Kabel diperiksa');
+    await sheet.getByText('Passed', { exact: true }).click();
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Save record' }).click();
+    await expect(page.getByText('Kabel diperiksa')).toBeVisible();
+    await page.goto('/team/equipment');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Steamer uji' })).not.toContainText('check by');
+
+    // What someone at the stations reports reaches the manager, and the news leads to the unit.
+    await (await api('practitioner')).post(`${outlet()}/equipment/${id}/logs`, { kind: 'fault', note: 'Bocor lagi' });
+    await page.goto('/team/open-close');
+    await page.getByRole('button', { name: /^Notices/ }).click();
+    await page
+      .getByRole('dialog')
+      .getByText(/Steamer uji was reported broken/)
+      .click();
+    await expect(page.getByRole('heading', { name: 'Steamer uji' })).toBeVisible();
+    await expect(page.getByText('Bocor lagi')).toBeVisible();
+    await (await api('manager')).post(`${outlet()}/equipment/${id}/logs`, { kind: 'repair', note: 'Beres', backInUse: true });
     await page.goto('/team/equipment');
     await checkPage(page);
   });
@@ -357,6 +385,7 @@ test.describe('as owner', () => {
 
     await page.getByRole('tab', { name: 'Closing' }).click();
     await expect(page.getByText('The cash drawer is still open')).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Closing' }).locator('a[href="/team/drawer"]')).toHaveCount(1);
     await expect(sign).toBeDisabled();
     for (const why of await page.getByLabel('Why carry on anyway?').all()) await why.fill('Dihitung besok pagi bersama manajer');
     await checkPage(page);

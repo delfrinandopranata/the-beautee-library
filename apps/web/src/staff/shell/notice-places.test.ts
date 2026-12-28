@@ -7,12 +7,13 @@ const n = (kind: string, params = {}, visitId: string | null = null) => ({ kind,
 describe('where a notice leads', () => {
   it('opens the page of the request', () => {
     expect(placeOf(n('sale_voided', { saleId: 'inv_1' }), 'a', all)).toBe('/team/till/inv_1');
+    expect(placeOf(n('unit_fault', { unitId: 'u' }), 'a', all)).toBe('/team/equipment/u');
     expect(placeOf(n('refund_declined'), 'a', all)).toBe('/team/refunds');
     expect(placeOf(n('fee_kept', {}, 'vis_1'), 'a', all)).toBe('/team/calendar?visit=vis_1');
   });
   it('leads nowhere without the permission, in another outlet, or for a kind without a page', () => {
     expect(placeOf(n('order_approved', { orderId: 'o' }), 'a', () => false)).toBeNull();
     expect(placeOf(n('order_approved', { orderId: 'o' }), 'b', all)).toBeNull();
-    expect(placeOf(n('unit_fault'), 'a', all)).toBeNull();
+    expect(placeOf(n('account_reset_code'), 'a', all)).toBeNull();
   });
 });
