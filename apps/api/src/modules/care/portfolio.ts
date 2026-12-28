@@ -1,11 +1,11 @@
 import * as z from 'zod';
 import { type Ctx, can, need, staff } from '../../core/context.ts';
 import { newId, randomToken } from '../../core/crypto.ts';
-import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts';
+import { type Guard, guard, insert, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, lazy, obj, read, required, write } from '../../core/router.ts';
 import { featureOn } from '../branches.ts';
-import { notice } from '../notices.ts';
+import { notice, tellManagers } from '../notices.ts';
 import { auditRead, CLOSES_AFTER, OPENS_BEFORE, stillAssigned } from './access.ts';
 import { consentGuard } from './consents.ts';
 import { inspectImage, MAX_IMAGE_BYTES } from './image.ts';
@@ -214,7 +214,7 @@ export function portfolioRoutes(app: App): void {
         );
       }
       const type = inspectImage(bytes);
-      const tell = manager ? [] : await tellManagers(ctx, params.branchId, photoId);
+      const tell = manager ? [] : await tellManagers(ctx, { kind: 'portfolio_waiting', key: `portfolio:${photoId}`, branchId: params.branchId });
       // Asked before storing, so a refusal leaves no file behind. The same rules hold again when the record is written.
       await refuse(ctx, still);
       await store.put(key, bytes, { httpMetadata: { contentType: type, cacheControl: 'private, no-store' } });
@@ -319,11 +319,4 @@ async function refuse(ctx: Ctx, rules: readonly Guard[]): Promise<void> {
   });
   const broken = rules.find((_, i) => row?.[`r${i}`] !== 1);
   if (broken) throw conflict(broken.code);
-}
-
-async function tellManagers(ctx: Ctx, branchId: string, photoId: string): Promise<Statement[]> {
-  const people = await ctx.db.all<{ id: string }>(
-    sql`SELECT DISTINCT u.id FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE (g.branch_id = ${branchId} AND g.role = 'manager') OR g.role = 'owner' ORDER BY u.id LIMIT 8`,
-  );
-  return people.map((p) => notice(ctx, { audience: 'staff', userId: p.id }, { kind: 'portfolio_waiting', key: `portfolio:${photoId}:${p.id}`, branchId }));
 }

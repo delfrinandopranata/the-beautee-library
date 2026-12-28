@@ -260,10 +260,14 @@ export async function moveVisit(
   const [b, items] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id)]);
   const [priced, { rules }] = await Promise.all([agreedItems(ctx, items, to.staffIds), acceptedPolicy(ctx, v)]);
   const { placement, rev } = await placeAt(ctx, b, priced, to.start, { ignoreLead: to.ignoreLead, ignoreVisits: [v.id], ...(to.pins ? { pins: to.pins } : {}) });
+  const before = new Set(items.map((i) => i.staff_id));
+  const after = new Set(placement.items.map((p) => p.person));
+  // Who gives the visit away and who takes it over, so that both can be told.
+  const others = (all: Set<string | null>, known: Set<string | null>) => [...all].filter((s) => s && !known.has(s)).join(',');
   return {
     starts: placement.start,
     ends: placement.end,
-    events: [visitEvent('visit.moved', v, v.version + 1, { from: v.starts, to: placement.start, by: ctx.actor.kind })],
+    events: [visitEvent('visit.moved', v, v.version + 1, { from: v.starts, to: placement.start, by: ctx.actor.kind, left: others(before, after), joined: others(after, before) })],
     write: [
       revisionGuard(rev),
       guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id} AND state = 'confirmed') = ${v.version}`),
