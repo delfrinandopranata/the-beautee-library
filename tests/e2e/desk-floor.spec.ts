@@ -143,6 +143,32 @@ test('the dates booked are the dates on screen, also when an older answer arrive
   await expect(page.getByRole('button', { name: 'Book 2 visits' })).toBeVisible();
 });
 
+test('a repeating visit goes on after its last date (TBL-039)', async ({ page }) => {
+  const made = await (await member('desk')).post(`${outlet()}/series`, {
+    selections: [{ serviceId: salon().service.cut, optionIds: [], staffId: null }],
+    everyDays: 7,
+    occurrences: [64, 71].map((n, index) => ({ index, start: at(n, '10:00') })),
+    clientId: null,
+    contact: { name: 'Wati Lanjut', phone: phone(), email: '', preference: 'whatsapp' },
+    termsExplained: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/team/calendar?visit=${made.visits[0].id}`);
+  await page.getByRole('button', { name: 'Add visits' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add visits' });
+  await expect(sheet.getByRole('checkbox', { name: /^Include/ })).toHaveCount(3);
+  await sheet.getByLabel('How many more').selectOption({ label: '2 visits' });
+  await expect(sheet.getByRole('checkbox', { name: /^Include/ })).toHaveCount(2);
+  await expect(sheet.getByText(/^Rp.* each$/)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Book 2 visits' })).toBeDisabled();
+  await sheet.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await checkPage(page);
+  await sheet.getByRole('button', { name: 'Book 2 visits' }).click();
+  await expect(page.getByText('Visits added.')).toBeVisible();
+  const { visits } = await (await member('desk')).get(`${outlet()}/series/${made.seriesId}`);
+  expect(visits.map((v: { starts: number }) => v.starts)).toEqual([64, 71, 78, 85].map((n) => at(n, '10:00')));
+});
+
 test('a group is checked together and booked together (TBL-040)', async ({ page }) => {
   await page.goto(`/team/calendar/group?date=${day(16)}`);
   await checkPage(page);
@@ -198,6 +224,50 @@ test('TBL-040 on a phone the bar at the bottom leads through every guest of a gr
   await checkPage(page);
   await page.getByRole('button', { name: 'Book for 2 guests' }).click();
   await expect(page.getByRole('heading', { name: 'Rombongan Ponsel is booked' })).toBeVisible();
+});
+
+test('someone else joins a group that is already booked (TBL-040)', async ({ page }) => {
+  const guest = (name: string, start: number) => ({
+    selections: [{ serviceId: salon().service.cut, optionIds: [], staffId: null }],
+    start,
+    clientId: null,
+    contact: { name, phone: phone(), email: '', preference: 'whatsapp' },
+  });
+  const made = await (await member('desk')).post(`${outlet()}/parties`, {
+    name: 'Arisan Melati',
+    payer: 0,
+    allowPartial: false,
+    termsExplained: true,
+    members: [guest('Rina Melati', at(48, '09:00')), guest('Susi Melati', at(48, '11:00'))],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/team/calendar?visit=${made.visits[0].id}`);
+  await page.getByRole('link', { name: 'Add a guest' }).click();
+  await expect(page.getByRole('heading', { name: 'Add a guest to Arisan Melati' })).toBeVisible();
+  await expect(page.getByText('Arisan Melati. Rina Melati pays for everyone.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Tuti Melati');
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Haircut' });
+  await page.getByLabel('Start time').fill('14:00');
+  await page.locator('[data-dock]').getByRole('button', { name: 'Check everyone’s time' }).click();
+  await page.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Book for 1 guest' }).click();
+  await expect(page.getByRole('heading', { name: 'Added to Arisan Melati' })).toBeVisible();
+  await expect(page.getByLabel(/Link for Tuti Melati/)).toHaveValue(/\/visit#/);
+  await checkPage(page);
+
+  await page.goto(`/team/calendar?visit=${made.visits[0].id}`);
+  await page.getByRole('button', { name: 'Cancel the group' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Cancel the group' });
+  await expect(sheet.getByText('3 guests who have not come yet will be cancelled.')).toBeVisible();
+  await expect(sheet.getByText('14:00 Tuti Melati')).toBeVisible();
+  await checkPage(page);
+  await sheet.getByRole('button', { name: 'Cancel 3 visits' }).click();
+  await expect(page.getByText('Visits cancelled.')).toBeVisible();
+  const after = await (await member('desk')).get(`${outlet()}/parties/${made.partyId}`);
+  expect(after.visits.map((v: { state: string }) => v.state)).toEqual(['cancelled', 'cancelled', 'cancelled']);
 });
 
 test('walk-ins are called in order and seated once (TBL-045)', async ({ page, browser }) => {

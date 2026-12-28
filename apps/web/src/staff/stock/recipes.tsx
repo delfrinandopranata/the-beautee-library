@@ -33,12 +33,21 @@ interface Service {
   actual: { visits: number; average: number | null; waste: number | null } | null;
 }
 
+/** The newest purchase cost of 1000 ml, grams or pieces. */
+interface Cost {
+  productId: string;
+  cost: number | null;
+}
+
 export default function Recipes() {
   const { t } = useI18n();
   const branch = useBranch();
   const [view, setView] = useKept('recipes.view', 'recipes');
   const [edit, setEdit] = useState<Service | null>(null);
-  const query = useQuery({ queryKey: ['stock', branch.id, 'recipes'], queryFn: () => get<{ services: Service[] }>(`/v1/branches/${branch.id}/stock/recipes?days=90`) });
+  const query = useQuery({
+    queryKey: ['stock', branch.id, 'recipes'],
+    queryFn: () => get<{ services: Service[]; costs: Cost[] }>(`/v1/branches/${branch.id}/stock/recipes?days=90`),
+  });
   const products = useQuery(productsQuery(branch.id));
   return (
     <>
@@ -54,7 +63,7 @@ export default function Recipes() {
       >
         <TabPanel value="recipes">
           <Loaded query={query}>
-            {({ services }) =>
+            {({ services, costs }) =>
               services.length === 0 ? (
                 <Empty title={t('stock.no_services')}>{t('stock.no_services_hint')}</Empty>
               ) : (
@@ -66,7 +75,7 @@ export default function Recipes() {
                           <ServiceRow key={s.id} s={s} products={p.products} onEdit={() => setEdit(s)} />
                         ))}
                       </List>
-                      {edit && <RecipeForm key={edit.id} service={edit} products={p.products} onClose={() => setEdit(null)} />}
+                      {edit && <RecipeForm key={edit.id} service={edit} others={services} costs={costs} products={p.products} onClose={() => setEdit(null)} />}
                     </>
                   )}
                 </Loaded>
@@ -135,8 +144,15 @@ interface Draft {
   optionId: string;
 }
 
-function RecipeForm({ service, products, onClose }: { service: Service; products: Product[]; onClose(): void }) {
-  const { t, pick } = useI18n();
+interface FormProps {
+  service: Service;
+  others: Service[];
+  costs: Cost[];
+  products: Product[];
+  onClose(): void;
+}
+function RecipeForm({ service, others, costs, products, onClose }: FormProps) {
+  const { t, pick, money } = useI18n();
   const branch = useBranch();
   const stages = STAGES.filter((s) => service.stages.includes(s));
   const usual = stages.find((s) => s === 'hands_on') ?? stages[0] ?? 'hands_on';
@@ -148,6 +164,25 @@ function RecipeForm({ service, products, onClose }: { service: Service; products
   const save = useAction({ refresh: [['stock', branch.id, 'recipes']], onDone: onClose });
   const change = (key: string, patch: Partial<Draft>) => setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const usable = products.filter((p) => p.status === 'active' && p.kind !== 'retail');
+  // What belongs to a variation stays behind, because the other service has its own variations.
+  const common = (s: Service) => (s.recipe?.lines ?? []).filter((l) => !l.optionId && !l.optionGone && usable.some((p) => p.id === l.productId));
+  const similar = others.filter((s) => s.id !== service.id && common(s).length > 0);
+  const start = (from: Service | undefined) => {
+    const copied = new Map<string, Draft>();
+    for (const l of from ? common(from) : []) {
+      const stageKind = stages.includes(l.stageKind) ? l.stageKind : usual;
+      const key = `${l.productId}:${stageKind}`;
+      const same = copied.get(key);
+      copied.set(key, { key: same?.key ?? crypto.randomUUID(), productId: l.productId, qty: (same?.qty ?? 0) + l.qty, stageKind, optionId: '' });
+    }
+    setLines([...copied.values()]);
+  };
+  const each = lines.filter((l) => !l.optionId);
+  const priced = each.map((l) => {
+    const per = costs.find((c) => c.productId === l.productId)?.cost ?? null;
+    return per === null || !l.qty ? null : Math.round((per * l.qty) / 1000);
+  });
+  const total = priced.some((c) => c === null) ? null : priced.reduce<number>((a, c) => a + (c ?? 0), 0);
   return (
     <Sheet
       open
@@ -181,6 +216,18 @@ function RecipeForm({ service, products, onClose }: { service: Service; products
               {t('stock.title')}
             </Link>
           </Note>
+        )}
+        {lines.length === 0 && similar.length > 0 && (
+          <Field label={t('stock.recipe_from')} hint={t('stock.recipe_from_hint')} optional>
+            <Select value="" onChange={(e) => start(similar.find((s) => s.id === e.target.value))}>
+              <option value="">{t('stock.recipe_empty')}</option>
+              {similar.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {pick(s.name)}
+                </option>
+              ))}
+            </Select>
+          </Field>
         )}
         <ProductPicker
           label={t('stock.add_line')}
@@ -231,6 +278,7 @@ function RecipeForm({ service, products, onClose }: { service: Service; products
             })}
           </ul>
         )}
+        {each.length > 0 && each.every((l) => l.qty) && <p role="status">{total === null ? t('stock.cost_unknown') : t('stock.cost_expected', { cost: money(total) })}</p>}
       </div>
     </Sheet>
   );

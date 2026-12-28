@@ -255,6 +255,37 @@ export function useDeskVisit(id: string | null) {
   return useQuery({ queryKey: visitKey(b.id, id ?? ''), queryFn: () => get<VisitDetail>(`/v1/branches/${b.id}/visits/${id}`), enabled: Boolean(id) });
 }
 
+/** What cancelling a visit now would cost, by who cancels. */
+export interface Ending {
+  fee: { client: number; salon: number };
+  lost: { client: number; salon: number };
+}
+export interface Party {
+  id: string;
+  name: string;
+  payer: string | null;
+  visits: { id: string; code: string; state: VisitDetail['state']; starts: number; ends: number; total: number; totalMax: number; guest: string }[];
+  total: number;
+  totalMax: number;
+  /** The guests who can still be cancelled together, and what that costs now. */
+  endings: ({ id: string } & Ending)[];
+  /** Someone else has to agree when a late visit is cancelled and no fee is due. */
+  salonWaits: boolean;
+}
+export function useParty(id: string) {
+  const b = useBranch();
+  return useQuery({ queryKey: ['party', b.id, id], queryFn: () => get<Party>(`/v1/branches/${b.id}/parties/${id}`) });
+}
+
+export const MAX_PARTY = 8;
+/** The guests of a group who still come. */
+export const coming = (p: Party) => p.visits.filter((v) => !['cancelled', 'no_show', 'expired'].includes(v.state));
+/** How many more can join a group, which is nobody once its day is over. */
+export function roomInParty(p: Party, today: string, timeZone: string): number {
+  const first = coming(p)[0];
+  return first && toLocal(first.starts, timeZone).date >= today ? MAX_PARTY - coming(p).length : 0;
+}
+
 export function useDeskCatalog() {
   const b = useBranch();
   return useQuery({ queryKey: ['desk-services', b.id], queryFn: () => get<DeskCatalog>(`/v1/branches/${b.id}/desk/services`), staleTime: 300_000 });

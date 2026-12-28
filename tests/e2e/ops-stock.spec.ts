@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bookVisit, colleague, enter, joins, startVisit } from './care-scene.ts';
+import { bookVisit, colleague, enter, joins, ownService, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { api } from './ops-helpers.ts';
@@ -309,6 +309,28 @@ test.describe('as manager', () => {
     await expect(page.getByText('Serum tarik').first()).toBeVisible();
     await checkPage(page);
   });
+});
+
+test('a recipe starts from the one of another service (TBL-074)', async ({ page }) => {
+  const id = await newProduct('Krim resep', 'E2E-RCP', 1000);
+  const who = await colleague('Rina Resep');
+  const first = await ownService(who, 'Recipe source', 30);
+  await ownService(who, 'Recipe copy', 30);
+  const stock = await api('stock');
+  await stock.post(`/v1/services/${first}/recipes`, { basedOn: 0, lines: [{ productId: id, qty: 50, stageKind: 'hands_on' }] });
+  await enter(page, stock);
+  await page.goto('/team/recipes');
+  await page.getByRole('button', { name: 'Write recipe: Recipe copy' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Start from the recipe of another service').selectOption({ label: 'Recipe source' });
+  await expect(sheet.getByLabel('Per visit')).toHaveValue('50');
+  await expect(sheet.getByText('Products cost Rp5.000 by the recipe')).toBeVisible();
+  await sheet.getByLabel('Per visit').fill('20');
+  await expect(sheet.getByText('Products cost Rp2.000 by the recipe')).toBeVisible();
+  await checkPage(page);
+  await sheet.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Change recipe: Recipe copy' })).toBeVisible();
 });
 
 test('a practitioner corrects what a service really used', async ({ page }) => {

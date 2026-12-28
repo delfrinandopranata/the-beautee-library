@@ -74,6 +74,7 @@ export function recipeRoutes(app: App): void {
         { serviceId: string; cost: number | null; unknown: number }[],
       ];
       return {
+        costs,
         services: services.map((s) => {
           const recipe = recipes.find((r) => r.service_id === s.id);
           const own = options.filter((o) => o.versionId === s.versionId);
