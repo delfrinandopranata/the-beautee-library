@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { PasswordInput } from '@/components/password.tsx';
 import { Badge, Button, Checkbox, Choices, Failed, Field, Input, Loaded, PartFailed, Switch, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
@@ -43,7 +44,7 @@ function Details({ profile }: { profile: Profile }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (needsPhone) return;
+    if (needsPhone) return firstWrong(e.currentTarget);
     const { handle: _h, ...body } = p;
     save.run({ method: 'PUT', path: '/v1/me/profile', body: { ...body, name: p.name.trim(), phone: p.phone.trim() } });
   };
@@ -212,7 +213,7 @@ export function PasswordChange() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!handle || passwordProblem(password, handle)) return;
+    if (!handle || passwordProblem(password, handle)) return firstWrong(e.currentTarget);
     setWorking(true);
     setError(null);
     try {

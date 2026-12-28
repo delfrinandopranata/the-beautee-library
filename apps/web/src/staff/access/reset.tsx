@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { PasswordInput } from '@/components/password.tsx';
 import { Button, Choices, Failed, Field, Input, Loaded } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
@@ -87,7 +88,7 @@ function Change({ token, handle }: { token: string; handle: string }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (passwordProblem(password, handle)) return;
+    if (passwordProblem(password, handle)) return firstWrong(e.currentTarget);
     setWorking(true);
     setError(null);
     try {

@@ -3,6 +3,7 @@ import { Star } from 'lucide-react';
 import { RadioGroup as R } from 'radix-ui';
 import { type FormEvent, useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { Missing, useMistakes } from '@/components/mistakes';
 import { Badge, Button, Choices, Confirm, Field, Input, Note, PartFailed, Textarea } from '@/components/ui';
 import { failing, get } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -63,10 +64,16 @@ function Write({ visitId }: { visitId: string }) {
   const [name, setName] = useState('');
   const [tried, setTried] = useState(false);
   const save = useAction({ refresh: [['my-review', visitId]], success: 'crm.my_review_sent' });
+  const mistakes = useMistakes([
+    { place: 'review-rating', label: t('crm.my_rating'), wrong: !rating },
+    { place: 'review-readers', label: t('crm.who_reads'), wrong: !publish },
+  ]);
+  const noRating = tried && !rating;
+  const noReaders = tried && !publish;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!rating || !publish) return;
+    if (mistakes.stop() || !publish) return;
     save.run({
       path: `/v1/visits/${encodeURIComponent(visitId)}/review`,
       body: { rating: Number(rating), body: body.trim(), publish: publish === 'public', displayName: publish === 'public' ? name.trim() : '' },
@@ -77,7 +84,8 @@ function Write({ visitId }: { visitId: string }) {
       <Heading />
       <p className="mb-4 text-muted-foreground">{t('crm.my_review_hint')}</p>
       <form onSubmit={submit} className="grid gap-5">
-        <div>
+        {mistakes.list}
+        <fieldset id="review-rating" aria-labelledby="rating-label" aria-describedby={noRating ? 'review-rating-error' : undefined}>
           <p id="rating-label" className="mb-1 font-bold">
             {t('crm.my_rating')}
           </p>
@@ -89,17 +97,13 @@ function Write({ visitId }: { visitId: string }) {
             ))}
           </R.Root>
           {rating && <p>{t(`crm.rating_word.${Number(rating) as (typeof RATINGS)[number]}`)}</p>}
-          {tried && !rating && (
-            <p role="alert" className="font-bold text-destructive">
-              {t('crm.rating_needed')}
-            </p>
-          )}
-        </div>
+          {noRating && <Missing id="review-rating-error">{t('crm.rating_needed')}</Missing>}
+        </fieldset>
         <Field label={t('crm.my_words')} optional>
           <Textarea rows={4} maxLength={1500} value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
-        <div>
-          <p className="mb-2 font-bold" aria-hidden>
+        <fieldset id="review-readers" aria-label={t('crm.who_reads')} aria-describedby={noReaders ? 'review-readers-error' : undefined} className="grid gap-2">
+          <p className="font-bold" aria-hidden>
             {t('crm.who_reads')}
           </p>
           <Choices
@@ -111,12 +115,8 @@ function Write({ visitId }: { visitId: string }) {
               { value: 'public', label: t('crm.review_public'), hint: t('crm.review_public_hint') },
             ]}
           />
-          {tried && !publish && (
-            <p role="alert" className="mt-1 font-bold text-destructive">
-              {t('crm.who_reads_needed')}
-            </p>
-          )}
-        </div>
+          {noReaders && <Missing id="review-readers-error">{t('crm.who_reads_needed')}</Missing>}
+        </fieldset>
         {publish === 'public' && (
           <Field label={t('crm.display_name')} hint={t('crm.display_name_hint')} optional>
             <Input maxLength={40} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />

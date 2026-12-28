@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { asTyped, Button, Checkbox, Field, Input, MoneyInput, Select, Sheet } from '@/components/ui';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -36,7 +37,7 @@ export function ProductForm({ product, onClose, onSaved }: { product?: Editable;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (packMissing || priceMissing) return;
+    if (packMissing || priceMissing) return firstWrong(e.currentTarget);
     const body = { ...d, price: d.kind === 'retail' ? d.price : null };
     if (product) save.run({ method: 'PUT', path: `/v1/stock/products/${product.id}`, body: { product: body, status: retired ? 'retired' : 'active', version: product.version } });
     else save.run({ path: '/v1/stock/products', body });

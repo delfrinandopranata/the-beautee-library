@@ -1,6 +1,5 @@
-import { CircleAlert } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { useMistakes } from '@/components/mistakes';
+import { Missing, useMistakes } from '@/components/mistakes';
 import { Button, Checkbox, Choices, Field, Textarea } from '@/components/ui';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 
@@ -100,11 +99,7 @@ export function QuestionForm({
                 onValue={(v) => set(q.id, v)}
               />
             )}
-            {error && (
-              <p id={`q-${q.id}-error`} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
-                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
-              </p>
-            )}
+            {error && <Missing id={`q-${q.id}-error`}>{error}</Missing>}
           </fieldset>
         );
       })}

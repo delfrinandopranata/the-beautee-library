@@ -1,6 +1,7 @@
 import { lowestPrice, movedPrice, type PriceMove } from '@tbl/domain';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Missing, useMistakes } from '@/components/mistakes';
 import { Button, Checkbox, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -68,9 +69,15 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
       for (const id of ids) on ? next.delete(id) : next.add(id);
       return next;
     });
+  const nothing = sized && chosen.length === 0;
+  const mistakes = useMistakes([
+    { place: 'price-size', label: t('menu.prices_value'), wrong: !sized },
+    { place: 'price-lines', label: t('menu.prices_services'), wrong: nothing },
+    { place: 'price-start', label: t('menu.starts_on'), wrong: !dated },
+  ]);
   const send = () => {
     setTried(true);
-    if (!sized || !dated || chosen.length === 0) return;
+    if (mistakes.stop()) return;
     save.run({ path: '/v1/services/prices', body: { services: chosen.map((l) => ({ id: l.s.id, version: l.s.version, ...l.next })), publishAt: start } });
   };
   return (
@@ -87,10 +94,12 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
       }
     >
       <div className="grid gap-6">
+        {mistakes.list}
         {fields(tried)}
         {move.by === 'percent' && <Checkbox label={t('menu.prices_options')} checked={extras} onCheckedChange={(on) => setExtras(on === true)} />}
-        <section className="grid gap-4">
-          <h3>{t('menu.prices_services')}</h3>
+        <fieldset id="price-lines" aria-labelledby="price-lines-title" aria-describedby={tried && nothing ? 'price-lines-error' : undefined} className="grid gap-4">
+          <h3 id="price-lines-title">{t('menu.prices_services')}</h3>
+          {tried && nothing && <Missing id="price-lines-error">{t('menu.prices_none')}</Missing>}
           {groups.map(({ c, lines }) => {
             const open = lines.filter((l) => !l.out);
             const name = pick({ id: c.nameId, en: c.nameEn });
@@ -137,12 +146,7 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
               </fieldset>
             );
           })}
-          {tried && sized && chosen.length === 0 && (
-            <p role="alert" className="font-bold text-destructive">
-              {t('menu.prices_none')}
-            </p>
-          )}
-        </section>
+        </fieldset>
         <section className="grid gap-3">
           {begin.fields}
           <p className="text-muted-foreground">{t('menu.booked_keep')}</p>

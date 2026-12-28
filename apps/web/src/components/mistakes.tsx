@@ -9,10 +9,20 @@ export interface Part {
   wrong: boolean;
 }
 
+/** The message at a group of choices, which names it with aria-describedby so that it is read on entering the group. */
+export function Missing({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {children}
+    </p>
+  );
+}
+
 function goTo(place: string) {
-  const part = document.getElementById(place);
-  part?.scrollIntoView({ block: 'center' });
-  part?.querySelector<HTMLElement>('input, textarea, select, button:not([disabled])')?.focus({ preventScroll: true });
+  const field = document.getElementById(place)?.querySelector<HTMLElement>('input, textarea, select, button:not([disabled])');
+  // The field, not the part around it: a list of services can be taller than the screen.
+  field?.scrollIntoView({ block: 'center' });
+  field?.focus({ preventScroll: true });
 }
 
 /**

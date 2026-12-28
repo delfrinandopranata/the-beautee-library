@@ -18,6 +18,11 @@ test('a guest reviews a finished visit, chooses who reads it, and can take it ba
   await page.getByRole('button', { name: 'Send review' }).click();
   await expect(page.getByText('Choose one to five stars.')).toBeVisible();
   await expect(page.getByText('Choose who may read it.')).toBeVisible();
+  const missing = page.getByRole('group', { name: 'Complete these parts first' });
+  await expect(missing).toBeFocused();
+  await missing.getByRole('button', { name: 'Your rating' }).click();
+  await expect(page.getByRole('radio', { name: '1 out of 5 stars' })).toBeFocused();
+  await checkQuiet(page);
   await page.getByRole('radio', { name: '4 out of 5 stars' }).click();
   await expect(page.getByText('Good', { exact: true })).toBeVisible();
   await page.getByLabel('In your words').fill('Potongannya rapi, tehnya enak.');

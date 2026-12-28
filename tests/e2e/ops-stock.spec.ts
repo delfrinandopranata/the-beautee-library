@@ -112,7 +112,8 @@ test('product prices go up together, with the new price shown first', async ({ b
   // Other tests sell the other products at their price.
   await sheet.getByRole('checkbox', { name: 'All products' }).click();
   await sheet.getByRole('button', { name: 'Change prices' }).click();
-  await expect(sheet.getByText('Choose products whose price changes.')).toBeVisible();
+  await expect(sheet.getByText('Choose products whose price changes.')).toBeInViewport();
+  await expect(sheet.getByRole('checkbox', { name: 'All products' })).toBeFocused();
   for (const i of [0, 1]) await sheet.getByRole('checkbox', { name: `Serum naik ${i}` }).click();
   await expect(sheet.getByText('Rp80.000 becomes Rp90.000')).toBeVisible();
   await checkPage(page);

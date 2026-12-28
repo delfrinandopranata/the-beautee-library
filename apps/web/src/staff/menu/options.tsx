@@ -2,6 +2,7 @@ import type { StageKind } from '@tbl/domain';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Checkbox, Choices, Field, MoneyInput, Note, Select, Sheet, Switch } from '@/components/ui';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { duration } from '@/site/public/catalog.ts';
 import { List, NumberInput, Row } from '../stock/parts.tsx';
@@ -169,7 +170,7 @@ function OptionSheet({ f, option, isNew, onClose, onSave, onRemove }: { f: Form;
           e.preventDefault();
           e.stopPropagation();
           setTried(true);
-          if (noName || noAmount || tooLong) return;
+          if (noName || noAmount || tooLong) return firstWrong(e.currentTarget);
           onSave({ ...o, stageKind, priceDelta: way === 'same' ? 0 : way === 'more' ? (amount ?? 0) : -(amount ?? 0) });
         }}
       >
