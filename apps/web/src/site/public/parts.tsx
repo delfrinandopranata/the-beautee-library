@@ -8,6 +8,19 @@ import { canShare, copyText, shareLink } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, clockText, duration, type Outlet, type Service, usePrice } from './catalog.ts';
 
+/** A name, leader dots and a price. A long name takes a second line, so that the price keeps its place at the edge. */
+export function Leader({ name, price, className, priceClass }: { name: string; price: string; className?: string; priceClass?: string }) {
+  return (
+    <span className="flex flex-wrap gap-x-2 [align-items:last_baseline]">
+      <span className="flex min-w-0 flex-1 basis-32 gap-x-2 [align-items:last_baseline]">
+        <span className={cn('min-w-0 font-bold group-hover:underline group-hover:underline-offset-4', className)}>{name}</span>
+        <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input transition-colors group-hover:border-primary" />
+      </span>
+      <span className={cn('tabular ml-auto', priceClass)}>{price}</span>
+    </span>
+  );
+}
+
 /** One entry of the menu, set like a line in a table of contents: name, leader dots, price. */
 export function MenuLine({ service: s, to }: { service: Service; to: string }) {
   const { t, pick } = useI18n();
@@ -15,11 +28,7 @@ export function MenuLine({ service: s, to }: { service: Service; to: string }) {
   return (
     <li className="border-b border-border last:border-0">
       <Link to={to} className="group block py-4">
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 text-lg font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
-          <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input transition-colors group-hover:border-primary" />
-          <span className="tabular ml-auto font-bold">{price(s)}</span>
-        </span>
+        <Leader name={pick(s.name)} price={price(s)} className="text-lg" priceClass="font-bold" />
         <span className="mt-1 block max-w-prose text-muted-foreground">
           {duration(t, s.minutes)}
           {pick(s.summary) && <>. {pick(s.summary)}</>}

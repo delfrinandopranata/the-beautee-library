@@ -132,9 +132,9 @@ export function Sheet({
           onPointerDownOutside={keep}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-card text-card-foreground animate-[sheet-up_.18s_ease-out] focus:outline-none short:overflow-y-auto short:scroll-pb-28',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-card text-card-foreground animate-[sheet-up_.18s_ease-out] focus:outline-none max-md:px-side short:overflow-y-auto short:scroll-pb-28',
             side === 'right'
-              ? 'md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[28rem] md:rounded-none md:rounded-l-xl'
+              ? 'md:inset-y-0 md:left-auto md:right-0 md:pr-[env(safe-area-inset-right)] md:max-h-none md:w-[28rem] md:rounded-none md:rounded-l-xl'
               : 'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:max-h-[88dvh] md:w-[32rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:animate-[fade-in_.15s]',
             wide && 'md:w-[44rem]',
           )}

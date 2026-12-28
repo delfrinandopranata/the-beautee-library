@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Button, Checkbox, Choices, Field, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, duration, type Service, usePrice } from '../public/catalog.ts';
+import { Leader } from '../public/parts.tsx';
 import { missingGroups, type Pick, type Plan, toggleOption, writePlan } from './plan.ts';
 
 /** Changes one chosen service. It works on the newest choices, which may be ahead of what is on the screen. */
@@ -75,11 +76,7 @@ function Menu({ catalog: c, title, onChoose }: { catalog: Catalog; title: string
                       <Plus className="size-4" aria-hidden />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="min-w-0 font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
-                        <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
-                        <span className="tabular ml-auto">{price(s)}</span>
-                      </span>
+                      <Leader name={pick(s.name)} price={price(s)} />
                       <span className="text-muted-foreground">{duration(t, s.minutes)}</span>
                     </span>
                   </button>

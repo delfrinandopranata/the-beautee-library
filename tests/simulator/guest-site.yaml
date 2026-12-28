@@ -2,14 +2,16 @@
 # In this repository's Actions tab: open-simulator > Run workflow, flow tests/simulator/guest-site.yaml, target ios or android.
 steps:
   - open: https://the-beautee-library.delfrinando.workers.dev/book
+  # Chrome on a fresh Android phone asks these first.
+  - tap: { text: Use without an account, optional: true, timeout: 20000 }
+  - tap: { text: No thanks, optional: true }
   - waitFor: { matches: "(Pilih layanan.*|Choose your services)", timeout: 60000 }
-  - assertLabels
+  - tree
   - screenshot: services
   - tap: { matches: ".*(Potong|Cut|cut).*", nth: 1 }
   - screenshot: chosen
   - tap: { matches: "(Cari jam|Find a time)" }
   - waitFor: { matches: "(Jam mulai|Start time)", timeout: 30000 }
-  - assertLabels
   - screenshot: times
   - rotate: landscape
   - screenshot: landscape

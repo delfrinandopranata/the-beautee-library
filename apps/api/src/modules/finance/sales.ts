@@ -230,7 +230,7 @@ export function saleRoutes(app: App): void {
           WHERE i.branch_id = ${b.id} AND i.state IN ('draft','issued','partially_paid') ORDER BY i.created_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT i.id, i.number, i.state, i.total, i.written_off AS writtenOff, i.issued_at AS at, c.name AS client,
             (SELECT g.name FROM parties p JOIN clients g ON g.id = p.payer_client_id WHERE p.id = v.party_id) AS payer, v.code FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN visits v ON v.id = i.visit_id
-          WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') ORDER BY +i.number DESC LIMIT ${query.shown + 1}`,
+          WHERE i.branch_id = ${b.id} AND i.business_date = ${date} AND i.state IN ('settled','void') AND +i.issued_at IS NOT NULL ORDER BY +i.number DESC LIMIT ${query.shown + 1}`,
         sql`SELECT COUNT(*) AS n FROM refunds WHERE branch_id = ${b.id} AND state = 'pending'`,
         sql`SELECT id, state, opening, opened_at AS openedAt FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed'`,
         sql`SELECT 1 FROM branch_features WHERE branch_id = ${b.id} AND feature = 'stored_value' AND enabled = 1`,

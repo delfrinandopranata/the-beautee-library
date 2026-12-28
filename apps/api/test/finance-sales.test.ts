@@ -34,6 +34,20 @@ beforeAll(async () => {
 const start = (hour: string, days = 2) => at(days, hour);
 
 describe('TBL-061 checkout', () => {
+  it('a bill that was thrown away before it was issued is not among the finished ones, and a voided one is', async () => {
+    const recent = async () => ok(await w.desk.get(url(w, 'till'))).recent as { id: string; number: string; at: number }[];
+    const thrown = await draft(w, { lines: [product(serum)] });
+    ok(await w.desk.post(url(w, `sales/${thrown.id}/discard`), { version: thrown.version }));
+    const voided = await draft(w, { lines: [product(serum)] });
+    await issue(w, voided);
+    ok(await w.desk.post(url(w, `sales/${voided.id}/void-request`), { version: (await sale(w, voided.id)).version, reason: 'Salah barang' }));
+    ok(await w.manager.post(url(w, `sales/${voided.id}/void`), { version: (await sale(w, voided.id)).version }));
+    const rows = await recent();
+    expect(rows.map((r) => r.id)).toContain(voided.id);
+    expect(rows.map((r) => r.id)).not.toContain(thrown.id);
+    for (const r of rows) expect([r.number, r.at]).not.toContain(null);
+  });
+
   it('bills accepted work only: an open or declined extra never reaches the invoice', async () => {
     const v = await booked(w, now(), [pick(w.service.cut, w.staff.mira)]);
     await begin(w, w.mira, v);

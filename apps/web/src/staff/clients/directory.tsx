@@ -58,13 +58,13 @@ export default function ClientsPage() {
             {can('clients.merge') && (
               <Button asChild variant="outline">
                 <Link to="/team/clients/duplicates">
-                  <CopyCheck aria-hidden /> {t('crm.duplicates')}
+                  <CopyCheck className="max-sm:hidden" aria-hidden /> {t('crm.duplicates')}
                 </Link>
               </Button>
             )}
             {can('clients.write') && (
               <Button onClick={() => setAdding(true)}>
-                <UserPlus aria-hidden /> {t('desk.add_client')}
+                <UserPlus aria-hidden /> {t('desk.new_client')}
               </Button>
             )}
           </>
@@ -95,9 +95,9 @@ export default function ClientsPage() {
           value={show}
           onValue={(v) => setShow(v)}
           options={SHOW.map((s) => ({ value: s, label: t(`crm.show.${s}`) }))}
-          className="mb-3"
+          className={show === 'all' ? 'mb-5' : 'mb-3'}
         />
-        <p className="mb-5 text-muted-foreground">{t(`crm.show_hint.${show}`)}</p>
+        {show !== 'all' && <p className="mb-5 text-muted-foreground">{t(`crm.show_hint.${show}`)}</p>}
       </search>
       <Loaded query={list}>
         {({ pages }) => {
