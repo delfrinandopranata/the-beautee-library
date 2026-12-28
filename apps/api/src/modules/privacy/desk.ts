@@ -6,7 +6,9 @@ import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { type App, cut, id, lazy, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { branchClient, compose, DAY, live, seenAt } from '../crm/shared.ts';
-import { ANSWER_DAYS, KINDS, requestWrites } from './center.ts';
+import { settled } from '../notices.ts';
+import { tellClient } from '../reminders.ts';
+import { ANSWER_DAYS, askedKey, KINDS, requestWrites } from './center.ts';
 import { erasable, eraseMentions, eraseWrites } from './erase.ts';
 import { exportOf } from './export.ts';
 
@@ -92,6 +94,12 @@ async function getRequest(ctx: Ctx, branchId: string, requestId: string): Promis
 const current = (q: RequestRow, v: number, states: string) =>
   guard('stale_version', compose(sql`(SELECT version FROM privacy_requests WHERE id = ${q.id} AND state IN `, states, sql`) = ${v}`));
 
+/** The client hears that there is an answer. What it says stays with the request, since a message can be read by others. */
+const answered = async (ctx: Ctx, q: RequestRow, branchId: string) => [
+  settled(ctx, askedKey(q.id)),
+  ...(await tellClient(ctx, q.client_id, { kind: 'privacy_answered', key: `${askedKey(q.id)}:answer`, branchId, byHand: true })),
+];
+
 export function privacyDeskRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/privacy/requests',
@@ -147,7 +155,7 @@ export function privacyDeskRoutes(app: App): void {
       return {
         status: 201,
         body: { id: requestId, dueAt: ctx.now + ANSWER_DAYS * DAY },
-        write: requestWrites(ctx, requestId, c.id, body.kind, body.detail, params.branchId),
+        write: await requestWrites(ctx, requestId, c.id, body.kind, body.detail, params.branchId),
         audit: { action: 'privacy.request', target: c.id, branchId: params.branchId, detail: { kind: body.kind, request: requestId } },
       };
     },
@@ -228,6 +236,7 @@ export function privacyDeskRoutes(app: App): void {
         write: [
           current(q, body.version, "('open','verified')"),
           sql`UPDATE privacy_requests SET state = 'declined', outcome = ${body.reason}, done_at = ${ctx.now}, version = version + 1 WHERE id = ${q.id}`,
+          ...(await answered(ctx, q, params.branchId)),
         ],
         audit: { action: 'privacy.decline', target: q.client_id, branchId: params.branchId, detail: { request: q.id } },
       };
@@ -250,14 +259,20 @@ export function privacyDeskRoutes(app: App): void {
         sql`UPDATE privacy_requests SET state = 'done', outcome = ${body.outcome}, done_at = ${ctx.now}, version = version + 1 WHERE id = ${q.id}`,
       ];
       const audit = { target: q.client_id, branchId: params.branchId, detail: { request: q.id, kind: q.kind } };
-      if (q.kind !== 'deletion') return { body: { id: q.id, state: 'done' }, write: done, audit: { action: 'privacy.complete', ...audit } };
+      if (q.kind !== 'deletion')
+        return { body: { id: q.id, state: 'done' }, write: [...done, ...(await answered(ctx, q, params.branchId))], audit: { action: 'privacy.complete', ...audit } };
       const effect = await erasable(ctx, q.client_id);
       if (effect.blockers.length) throw conflict(effect.blockers.some((b) => b.kind === 'holds') ? 'legal_hold' : 'erase_blocked', { blockers: effect.blockers });
       const left = effect.remaining;
       if ((left.credit > 0 || left.packages > 0 || left.memberships > 0) && !body.forfeits) throw conflict('erase_forfeits', { ...left });
       const mentions = await eraseMentions(ctx, q.client_id);
       const erase = eraseWrites(ctx, q.client_id, q.user_id);
-      return { body: { id: q.id, state: 'done' }, write: [...done, ...mentions, ...erase.write], events: erase.events, audit: { action: 'privacy.erase', ...audit } };
+      return {
+        body: { id: q.id, state: 'done' },
+        write: [...done, settled(ctx, askedKey(q.id)), ...mentions, ...erase.write],
+        events: erase.events,
+        audit: { action: 'privacy.erase', ...audit },
+      };
     },
   });
 

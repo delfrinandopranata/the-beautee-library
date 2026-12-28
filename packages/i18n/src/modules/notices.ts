@@ -95,6 +95,12 @@ export const notices = define({
     'message.credit_given_until':
       'Halo {client}, Anda mendapat saldo {amount} dari The Beautee Library {branch}, berlaku sampai {expires}. Sebutkan nama Anda saat membayar, dan saldonya kami pakai.',
     'handoff.credit_given_until': 'Kabar saldo {amount} untuk klien, berlaku sampai {expires}',
+    'notice.privacy_access': 'Seorang klien ingin melihat datanya. Jawab dalam 14 hari.',
+    'notice.privacy_correction': 'Seorang klien meminta datanya diperbaiki. Jawab dalam 14 hari.',
+    'notice.privacy_deletion': 'Seorang klien meminta datanya dihapus. Jawab dalam 14 hari.',
+    'notice.privacy_answered': 'Salon sudah menjawab permintaan Anda tentang data pribadi.',
+    'message.privacy_answered': 'Halo {client}, The Beautee Library {branch} sudah menjawab permintaan Anda tentang data pribadi. Balas pesan ini jika ingin tahu jawabannya.',
+    'handoff.privacy_answered': 'Kabari bahwa permintaan tentang data pribadi sudah dijawab',
     'notice.credit_ending': 'Saldo Anda {amount} di {branch} berlaku sampai {expires}.',
     'message.credit_ending': 'Halo {client}, saldo Anda {amount} di The Beautee Library {branch} berlaku sampai {expires}. Balas pesan ini jika ingin memesan jadwal sebelum itu.',
     'handoff.credit_ending': 'Saldo {amount} berlaku sampai {expires}',
@@ -213,6 +219,13 @@ export const notices = define({
     'message.credit_given_until':
       'Hello {client}, you have credit of {amount} from The Beautee Library {branch}, valid until {expires}. Give your name when you pay and we will use it.',
     'handoff.credit_given_until': 'News of {amount} in credit, valid until {expires}',
+    'notice.privacy_access': 'A client wants to see their data. Answer within 14 days.',
+    'notice.privacy_correction': 'A client asks to correct their data. Answer within 14 days.',
+    'notice.privacy_deletion': 'A client asks to delete their data. Answer within 14 days.',
+    'notice.privacy_answered': 'The salon has answered your request about your personal data.',
+    'message.privacy_answered':
+      'Hello {client}, The Beautee Library {branch} has answered your request about your personal data. Reply to this message if you would like to hear the answer.',
+    'handoff.privacy_answered': 'Say that the request about personal data was answered',
     'notice.credit_ending': 'Your credit of {amount} at {branch} is valid until {expires}.',
     'message.credit_ending':
       'Hello {client}, your credit of {amount} at The Beautee Library {branch} is valid until {expires}. Reply to this message if you would like to book a time before then.',

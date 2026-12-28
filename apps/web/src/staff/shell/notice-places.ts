@@ -19,6 +19,7 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   unit: ['/team/equipment/{unitId}', ['equipment.manage', 'resets.work']],
   count: ['/team/counts', ['stock.manage']],
   case: ['/team/cases/{caseId}', ['cases.manage']],
+  privacy: ['/team/privacy?request={requestId}', ['privacy.manage']],
   complaint: ['/team/cases?tab=resolved', ['cases.open']],
 };
 

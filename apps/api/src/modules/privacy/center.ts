@@ -11,6 +11,7 @@ import { CONSENT_TEXT, decideConsent, documentId, OPTIONAL_PURPOSES } from '../c
 import { stopWaiting } from '../crm/outreach.ts';
 import { unpublish } from '../crm/reviews.ts';
 import { DAY } from '../crm/shared.ts';
+import { settled, tellManagers } from '../notices.ts';
 import { exportOf } from './export.ts';
 
 /** The salon's own target for answering, not a statement about any law. */
@@ -24,12 +25,24 @@ export const BIRTHDAY_TEXT = {
   en: 'The salon may keep the day and month of my birthday to send a birthday greeting, and for nothing else. The year is not stored.',
 };
 
-/** One open request of a kind at a time. The outlet of the latest visit takes care of it. */
-export function requestWrites(ctx: Ctx, requestId: string, clientId: string, kind: (typeof KINDS)[number], detail: string, branchId: string | null) {
+/** The news that goes to the managers when a client asks for something. */
+export const askedKey = (requestId: string) => `privacy:${requestId}`;
+
+/** One open request of a kind at a time. The outlet of the latest visit takes care of it, and its managers hear of it. */
+export async function requestWrites(ctx: Ctx, requestId: string, clientId: string, kind: (typeof KINDS)[number], detail: string, branchId: string | null) {
+  const outlet =
+    branchId ??
+    (
+      await ctx.db.one<{ id: string | null }>(
+        sql`SELECT COALESCE((SELECT branch_id FROM visits WHERE client_id = ${clientId} ORDER BY starts DESC LIMIT 1), (SELECT id FROM branches WHERE status = 'open' ORDER BY created_at LIMIT 1)) AS id`,
+      )
+    )?.id ??
+    null;
+  const self = ctx.actor.kind === 'staff' ? ctx.actor.userId : null;
   return [
     guard('request_open', sql`NOT EXISTS (SELECT 1 FROM privacy_requests WHERE client_id = ${clientId} AND kind = ${kind} AND state IN ('open','verified'))`),
-    sql`INSERT INTO privacy_requests (id, client_id, kind, detail, due_at, created_at, branch_id) VALUES (${requestId}, ${clientId}, ${kind}, ${detail}, ${ctx.now + ANSWER_DAYS * DAY}, ${ctx.now},
-      COALESCE(${branchId}, (SELECT branch_id FROM visits WHERE client_id = ${clientId} ORDER BY starts DESC LIMIT 1), (SELECT id FROM branches WHERE status = 'open' ORDER BY created_at LIMIT 1)))`,
+    sql`INSERT INTO privacy_requests (id, client_id, kind, detail, due_at, created_at, branch_id) VALUES (${requestId}, ${clientId}, ${kind}, ${detail}, ${ctx.now + ANSWER_DAYS * DAY}, ${ctx.now}, ${outlet})`,
+    ...(outlet ? await tellManagers(ctx, { kind: `privacy_${kind}`, key: askedKey(requestId), branchId: outlet, params: { requestId } }, self) : []),
   ];
 }
 
@@ -159,7 +172,7 @@ export function privacyCenterRoutes(app: App): void {
       return {
         status: 201,
         body: { id: requestId, dueAt: ctx.now + ANSWER_DAYS * DAY },
-        write: requestWrites(ctx, requestId, me, body.kind, body.detail, null),
+        write: await requestWrites(ctx, requestId, me, body.kind, body.detail, null),
         audit: { action: 'privacy.request', target: me, detail: { kind: body.kind, request: requestId } },
       };
     },
@@ -181,6 +194,7 @@ export function privacyCenterRoutes(app: App): void {
         write: [
           guard('stale_version', sql`(SELECT version FROM privacy_requests WHERE id = ${row.id} AND state IN ('open','verified')) = ${body.version}`),
           sql`UPDATE privacy_requests SET state = 'declined', outcome = 'taken_back', done_at = ${ctx.now}, version = version + 1 WHERE id = ${row.id}`,
+          settled(ctx, askedKey(row.id)),
         ],
         audit: { action: 'privacy.request_cancel', target: me, detail: { request: row.id } },
       };
