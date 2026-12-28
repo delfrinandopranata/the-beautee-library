@@ -65,10 +65,18 @@ test('TBL-060 a complaint gets an owner, a corrective visit that is not a sale, 
   await checkScreen(page);
   await add.getByRole('button', { name: 'Save complaint' }).click();
   await expect(page.getByRole('heading', { name: 'Melati Handayani' })).toBeVisible();
-  await page.getByLabel('Owner').selectOption({ label: 'Bagus Pratama' });
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /wa\.me\/62/);
+  await page.getByRole('button', { name: 'I will handle this' }).click();
   await expect(page.getByText('In progress')).toBeVisible();
+  await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Bagus Pratama');
   await checkScreen(page);
+  const here = page.url();
+  await page.goto('/team/cases');
+  await page.getByRole('tab', { name: 'Mine' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: v.code })).toBeVisible();
+  await checkScreen(page);
+  await page.getByRole('tab', { name: 'Open' }).click();
+  await page.goto(here);
   await page.getByRole('button', { name: 'Book a corrective visit' }).click();
   const redo = page.getByRole('dialog');
   await redo

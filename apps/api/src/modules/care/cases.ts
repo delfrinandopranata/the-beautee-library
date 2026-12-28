@@ -85,16 +85,19 @@ export function caseRoutes(app: App): void {
     summary: 'Complaints of an outlet with their owner and due date',
     access: 'staff',
     params: branch,
-    query: () => z.object({ state: z.enum(['active', 'resolved']).default('active'), shown: shown(50) }),
+    query: () => z.object({ state: z.enum(['active', 'mine', 'resolved']).default('active'), shown: shown(50) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'cases.open', params.branchId);
       const manage = can(ctx, 'cases.manage', params.branchId);
       const b = await getBranch(ctx, params.branchId);
+      const settledOnes = query.state === 'resolved';
+      const mine = query.state === 'mine';
       const found = await ctx.db.all<Record<string, unknown> & { dueOn: string | null; summary: string; outcome: string }>({
         sql: `SELECT k.id, k.summary, k.origin, k.state, k.due_on AS dueOn, k.created_at AS at, k.resolved_at AS resolvedAt, CASE WHEN k.resolved_by IS NOT NULL THEN k.outcome ELSE '' END AS outcome, v.code, v.starts, c.name AS client, u.name AS assignee, k.redo_visit_id IS NOT NULL AS redo
           FROM cases k JOIN visits v ON v.id = k.visit_id LEFT JOIN clients c ON c.id = k.client_id LEFT JOIN users u ON u.id = k.assignee_id
-          WHERE k.branch_id = ? AND k.state IN (${query.state === 'active' ? "'open','in_progress'" : "'resolved'"}) ORDER BY ${query.state === 'active' ? 'k.due_on IS NULL, k.due_on, k.created_at' : 'k.resolved_at DESC'} LIMIT ?`,
-        args: [params.branchId, query.shown + 1],
+          WHERE k.branch_id = ? AND k.state IN (${settledOnes ? "'resolved'" : "'open','in_progress'"})${mine ? ' AND k.assignee_id = ?' : ''}
+          ORDER BY ${settledOnes ? 'k.resolved_at DESC' : 'k.due_on IS NULL, k.due_on, k.created_at'} LIMIT ?`,
+        args: [params.branchId, ...(mine ? [staff(ctx).userId] : []), query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);
       const today = toLocal(ctx.now, b.time_zone).date;
@@ -110,7 +113,7 @@ export function caseRoutes(app: App): void {
           // Reception reads what was agreed about complaints made at the desk, in case the client asks.
           outcome: r.state === 'resolved' && (manage || r.origin !== 'review') ? r.outcome : '',
           redo: r.redo === 1,
-          overdue: query.state === 'active' && r.dueOn !== null && r.dueOn < today,
+          overdue: !settledOnes && r.dueOn !== null && r.dueOn < today,
         })),
         people: manage ? await resolvers(ctx, params.branchId) : [],
       };
@@ -130,7 +133,7 @@ export function caseRoutes(app: App): void {
         getBranch(ctx, c.branch_id),
         getItems(ctx, c.visit_id),
         ctx.db.many([
-          sql`SELECT v.id, v.code, v.starts, v.state, c.name AS client, CASE WHEN c.anonymized_at IS NULL THEN c.id END AS clientId FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${c.visit_id}`,
+          sql`SELECT v.id, v.code, v.starts, v.state, c.name AS client, COALESCE(c.phone, '') AS phone, CASE WHEN c.anonymized_at IS NULL THEN c.id END AS clientId FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${c.visit_id}`,
           sql`SELECT n.id, n.body, n.at, u.name AS author FROM case_notes n LEFT JOIN users u ON n.author = 'staff:' || u.id WHERE n.case_id = ${c.id} ORDER BY n.at, n.rowid LIMIT 200`,
           sql`SELECT id, code, starts, state FROM visits WHERE id = ${c.redo_visit_id}`,
           sql`SELECT a.expires_at AS expiresAt, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id AND e.amount > 0) AS given FROM credit_accounts a WHERE a.id = ${c.credit_account_id}`,

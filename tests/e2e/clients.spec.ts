@@ -28,6 +28,15 @@ test('finds a client, keeps desk notes and tags, and shows what they spent (TBL-
   await page.getByLabel('New note').fill('Suka teh melati tanpa gula');
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(page.getByText('Suka teh melati tanpa gula')).toBeVisible();
+  await page.getByRole('button', { name: /^Remove the note of/ }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Suka teh melati tanpa gula');
+  await checkQuiet(page);
+  await ask.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByText('Suka teh melati tanpa gula')).toBeVisible();
+  await page.getByRole('button', { name: /^Remove the note of/ }).click();
+  await ask.getByRole('button', { name: 'Remove the note' }).click();
+  await expect(page.getByText('Suka teh melati tanpa gula')).toHaveCount(0);
   await page.getByLabel('New tag').fill('pengantin');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Remove tag pengantin' })).toBeVisible();

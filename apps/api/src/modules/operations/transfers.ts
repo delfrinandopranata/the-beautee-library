@@ -5,10 +5,10 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
-import { getBranch } from '../branches.ts';
+import { type BranchRow, getBranch } from '../branches.ts';
 import { answer, settled, tellApprovers, tellStockKeepers } from '../notices.ts';
 import { postMoves } from './posting.ts';
-import { branchParam, oneParam, quantity } from './products.ts';
+import { branchParam, oneParam, onOrder, quantity } from './products.ts';
 import { costOf, type Move, moveWrites } from './stock.ts';
 
 interface TransferLine {
@@ -18,6 +18,10 @@ interface TransferLine {
   /** Cost of what was sent, frozen when it left. */
   cost: number | null;
   received?: number;
+}
+interface Amount {
+  productId: string;
+  qty: number;
 }
 interface CountLine {
   lotId: string;
@@ -81,6 +85,40 @@ export function transferRoutes(app: App): void {
             };
           }),
         })),
+      };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/stock/transfers/wanted',
+    tag: 'stock',
+    summary: 'What another outlet runs low on, with nothing on its way there, and this outlet can spare',
+    access: 'staff',
+    params: branchParam,
+    query: () => z.object({ to: id }),
+    handler: async (ctx, { params, query }) => {
+      need(ctx, 'stock.manage', params.branchId);
+      if (query.to === params.branchId) throw invalid('same_outlet');
+      const [here, there] = await Promise.all([getBranch(ctx, params.branchId), getBranch(ctx, query.to)]);
+      const usable = (b: BranchRow) => sql`SELECT s.product_id AS productId, SUM(s.qty) AS qty FROM stock_levels s JOIN lots l ON l.id = s.lot_id
+        WHERE s.branch_id = ${b.id} AND s.qty > 0 AND l.state = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= ${toLocal(ctx.now, b.time_zone).date}) GROUP BY s.product_id`;
+      const [watched, mine, theirs, transit, due] = (await ctx.db.many([
+        sql`SELECT p.id, p.name, p.base_unit AS baseUnit, p.pack_size AS packSize, r.qty AS reorderAt, COALESCE(o.qty, 0) AS keep
+            FROM reorder_points r JOIN products p ON p.id = r.product_id AND p.status = 'active' LEFT JOIN reorder_points o ON o.product_id = p.id AND o.branch_id = ${here.id}
+            WHERE r.branch_id = ${there.id} ORDER BY p.name COLLATE NOCASE LIMIT 1000`,
+        usable(here),
+        usable(there),
+        sql`SELECT json_extract(j.value, '$.productId') AS productId, SUM(json_extract(j.value, '$.sent')) AS qty
+            FROM transfers t, json_each(t.lines) j WHERE t.to_branch = ${there.id} AND t.state = 'in_transit' GROUP BY 1`,
+        onOrder(there.id),
+      ])) as [{ id: string; name: string; baseUnit: string; packSize: number; reorderAt: number; keep: number }[], ...Amount[][]];
+      const of = (list: Amount[] | undefined, productId: string) => list?.find((x) => x.productId === productId)?.qty ?? 0;
+      return {
+        products: watched
+          // This outlet keeps what it wants to have itself.
+          .filter((p) => of(theirs, p.id) + of(transit, p.id) + of(due, p.id) <= p.reorderAt && of(mine, p.id) > p.keep)
+          .slice(0, 30)
+          .map(({ keep: _, ...p }) => ({ ...p, there: of(theirs, p.id) })),
       };
     },
   });

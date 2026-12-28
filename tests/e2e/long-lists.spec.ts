@@ -71,7 +71,7 @@ test('the rows on screen stay while more are fetched, and another list starts sh
   await expect(page.getByText('Klien open 50', { exact: true })).toBeVisible();
   answer();
   await expect(page.getByText('Klien open 100', { exact: true })).toBeVisible();
-  await page.getByRole('tab').nth(1).click();
+  await page.getByRole('tab').last().click();
   await expect(page.getByText('Klien resolved 50', { exact: true })).toBeVisible();
   await expect(page.getByText(/^Klien open/)).toHaveCount(0);
   await expect(page.getByText('Klien resolved 51', { exact: true })).toHaveCount(0);

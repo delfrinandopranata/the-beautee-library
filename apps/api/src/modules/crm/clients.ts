@@ -136,7 +136,7 @@ export function clientRoutes(app: App): void {
           : sql`SELECT NULL AS invoices WHERE 0`,
         sql`SELECT v.completed_at + MIN(COALESCE(v.return_days, sv.rebook_days)) * 86400 AS at FROM visits v JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
             WHERE v.id = (SELECT id FROM visits z WHERE z.branch_id = ${b.id} AND z.state = 'completed' AND z.client_id = ${c.id} ORDER BY z.completed_at DESC LIMIT 1) AND COALESCE(v.return_days, sv.rebook_days) IS NOT NULL`,
-        sql`SELECT COUNT(*) AS n FROM visits WHERE client_id = ${c.id} AND branch_id = ${b.id} AND state = 'completed'`,
+        sql`SELECT COALESCE(SUM(state = 'completed'), 0) AS n, COALESCE(SUM(state = 'no_show'), 0) AS missed FROM visits WHERE client_id = ${c.id} AND branch_id = ${b.id} AND state IN ('completed','no_show')`,
       ])) as [
         { id: string; code: string; state: string; starts: number; source: string; completedAt: number | null; items: string; staff: string | null }[],
         { tag: string }[],
@@ -148,7 +148,7 @@ export function clientRoutes(app: App): void {
         { kind: string; state: string; dueAt: number }[],
         { invoices: number; net: number; last: number | null }[],
         { at: number | null }[],
-        { n: number }[],
+        { n: number; missed: number }[],
       ];
       const [visits, notes] = [cut(allVisits, query.shown), cut(allNotes, query.shown)];
       // Opening contact details is recorded, so an owner can see who looked at whom.
@@ -170,6 +170,7 @@ export function clientRoutes(app: App): void {
         more: { visits: visits.more, notes: notes.more },
         visits: visits.rows.map((v) => ({ ...v, items: JSON.parse(v.items) as { id: string; en: string }[] })),
         completed: done[0]?.n ?? 0,
+        missed: done[0]?.missed ?? 0,
         rebookDue: due[0]?.at ?? null,
         tags: tags.map((x) => x.tag),
         notes: notes.rows,

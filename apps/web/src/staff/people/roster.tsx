@@ -27,6 +27,8 @@ interface RosterPerson {
   id: string;
   name: string;
   lastDay: string | null;
+  /** Paid minutes of the week in this outlet. */
+  planned: number;
   days: Cell[];
 }
 interface RosterDay {
@@ -101,7 +103,7 @@ export default function RosterPage() {
           );
         }}
       </Loaded>
-      {edit && <DayForm {...edit} onClose={() => setEdit(null)} onDone={done} />}
+      {edit && <DayForm {...edit} people={query.data?.people ?? []} onClose={() => setEdit(null)} onDone={done} />}
       {copying && <CopyWeek from={from} onClose={() => setCopying(false)} onDone={done} />}
     </>
   );
@@ -128,6 +130,7 @@ function OnPhone({ d, day, onDay, onEdit }: { d: Roster; day: string; onDay(v: s
                   {p.name}
                 </Link>
                 <CellText p={p} cell={cell} />
+                <WeekHours p={p} />
               </div>
               {onEdit && (
                 <Button variant="outline" aria-label={`${t('common.edit')}: ${p.name}, ${localDate(cell.date)}`} onClick={() => onEdit(p, cell)}>
@@ -168,6 +171,7 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
                 <Link to={`/team/people/${p.id}`} className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 [overflow-wrap:anywhere] hover:underline">
                   {p.name}
                 </Link>
+                <WeekHours p={p} />
               </th>
               {p.days.map((c) => (
                 <td key={c.date} className={cn('border-l border-border p-0', c.date === today && 'bg-secondary')}>
@@ -199,6 +203,12 @@ function OnDesk({ d, today, onEdit }: { d: Roster; today: string; onEdit: EditCe
       </table>
     </section>
   );
+}
+
+function WeekHours({ p }: { p: RosterPerson }) {
+  const { t } = useI18n();
+  const { hours } = useHours();
+  return p.planned > 0 ? <span className="tabular block pb-2 text-sm font-normal text-muted-foreground">{t('people.week_hours', { hours: hours(p.planned) })}</span> : null;
 }
 
 function CellText({ p, cell }: { p: RosterPerson; cell: Cell }) {
@@ -256,13 +266,36 @@ function Cover({ day, className }: { day: RosterDay; className?: string }) {
   );
 }
 
-function DayForm({ person, cell, onClose, onDone }: { person: RosterPerson; cell: Cell; onClose(): void; onDone(v: Affected[]): void }) {
+interface DayProps {
+  person: RosterPerson;
+  cell: Cell;
+  people: RosterPerson[];
+  onClose(): void;
+  onDone(v: Affected[]): void;
+}
+/** The hours of a day as they count: nothing is planned for someone who has left. */
+const planned = (p: RosterPerson, c: Cell | undefined) => (c && !(p.lastDay && p.lastDay < c.date) ? c.entries.filter((e) => e.kind !== 'off') : []);
+
+function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
   const { t, localDate } = useI18n();
   const branch = useBranch();
   const start = cell.entries.filter((e) => e.kind !== 'off');
   const [mode, setMode] = useState<'work' | 'off'>(start.length ? 'work' : 'off');
   const [entries, setEntries] = useState<EntryDraft[]>(() => (start.length ? start.map(draft) : [usualShift()]));
   const save = useAction<{ affected: Affected[] }>({ refresh: [['roster'], ['team', branch.id], ['reassign']], onDone: (r) => onDone(r.affected) });
+  const { span } = useHours();
+  const own = planned(person, cell);
+  // Someone on leave can give hours away, but not take any.
+  const others = people.flatMap((p) => {
+    const c = p.days.find((x) => x.date === cell.date);
+    if (!c || p.id === person.id || (p.lastDay && p.lastDay < cell.date)) return [];
+    const theirs = planned(p, c);
+    if (theirs.length + own.length === 0 || (own.length > 0 && c.leave === 'approved') || (theirs.length > 0 && cell.leave === 'approved')) return [];
+    const work = theirs.filter((e) => e.kind === 'work').map(span);
+    return [{ id: p.id, label: `${p.name}, ${work.length ? work.join(', ') : t('people.day_off')}` }];
+  });
+  const [second, setSecond] = useState('');
+  const swap = () => save.run({ path: `/v1/branches/${branch.id}/roster/swap`, body: { date: cell.date, first: person.id, second } });
   const send = (list: Entry[]) =>
     save.run({
       path: `/v1/branches/${branch.id}/team/${person.id}/exceptions`,
@@ -305,6 +338,25 @@ function DayForm({ person, cell, onClose, onDone }: { person: RosterPerson; cell
           ]}
         />
         {mode === 'work' && <EntriesEditor entries={entries} onChange={setEntries} />}
+        {others.length > 0 && (
+          <section className="grid gap-3 border-t border-border pt-5">
+            <Field label={t('people.swap')} hint={t('people.swap_hint')} optional>
+              <Select value={second} onChange={(e) => setSecond(e.target.value)}>
+                <option value="">{t('people.swap_choose')}</option>
+                {others.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {second && (
+              <Button variant="outline" className="justify-self-start" busy={save.busy} onClick={swap}>
+                {t('people.swap_do')}
+              </Button>
+            )}
+          </section>
+        )}
       </div>
     </Sheet>
   );

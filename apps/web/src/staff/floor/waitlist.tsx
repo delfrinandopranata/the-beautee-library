@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { addDays } from '@tbl/domain';
 import { Ellipsis, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Loading, Menu, MenuItem, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
@@ -18,7 +19,9 @@ import { ServicePicker } from './services.tsx';
 
 interface Entry extends WishValue {
   id: string;
+  clientId: string;
   client: string;
+  selections: Selection[];
   services: Bilingual[];
   staff: string | null;
   state: 'waiting' | 'offered';
@@ -75,9 +78,12 @@ function EntryRow({ entry: e, place }: { entry: Entry; place: number }) {
   const b = useBranch();
   const { can } = useSession();
   const [offering, setOffering] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [removing, setRemoving] = useState(false);
   const act = useAction({ refresh: [['waitlist', b.id]], onDone: () => setRemoving(false) });
   const o = e.offer;
+  // What was agreed on the phone is booked from here. Whoever books what they wait for leaves the list by itself.
+  const booking = { client: { id: e.clientId, name: e.client }, waiting: { selections: e.selections, titles: e.services, date: e.dateFrom, start: o?.starts ?? null } };
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3">
       <span className="tabular w-8 shrink-0 text-muted-foreground">{place}</span>
@@ -96,11 +102,18 @@ function EntryRow({ entry: e, place }: { entry: Entry; place: number }) {
         {o && <span className="tabular block text-sm font-bold">{t('desk.offered', { date: date(o.starts, b.timeZone), time: time(o.starts, b.timeZone) })}</span>}
       </span>
       {can('visits.write') && (
-        <span className="flex gap-2">
+        <span className="flex flex-wrap gap-2">
           {o ? (
-            <Button variant="outline" busy={act.busy} onClick={() => act.run({ path: `/v1/branches/${b.id}/offers/${o.id}/decline` })}>
-              {t('desk.offer_declined')}
-            </Button>
+            <>
+              <Button variant="outline" busy={act.busy} onClick={() => act.run({ path: `/v1/branches/${b.id}/offers/${o.id}/decline` })}>
+                {t('desk.offer_declined')}
+              </Button>
+              <Button asChild>
+                <Link to="/team/calendar/new" state={booking}>
+                  {t('desk.offer_accepted')}
+                </Link>
+              </Button>
+            </>
           ) : (
             <Button variant="outline" onClick={() => setOffering(true)}>
               {t('desk.offer')}
@@ -113,6 +126,16 @@ function EntryRow({ entry: e, place }: { entry: Entry; place: number }) {
               </Button>
             }
           >
+            {!o && (
+              <>
+                <MenuItem asChild>
+                  <Link to="/team/calendar/new" state={booking}>
+                    {t('desk.waitlist_book')}
+                  </Link>
+                </MenuItem>
+                <MenuItem onSelect={() => setChanging(true)}>{t('desk.waitlist_change')}</MenuItem>
+              </>
+            )}
             <MenuItem onSelect={() => setRemoving(true)}>{t('desk.waitlist_remove')}</MenuItem>
           </Menu>
         </span>
@@ -126,6 +149,7 @@ function EntryRow({ entry: e, place }: { entry: Entry; place: number }) {
         busy={act.busy}
         onConfirm={() => act.run({ path: `/v1/branches/${b.id}/waitlist/${e.id}/close` })}
       />
+      {changing && <ChangeEntry entry={e} onClose={() => setChanging(false)} />}
       {offering && <OfferDialog entry={e} onClose={() => setOffering(false)} />}
     </li>
   );
@@ -204,6 +228,40 @@ function OfferDialog({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
           </div>
         )}
       </div>
+    </Sheet>
+  );
+}
+
+/** Other days, hours or services. The turn stays. */
+function ChangeEntry({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const today = useToday();
+  const catalog = useDeskCatalog();
+  const [selections, setSelections] = useState(e.selections);
+  const [wish, setWish] = useState<WishValue>({ dateFrom: e.dateFrom, dateTo: e.dateTo, minuteFrom: e.minuteFrom, minuteTo: e.minuteTo, weekdays: e.weekdays });
+  const save = useAction({ refresh: [['waitlist', b.id]], success: 'desk.waitlist_changed', onDone: onClose });
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      wide
+      title={t('desk.waitlist_change_title', { name: e.client })}
+      description={t('desk.waitlist_change_hint')}
+      footer={
+        <Button type="submit" form="waitlist-change" busy={save.busy} disabled={wishProblem(wish) !== null || !selectionReady(selections, catalog.data?.services ?? [])}>
+          {t('common.save')}
+        </Button>
+      }
+    >
+      <form
+        id="waitlist-change"
+        className="grid gap-6"
+        onSubmit={onSubmit(() => save.run({ method: 'PUT', path: `/v1/branches/${b.id}/waitlist/${e.id}`, body: { selections, ...wish, version: e.version } }))}
+      >
+        <ServicePicker value={selections} onValue={setSelections} />
+        <WishFields value={wish} onValue={setWish} min={[today, e.dateFrom].sort()[0] ?? today} />
+      </form>
     </Sheet>
   );
 }

@@ -134,12 +134,12 @@ describe('a client profile', () => {
     await sql(
       `INSERT INTO visits (id, code, client_id, state, starts, ${cols.join(', ')})
        WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 60)
-       SELECT 'vis_many' || k.i, 'M' || k.i, client_id, 'completed', starts - k.i * 7200, ${cols.join(', ')} FROM visits, k WHERE id = ?`,
+       SELECT 'vis_many' || k.i, 'M' || k.i, client_id, CASE WHEN k.i > 58 THEN 'no_show' ELSE 'completed' END, starts - k.i * 7200, ${cols.join(', ')} FROM visits, k WHERE id = ?`,
       c.id,
     );
     const p = ok(await w.desk.get(url(w, `clients/${c.clientId}`)));
     expect(p.visits).toHaveLength(50);
-    expect(p.completed).toBe(61);
+    expect([p.completed, p.missed]).toEqual([59, 2]);
   });
 });
 

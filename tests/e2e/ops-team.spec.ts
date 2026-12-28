@@ -144,6 +144,7 @@ test.describe('as manager', () => {
   test('TBL-077: who still has to be checked comes first, and the chosen dates stay', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const who = await colleague('Zahra Lembur');
+    const second = await colleague('Zaki Berikut');
     const boss = await api('manager');
     const sunday = addDays(weekStart(day(0)), -1);
     const back = (Date.parse(sunday) - Date.parse(day(0))) / 86_400_000;
@@ -151,8 +152,10 @@ test.describe('as manager', () => {
       ['in', '09:00'],
       ['out', '12:00'],
     ] as const) {
-      const r = await who.api.post(`${outlet()}/clock/requests`, { action: 'add', kind, at: at(back, time), reason: 'Lupa' });
-      await boss.post(`${outlet()}/clock/requests/${r.id}/decide`, { approve: true });
+      for (const one of [who, second]) {
+        const r = await one.api.post(`${outlet()}/clock/requests`, { action: 'add', kind, at: at(back, time), reason: 'Lupa' });
+        await boss.post(`${outlet()}/clock/requests/${r.id}/decide`, { approve: true });
+      }
     }
     await page.goto('/team/attendance');
     const sheets = page.getByRole('list', { name: 'Timesheets' }).getByRole('button');
@@ -170,6 +173,20 @@ test.describe('as manager', () => {
       .getByRole('dialog')
       .getByRole('button', { name: /^Approve 3 h/ })
       .click();
+    await expect(row).toContainText('Approved');
+    // A mistake found later is corrected after the approval is taken back.
+    await row.click();
+    const sheet = page.getByRole('dialog', { name: 'Zahra Lembur' });
+    await sheet.getByRole('button', { name: 'Take back the approval' }).click();
+    await checkPage(page);
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Take back the approval' }).click();
+    await expect(sheet.getByRole('button', { name: /^Correct/ }).first()).toBeVisible();
+    await checkPage(page);
+    // The next person whose hours can be approved follows at once.
+    await sheet.getByRole('button', { name: 'Approve and open the next' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Clock entries' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(row).toContainText('Approved');
     await page.goto('/team/roster');
     await page.goBack();
@@ -204,6 +221,30 @@ test.describe('as manager', () => {
     await sheet.getByRole('button', { name: 'Save this day' }).click();
     await expect(page.getByText('1 visit needs a decision')).toBeVisible();
     await expect(page.getByRole('button', { name: /Change Citra Jadwal/ }).nth(weekday)).toContainText('this day only');
+  });
+
+  test('two people swap a day in the roster (TBL-031)', async ({ page }) => {
+    const [one, two] = [await colleague('Nina Tukar'), await colleague('Oki Tukar')];
+    const manager = await member('manager');
+    const date = day(24);
+    await manager.post(`${outlet()}/team/${one.staffId}/exceptions`, { date, entries: [{ kind: 'work', starts: 600, ends: 840 }] });
+    await manager.post(`${outlet()}/team/${two.staffId}/exceptions`, { date, entries: [{ kind: 'off', starts: 0, ends: 1440 }] });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/team/roster?week=${weekStart(date)}&day=${date}`);
+    const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+    await expect(row('Nina Tukar')).toContainText('10:00–14:00');
+    await expect(row('Nina Tukar')).toContainText('this week');
+    await page.getByRole('button', { name: /^Edit: Nina Tukar/ }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Swap this day with someone').selectOption({ label: 'Oki Tukar, Day off' });
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Swap hours' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(row('Oki Tukar')).toContainText('10:00–14:00');
+    await expect(row('Nina Tukar')).toContainText('Day off');
+    await checkPage(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await checkPage(page);
   });
 
   test('someone calls in sick, and their visits of the day are handed over together on a phone', async ({ page }) => {

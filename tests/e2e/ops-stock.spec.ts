@@ -423,6 +423,16 @@ test('the other outlet hears that stock is coming, and the sender takes a mistak
   await expect(row.getByRole('button', { name: 'Take back' })).toHaveCount(0);
 
   const there = await joins('Komang Gudang', `komang-${Date.now()}@example.test`, 'stock', salon().second);
+  // The sender sees what the other outlet runs low on, and adds it with one tap.
+  await there.api.put(`/v1/branches/${salon().second}/stock/products/${id}/reorder`, { qty: 1000 });
+  await sender.getByRole('button', { name: 'Send stock' }).first().click();
+  const form = sender.getByRole('dialog', { name: 'Send stock' });
+  await form.getByLabel('Send to').selectOption(salon().second);
+  await form.getByRole('button', { name: 'Add Serum pindah' }).click();
+  await expect(form.getByRole('button', { name: 'Add Serum pindah' })).toHaveCount(0);
+  await expect(form.getByRole('heading', { name: 'Serum pindah' })).toBeVisible();
+  await checkPage(sender);
+  await sender.keyboard.press('Escape');
   await send(2000);
   const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const receiver = await other.newPage();

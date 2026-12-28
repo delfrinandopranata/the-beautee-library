@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage } from '@/components/page';
-import { Badge, Button, Empty, Facts, Note } from '@/components/ui';
+import { Badge, Button, Confirm, Empty, Facts, Note } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
@@ -15,6 +15,7 @@ import { type Shown, useShown } from '../shown.ts';
 import { BackLink, List, Section } from '../stock/parts.tsx';
 import { type Profile, useDay, useOutlet, useProfile } from './data.ts';
 import { Points } from './points.tsx';
+import { PrepaidLeft } from './prepaid-left.tsx';
 import { ContactSheet, HoldSheet, MarketingSheet, NoteForm, RequestSheet, TagsForm } from './profile-forms.tsx';
 
 type Dialog = 'contact' | 'marketing' | 'request' | 'hold' | null;
@@ -85,6 +86,7 @@ function Client({ c, shown, busy }: { c: Profile; shown: Shown; busy: boolean })
       <div className="grid gap-x-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0">
           <Section title={t('crm.visits')} hint={c.rebookDue && !upcoming ? t('crm.rebook_from', { date: day(c.rebookDue) }) : undefined}>
+            {c.missed > 0 && <p className="mb-3">{t('crm.missed', { n: c.missed })}</p>}
             <Visits c={c} />
             <More more={c.more.visits} shown={shown} busy={busy} />
           </Section>
@@ -106,6 +108,7 @@ function Client({ c, shown, busy }: { c: Profile; shown: Shown; busy: boolean })
           >
             <ContactFacts c={c} />
           </Section>
+          {!c.anonymized && can('pos.sell') && <PrepaidLeft client={c} />}
           <Section
             title={t('crm.choices')}
             hint={t('crm.choices_hint')}
@@ -242,7 +245,8 @@ function Notes({ c, edit }: { c: Profile; edit: boolean }) {
   const { t } = useI18n();
   const day = useDay();
   const { branch, at } = useOutlet();
-  const remove = useAction({ refresh: [['client', branch.id, c.id]], success: 'crm.note_removed' });
+  const [going, setGoing] = useState<Profile['notes'][number] | null>(null);
+  const remove = useAction({ refresh: [['client', branch.id, c.id]], success: 'crm.note_removed', onDone: () => setGoing(null) });
   return (
     <div className="grid gap-4">
       {edit && <NoteForm c={c} />}
@@ -255,13 +259,7 @@ function Notes({ c, edit }: { c: Profile; edit: boolean }) {
                 <p className="text-sm text-muted-foreground">{t('crm.note_by', { name: n.author ?? t('crm.someone'), date: day(n.at) })}</p>
               </div>
               {edit && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('crm.note_remove', { date: day(n.at) })}
-                  busy={remove.busy}
-                  onClick={() => remove.run({ method: 'DELETE', path: at(`client-notes/${n.id}`) })}
-                >
+                <Button variant="ghost" size="icon" aria-label={t('crm.note_remove', { date: day(n.at) })} onClick={() => setGoing(n)}>
                   <X aria-hidden />
                 </Button>
               )}
@@ -269,6 +267,16 @@ function Notes({ c, edit }: { c: Profile; edit: boolean }) {
           ))}
         </List>
       )}
+      <Confirm
+        open={going !== null}
+        onOpenChange={() => setGoing(null)}
+        destructive
+        title={t('crm.note_remove_ask')}
+        body={going?.body ?? ''}
+        action={t('crm.note_remove_do')}
+        busy={remove.busy}
+        onConfirm={() => going && remove.run({ method: 'DELETE', path: at(`client-notes/${going.id}`) })}
+      />
     </div>
   );
 }

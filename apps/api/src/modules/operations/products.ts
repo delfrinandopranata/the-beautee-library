@@ -37,7 +37,7 @@ interface Due {
   qty: number;
 }
 /** What open orders of an outlet still have to bring, also while they wait for approval, so that nobody orders it twice. */
-const onOrder = (branchId: string) => sql`
+export const onOrder = (branchId: string) => sql`
   SELECT productId, SUM(qty) AS qty FROM (
     SELECT json_extract(j.value, '$.productId') AS productId, json_extract(j.value, '$.qty') AS qty
     FROM purchase_orders o, json_each(o.lines) j WHERE o.branch_id = ${branchId} AND o.state IN ('draft','approved','partial')

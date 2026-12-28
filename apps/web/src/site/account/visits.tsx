@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { toLocal } from '@tbl/domain';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Confirm, Empty, Field, Input, Loaded, PartFailed } from '@/components/ui';
+import { Badge, Button, Confirm, Empty, Field, Input, Loaded, PartFailed, Sheet } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
-import { WishText, type WishValue } from '@/components/wish';
+import { WishFields, WishText, type WishValue, wishProblem } from '@/components/wish';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -126,12 +127,14 @@ interface Entry extends WishValue {
   staff: string | null;
   branch: string;
   timeZone: string;
+  version: number;
   offer: { id: string; starts: number; expiresAt: number } | null;
 }
 
 function Waiting() {
   const { t, pick, date, time } = useI18n();
   const q = useQuery({ queryKey: ['my-waitlist'], queryFn: () => get<{ items: Entry[] }>('/v1/me/waitlist') });
+  const [changing, setChanging] = useState<Entry | null>(null);
   const [leaving, setLeaving] = useState<Entry | null>(null);
   const leave = useAction({ refresh: [['my-waitlist']], success: 'account.waitlist_left', onDone: () => setLeaving(null) });
   const items = q.data?.items ?? [];
@@ -153,10 +156,14 @@ function Waiting() {
                 </span>
               )}
             </span>
-            <span className="flex gap-2">
-              {e.offer && (
+            <span className="flex flex-wrap gap-2">
+              {e.offer ? (
                 <Button asChild>
                   <Link to={`/offer/${e.offer.id}`}>{t('account.offer_see')}</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setChanging(e)}>
+                  {t('account.waitlist_change')}
                 </Button>
               )}
               <Button variant="outline" onClick={() => setLeaving(e)}>
@@ -175,7 +182,35 @@ function Waiting() {
         busy={leave.busy}
         onConfirm={() => leaving && leave.run({ path: `/v1/me/waitlist/${leaving.id}/leave` })}
       />
+      {changing && <ChangeWish entry={changing} onClose={() => setChanging(null)} />}
     </section>
+  );
+}
+
+/** Other days or hours for the same services, without losing the turn. */
+function ChangeWish({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
+  const { t, pick } = useI18n();
+  const today = toLocal(Math.floor(Date.now() / 1000), e.timeZone).date;
+  const [wish, setWish] = useState<WishValue>({ dateFrom: e.dateFrom, dateTo: e.dateTo, minuteFrom: e.minuteFrom, minuteTo: e.minuteTo, weekdays: e.weekdays });
+  const save = useAction({ refresh: [['my-waitlist']], success: 'account.waitlist_changed', onDone: onClose });
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t('account.waitlist_change')}
+      description={`${e.services.map(pick).join(', ')}. ${t('account.waitlist_change_hint')}`}
+      footer={
+        <Button
+          busy={save.busy}
+          disabled={wishProblem(wish) !== null}
+          onClick={() => save.run({ method: 'PUT', path: `/v1/me/waitlist/${e.id}`, body: { ...wish, version: e.version } })}
+        >
+          {t('common.save')}
+        </Button>
+      }
+    >
+      <WishFields value={wish} onValue={setWish} min={[today, e.dateFrom].sort()[0] ?? today} />
+    </Sheet>
   );
 }
 

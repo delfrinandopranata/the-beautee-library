@@ -105,6 +105,53 @@ describe('rosters', () => {
     expect((await w.desk.post(b('roster/copy'), { from: day(21), to: day(28) })).status).toBe(403);
     expect((await w.rani.get(b(`roster?from=${day(21)}`))).status).toBe(403);
   });
+  it('two people trade their hours of one day, and the visits this uncovers are listed', async () => {
+    const { rani, mira } = w.staff;
+    const hours = async () => {
+      const seen = (await w.manager.get(b(`roster?from=${day(35)}`))).body.people;
+      return [rani, mira].map((id) => seen.find((p: any) => p.id === id).days[0].entries.map((e: any) => [e.kind, e.starts, e.ends]));
+    };
+    const set = (id: string, entries: object[]) => w.manager.post(b(`team/${id}/exceptions`), { date: day(35), entries });
+    await set(rani, [
+      { kind: 'work', starts: 540, ends: 900 },
+      { kind: 'break', starts: 720, ends: 750 },
+    ]);
+    await set(mira, [{ kind: 'off', starts: 0, ends: 1440 }]);
+    const id = await book(35, '10:00', rani);
+    const swap = (who = w.manager, second = mira) => who.post(b('roster/swap'), { date: day(35), first: rani, second });
+    expect((await swap(w.desk)).status).toBe(403);
+    expect((await swap(w.manager, rani)).status).toBe(422);
+    expect((await swap(w.manager, 'stf_none')).status).toBe(404);
+
+    await sql(
+      "INSERT INTO leave_requests (id, staff_id, branch_id, kind, date_from, date_to, state) VALUES ('lv_swap', ?, ?, 'annual', ?, ?, 'approved')",
+      mira,
+      w.branch,
+      day(35),
+      day(35),
+    );
+    expect((await swap()).body.code).toBe('swap_away');
+    await sql("DELETE FROM leave_requests WHERE id = 'lv_swap'");
+
+    const done = await swap();
+    expect(done.body.affected.map((v: any) => v.id)).toEqual([id]);
+    expect(await hours()).toEqual([
+      [['off', 0, 1440]],
+      [
+        ['work', 540, 900],
+        ['break', 720, 750],
+      ],
+    ]);
+    // Trading back settles the visit.
+    expect((await swap()).body.affected).toEqual([]);
+    expect(await open(id)).toHaveLength(0);
+    const { people } = (await w.manager.get(b(`roster?from=${day(35)}`))).body;
+    const of = (staff: string) => people.find((p: any) => p.id === staff);
+    const minutes = (p: any) =>
+      p.days.flatMap((d: any) => d.entries).reduce((a: number, e: any) => a + (e.kind === 'work' ? 1 : e.kind === 'break' ? -1 : 0) * (e.ends - e.starts), 0);
+    expect(of(rani).planned).toBe(minutes(of(rani)));
+    expect(of(rani).planned).toBeGreaterThan(0);
+  });
 });
 
 describe('own hours', () => {

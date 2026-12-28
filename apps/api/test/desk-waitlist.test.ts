@@ -88,6 +88,47 @@ describe('waitlist offers (TBL-038)', () => {
     await sql("UPDATE waitlist SET state = 'closed' WHERE client_id = ?", me.clientId);
   });
 
+  it('wishes change without losing the turn, by the client and at the desk', async () => {
+    const me = await account('Ganti');
+    const { id } = (await me.post('/v1/waitlist', { branchId: w.branch, ...wish(30) })).body;
+    const when = (n: number, extra: object = {}) => ({
+      dateFrom: day(n),
+      dateTo: day(n + 1),
+      minuteFrom: 720,
+      minuteTo: 1020,
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      version: 1,
+      ...extra,
+    });
+    const mine = (c: typeof me, body: object) => c.put(`/v1/me/waitlist/${id}`, body);
+    const [before] = await sql('SELECT created_at FROM waitlist WHERE id = ?', id);
+    expect((await mine(me, when(33))).status).toBe(200);
+    expect((await sql('SELECT date_from, minute_from, created_at, version, preferred_staff_id FROM waitlist WHERE id = ?', id))[0]).toEqual({
+      date_from: day(33),
+      minute_from: 720,
+      created_at: before.created_at,
+      version: 2,
+      preferred_staff_id: w.staff.rani,
+    });
+    expect((await mine(me, when(34))).body.code).toBe('stale_version');
+    expect((await mine(me, when(34, { version: 2, dateTo: day(33) }))).body.code).toBe('date_order');
+    expect((await mine(await account('Bukan'), when(34, { version: 2 }))).status).toBe(404);
+    // The desk may change the services too.
+    const change = (body: object, by = w.desk) => by.put(path(`/${id}`), { selections: [pick(w.service.colour)], ...when(36), ...body });
+    expect((await change({ version: 1 })).body.code).toBe('stale_version');
+    expect((await change({ version: 2 })).status).toBe(200);
+    const listed = (await w.desk.get(path())).body.items.find((e: any) => e.id === id);
+    expect(listed).toMatchObject({ dateFrom: day(36), version: 3, staff: null, at: before.created_at });
+    expect(listed.selections[0].serviceId).toBe(w.service.colour);
+    // Not onto a second place for the same thing, and not while an offer is open.
+    ok(await me.post('/v1/waitlist', { branchId: w.branch, ...wish(40) }));
+    expect((await change({ ...when(40), version: 3, selections: [pick(w.service.cut)] })).body.code).toBe('already_waiting');
+    await sql("UPDATE waitlist SET state = 'offered' WHERE id = ?", id);
+    expect((await change({ version: 3 })).body.code).toBe('offer_waiting');
+    await sql("UPDATE waitlist SET state = 'closed' WHERE client_id = ?", me.clientId);
+    expect((await sql("SELECT COUNT(*) AS n FROM audit WHERE action = 'waitlist.change' AND target = ?", id))[0].n).toBe(2);
+  });
+
   it('accepting books the visit once, through the private link the desk passed on', async () => {
     await add(9, 'Guest without account');
     const v = await freed(9);
@@ -230,6 +271,8 @@ describe('waitlist offers (TBL-038)', () => {
     expect((await outsider.get(path())).status).toBe(403);
     expect((await outsider.post(`/v1/branches/${w.other}/waitlist/${entry}/close`)).status).toBe(404);
     const me = await account('Orang');
+    const { contactOk: _, ...other } = { ...wish(12), version: 1 };
+    expect((await outsider.put(`/v1/branches/${w.other}/waitlist/${entry}`, other)).status).toBe(404);
     expect((await me.post(`/v1/me/waitlist/${entry}/leave`)).status).toBe(404);
     expect(now()).toBeGreaterThan(0);
   });

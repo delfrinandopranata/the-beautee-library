@@ -1,5 +1,6 @@
 import { CircleCheck, Ellipsis, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Empty, Field, Input, Loaded, Menu, MenuItem, MoneyInput } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
@@ -27,7 +28,9 @@ interface Owed {
 export default function Prepaid() {
   const { t } = useI18n();
   const { can } = useSession();
-  const [client, setClient] = useState<{ id: string; name: string } | null>(null);
+  // The client profile leads here with its client.
+  const from = useLocation().state as { client?: { id: string; name: string } } | null;
+  const [client, setClient] = useState(from?.client ?? null);
   return (
     <>
       <PageHeader title={t('fin.prepaid')} description={t('fin.prepaid_lead')} />
