@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, Trash2, Truck } from 'lucide-react';
+import { Check, CircleCheck, Trash2, Truck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Field, Input, Loaded, Note, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Confirm, Empty, Field, Input, Loaded, Note, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -29,6 +29,8 @@ interface Transfer {
   fromName: string;
   toName: string;
   state: 'in_transit' | 'received';
+  /** The sender took it back before it arrived. */
+  returned: boolean;
   note: string;
   sentAt: number;
   receivedAt: number | null;
@@ -47,6 +49,8 @@ export default function Transfers() {
   const { packs } = useAmount();
   const branch = useBranch();
   const [open, setOpen] = useState<Transfer | 'send' | null>(null);
+  const [back, setBack] = useState<Transfer | null>(null);
+  const takeBack = useAction({ refresh: [['stock', branch.id]], success: 'stock.took_back', onDone: () => setBack(null) });
   const shown = useShown();
   const query = useQuery({ ...longer(['stock', branch.id, 'transfers'], shown.n), queryFn: () => get<Data>(`/v1/branches/${branch.id}/stock/transfers?shown=${shown.n}`) });
   const outlets = query.data?.outlets ?? [];
@@ -60,7 +64,9 @@ export default function Transfers() {
         detail={
           <>
             {t('stock.sent_by', { date: date(x.sentAt, branch.timeZone), time: time(x.sentAt, branch.timeZone), name: x.sentBy ?? '' })}
-            {x.receivedAt !== null && <span className="block">{t('stock.received_by', { date: date(x.receivedAt, branch.timeZone), name: x.receivedBy ?? '' })}</span>}
+            {x.receivedAt !== null && (
+              <span className="block">{t(x.returned ? 'stock.taken_back_by' : 'stock.received_by', { date: date(x.receivedAt, branch.timeZone), name: x.receivedBy ?? '' })}</span>
+            )}
             {x.lines.map((l) => (
               <span key={l.lotId} className="block">
                 {t('stock.delivery_line', { name: l.name, amount: packs(l.sent, l.baseUnit, l.packSize), lot: l.lot })}
@@ -73,16 +79,23 @@ export default function Transfers() {
           </>
         }
         end={
-          x.state === 'received' ? (
+          x.returned ? (
+            <Badge icon={Undo2}>{t('stock.taken_back')}</Badge>
+          ) : x.state === 'received' ? (
             <Badge tone={short ? 'attention' : 'success'} icon={CircleCheck}>
               {short ? t('stock.received_short') : t('stock.received')}
             </Badge>
           ) : incoming ? (
             <Button onClick={() => setOpen(x)}>{t('stock.receive_transfer')}</Button>
           ) : (
-            <Badge tone="attention" icon={Truck}>
-              {t('stock.on_the_way')}
-            </Badge>
+            <>
+              <Badge tone="attention" icon={Truck}>
+                {t('stock.on_the_way')}
+              </Badge>
+              <Button variant="outline" onClick={() => setBack(x)}>
+                {t('stock.take_back')}
+              </Button>
+            </>
           )
         }
       />
@@ -116,6 +129,15 @@ export default function Transfers() {
         }}
       </Loaded>
       {open === 'send' && <SendForm outlets={outlets} onClose={() => setOpen(null)} />}
+      <Confirm
+        open={back !== null}
+        onOpenChange={() => setBack(null)}
+        title={t('stock.take_back_ask', { name: back?.toName ?? '' })}
+        body={t('stock.take_back_hint')}
+        action={t('stock.take_back')}
+        busy={takeBack.busy}
+        onConfirm={() => back && takeBack.run({ path: `/v1/branches/${branch.id}/stock/transfers/${back.id}/take-back` })}
+      />
       {open && open !== 'send' && <ReceiveTransfer transfer={open} onClose={() => setOpen(null)} />}
     </>
   );
@@ -229,6 +251,8 @@ function ReceiveTransfer({ transfer, onClose }: { transfer: Transfer; onClose():
   const { packs } = useAmount();
   const branch = useBranch();
   const [got, setGot] = useState<Record<string, number | null>>({});
+  /** Lines filled in with one tap. A new key lets their boxes start from that amount. */
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [reason, setReason] = useState('');
   const save = useAction({ refresh: [['stock', branch.id]], success: 'stock.received_done', onDone: onClose });
   const all = transfer.lines.every((l) => got[l.lotId] !== undefined && got[l.lotId] !== null);
@@ -257,10 +281,32 @@ function ReceiveTransfer({ transfer, onClose }: { transfer: Transfer; onClose():
     >
       <div className="grid gap-6">
         {transfer.lines.map((l) => (
-          <div key={l.lotId} className="grid gap-2">
+          <div key={l.lotId} tabIndex={-1} className="grid gap-2 focus:outline-none">
             <h3>{l.name}</h3>
             <p className="text-sm text-muted-foreground">{t('stock.lot_sent', { lot: l.lot, amount: packs(l.sent, l.baseUnit, l.packSize) })}</p>
-            <AmountInput label={t('stock.arrived')} value={got[l.lotId] ?? null} unit={l.baseUnit} packSize={l.packSize} onValue={(v) => setGot((x) => ({ ...x, [l.lotId]: v }))} />
+            {(got[l.lotId] ?? null) === null && (
+              <Button
+                variant="outline"
+                className="justify-self-start"
+                aria-label={t('stock.all_arrived_of', { name: l.name })}
+                onClick={(e) => {
+                  // The button goes away, so focus stays with the product.
+                  e.currentTarget.parentElement?.focus({ preventScroll: true });
+                  setWhole((x) => new Set(x).add(l.lotId));
+                  setGot((x) => ({ ...x, [l.lotId]: l.sent }));
+                }}
+              >
+                <Check aria-hidden /> {t('stock.all_arrived')}
+              </Button>
+            )}
+            <AmountInput
+              key={String(whole.has(l.lotId))}
+              label={t('stock.arrived')}
+              value={got[l.lotId] ?? null}
+              unit={l.baseUnit}
+              packSize={l.packSize}
+              onValue={(v) => setGot((x) => ({ ...x, [l.lotId]: v }))}
+            />
             {(got[l.lotId] ?? 0) > l.sent && (
               <Note tone="destructive" live>
                 {t('error.more_than_sent')}
