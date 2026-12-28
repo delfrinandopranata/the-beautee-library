@@ -2,15 +2,20 @@
 
 What changes for the people who use the app. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every single choice is in the [decision log](docs/delivery/DECISIONS.md).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-28
 
 ### Added
 
 - Links that open a new tab show an arrow and say so to screen readers.
+- For people who run the app: every command explains itself with `--help`, and the passphrase of a backup can come from a file.
 
 ### Changed
 
 - An access review keeps the decisions already made when an account changes meanwhile, and asks only about that account.
+
+### Fixed
+
+- `pnpm dev --fresh` no longer empties a folder that holds anything but a local database.
 
 ## [0.2.0] - 2026-12-28
 
