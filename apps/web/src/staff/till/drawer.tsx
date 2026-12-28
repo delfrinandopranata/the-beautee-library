@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowUpFromLine, CircleCheck, Hourglass } from 'lucide
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -11,7 +12,6 @@ import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { CashCount } from './cash-count.tsx';
 import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
-import { FormSheet } from './draft-sheets.tsx';
 import { AloneBadge } from './ending.tsx';
 
 interface Account {
@@ -197,11 +197,10 @@ function Shift({ data: d, current: c }: { data: Drawers; current: Current }) {
           description={t('pos.count_hint')}
           action={t('pos.count_save')}
           busy={count.busy}
-          disabled={counted === null}
           onClose={() => setCounting(false)}
           onSave={() => count.run({ path: at(`drawers/${c.id}/count`), body: { counted, note: note.trim(), version: c.version } })}
         >
-          <CashCount label={t('pos.counted_cash')} value={counted} onValue={setCounted} />
+          <CashCount label={t('pos.counted_cash')} needed={counted === null && t('common.wrong.missing')} value={counted} onValue={setCounted} />
           <Field label={t('common.note')} optional>
             <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
@@ -225,14 +224,13 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
       title={t(kind === 'in' ? 'pos.cash_in' : 'pos.cash_out')}
       action={t(kind === 'in' ? 'pos.cash_in_save' : 'pos.cash_out_save')}
       busy={save.busy}
-      disabled={!amount || !reason.trim() || !account || (tip && !person)}
       onClose={onClose}
       onSave={() => save.run({ path: at(`drawers/${drawerId}/moves`), body: { kind, amount, reason: reason.trim(), account, staffId: tip ? person : null } })}
     >
-      <Field label={t('common.amount')}>
+      <Field label={t('common.amount')} needed={!amount && t('common.wrong.missing')}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-      <Field label={t(kind === 'in' ? 'pos.cash_from' : 'pos.cash_for')}>
+      <Field label={t(kind === 'in' ? 'pos.cash_from' : 'pos.cash_for')} needed={!account && t('common.wrong.choose')}>
         <Select value={account} onChange={(e) => setAccount(e.target.value)}>
           <option value="">{t('pos.choose')}</option>
           {d.accounts
@@ -245,7 +243,7 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
         </Select>
       </Field>
       {tip && (
-        <Field label={t('pos.tip_for')} hint={t('pos.tip_for_hint')}>
+        <Field label={t('pos.tip_for')} hint={t('pos.tip_for_hint')} needed={!person && t('common.wrong.choose')}>
           <Select value={person} onChange={(e) => setPerson(e.target.value)}>
             <option value="">{t('pos.choose')}</option>
             {d.staff.map((p) => (
@@ -256,7 +254,7 @@ function MoveSheet({ kind, data: d, drawerId, onClose }: { kind: 'in' | 'out'; d
           </Select>
         </Field>
       )}
-      <Field label={t('common.reason')}>
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </FormSheet>

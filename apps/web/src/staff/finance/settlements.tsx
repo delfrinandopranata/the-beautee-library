@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Sheet, Textarea } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -11,7 +12,6 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 import { parseStatement, useToday } from './parts.tsx';
 
 interface Statement {
@@ -213,7 +213,7 @@ function ImportSheet({ before, onClose }: { before: Statement[]; onClose(): void
       description={t('fin.import_hint')}
       action={t('fin.import_save')}
       busy={save.busy}
-      disabled={!provider.trim() || statementId.trim().length < 4 || !rows.length || rows.length > 500 || bad.length > 0}
+      disabled={rows.length > 500 || bad.length > 0}
       onClose={onClose}
       onSave={() => save.run({ path: at('settlements'), body: { provider: provider.trim(), method, statementId: statementId.trim(), date, lines: rows } })}
     >
@@ -224,10 +224,10 @@ function ImportSheet({ before, onClose }: { before: Statement[]; onClose(): void
         onValue={(v) => setMethod(v)}
         options={(['qris', 'card'] as const).map((m) => ({ value: m, label: t(CHANNEL_LABEL[m]) }))}
       />
-      <Field label={t('fin.provider')} hint={t('fin.provider_hint')}>
+      <Field label={t('fin.provider')} hint={t('fin.provider_hint')} needed={!provider.trim() && t('common.wrong.missing')}>
         <Input maxLength={60} value={provider} onChange={(e) => setProvider(e.target.value)} />
       </Field>
-      <Field label={t('fin.statement_no')} hint={t('fin.statement_no_hint')}>
+      <Field label={t('fin.statement_no')} hint={t('fin.statement_no_hint')} needed={statementId.trim().length < 4 && t('common.wrong.short', { n: 4 })}>
         <Input {...asTyped} maxLength={80} value={statementId} onChange={(e) => setStatementId(e.target.value)} />
       </Field>
       <Field label={t('common.date')}>
@@ -248,7 +248,12 @@ function ImportSheet({ before, onClose }: { before: Statement[]; onClose(): void
         </Button>
         <p className="text-sm text-muted-foreground">{t('fin.file_hint')}</p>
       </div>
-      <Field label={t('fin.rows')} hint={t('fin.rows_hint')} error={bad.length ? t('fin.rows_bad', { rows: bad.slice(0, 8).join(', ') }) : undefined}>
+      <Field
+        label={t('fin.rows')}
+        hint={t('fin.rows_hint')}
+        needed={!rows.length && t('common.wrong.missing')}
+        error={bad.length ? t('fin.rows_bad', { rows: bad.slice(0, 8).join(', ') }) : undefined}
+      >
         <Textarea rows={7} className="font-mono" {...asTyped} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       {rows.length > 0 && <Note>{t('fin.rows_sum', { n: rows.length, gross: money(gross), fee: money(fee), net: money(gross - fee) })}</Note>}
@@ -331,14 +336,14 @@ function BankSheet({ statement: s, onClose }: { statement: Statement; onClose():
       description={t('fin.match_bank_hint', { amount: money(s.net) })}
       action={t('fin.match_save')}
       busy={save.busy}
-      disabled={amount === null || differs || reference.trim().length < 4}
+      disabled={differs}
       onClose={onClose}
       onSave={() => save.run({ path: at(`settlements/${s.id}/bank`), body: { bankReference: reference.trim(), amount, date } })}
     >
-      <Field label={t('fin.bank_amount')} error={differs ? t('error.bank_amount_differs') : undefined}>
+      <Field label={t('fin.bank_amount')} error={differs ? t('error.bank_amount_differs') : undefined} needed={amount === null && t('common.wrong.missing')}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-      <Field label={t('fin.bank_reference')}>
+      <Field label={t('fin.bank_reference')} needed={reference.trim().length < 4 && t('common.wrong.short', { n: 4 })}>
         <Input maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
       </Field>
       <Field label={t('common.date')}>
@@ -368,7 +373,6 @@ function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; pay
       description={`${x.reference}, ${money(x.gross)}`}
       action={t('fin.resolve_save')}
       busy={save.busy}
-      disabled={!note.trim()}
       onClose={onClose}
       onSave={() => save.run({ path: at(`settlement-lines/${x.id}/resolve`), body: { tenderId: tender || null, note: note.trim() } })}
     >
@@ -387,7 +391,7 @@ function ResolveSheet({ problem: x, payments, onClose }: { problem: Problem; pay
           ))}
         </Select>
       </Field>
-      <Field label={t('fin.explanation')}>
+      <Field label={t('fin.explanation')} needed={!note.trim() && t('common.wrong.missing')}>
         <Input maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </FormSheet>

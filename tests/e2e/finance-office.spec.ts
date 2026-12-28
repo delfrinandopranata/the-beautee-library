@@ -341,7 +341,8 @@ test('TBL-079: finance starts at what needs attention, and the sender reads why 
   const row = finance.getByRole('listitem').filter({ hasText: what }).filter({ hasNotText: 'Salah' });
   await row.getByRole('button', { name: 'Reject' }).click();
   const sheet = finance.getByRole('dialog');
-  await expect(sheet.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Reject' }).click();
+  await expect(sheet.getByLabel('Reason')).toBeFocused();
   await sheet.getByLabel('Reason').fill('Nota tidak terbaca');
   await checkPage(finance);
   await sheet.getByRole('button', { name: 'Reject' }).click();
@@ -369,8 +370,16 @@ test.describe('prepaid value', () => {
     await page.goto('/team/plans');
     await page.getByRole('button', { name: 'New package' }).click();
     const sheet = page.getByRole('dialog');
+    // Each part that is missing says so, and the page goes to the first one, also when that is a group.
+    await sheet.getByRole('button', { name: 'Save draft' }).click();
+    await expect(sheet.getByLabel('Name in Indonesian')).toBeFocused();
+    await expect(sheet.getByText('Choose at least one service.')).toBeAttached();
+    await expect(sheet.getByText('Enter a number from 1 to 100.')).toBeAttached();
+    await checkPage(page);
     await sheet.getByLabel('Name in Indonesian').fill(`Tiga potong ${name}`);
     await sheet.getByLabel('Name in English').fill(name);
+    await sheet.getByRole('button', { name: 'Save draft' }).click();
+    await expect(sheet.getByRole('group', { name: 'Services it covers' }).getByRole('checkbox').first()).toBeFocused();
     await sheet.getByRole('checkbox', { name: 'Haircut' }).click();
     await sheet.getByLabel('Number of visits').fill('3');
     await sheet.getByLabel('Package price').fill('480000');

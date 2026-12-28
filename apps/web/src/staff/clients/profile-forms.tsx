@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
-import { Badge, Button, Choices, Field, Input, Note, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Choices, Field, Group, Input, Note, Sheet, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
@@ -83,19 +84,16 @@ export function MarketingSheet({ c, onClose }: { c: Profile; onClose(): void }) 
   const [how, setHow] = useState<(typeof HOW)[number] | null>(null);
   const save = useAction({ refresh: useKeys(c), onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('crm.record_choice')}
       description={t('crm.record_choice_hint')}
-      footer={
-        <Button disabled={!granted || !how} busy={save.busy} onClick={() => save.run({ path: at(`clients/${c.id}/marketing`), body: { granted: granted === 'yes', how } })}>
-          {t('crm.record_choice')}
-        </Button>
-      }
+      action={t('crm.record_choice')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: at(`clients/${c.id}/marketing`), body: { granted: granted === 'yes', how } })}
     >
-      <div className="grid gap-5">
+      <Group label={t('crm.what_said')} needed={!granted && t('common.wrong.choose')}>
         <Choices
           label={t('crm.what_said')}
           value={granted}
@@ -105,12 +103,11 @@ export function MarketingSheet({ c, onClose }: { c: Profile; onClose(): void }) 
             { value: 'no', label: t('crm.said_no') },
           ]}
         />
-        <fieldset>
-          <legend className="mb-2 font-bold">{t('crm.how_said')}</legend>
-          <Choices layout="chips" label={t('crm.how_said')} value={how} onValue={(v) => setHow(v)} options={HOW.map((x) => ({ value: x, label: t(`crm.how.${x}`) }))} />
-        </fieldset>
-      </div>
-    </Sheet>
+      </Group>
+      <Group label={t('crm.how_said')} needed={!how && t('common.wrong.choose')}>
+        <Choices layout="chips" label={t('crm.how_said')} value={how} onValue={(v) => setHow(v)} options={HOW.map((x) => ({ value: x, label: t(`crm.how.${x}`) }))} />
+      </Group>
+    </FormSheet>
   );
 }
 
@@ -121,25 +118,22 @@ export function RequestSheet({ c, onClose }: { c: Profile; onClose(): void }) {
   const [detail, setDetail] = useState('');
   const save = useAction({ refresh: useKeys(c), success: 'crm.request_written', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('crm.write_request')}
       description={t('crm.write_request_hint')}
-      footer={
-        <Button disabled={!kind} busy={save.busy} onClick={() => save.run({ path: at(`clients/${c.id}/privacy-requests`), body: { kind, detail: detail.trim() } })}>
-          {t('crm.save_request')}
-        </Button>
-      }
+      action={t('crm.save_request')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: at(`clients/${c.id}/privacy-requests`), body: { kind, detail: detail.trim() } })}
     >
-      <div className="grid gap-5">
+      <Group label={t('crm.what_asked')} needed={!kind && t('common.wrong.choose')}>
         <Choices label={t('crm.what_asked')} value={kind} onValue={(v) => setKind(v)} options={REQUEST_KINDS.map((x) => ({ value: x, label: t(`privacy.kind.${x}`) }))} />
-        <Field label={t('crm.request_detail')} optional={kind !== 'correction'}>
-          <Textarea maxLength={1000} value={detail} onChange={(e) => setDetail(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      </Group>
+      <Field label={t('crm.request_detail')} optional={kind !== 'correction'}>
+        <Textarea maxLength={1000} value={detail} onChange={(e) => setDetail(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 
@@ -152,29 +146,22 @@ export function HoldSheet({ c, onClose }: { c: Profile; onClose(): void }) {
   const [note, setNote] = useState('');
   const save = useAction({ refresh: useKeys(c), onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('crm.add_hold')}
       description={t('crm.add_hold_hint')}
-      footer={
-        <Button
-          disabled={!reason || note.trim().length < 5}
-          busy={save.busy}
-          onClick={() => save.run({ path: at(`clients/${c.id}/legal-holds`), body: { reason, note: note.trim() } })}
-        >
-          {t('crm.add_hold')}
-        </Button>
-      }
+      action={t('crm.add_hold')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: at(`clients/${c.id}/legal-holds`), body: { reason, note: note.trim() } })}
     >
-      <div className="grid gap-5">
+      <Group label={t('common.reason')} needed={!reason && t('common.wrong.choose')}>
         <Choices label={t('common.reason')} value={reason} onValue={(v) => setReason(v)} options={HOLD_REASONS.map((x) => ({ value: x, label: t(`privacy.hold.${x}`) }))} />
-        <Field label={t('crm.hold_note')} hint={t('crm.hold_note_hint')}>
-          <Textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      </Group>
+      <Field label={t('crm.hold_note')} needed={note.trim().length < 5 && t('common.wrong.short', { n: 5 })} hint={t('crm.hold_note_hint')}>
+        <Textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 

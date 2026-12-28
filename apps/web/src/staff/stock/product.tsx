@@ -3,6 +3,7 @@ import { Ban, CalendarClock } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { LoadedPage } from '@/components/page';
 import { Badge, Button, Choices, Empty, Facts, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -391,37 +392,29 @@ function LotState({ lot, onClose }: { lot: Lot; onClose(): void }) {
   const save = useAction({ refresh: [['stock', branch.id]], onDone: onClose });
   const approve = can('stock.approve');
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('stock.hold_or_recall')}
       description={t('stock.lot_state_hint', { lot: lot.code })}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={state === lot.state || !note.trim()}
-          onClick={() => save.run({ path: `/v1/branches/${branch.id}/stock/lots/${lot.id}/state`, body: { state, note } })}
-        >
-          {t('common.save')}
-        </Button>
-      }
+      action={t('common.save')}
+      busy={save.busy}
+      disabled={state === lot.state}
+      onClose={onClose}
+      onSave={() => save.run({ path: `/v1/branches/${branch.id}/stock/lots/${lot.id}/state`, body: { state, note } })}
     >
-      <div className="grid gap-5">
-        <Choices<Lot['state']>
-          label={t('common.status')}
-          value={state}
-          onValue={setState}
-          options={(['ok', 'quarantine', 'recalled'] as const).map((s) => ({
-            value: s,
-            label: t(`stock.state.${s}`),
-            hint: t(`stock.state_hint.${s}`),
-            disabled: !approve && (lot.state === 'recalled' || (s === 'ok' && lot.state !== 'ok')),
-          }))}
-        />
-        <Field label={t('common.reason')}>
-          <Textarea maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      <Choices<Lot['state']>
+        label={t('common.status')}
+        value={state}
+        onValue={setState}
+        options={(['ok', 'quarantine', 'recalled'] as const).map((s) => ({
+          value: s,
+          label: t(`stock.state.${s}`),
+          hint: t(`stock.state_hint.${s}`),
+          disabled: !approve && (lot.state === 'recalled' || (s === 'ok' && lot.state !== 'ok')),
+        }))}
+      />
+      <Field label={t('common.reason')} needed={!note.trim() && t('common.wrong.missing')}>
+        <Textarea maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }

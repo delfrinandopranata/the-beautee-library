@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { percent, toBps, useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 
 interface Rule {
   id: string;
@@ -149,11 +149,10 @@ function EndSheet({ rule, name, today, onClose }: { rule: Rule; name: string; to
       description={name}
       action={t('fin.rate_end_save')}
       busy={save.busy}
-      disabled={!from}
       onClose={onClose}
       onSave={() => save.run({ path: at(`commission-rules/${rule.id}/end`), body: { from } })}
     >
-      <Field label={t('fin.rate_end_from')} hint={t('fin.rate_end_hint')}>
+      <Field label={t('fin.rate_end_from')} hint={t('fin.rate_end_hint')} needed={!from && t('common.wrong.missing')}>
         <Input type="date" min={today} value={from} onChange={(e) => setFrom(e.target.value)} />
       </Field>
     </FormSheet>
@@ -176,7 +175,6 @@ function RateSheet({ data: d, onClose }: { data: Data; onClose(): void }) {
       title={t('fin.set_rate')}
       action={t('fin.set_rate_save')}
       busy={save.busy}
-      disabled={bps === null || !from}
       onClose={onClose}
       onSave={() => save.run({ path: at('commission-rules'), body: { applies, refId: ref || null, staffId: person || null, rateBps: bps, effectiveFrom: from } })}
     >
@@ -213,10 +211,10 @@ function RateSheet({ data: d, onClose }: { data: Data; onClose(): void }) {
           ))}
         </Select>
       </Field>
-      <Field label={t('fin.rate')} hint={t('fin.rate_hint')}>
+      <Field label={t('fin.rate')} hint={t('fin.rate_hint')} needed={bps === null && t('common.wrong.missing')}>
         <Input inputMode="decimal" autoComplete="off" className="max-w-32" value={rate} onChange={(e) => setRate(e.target.value)} />
       </Field>
-      <Field label={t('fin.starts_on')}>
+      <Field label={t('fin.starts_on')} needed={!from && t('common.wrong.missing')}>
         <Input type="date" min={d.today} value={from} onChange={(e) => setFrom(e.target.value)} />
       </Field>
       <Note>{t('fin.rate_note')}</Note>

@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
-import { FormSheet } from '../till/draft-sheets.tsx';
 import { type Grant, Roles } from './parts.tsx';
 
 type Decision = 'keep' | 'change' | 'end';

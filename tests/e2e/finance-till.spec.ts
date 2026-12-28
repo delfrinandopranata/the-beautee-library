@@ -50,6 +50,9 @@ test.describe('reception at the till', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^INV-\d{4}-\d{6}$/);
     await page.getByRole('button', { name: 'Cash', exact: true }).click();
     const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Take cash' }).click();
+    await expect(sheet.getByLabel('Cash received')).toBeFocused();
+    await expect(sheet.getByText('Fill this in.')).toBeVisible();
     await sheet.getByLabel('Cash received').fill('200000');
     await expect(sheet.getByText('The cash received is not enough.')).toBeVisible();
     await expect(sheet.getByRole('button', { name: 'Take cash' })).toBeDisabled();
@@ -74,9 +77,14 @@ test.describe('reception at the till', () => {
     const sheet = page.getByRole('dialog');
     const confirm = sheet.getByRole('button', { name: 'Money received' });
     await expect(sheet.getByText('A screenshot from the client is not enough.')).toBeVisible();
-    await expect(confirm).toBeDisabled();
+    await confirm.click();
+    await expect(sheet.getByLabel('Transaction reference')).toBeFocused();
+    await expect(sheet.getByText('Write at least 4 characters.')).toBeVisible();
     await sheet.getByLabel('Transaction reference').fill(used);
-    await expect(confirm).toBeDisabled();
+    await confirm.click();
+    await expect(sheet.getByRole('checkbox')).toBeFocused();
+    await expect(sheet.getByText('Tick this to continue.')).toBeVisible();
+    await checkPage(page);
     await sheet.getByRole('checkbox').click();
     await checkPage(page);
     await confirm.click();

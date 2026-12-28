@@ -2,6 +2,7 @@ import { CircleCheck, Hourglass, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -10,7 +11,6 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
-import { FormSheet } from './draft-sheets.tsx';
 import { AloneBadge } from './ending.tsx';
 
 interface Refund {
@@ -225,7 +225,6 @@ function Send({ refund: r }: { refund: Refund }) {
           description={t('pos.record_sent_hint', { amount: money(r.amount) })}
           action={t('pos.record_sent')}
           busy={run.busy}
-          disabled={reference.trim().length < 4}
           onClose={() => setOpen(null)}
           onSave={() => run.run({ path: at(`refunds/${r.id}/payout`), body: { sent: true, reference: reference.trim(), via } })}
         >
@@ -239,7 +238,7 @@ function Send({ refund: r }: { refund: Refund }) {
               ...(r.channel === 'transfer' ? [] : [{ value: 'bank' as const, label: t('pos.transfer'), hint: t('pos.sent_bank') }]),
             ]}
           />
-          <Field label={t('pos.refund_reference')}>
+          <Field label={t('pos.refund_reference')} needed={reference.trim().length < 4 && t('common.wrong.short', { n: 4 })}>
             <Input {...asTyped} maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
         </FormSheet>

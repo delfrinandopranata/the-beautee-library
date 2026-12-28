@@ -1,53 +1,9 @@
 import { Trash2 } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
-import { Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select, Sheet } from '@/components/ui';
+import { useState } from 'react';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { type CartDiscount, type DraftLine, onSubmit, type Share, toBps, useItems } from './data.ts';
-
-/** A small form in a sheet with one button that names what happens. */
-export function FormSheet({
-  title,
-  description,
-  action,
-  busy,
-  disabled,
-  onClose,
-  onSave,
-  children,
-  extra,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  action: ReactNode;
-  busy: boolean;
-  disabled?: boolean;
-  onClose(): void;
-  onSave(): void;
-  children: ReactNode;
-  extra?: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={title}
-      {...(description ? { description } : {})}
-      footer={
-        <>
-          {extra}
-          <Button type="submit" form={id} busy={busy} disabled={disabled}>
-            {action}
-          </Button>
-        </>
-      }
-    >
-      <form id={id} className="grid gap-5" onSubmit={onSubmit(onSave)}>
-        {children}
-      </form>
-    </Sheet>
-  );
-}
+import { type CartDiscount, type DraftLine, type Share, toBps, useItems } from './data.ts';
 
 export function DiscountSheet({
   item,
@@ -74,7 +30,6 @@ export function DiscountSheet({
       description={item ? pick(item.title) : t('pos.discount_all')}
       action={t(manager ? 'pos.give_discount' : 'pos.request_discount')}
       busy={busy}
-      disabled={!value || !reason.trim()}
       onClose={onClose}
       onSave={() => value && onSave({ id: crypto.randomUUID(), lineKey: item?.key ?? null, type, value, reason: reason.trim() })}
     >
@@ -89,15 +44,15 @@ export function DiscountSheet({
         ]}
       />
       {type === 'fixed' ? (
-        <Field label={t('common.amount')}>
+        <Field label={t('common.amount')} needed={!value && t('common.wrong.missing')}>
           <MoneyInput value={amount} onValue={setAmount} />
         </Field>
       ) : (
-        <Field label={t('pos.percentage')}>
+        <Field label={t('pos.percentage')} needed={!value && t('common.wrong.missing')}>
           <Input inputMode="decimal" autoComplete="off" className="max-w-32" value={rate} onChange={(e) => setRate(e.target.value)} />
         </Field>
       )}
-      <Field label={t('common.reason')}>
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       {!manager && <Note>{t('pos.ask_manager')}</Note>}
@@ -114,7 +69,6 @@ export function PromoSheet({ current, busy, onClose, onSave }: { current: string
       description={t('pos.promo_hint')}
       action={t('pos.promo_apply')}
       busy={busy}
-      disabled={!code.trim()}
       onClose={onClose}
       onSave={() => onSave(code.trim())}
       extra={
@@ -125,7 +79,7 @@ export function PromoSheet({ current, busy, onClose, onSave }: { current: string
         )
       }
     >
-      <Field label={t('pos.promo_code')}>
+      <Field label={t('pos.promo_code')} needed={!code.trim() && t('common.wrong.missing')}>
         <Input maxLength={40} autoCapitalize="characters" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
       </Field>
     </FormSheet>

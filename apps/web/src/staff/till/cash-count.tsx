@@ -11,7 +11,19 @@ const PIECES: Record<Currency, readonly number[]> = {
 };
 
 /** Cash in the drawer: the sum as one amount, or how many there are of each note and coin. */
-export function CashCount({ label, hint, value, onValue }: { label: string; hint?: ReactNode; value: number | null; onValue(v: number | null): void }) {
+export function CashCount({
+  label,
+  hint,
+  needed,
+  value,
+  onValue,
+}: {
+  label: string;
+  hint?: ReactNode;
+  needed?: string | false;
+  value: number | null;
+  onValue(v: number | null): void;
+}) {
   const { t, money, currency } = useI18n();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -23,7 +35,7 @@ export function CashCount({ label, hint, value, onValue }: { label: string; hint
   };
   return (
     <div className="grid gap-2">
-      <Field label={label} hint={hint}>
+      <Field label={label} hint={hint} needed={needed}>
         <MoneyInput
           value={value}
           onValue={(v) => {

@@ -3,6 +3,7 @@ import { Clock } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -11,7 +12,6 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { CHANNEL_LABEL, type Channel, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
-import { FormSheet } from './draft-sheets.tsx';
 import { MerchantCheck } from './pay.tsx';
 import { ReasonSheet } from './reason-sheet.tsx';
 
@@ -404,7 +404,7 @@ function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }
       description={t('pos.dep_for', { name: v.client ?? '', code: v.code, amount: money(v.required - v.received) })}
       action={t(late ? 'common.close' : 'pos.confirm_received')}
       busy={save.busy}
-      disabled={!late && (!amount || uneven || !seen || (channel !== 'cash' && reference.trim().length < 4))}
+      disabled={!late && uneven}
       onClose={onClose}
       onSave={() =>
         late
@@ -431,12 +431,12 @@ function RecordSheet({ visit: v, onClose }: { visit: Awaiting; onClose(): void }
             }}
             options={(['transfer', 'qris', 'card', 'cash'] as const).map((c) => ({ value: c, label: t(CHANNEL_LABEL[c]) }))}
           />
-          <Field label={t('pos.amount_received')} error={uneven ? t('error.cash_step') : undefined}>
+          <Field label={t('pos.amount_received')} error={uneven ? t('error.cash_step') : undefined} needed={!amount && t('common.wrong.missing')}>
             <MoneyInput value={amount} onValue={setAmount} />
           </Field>
           {take && take.cash !== take.amount && <Note live>{t('pos.cash_rounded', { amount: money(take.cash) })}</Note>}
           {channel === 'cash' ? (
-            <Checkbox label={t('pos.cash_seen')} checked={seen} onCheckedChange={(x) => setSeen(x === true)} />
+            <Checkbox label={t('pos.cash_seen')} needed={!seen && t('booking.need_terms')} checked={seen} onCheckedChange={(x) => setSeen(x === true)} />
           ) : (
             <MerchantCheck channel={channel} reference={reference} onReference={setReference} seen={seen} onSeen={setSeen} />
           )}
@@ -457,11 +457,10 @@ function AttachSheet({ payment: p, onClose }: { payment: Loose; onClose(): void 
       description={t('pos.dep_attach_hint', { amount: money(p.amount) })}
       action={t('pos.dep_attach')}
       busy={save.busy}
-      disabled={code.trim().length !== 6}
       onClose={onClose}
       onSave={() => save.run({ path: at(`deposits/${p.id}/attach`), body: { visitCode: code.trim().toUpperCase() } })}
     >
-      <Field label={t('pos.visit_code')}>
+      <Field label={t('pos.visit_code')} needed={code.trim().length !== 6 && t('common.wrong.short', { n: 6 })}>
         <Input autoComplete="off" autoCapitalize="characters" maxLength={6} className="max-w-40 font-mono" value={code} onChange={(e) => setCode(e.target.value)} />
       </Field>
     </FormSheet>
