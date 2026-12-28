@@ -205,6 +205,7 @@ interface PromoRow {
   ends_at: number;
   per_client: number | null;
   max_uses: number | null;
+  state: 'active' | 'ended';
   used: number;
   mine: number;
 }
@@ -212,14 +213,16 @@ interface PromoRow {
 /** Why a code does not apply, or null when it does. The usage limit is enforced again by the database. */
 function promoProblem(ctx: Ctx, b: BranchRow, p: PromoRow | null, when: number, clientId: string | null, eligible: number, manual: boolean): string | null {
   if (!p || (p.branch_id && p.branch_id !== b.id)) return 'promo_unknown';
-  if (p.starts_at > ctx.now || p.ends_at <= ctx.now) return 'promo_expired';
+  if (p.state === 'ended' || p.ends_at <= ctx.now) return 'promo_ended';
+  if (p.starts_at > ctx.now) return 'promo_expired';
   const local = toLocal(when, b.time_zone);
   const days = json<number[] | null>(p.weekdays, null);
   if (days?.length && !days.includes(weekday(local.date))) return 'promo_other_time';
   if ((p.minute_from !== null && local.minute < p.minute_from) || (p.minute_to !== null && local.minute >= p.minute_to)) return 'promo_other_time';
   if (p.per_client && !clientId) return 'client_required';
   if ((p.max_uses && p.used >= p.max_uses) || (p.per_client && p.mine >= p.per_client)) return 'promo_exhausted';
-  if (eligible === 0 || eligible < p.min_spend) return 'promo_min_spend';
+  if (eligible === 0) return 'promo_nothing';
+  if (eligible < p.min_spend) return 'promo_min_spend';
   if (!p.stackable && manual) return 'promo_not_stackable';
   return null;
 }
@@ -234,7 +237,7 @@ export async function quoteCart(ctx: Ctx, b: BranchRow, s: FinanceSettings, inpu
     ctx.db.many([
       sql`SELECT p.*, (SELECT COUNT(*) FROM promo_uses u WHERE u.promotion_id = p.id AND u.released_at IS NULL) AS used,
             (SELECT COUNT(*) FROM promo_uses u WHERE u.promotion_id = p.id AND u.client_id = ${clientId} AND u.released_at IS NULL) AS mine
-          FROM promotions p WHERE p.code = ${cart.promo} AND p.state = 'active'`,
+          FROM promotions p WHERE p.code = ${cart.promo} AND p.state <> 'draft'`,
       sql`SELECT m.id, p.name_id, p.name_en, m.terms FROM memberships m JOIN membership_plans p ON p.id = m.plan_id
           WHERE m.client_id = ${clientId} AND m.state = 'active' AND m.starts_at <= ${ctx.now} AND m.ends_at > ${ctx.now}`,
       sql`SELECT 1 AS frozen FROM memberships WHERE client_id = ${clientId} AND state = 'frozen'`,

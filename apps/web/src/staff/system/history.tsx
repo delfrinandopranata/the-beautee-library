@@ -1,10 +1,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Empty, Failed, Field, Loading, Note, Select } from '@/components/ui';
+import { Button, Empty, Failed, Field, Input, Loading, Note, Select } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useToday } from '../stock/parts.tsx';
 import { type HistoryEntry, type HistoryPage, useWords } from './data.ts';
 
 const SUBJECTS = ['visits', 'clients', 'care', 'money', 'stock', 'team', 'access', 'settings'] as const;
@@ -20,6 +21,8 @@ export default function History() {
   const subject = params.get('about') ?? '';
   const person = params.get('person') ?? '';
   const target = params.get('thing') ?? '';
+  const until = params.get('until') ?? '';
+  const today = useToday();
   const set = (key: string, value: string) =>
     setParams(
       (p) => {
@@ -29,7 +32,7 @@ export default function History() {
       { replace: true },
     );
   const list = useInfiniteQuery({
-    queryKey: ['history', b.id, wide, subject, person, target],
+    queryKey: ['history', b.id, wide, subject, person, target, until],
     initialPageParam: null as number | null,
     queryFn: ({ pageParam }) => {
       const q = new URLSearchParams({ branchId: b.id });
@@ -37,6 +40,7 @@ export default function History() {
       if (subject) q.set('subject', subject);
       if (person) q.set('person', person);
       if (target) q.set('target', target);
+      if (until) q.set('until', until);
       if (pageParam) q.set('before', String(pageParam));
       return get<HistoryPage>(`/v1/audit?${q}`);
     },
@@ -52,9 +56,9 @@ export default function History() {
   return (
     <>
       <PageHeader title={t('audit.title')} description={wide ? t('audit.lead_salon') : t('audit.lead', { branch: b.name })} />
-      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {owner && (
-          <Field label={t('audit.where')} className="max-sm:col-span-2">
+          <Field label={t('audit.where')} className="max-lg:col-span-2">
             <Select value={wide ? 'salon' : ''} onChange={(e) => set('where', e.target.value)}>
               <option value="">{b.name}</option>
               <option value="salon">{t('audit.salon_wide')}</option>
@@ -85,6 +89,9 @@ export default function History() {
               </option>
             ))}
           </Select>
+        </Field>
+        <Field label={t('audit.until')} className="max-lg:col-span-2">
+          <Input type="date" max={today} value={until} onChange={(e) => set('until', e.target.value)} />
         </Field>
       </div>
       {target && (
@@ -126,9 +133,10 @@ export default function History() {
 }
 
 function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: boolean; onOnly(target: string): void }) {
-  const { t, time, money } = useI18n();
+  const { t, time, money, pick } = useI18n();
   const { did, by } = useWords();
   const b = useBranch();
+  const about = e.about && pick(e.about) !== e.who ? pick(e.about) : '';
   const link = 'inline-flex min-h-11 items-center underline underline-offset-4';
   return (
     <li className="grid grid-cols-[3.25rem_1fr] gap-x-3 pt-3 pb-1">
@@ -138,6 +146,7 @@ function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: bo
       <div className="min-w-0">
         <p>
           <span className="font-bold">{by(e)}</span> {did(e.action)}
+          {about && <span className="break-words">: {about}</span>}
           {e.amount !== null && <span className="tabular">, {money(Math.abs(e.amount))}</span>}
         </p>
         {e.alone && <p className="text-sm">{t('audit.alone')}</p>}

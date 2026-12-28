@@ -15,7 +15,8 @@ const terms = lazy(() => ({
   type: z.enum(['fixed', 'percent']),
   value: z.number().int().min(1).max(100_000_000),
   cap: money.min(1).nullable(),
-  serviceIds: z.array(id).max(40).nullable(),
+  // An empty list would read as every service.
+  serviceIds: z.array(id).min(1).max(40).nullable(),
 }));
 const content = lazy(() =>
   obj({
@@ -178,7 +179,7 @@ export function promotionRoutes(app: App): void {
         body: { ok: true },
         write: [
           guard('not_found', sql`EXISTS (SELECT 1 FROM promotions WHERE id = ${params.id} AND branch_id = ${params.branchId})`),
-          // Clients may already hold a live code, so its terms never change.
+          // Clients may already hold a live code, so its terms never change. More days or more uses take nothing from them: see /extend.
           guard('promo_live', sql`(SELECT state FROM promotions WHERE id = ${params.id}) = 'draft'`),
           free(body.code, params.id),
           { sql: `UPDATE promotions SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, args: [...Object.values(r), params.id] },
@@ -210,6 +211,35 @@ export function promotionRoutes(app: App): void {
           sql`UPDATE promotions SET state = ${body.to} WHERE id = ${params.id}`,
         ],
         audit: { action: `promotion.${body.to}`, target: params.id, branchId: params.branchId },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/promotions/:id/extend',
+    tag: 'marketing',
+    summary: 'Give a live code more days or more uses, never fewer',
+    access: 'staff',
+    params: one,
+    body: () => obj({ endsAt: instant, maxUses: z.number().int().min(1).max(100_000).nullable() }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'marketing.manage', params.branchId);
+      const p = await ctx.db.one<Pick<PromoRow, 'state' | 'ends_at' | 'max_uses'>>(
+        sql`SELECT state, ends_at, max_uses FROM promotions WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
+      );
+      if (!p) throw notFound();
+      if (p.state !== 'active' || p.ends_at <= ctx.now) throw conflict('promo_not_live');
+      const fewer = p.max_uses === null ? body.maxUses !== null : body.maxUses !== null && body.maxUses < p.max_uses;
+      if (fewer || body.endsAt < p.ends_at) throw invalid('promo_only_more');
+      return {
+        body: { ok: true },
+        write: [
+          guard('promo_not_live', sql`(SELECT state FROM promotions WHERE id = ${params.id}) = 'active'`),
+          // Two managers may do this at once, and neither may take back what the other gave.
+          guard('stale_version', sql`EXISTS (SELECT 1 FROM promotions WHERE id = ${params.id} AND ends_at = ${p.ends_at} AND max_uses IS ${p.max_uses})`),
+          sql`UPDATE promotions SET ends_at = ${body.endsAt}, max_uses = ${body.maxUses} WHERE id = ${params.id}`,
+        ],
+        audit: { action: 'promotion.extend', target: params.id, branchId: params.branchId, detail: { endsAt: body.endsAt, maxUses: body.maxUses } },
       };
     },
   });
@@ -250,8 +280,10 @@ async function contribution(ctx: Ctx, branchId: string, d: { type: 'fixed' | 'pe
       (SELECT COUNT(DISTINCT visit_id) FROM consumptions c WHERE c.branch_id = ${b.id} AND c.at > ${ctx.now - COST_DAYS * DAY} AND c.service_id = s.id) AS visits,
       (SELECT SUM(cost) FROM consumptions c WHERE c.branch_id = ${b.id} AND c.at > ${ctx.now - COST_DAYS * DAY} AND c.service_id = s.id) AS cost,
       (SELECT COUNT(*) FROM consumptions c WHERE c.branch_id = ${b.id} AND c.at > ${ctx.now - COST_DAYS * DAY} AND c.service_id = s.id AND c.cost IS NULL) AS unknown,
-      (SELECT rate_bps FROM commission_rules r WHERE r.branch_id = ${b.id} AND r.applies = 'service' AND r.staff_id IS NULL AND (r.ref_id = s.id OR r.ref_id IS NULL) AND r.effective_from <= ${today}
-        ORDER BY r.ref_id IS NULL, r.effective_from DESC LIMIT 1) AS rate
+      COALESCE((SELECT CASE WHEN r.ended = 0 THEN r.rate_bps END FROM commission_rules r WHERE r.branch_id = ${b.id} AND r.applies = 'service' AND r.staff_id IS NULL AND r.ref_id = s.id
+          AND r.effective_from <= ${today} ORDER BY r.effective_from DESC, r.created_at DESC, r.rowid DESC LIMIT 1),
+        (SELECT CASE WHEN r.ended = 0 THEN r.rate_bps END FROM commission_rules r WHERE r.branch_id = ${b.id} AND r.applies = 'service' AND r.staff_id IS NULL AND r.ref_id IS NULL
+          AND r.effective_from <= ${today} ORDER BY r.effective_from DESC, r.created_at DESC, r.rowid DESC LIMIT 1)) AS rate
     FROM service_branches sb JOIN services s ON s.id = sb.service_id AND s.status = 'published'
       JOIN service_versions sv ON sv.id = (SELECT id FROM service_versions x WHERE x.service_id = s.id AND x.state = 'published' AND x.effective_at <= ${ctx.now} ORDER BY x.effective_at DESC, x.number DESC LIMIT 1)
     WHERE sb.branch_id = ${b.id} AND (${only} IS NULL OR s.id IN (SELECT value FROM json_each(COALESCE(${only}, '[]')))) ORDER BY sv.name_id LIMIT 40`);

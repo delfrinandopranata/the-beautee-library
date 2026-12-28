@@ -11,6 +11,7 @@ import { useKept } from '../memory.ts';
 import { LowNote } from './low-note.tsx';
 import { type AttentionLot, exact, LinkRow, List, matches, type Product, type ProductList, Section, useAmount } from './parts.tsx';
 import { ProductForm } from './product-form.tsx';
+import { ProductPrices } from './product-prices.tsx';
 import { ScanButton } from './scan.tsx';
 
 export const productsQuery = (branchId: string) => ({ queryKey: ['stock', branchId, 'products'], queryFn: () => get<ProductList>(`/v1/branches/${branchId}/stock/products`) });
@@ -30,16 +31,30 @@ export default function Products() {
   const { can } = useSession();
   const branch = useBranch();
   const [adding, setAdding] = useState(false);
+  const [pricing, setPricing] = useState(false);
   const query = useQuery(productsQuery(branch.id));
+  const priced = query.data?.products.filter((p) => SHOW.retail(p) && !!p.price) ?? [];
   const go = useNavigate();
   return (
     <>
       <PageHeader
         title={t('stock.title')}
         description={t('stock.lead')}
-        actions={can('stock.manage') && <Button onClick={() => setAdding(true)}>{t('stock.add_product')}</Button>}
+        actions={
+          can('stock.manage') && (
+            <>
+              {priced.length > 1 && (
+                <Button variant="outline" onClick={() => setPricing(true)}>
+                  {t('menu.prices')}
+                </Button>
+              )}
+              <Button onClick={() => setAdding(true)}>{t('stock.add_product')}</Button>
+            </>
+          )
+        }
       />
       <Loaded query={query}>{(d) => <Shelf data={d} />}</Loaded>
+      {pricing && <ProductPrices products={priced} onClose={() => setPricing(false)} />}
       {adding && <ProductForm onClose={() => setAdding(false)} onSaved={(id) => go(`/team/stock/${id}`)} />}
     </>
   );

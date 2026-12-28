@@ -125,6 +125,28 @@ test.describe('finance office', () => {
     await checkPage(page);
     await page.getByRole('button', { name: 'Save rate' }).click();
     await expect(page.getByRole('listitem').filter({ hasText: 'All services' })).toContainText('40%');
+    // A rate for one person starts later, is taken back, and one that is in use can end.
+    const ownRate = async (from: string) => {
+      await page.getByRole('button', { name: 'Set a rate' }).click();
+      await page.getByRole('dialog').getByText('Products', { exact: true }).click();
+      await page.getByLabel('Person').selectOption({ label: who.name });
+      await page.getByLabel('Rate in percent').fill('5');
+      await page.getByLabel('Starts on').fill(from);
+      await page.getByRole('button', { name: 'Save rate' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    };
+    const own = page.getByRole('listitem').filter({ hasText: who.name });
+    await ownRate(new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10));
+    await checkPage(page);
+    await own.getByRole('button', { name: `Take back All products for ${who.name}` }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Take back' }).click();
+    await expect(own).toHaveCount(0);
+    await ownRate(today());
+    await own.getByRole('button', { name: `End the rate for All products and ${who.name}` }).click();
+    await checkPage(page);
+    await page.getByRole('dialog').getByRole('button', { name: 'End rate' }).click();
+    await expect(own.getByRole('button')).toHaveCount(0);
+    await expect(own.getByText('Ended', { exact: true })).toBeVisible();
     const v = await doneVisit(who, 'Ratna Commission');
     await bill([], { visitId: v.id, tips: [{ staffId: who.staffId, amount: 15_000 }] });
     await page.goto('/team/payouts');

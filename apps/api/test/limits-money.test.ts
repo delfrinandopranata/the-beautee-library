@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runAllJobs } from '../src/core/jobs.ts';
+import { rateFor } from '../src/modules/finance/commission.ts';
 import { ok } from './care-helpers.ts';
 import { account, drain } from './desk-helpers.ts';
 import { draft, gift, issue, openDrawer, payCash, product, retail, storedValue, url } from './finance-helpers.ts';
@@ -135,6 +136,43 @@ describe('gift codes at the till', () => {
     expect((await pay('TIDAK-ADA-X', 1000)).body.code).toBe('too_many_attempts');
     // While locked, a real code waits too. Otherwise the answer would tell which guess was right.
     expect((await pay(code, 1000)).body.code).toBe('too_many_attempts');
+  });
+});
+
+describe('a commission rate that ends', () => {
+  it('leaves the more general rate, and a plan is only taken back before it starts', async () => {
+    const c = w.finance;
+    const rules = async () => ok(await c.get(url(w, 'commission-rules'))).rules.filter((r: any) => r.applies === 'product');
+    const set = async (staffId: string | null, rateBps: number, effectiveFrom: string) =>
+      ok(await c.post(url(w, 'commission-rules'), { applies: 'product', refId: null, staffId, rateBps, effectiveFrom })).id as string;
+    const on = async (date: string) =>
+      rateFor(
+        await sql(
+          'SELECT applies, ref_id AS refId, staff_id AS staffId, rate_bps AS rateBps, ended FROM commission_rules WHERE effective_from <= ? ORDER BY effective_from DESC, created_at DESC, rowid DESC',
+          date,
+        ),
+        'product',
+        'prd_any',
+        w.staff.rani,
+      );
+    await set(null, 1000, day(0));
+    const special = await set(w.staff.rani, 2500, day(0));
+    const change = (rule: string, what: string, body: object = {}) => c.post(url(w, `commission-rules/${rule}/${what}`), body);
+    expect((await change(special, 'end', { from: day(-1) })).body.code).toBe('date_past');
+    expect((await w.manager.post(url(w, `commission-rules/${special}/end`), { from: day(5) })).status).toBe(403);
+    ok(await change(special, 'end', { from: day(5) }));
+    expect([await on(day(4)), await on(day(5))]).toEqual([2500, 1000]);
+    const ending = (await rules()).find((r: any) => r.ended);
+    expect((await change(ending.id, 'end', { from: day(6) })).body.code).toBe('invalid_transition');
+
+    // Taking the end back leaves the special rate, and what already applies cannot be taken back.
+    ok(await change(ending.id, 'withdraw'));
+    expect(await on(day(9))).toBe(2500);
+    expect((await change(special, 'withdraw')).body.code).toBe('invalid_transition');
+    const plan = await set(w.staff.rani, 3000, day(20));
+    await set(w.staff.rani, 3500, day(20));
+    ok(await change(plan, 'withdraw'));
+    expect(await rules()).toHaveLength(2);
   });
 });
 

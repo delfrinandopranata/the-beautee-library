@@ -78,7 +78,7 @@ export function Versions({ s, onDone }: { s: MenuService; onDone(): void }) {
   const on = (v: Version) => date(v.effectiveAt ?? 0, b.timeZone, 'full');
   const detail = (v: Version) => (
     <span className="tabular">
-      {price(v)}, {duration(t, v.minutes)}
+      {price(v)}, <span className="whitespace-nowrap">{duration(t, v.minutes)}</span>
     </span>
   );
   const drop = (v: Version) => {

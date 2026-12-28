@@ -61,6 +61,26 @@ beforeAll(async () => {
 });
 
 describe('TBL-083 promotions', () => {
+  it('gives a live code more days and uses, never fewer, and says at the till that a code has ended', async () => {
+    const ends = now() + 86_400 * 5;
+    const promotionId = await publish('LANJUT', { endsAt: ends, maxUses: 2, serviceIds: [w.service.colour] });
+    const extend = (body: object, who = w.manager) => who.post(url(w, `promotions/${promotionId}/extend`), body);
+    expect((await extend({ endsAt: ends - 60, maxUses: 2 })).body.code).toBe('promo_only_more');
+    expect((await extend({ endsAt: ends, maxUses: 1 })).body.code).toBe('promo_only_more');
+    expect((await extend({ endsAt: ends + 60, maxUses: 3 }, w.desk)).status).toBe(403);
+    ok(await extend({ endsAt: ends + 86_400, maxUses: 3 }));
+    expect(await sql('SELECT ends_at, max_uses FROM promotions WHERE id = ?', promotionId)).toEqual([{ ends_at: ends + 86_400, max_uses: 3 }]);
+    ok(await extend({ endsAt: ends + 86_400, maxUses: null }));
+    expect((await extend({ endsAt: ends + 86_400, maxUses: 100 })).body.code).toBe('promo_only_more');
+
+    const v = await doneVisit(w, at(3, '15:00'), [pick(w.service.cut, w.staff.rani)]);
+    const d = await draft(w, { promo: 'LANJUT' }, v.id);
+    expect(d.blockers).toEqual(['promo_nothing']);
+    ok(await w.manager.post(url(w, `promotions/${promotionId}/state`), { to: 'ended' }));
+    expect((await extend({ endsAt: ends + 86_400 * 9, maxUses: null })).body.code).toBe('promo_not_live');
+    expect(ok(await w.desk.get(url(w, `sales/${d.id}`))).blockers).toEqual(['promo_ended']);
+  });
+
   it('lets the last redemption commit once when two tills issue at the same moment', async () => {
     const promotionId = await publish('LAST1', { maxUses: 1 });
     const a = await doneVisit(w, at(2, '10:00'));
@@ -91,6 +111,7 @@ describe('TBL-083 promotions', () => {
     expect((await w.manager.post(url(w, 'promotions'), promo('once'))).body.code).toBe('promo_code_taken');
     expect((await w.manager.put(url(w, `promotions/${promotionId}`), promo('ONCE2'))).body.code).toBe('promo_live');
     expect((await w.desk.post(url(w, 'promotions'), promo('DESK'))).status).toBe(403);
+    expect((await w.manager.post(url(w, 'promotions'), promo('KOSONG', { serviceIds: [] }))).status).toBe(422);
     expect((await w.manager.post(url(w, 'promotions', w.other), promo('ELSE'))).status).toBe(403);
     expect((await w.desk.put(url(w, 'sales/none/cart'), { ...cart(), version: 1 })).status).toBe(404);
   });

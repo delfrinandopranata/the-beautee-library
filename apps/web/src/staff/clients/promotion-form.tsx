@@ -11,16 +11,17 @@ import { clock, toMinute, useSettled } from './campaign-form.tsx';
 import { useOutlet } from './data.ts';
 import type { Promo } from './promotions.tsx';
 
-const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
+export const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 
-export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onClose(): void }) {
+/** A copy takes over the terms of an earlier code. It gets a code and dates of its own. */
+export function PromotionForm({ promo: p, copy = false, onClose }: { promo: Promo | null; copy?: boolean; onClose(): void }) {
   const { t, pick, localDate } = useI18n();
   const { branch, at } = useOutlet();
   const form = useId();
   const today = useToday();
   const zone = branch.timeZone;
   const services = useDeskCatalog();
-  const [code, setCode] = useState(p?.code ?? '');
+  const [code, setCode] = useState(copy ? '' : (p?.code ?? ''));
   const [nameId, setNameId] = useState(p?.name.id ?? '');
   const [nameEn, setNameEn] = useState(p?.name.en ?? '');
   const [type, setType] = useState<Promo['type']>(p?.type ?? 'percent');
@@ -28,8 +29,8 @@ export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onCl
   const [amount, setAmount] = useState<number | null>(p?.type === 'fixed' ? p.value : null);
   const [cap, setCap] = useState<number | null>(p?.cap ?? null);
   const [minSpend, setMinSpend] = useState<number | null>(p?.minSpend || null);
-  const [from, setFrom] = useState(p ? toLocal(p.startsAt, zone).date : today);
-  const [to, setTo] = useState(p ? toLocal(p.endsAt - 1, zone).date : '');
+  const [from, setFrom] = useState(p && !copy ? toLocal(p.startsAt, zone).date : today);
+  const [to, setTo] = useState(p && !copy ? toLocal(p.endsAt - 1, zone).date : '');
   const [picked, setPicked] = useState<string[] | null>(p?.serviceIds ?? null);
   const [weekdays, setWeekdays] = useState<number[]>(p?.weekdays ?? [...DAYS]);
   const [hours, setHours] = useState<{ from: string; to: string } | null>(
@@ -39,13 +40,15 @@ export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onCl
   const [perClient, setPerClient] = useState<number | null>(p ? p.perClient : 1);
   const [stackable, setStackable] = useState(p?.stackable ?? false);
   const value = type === 'percent' ? (percent ?? 0) * 100 : (amount ?? 0);
+  // Without this, a code meant for some services would be saved for all of them.
+  const noService = picked?.length === 0;
   const tooMuch = type === 'percent' && value > 10_000;
   const save = useAction({ refresh: [['promotions', branch.id]], success: 'crm.code_saved', onDone: onClose });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.run({
-      method: p ? 'PUT' : 'POST',
-      path: at(p ? `promotions/${p.id}` : 'promotions'),
+      method: p && !copy ? 'PUT' : 'POST',
+      path: at(p && !copy ? `promotions/${p.id}` : 'promotions'),
       body: {
         code: code.trim().toUpperCase(),
         nameId: nameId.trim(),
@@ -56,7 +59,7 @@ export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onCl
         minSpend: minSpend ?? 0,
         priority: p?.priority ?? 100,
         stackable,
-        serviceIds: picked?.length ? picked : null,
+        serviceIds: picked,
         weekdays,
         minuteFrom: hours ? toMinute(hours.from) : null,
         minuteTo: hours ? toMinute(hours.to) : null,
@@ -72,10 +75,10 @@ export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onCl
       open
       wide
       onOpenChange={(o) => !o && onClose()}
-      title={t(p ? 'crm.code_edit' : 'crm.code_new')}
+      title={t(p && !copy ? 'crm.code_edit' : 'crm.code_new')}
       description={t('crm.code_form_hint')}
       footer={
-        <Button type="submit" form={form} busy={save.busy} disabled={!value || tooMuch || !weekdays.length}>
+        <Button type="submit" form={form} busy={save.busy} disabled={!value || tooMuch || !weekdays.length || noService}>
           {t('crm.code_save')}
         </Button>
       }
@@ -187,12 +190,12 @@ export function PromotionForm({ promo: p, onClose }: { promo: Promo | null; onCl
                 />
               ))}
               <PartFailed className="sm:col-span-2" query={services} part={t('desk.services')} />
-              {services.data && !picked.length && <p className="text-muted-foreground sm:col-span-2">{t('crm.pick_service')}</p>}
+              {services.data && noService && <p className="text-muted-foreground sm:col-span-2">{t('crm.pick_service')}</p>}
             </div>
           )}
         </fieldset>
         <Checkbox label={t('crm.stackable')} hint={t('crm.stackable_hint')} checked={stackable} onCheckedChange={(on) => setStackable(on === true)} />
-        {value > 0 && !tooMuch && <Contribution type={type} value={value} cap={type === 'percent' ? cap : null} serviceIds={picked?.length ? picked : null} />}
+        {value > 0 && !tooMuch && !noService && <Contribution type={type} value={value} cap={type === 'percent' ? cap : null} serviceIds={picked} />}
       </form>
     </Sheet>
   );
