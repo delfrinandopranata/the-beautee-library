@@ -125,7 +125,14 @@ export default function CalendarPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Choices layout="chips" label={t('desk.view')} value={view} onValue={(v) => set({ view: v })} options={VIEWS.map((v) => ({ value: v, label: t(`desk.view.${v}`) }))} />
+          <Choices
+            layout="chips"
+            className="max-sm:gap-1.5 max-sm:[&>button]:px-3"
+            label={t('desk.view')}
+            value={view}
+            onValue={(v) => set({ view: v })}
+            options={VIEWS.map((v) => ({ value: v, label: t(`desk.view.${v}`) }))}
+          />
           <Button
             variant="outline"
             className={cn('max-sm:size-11 max-sm:p-0', filtering(filters) && 'border-primary bg-secondary')}
