@@ -294,3 +294,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Finding a guest at the till | From nine entries on, one search by name, visit code or bill number covers every list of the page | The lists had to be scrolled | None | TBL-061 |
 | An offer on the waiting list on a phone | Declined, accepted and the menu share one line | The menu stood alone on a line below | None | TBL-043 |
 | The check after a deploy | It waits up to three minutes for the new version, and names the release that still answers | It gave up after about 30 seconds, and a deploy that worked was reported as failed | None | TBL-097 |
+| Next visit on the account page | "My visits" names the next visit with its date, time and services | It could only be seen after opening the list | None | TBL-042 |

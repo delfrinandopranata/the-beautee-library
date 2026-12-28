@@ -1,17 +1,26 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Locator, type Page, type Request } from '@playwright/test';
+import { test as base, expect, type Locator, type Page, type Request, type Response } from '@playwright/test';
 import { address } from './salon.ts';
 
 /** Every test fails on an uncaught error in the page, and comes from a network address of its own. */
 export const test = base.extend({
   extraHTTPHeaders: async ({ baseURL: _ }, use) => use({ 'CF-Connecting-IP': address() }),
   page: async ({ page, browserName }, use, info) => {
-    // Now and then Firefox shows the page in full while Playwright never hears that it loaded, so the page itself is asked.
+    // Now and then Firefox shows the page in full while Playwright's own wait never ends, neither for the load nor for the
+    // start of the page. The page is then known by its answer and by being shown, and is asked itself whether it is complete.
     // https://github.com/microsoft/playwright/issues/42183
     if (browserName === 'firefox') {
       const goto = page.goto.bind(page);
       page.goto = async (url, options) => {
-        const answer = await goto(url, { ...options, waitUntil: 'commit' });
+        const shown = Promise.withResolvers<Response>();
+        const heard = (r: Response) => {
+          if (r.request().isNavigationRequest() && r.frame() === page.mainFrame() && r.status() >= 200 && (r.status() < 300 || r.status() >= 400))
+            page.once('framenavigated', () => shown.resolve(r));
+        };
+        page.on('response', heard);
+        const own = goto(url, { ...options, waitUntil: 'commit' });
+        own.catch(() => undefined);
+        const answer = await Promise.race([own, shown.promise]).finally(() => page.off('response', heard));
         await page.waitForFunction(() => document.readyState === 'complete');
         return answer;
       };

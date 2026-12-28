@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/chrome';
 import { PasswordInput } from '@/components/password.tsx';
 import { Button, Empty, Failed, Field, Input, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { type Bilingual, useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
 import { remember } from '@/lib/store';
@@ -171,13 +171,15 @@ function Register({ next }: { next: string | null }) {
 }
 
 function Signed({ name }: { name: string }) {
-  const { t } = useI18n();
+  const { t, pick, date, time } = useI18n();
   const { refresh } = useSession();
   const [params, setParams] = useSearchParams();
   const tab = ['details', 'preferences', 'security'].find((x) => x === params.get('tab')) ?? 'details';
   const inbox = useQuery({ queryKey: ['notices'], queryFn: () => get<{ unread: number }>('/v1/me/notices?limit=30') });
   const out = useAction({ success: null, onDone: refresh });
   const unread = inbox.data?.unread ?? 0;
+  const visits = useQuery({ queryKey: ['my-visits'], queryFn: () => get<{ upcoming: { starts: number; timeZone: string; items: { title: Bilingual }[] }[] }>('/v1/me/visits') });
+  const next = visits.data?.upcoming[0];
   // A client on this device opens the installed app on the site again.
   useEffect(() => remember('opens', null), []);
   return (
@@ -192,13 +194,22 @@ function Signed({ name }: { name: string }) {
       />
       <ul className="mb-8 border-t border-border">
         {[
-          { to: '/visits', label: t('account.my_visits') },
+          {
+            to: '/visits',
+            label: t('account.my_visits'),
+            detail:
+              next && [`${date(next.starts, next.timeZone)}, ${time(next.starts, next.timeZone)}`, next.items.map((i) => pick(i.title)).join(', ')].filter(Boolean).join(', '),
+          },
           { to: '/account/prepaid', label: t('fin.my_prepaid') },
           { to: '/account/notices', label: unread ? t('account.notices_new', { count: unread }) : t('account.notices') },
         ].map((x) => (
           <li key={x.to} className="border-b border-border">
             <Link to={x.to} className="flex min-h-13 items-center justify-between gap-3 font-bold underline-offset-4 hover:underline">
-              {x.label} <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 py-2">
+                {x.label}
+                {x.detail && <span className="tabular block font-normal text-muted-foreground">{t('account.next_visit', { visit: x.detail })}</span>}
+              </span>{' '}
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           </li>
         ))}
