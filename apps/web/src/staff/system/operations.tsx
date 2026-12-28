@@ -43,6 +43,7 @@ export default function OperationsPage() {
               <Facts
                 items={[
                   { key: 'environment', label: t('system.environment'), value: t(`system.environment.${o.environment}`) },
+                  { key: 'version', label: t('system.version'), value: o.version },
                   { key: 'release', label: t('system.release'), value: <span className="break-all">{o.release}</span> },
                 ]}
               />

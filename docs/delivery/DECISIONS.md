@@ -296,3 +296,6 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | The check after a deploy | It waits up to three minutes for the new version, and names the release that still answers | It gave up after about 30 seconds, and a deploy that worked was reported as failed | None | TBL-097 |
 | Next visit on the account page | "My visits" names the next visit with its date, time and services | It could only be seen after opening the list | None | TBL-042 |
 | Menu of a visit, filter of the calendar on small phones | The menu stands beside the state of the visit; the filter stays on the line of the views down to 360 px | Each could stand alone on a line of its own | None | TBL-032 |
+| Commit messages | Conventional Commits 1.0.0, checked by a Git hook that each computer turns on | Free sentences | None | TBL-097 |
+| Version of the app | One semantic version for all packages, 0.2.0 now, 1.0.0 once every requirement counts as verified; shown on the System page and at `/v1/health` | 0.1.0 since the start, shown nowhere | None | TBL-097 |
+| Behaviour in the repository | Contributor Covenant 3.0, with reports through the owner's GitHub page | None | None | TBL-097 |

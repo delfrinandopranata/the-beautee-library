@@ -7,6 +7,8 @@
 3. Claude should follow [CLAUDE.md](CLAUDE.md), [the plan](MASTER-PLAN.md) and [bootstrap steps](docs/delivery/BOOTSTRAP.md). The target is https://github.com/delfrinandopranata/the-beautee-library. The owner described an empty repo. This distribution makes no remote changes.
 4. Inspect [all documentation](docs/INDEX.md), [the 100-item backlog](docs/delivery/DELIVERY-BACKLOG.md), [progress](docs/delivery/STATUS.md) and [verification scope](qa/REVIEW.md).
 
+To take part, read [how to contribute](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and [how to report a security problem](SECURITY.md). The [changelog](CHANGELOG.md) names what each version brings.
+
 ## Develop the app
 
 The app is in `apps/api` (Cloudflare Worker and D1), `apps/web` (React) and `packages`. The [code map](docs/engineering/CODE-MAP.md) says where things are. Use Node 24 and pnpm 10. No Cloudflare account or production secret is needed.

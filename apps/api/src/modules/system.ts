@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { version } from '../../../../package.json';
 import { need } from '../core/context.ts';
 import { sql } from '../core/db.ts';
 import { type App, read, routes } from '../core/router.ts';
@@ -16,7 +17,7 @@ export function systemRoutes(app: App): void {
         () => true,
         () => false,
       );
-      return { ok, environment: ctx.env.ENVIRONMENT, release: ctx.env.RELEASE };
+      return { ok, environment: ctx.env.ENVIRONMENT, version, release: ctx.env.RELEASE };
     },
   });
 
@@ -77,7 +78,7 @@ export function openapi() {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'The Beautee Library', version: '1' },
+    info: { title: 'The Beautee Library', version },
     paths,
     components: { securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: '__Host-tbl' } } },
   };
