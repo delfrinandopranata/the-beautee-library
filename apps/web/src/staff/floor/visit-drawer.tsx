@@ -1,18 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
 import { ArrowRightLeft, CalendarPlus, Ellipsis, HeartHandshake, KeyRound, Link2, ReceiptText, UserRound, UserRoundX, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Facts, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
-import { get } from '@/lib/api';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { contactLink, PhoneLinks } from '../phone-links.tsx';
-import { bookNext, useCalendar, useDeskVisit, useToday, type VisitDetail, visitLists } from './data.ts';
+import { bookNext, roomInParty, useCalendar, useDeskVisit, useParty, useToday, type VisitDetail, visitLists } from './data.ts';
 import { onSubmit } from './lookup.tsx';
 import { MoveDialog } from './move.tsx';
-import { SeriesPanel } from './series.tsx';
+import { CancelTogether, SeriesPanel } from './series.tsx';
 import { CloseDialog, CodeDialog, FormsLine, LinkDialog, useCheckIn, type Verified } from './visit-actions.tsx';
 import { VisitPreferences } from './visit-preferences.tsx';
 
@@ -197,7 +195,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
         </section>
       )}
 
-      {v.seriesId && <SeriesPanel seriesId={v.seriesId} visitId={v.id} />}
+      {v.seriesId && <SeriesPanel seriesId={v.seriesId} visit={v} />}
       {v.partyId && <PartyPanel partyId={v.partyId} visitId={v.id} />}
       <History visit={v} />
 
@@ -299,19 +297,13 @@ function History({ visit: v }: { visit: VisitDetail }) {
   );
 }
 
-interface Party {
-  id: string;
-  name: string;
-  payer: string | null;
-  visits: { id: string; code: string; state: VisitDetail['state']; starts: number; ends: number; total: number; totalMax: number; guest: string }[];
-  total: number;
-  totalMax: number;
-}
-
 function PartyPanel({ partyId, visitId }: { partyId: string; visitId: string }) {
   const { t, time, priceRange } = useI18n();
   const b = useBranch();
-  const q = useQuery({ queryKey: ['party', b.id, partyId], queryFn: () => get<Party>(`/v1/branches/${b.id}/parties/${partyId}`) });
+  const { can } = useSession();
+  const today = useToday();
+  const q = useParty(partyId);
+  const [ending, setEnding] = useState(false);
   return (
     <section className="grid gap-2">
       <h3>{t('desk.group')}</h3>
@@ -333,6 +325,35 @@ function PartyPanel({ partyId, visitId }: { partyId: string; visitId: string }) 
               <span>{t('common.total')}</span>
               <span className="tabular">{priceRange(p.total, p.totalMax)}</span>
             </p>
+            {can('visits.write') && (
+              <div className="flex flex-wrap gap-2">
+                {roomInParty(p, today, b.timeZone) > 0 && (
+                  <Button variant="outline" asChild>
+                    <Link to={`/team/calendar/group?party=${p.id}`}>{t('desk.guest_add')}</Link>
+                  </Button>
+                )}
+                {p.endings.length > 1 && (
+                  <Button variant="outline" onClick={() => setEnding(true)}>
+                    {t('desk.group_cancel')}
+                  </Button>
+                )}
+              </div>
+            )}
+            {ending && (
+              <CancelTogether
+                title={t('desk.group_cancel')}
+                hint={t('desk.group_cancel_hint', { count: p.endings.length })}
+                visits={p.endings.map((e) => {
+                  const v = p.visits.find((x) => x.id === e.id);
+                  return { ...e, label: v ? `${time(v.starts, b.timeZone)} ${v.guest}` : '' };
+                })}
+                salonWaits={p.salonWaits}
+                path={`/v1/branches/${b.id}/parties/${p.id}/cancel`}
+                body={{ visits: p.endings.map((e) => e.id) }}
+                onClose={() => setEnding(false)}
+                onReload={() => q.refetch()}
+              />
+            )}
           </>
         )}
       </Loaded>

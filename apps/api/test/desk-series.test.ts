@@ -93,6 +93,44 @@ describe('recurring appointments (TBL-039)', () => {
     expect((await outsider.get(`/v1/branches/${w.other}/series/${seriesId}`)).status).toBe(404);
     expect((await w.rani.post(path(`/${seriesId}/cancel`), { from: 0, reason: 'client', acceptFee: 0 })).status).toBe(403);
   });
+
+  it('goes on after the last date, once, at the price of today and with at most twelve visits ahead', async () => {
+    const seen = async () => (await w.desk.get(path(`/${seriesId}`))).body;
+    const s = await seen();
+    const after = Math.max(...s.visits.map((v: any) => v.index));
+    expect(s.everyDays).toBe(7);
+    const p = (await w.desk.ask(path('/preview'), { selections: cut(), date: day(70), minute: 600, everyDays: s.everyDays, occurrences: 2 })).body;
+    expect(p.occurrences.map((o: any) => o.problem)).toEqual([null, null]);
+    const body = {
+      after,
+      selections: cut(),
+      occurrences: p.occurrences.map((o: any) => ({ index: after + 1 + o.index, start: o.start })),
+      acceptTotal: p.each.total,
+      acceptMax: p.each.totalMax,
+      termsExplained: true,
+    };
+    const more = (extra: object = {}, who = w.desk) => who.post(path(`/${seriesId}/more`), { ...body, ...extra });
+    expect((await more({ acceptTotal: p.each.total + 1 })).body.code).toBe('quote_changed');
+    expect((await more({ occurrences: [{ index: after, start: p.occurrences[0].start }] })).status).toBe(422);
+    expect((await more({}, w.rani)).status).toBe(403);
+    const many = Array.from({ length: 12 }, (_, i) => ({ index: after + 1 + i, start: at(70 + i, '10:00') }));
+    if (s.room < 12) expect((await more({ occurrences: many })).body.code).toBe('series_too_long');
+
+    const done = await more();
+    expect(done.status).toBe(201);
+    expect(done.body.visits.map((v: any) => v.starts)).toEqual([at(70, '10:00'), at(77, '10:00')]);
+    const now = await seen();
+    expect(now.room).toBe(s.room - 2);
+    expect(now.visits.slice(-2).map((v: any) => [v.index, v.state])).toEqual([
+      [after + 1, 'confirmed'],
+      [after + 2, 'confirmed'],
+    ]);
+    expect(await sql('SELECT COUNT(DISTINCT client_id) AS n FROM visits WHERE series_id = ?', seriesId)).toEqual([{ n: 1 }]);
+    // A second colleague still looks at the old last date.
+    expect((await more()).body.code).toBe('stale_version');
+    // The added dates move and end with the others.
+    expect((await w.desk.post(path(`/${seriesId}/cancel`), { from: after + 1, reason: 'client', acceptFee: 0 })).body.cancelled).toBe(2);
+  });
 });
 
 describe('group bookings (TBL-040)', () => {
@@ -152,6 +190,51 @@ describe('group bookings (TBL-040)', () => {
     c.visitToken = made.visits[0].token;
     expect((await c.get(`/v1/visits/${v}`)).status).toBe(404);
     expect((await c.get('/v1/party-link')).status).toBe(404);
+  });
+
+  it('someone else joins later on the same day, and the coordinator sees them through the same link', async () => {
+    const made = (await party({ members: people(2, at(9, '09:00')) })).body;
+    const join = (members: object[], who = w.desk, group = made.partyId) => who.post(`/v1/branches/${w.branch}/parties/${group}/guests`, { members, termsExplained: true });
+    const late = { ...people(1, at(9, '13:00'))[0], contact: { ...contact('Tamu Susulan'), phone: '+62 813 0000 0099' }, acceptTotal: 180_000 };
+    expect((await join([{ ...late, start: at(10, '13:00') }])).body.code).toBe('party_one_day');
+    expect((await join([{ ...late, start: at(9, '09:00') }])).body.code).toBe('party_conflict');
+    expect((await join([{ ...late, acceptTotal: 1 }])).body.code).toBe('quote_changed');
+    expect((await join([late], w.rani)).status).toBe(403);
+    const [first] = await sql('SELECT client_id AS id FROM visits WHERE id = ?', made.visits[0].id);
+    expect((await join([{ ...late, contact: null, clientId: first.id }])).body.code).toBe('party_repeated');
+    expect((await join(Array.from({ length: 7 }, () => late))).body.code).toBe('party_full');
+
+    const done = await join([late]);
+    expect([done.status, done.body.visits.length]).toEqual([201, 1]);
+    const c = await guest();
+    c.visitToken = made.token;
+    const seen = (await c.get('/v1/party-link')).body;
+    expect([seen.payer, seen.total]).toEqual(['Tamu 1', 540_000]);
+    expect(seen.visits.map((x: any) => x.guest)).toEqual(['Tamu 1', 'Tamu 2', 'Tamu Susulan']);
+    c.visitToken = done.body.visits[0].token;
+    expect((await c.get('/v1/visit-link')).status).toBe(200);
+    expect(await sql("SELECT COUNT(*) AS n FROM consents WHERE visit_id = ? AND purpose = 'terms'", done.body.visits[0].id)).toEqual([{ n: 1 }]);
+    await sql("UPDATE visits SET state = 'cancelled' WHERE party_id = ?", made.partyId);
+    expect((await join([late])).body.code).toBe('nothing_to_change');
+  });
+
+  it('is called off in one go, but only the guests on screen who have not come yet', async () => {
+    const made = (await party({ members: people(2, at(12, '09:00')) })).body;
+    const url = `/v1/branches/${w.branch}/parties/${made.partyId}`;
+    const ids = made.visits.map((v: any) => v.id);
+    const seen = (await w.desk.get(url)).body;
+    expect(seen.endings.map((e: any) => [e.id, e.fee])).toEqual(ids.map((id: string) => [id, { client: 0, salon: 0 }]));
+    const cancel = (visits: string[], who = w.desk, acceptFee = 0) => who.post(`${url}/cancel`, { visits, reason: 'client', acceptFee });
+    expect((await cancel(ids, w.rani)).status).toBe(403);
+    expect((await cancel(ids, w.desk, 5)).body.code).toBe('fee_changed');
+    expect((await cancel([ids[0]])).body.code).toBe('stale_version');
+    await sql("UPDATE visits SET state = 'arrived' WHERE id = ?", ids[0]);
+    expect((await cancel(ids)).body.code).toBe('stale_version');
+    expect((await cancel([ids[1]])).body).toEqual({ cancelled: 1, fee: 0, waits: 0 });
+    expect((await sql('SELECT state FROM visits WHERE party_id = ? ORDER BY rowid', made.partyId)).map((v) => v.state)).toEqual(['arrived', 'cancelled']);
+    // The time of the guest who does not come is free again.
+    await bookDesk(w, at(12, '09:00'), [pick(w.service.cut)]);
+    expect((await cancel([ids[1]])).body.code).toBe('nothing_to_change');
   });
 
   it('is closed to other outlets', async () => {
