@@ -1,5 +1,6 @@
+import { dayBounds } from '@tbl/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { at, bookDesk, type Client, guest, member, pick, sql, type World, world } from './helpers.ts';
+import { at, bookDesk, type Client, day, guest, member, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 let visit: { visitId: string; code: string };
@@ -67,6 +68,32 @@ describe('TBL-009 the change history', () => {
     const entries = (await far.get(`/v1/audit?branchId=${w.other}`)).body.entries.filter((e: any) => e.requestId === 'req_x');
     expect(entries).toHaveLength(2);
     for (const e of entries) expect(e).toMatchObject({ visit: null, clientId: null, who: null, kind: 'system' });
+  });
+
+  it('names what was changed, never a client, and goes back to a day', async () => {
+    const changed = await w.manager.put(`/v1/branches/${w.branch}/team/${w.staff.rani}/skills`, { skills: [] });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    const all = (await list(w.manager)).body.entries;
+    expect(all.find((e: any) => e.action === 'staff.skills').about).toEqual({ id: 'Rani', en: 'Rani' });
+    for (const e of all.filter((x: any) => x.visit || x.clientId || x.action.startsWith('client.'))) expect(e.about).toBeNull();
+    const wide = (await list(w.owner, '&salonWide=true')).body.entries;
+    expect(wide.find((e: any) => e.action === 'service.create' && e.target === w.service.cut).about.en).toBeTruthy();
+
+    // Entries stand in the order of time, so later ones follow.
+    const add = async (date: string): Promise<number> => {
+      await sql(
+        "INSERT INTO audit (at, request_id, actor, branch_id, action) VALUES (?, 'req_later', 'system', ?, 'stock.waste')",
+        dayBounds(date, 'Asia/Jakarta').start + 3600,
+        w.branch,
+      );
+      return (await sql('SELECT MAX(id) AS id FROM audit'))[0].id;
+    };
+    const early = await add(day(10));
+    const late = await add(day(20));
+    const newest = async (until: string) => (await list(w.manager, `&until=${until}`)).body.entries[0]?.id;
+    expect([await newest(day(30)), await newest(day(20)), await newest(day(19)), await newest(day(10))]).toEqual([late, late, early, early]);
+    expect(await newest(day(9))).toBe(all[0].id);
+    expect(await newest('2000-01-01')).toBeUndefined();
   });
 
   it('loads older changes without gaps, also when a filter matches few of them', async () => {

@@ -32,6 +32,10 @@ test.describe('the owner', () => {
     await expect(page.getByText('Only changes to one thing are shown.')).toBeVisible();
     await expect(row.first()).toContainText(/Support reference req_/);
     await page.getByRole('button', { name: 'Show everything' }).click();
+    // Going back to a day before the salon opened leaves nothing, and today shows the visit again.
+    await page.getByLabel('Up to').fill('2020-01-01');
+    await expect(page.getByText('Change the choices above to see others.')).toBeVisible();
+    await page.getByLabel('Up to').fill('');
     await row
       .first()
       .getByRole('link', { name: `Visit ${v.code}` })

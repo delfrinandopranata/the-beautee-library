@@ -1,7 +1,9 @@
+import { dayBounds } from '@tbl/domain';
 import * as z from 'zod';
-import { can, need } from '../core/context.ts';
+import { type Ctx, can, need } from '../core/context.ts';
 import { json, sql } from '../core/db.ts';
-import { type App, flag, id, read } from '../core/router.ts';
+import { type App, flag, id, localDate, read } from '../core/router.ts';
+import { getBranch } from './branches.ts';
 
 /** What a change was about, by the first part of its action. Used as a filter. */
 export const AUDIT_SUBJECTS = {
@@ -57,10 +59,64 @@ interface Row {
 /** Amounts that only those who keep the books may see. A manager reads the history, but not what a colleague is paid. */
 const BOOKS_ONLY = /^(payout|commission|ledger|settlement)\./;
 
+const nameOf = (n: Named | undefined) => (n ? { id: n.name_id, en: n.name_en } : null);
+
 /** Details stay on the server. Only whole amounts leave it, because everything else belongs to its own screen. */
 function amountOf(detail: string): number | null {
   const { amount } = json<{ amount?: unknown }>(detail, {});
   return typeof amount === 'number' && Number.isSafeInteger(amount) ? amount : null;
+}
+
+interface Named {
+  id: string;
+  name_id: string;
+  name_en: string;
+}
+/**
+ * What the changed things are called today. A client is never named here, and a visit is known by its code.
+ * Every lookup goes by primary key, and identifiers differ per kind of thing, so at most one table answers.
+ */
+async function names(ctx: Ctx, targets: readonly string[]): Promise<Map<string, Named>> {
+  if (!targets.length) return new Map();
+  const rows = await ctx.db.all<Named>(sql`
+    SELECT t.value AS id,
+      COALESCE(r.name, u.name, y.name, sv.name_id, ct.name_id, p.name, m.code, k.name, sp.name, o.number, i.number, b.name, pp.name_id, mp.name_id, f.title_id, n.name) AS name_id,
+      COALESCE(r.name, u.name, y.name, sv.name_en, ct.name_en, p.name, m.code, k.name, sp.name, o.number, i.number, b.name, pp.name_en, mp.name_en, f.title_en, n.name) AS name_en
+    FROM json_each(${JSON.stringify([...new Set(targets)])}) t
+      LEFT JOIN resources r ON r.id = t.value
+      LEFT JOIN users u ON u.id = t.value AND u.kind = 'staff'
+      LEFT JOIN leave_requests l ON l.id = t.value LEFT JOIN staff y ON y.id = l.staff_id
+      LEFT JOIN service_versions sv ON sv.id = (SELECT x.id FROM service_versions x WHERE x.service_id = t.value ORDER BY x.state = 'published' DESC, x.number DESC LIMIT 1)
+      LEFT JOIN categories ct ON ct.id = t.value
+      LEFT JOIN products p ON p.id = t.value
+      LEFT JOIN promotions m ON m.id = t.value
+      LEFT JOIN campaigns k ON k.id = t.value
+      LEFT JOIN suppliers sp ON sp.id = t.value
+      LEFT JOIN purchase_orders o ON o.id = t.value
+      LEFT JOIN invoices i ON i.id = t.value
+      LEFT JOIN branches b ON b.id = t.value
+      LEFT JOIN package_plans pp ON pp.id = t.value
+      LEFT JOIN membership_plans mp ON mp.id = t.value
+      LEFT JOIN form_templates f ON f.id = t.value
+      LEFT JOIN invites n ON n.id = t.value`);
+  return new Map(rows.filter((r) => r.name_id).map((r) => [r.id, r]));
+}
+
+/**
+ * The first change at or after a moment. Changes are numbered in the order of time, so halving the range finds it
+ * with some twenty rows, where reading back to an old day would take them all.
+ */
+function firstFrom(at: number) {
+  const mid = '(s.lo + s.hi) / 2';
+  const early = `(SELECT a.at FROM audit a WHERE a.id >= ${mid} ORDER BY a.id LIMIT 1) < ?`;
+  return {
+    sql: `WITH RECURSIVE s(lo, hi) AS (
+      SELECT 0, (SELECT COALESCE(MAX(id), 0) + 1 FROM audit)
+      UNION ALL
+      SELECT CASE WHEN ${early} THEN ${mid} + 1 ELSE s.lo END, CASE WHEN ${early} THEN s.hi ELSE ${mid} END FROM s WHERE s.lo < s.hi
+    ) SELECT lo FROM s WHERE lo >= hi LIMIT 1`,
+    args: [at, at],
+  };
 }
 
 export function auditRoutes(app: App): void {
@@ -76,6 +132,8 @@ export function auditRoutes(app: App): void {
         before: z.coerce.number().int().positive().optional(),
         target: id.optional(),
         subject: z.enum(SUBJECTS).optional(),
+        /** The last day to show, on the outlet's calendar. */
+        until: localDate.optional(),
         /** A user id, or one of the kinds of actor without a name. */
         person: z.union([z.enum(['client', 'guest', 'system']), id]).optional(),
       }),
@@ -85,7 +143,9 @@ export function auditRoutes(app: App): void {
       const areas = q.subject ? JSON.stringify(AUDIT_SUBJECTS[q.subject]) : null;
       const kind = q.person && ['client', 'guest', 'system'].includes(q.person) ? q.person : null;
       const actor = q.person && !kind ? `staff:${q.person}` : null;
-      const before = q.before ?? Number.MAX_SAFE_INTEGER;
+      // A page further back already starts before that day.
+      const end = q.until && !q.before ? dayBounds(q.until, (await getBranch(ctx, q.branchId)).time_zone).end : null;
+      const before = q.before ?? (end === null ? null : (await ctx.db.one<{ lo: number }>(firstFrom(end)))?.lo) ?? Number.MAX_SAFE_INTEGER;
       const target = q.target ?? null;
       const [rows, floor, people] = (await ctx.db.many([
         sql`SELECT a.id, a.at, a.actor, a.action, a.target, a.detail, a.request_id, u.name, v.id AS visit, v.code,
@@ -103,6 +163,11 @@ export function auditRoutes(app: App): void {
               OR EXISTS (SELECT 1 FROM staff s JOIN assignments n ON n.resource_id = s.id AND n.branch_id = ${q.branchId} WHERE s.user_id = u.id)) ORDER BY u.name LIMIT 200`,
       ])) as [Row[], { last: number | null; n: number }[], { id: string; name: string }[]];
       const page = rows.slice(0, PAGE);
+      // The reader already sees a link to the client or the visit.
+      const called = await names(
+        ctx,
+        page.filter((r) => !r.visit && !r.client).map((r) => r.target),
+      );
       const scanned = floor[0]?.n === SCAN ? (floor[0]?.last ?? null) : null;
       return {
         entries: page.map((r) => ({
@@ -112,6 +177,7 @@ export function auditRoutes(app: App): void {
           kind: r.actor.split(':')[0] || 'system',
           action: r.action,
           target: /^[\w-]{3,80}$/.test(r.target) ? r.target : null,
+          about: nameOf(called.get(r.target)),
           amount: BOOKS_ONLY.test(r.action) && !can(ctx, 'payouts.manage', branch) ? null : amountOf(r.detail),
           /** One person did both halves of something that normally takes two. */
           alone: json<{ alone?: unknown }>(r.detail, {}).alone === true,

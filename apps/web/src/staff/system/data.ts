@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { get } from '@/lib/api';
-import { isKey, useI18n } from '@/lib/i18n';
+import { type Bilingual, isKey, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 
 export interface Change {
@@ -15,6 +15,8 @@ export interface HistoryEntry extends Change {
   /** One person did both halves of something that normally takes two. */
   alone: boolean;
   amount: number | null;
+  /** What the changed thing is called today. Never a client. */
+  about: Bilingual | null;
   visit: { id: string; code: string } | null;
   clientId: string | null;
   requestId: string;

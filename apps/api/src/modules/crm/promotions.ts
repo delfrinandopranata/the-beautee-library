@@ -280,8 +280,10 @@ async function contribution(ctx: Ctx, branchId: string, d: { type: 'fixed' | 'pe
       (SELECT COUNT(DISTINCT visit_id) FROM consumptions c WHERE c.branch_id = ${b.id} AND c.at > ${ctx.now - COST_DAYS * DAY} AND c.service_id = s.id) AS visits,
       (SELECT SUM(cost) FROM consumptions c WHERE c.branch_id = ${b.id} AND c.at > ${ctx.now - COST_DAYS * DAY} AND c.service_id = s.id) AS cost,
       (SELECT COUNT(*) FROM consumptions c WHERE c.branch_id = ${b.id} AND c.at > ${ctx.now - COST_DAYS * DAY} AND c.service_id = s.id AND c.cost IS NULL) AS unknown,
-      (SELECT rate_bps FROM commission_rules r WHERE r.branch_id = ${b.id} AND r.applies = 'service' AND r.staff_id IS NULL AND (r.ref_id = s.id OR r.ref_id IS NULL) AND r.effective_from <= ${today}
-        ORDER BY r.ref_id IS NULL, r.effective_from DESC LIMIT 1) AS rate
+      COALESCE((SELECT CASE WHEN r.ended = 0 THEN r.rate_bps END FROM commission_rules r WHERE r.branch_id = ${b.id} AND r.applies = 'service' AND r.staff_id IS NULL AND r.ref_id = s.id
+          AND r.effective_from <= ${today} ORDER BY r.effective_from DESC, r.created_at DESC, r.rowid DESC LIMIT 1),
+        (SELECT CASE WHEN r.ended = 0 THEN r.rate_bps END FROM commission_rules r WHERE r.branch_id = ${b.id} AND r.applies = 'service' AND r.staff_id IS NULL AND r.ref_id IS NULL
+          AND r.effective_from <= ${today} ORDER BY r.effective_from DESC, r.created_at DESC, r.rowid DESC LIMIT 1)) AS rate
     FROM service_branches sb JOIN services s ON s.id = sb.service_id AND s.status = 'published'
       JOIN service_versions sv ON sv.id = (SELECT id FROM service_versions x WHERE x.service_id = s.id AND x.state = 'published' AND x.effective_at <= ${ctx.now} ORDER BY x.effective_at DESC, x.number DESC LIMIT 1)
     WHERE sb.branch_id = ${b.id} AND (${only} IS NULL OR s.id IN (SELECT value FROM json_each(COALESCE(${only}, '[]')))) ORDER BY sv.name_id LIMIT 40`);

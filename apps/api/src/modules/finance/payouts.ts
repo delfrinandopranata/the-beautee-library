@@ -29,6 +29,24 @@ async function getPeriod(ctx: Ctx, periodId: string, branchId: string): Promise<
   return row;
 }
 
+interface RuleRow {
+  id: string;
+  branch_id: string;
+  applies: 'service' | 'product';
+  ref_id: string | null;
+  staff_id: string | null;
+  rate_bps: number;
+  effective_from: string;
+  ended: 0 | 1;
+}
+async function getRule(ctx: Ctx, ruleId: string, branchId: string): Promise<RuleRow> {
+  const row = await ctx.db.one<RuleRow>(
+    sql`SELECT id, branch_id, applies, ref_id, staff_id, rate_bps, effective_from, ended FROM commission_rules WHERE id = ${ruleId} AND branch_id = ${branchId}`,
+  );
+  if (!row) throw notFound();
+  return row;
+}
+
 const totals = `SUM(CASE WHEN kind IN ('commission','commission_reversal') THEN amount ELSE 0 END) AS commission, SUM(CASE WHEN kind = 'adjustment' THEN amount ELSE 0 END) AS adjustments,
   SUM(CASE WHEN kind IN ('tip','tip_reversal') THEN amount ELSE 0 END) AS tips, SUM(amount) AS total`;
 
@@ -66,14 +84,20 @@ export function payoutRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       need(ctx, 'payouts.manage', params.branchId);
       const [rules, services, products] = await ctx.db.many([
-        sql`SELECT r.id, r.applies, r.ref_id AS refId, r.staff_id AS staffId, s.name AS staff, r.rate_bps AS rateBps, r.effective_from AS effectiveFrom FROM commission_rules r LEFT JOIN staff s ON s.id = r.staff_id
-          WHERE r.branch_id = ${params.branchId} ORDER BY r.effective_from DESC, r.created_at DESC LIMIT 500`,
+        sql`SELECT r.id, r.applies, r.ref_id AS refId, r.staff_id AS staffId, s.name AS staff, r.rate_bps AS rateBps, r.effective_from AS effectiveFrom, r.ended FROM commission_rules r LEFT JOIN staff s ON s.id = r.staff_id
+          WHERE r.branch_id = ${params.branchId} ORDER BY r.effective_from DESC, r.created_at DESC, r.rowid DESC LIMIT 500`,
         sql`SELECT s.id, v.name_id AS nameId, v.name_en AS nameEn FROM services s JOIN service_versions v ON v.id = (SELECT id FROM service_versions x WHERE x.service_id = s.id ORDER BY x.state = 'published' DESC, x.number DESC LIMIT 1)
           WHERE EXISTS (SELECT 1 FROM service_branches b WHERE b.service_id = s.id AND b.branch_id = ${params.branchId}) ORDER BY v.name_id LIMIT 300`,
         sql`SELECT id, name FROM products WHERE kind = 'retail' ORDER BY name LIMIT 500`,
       ]);
       const { date } = await outlet(ctx, params.branchId);
-      return { today: date, rules, services, products, staff: await outletStaff(ctx, params.branchId) };
+      return {
+        today: date,
+        rules: (rules as { ended: number }[]).map((r) => ({ ...r, ended: r.ended === 1 })),
+        services,
+        products,
+        staff: await outletStaff(ctx, params.branchId),
+      };
     },
   });
 
@@ -121,6 +145,62 @@ export function payoutRoutes(app: App): void {
           target: ruleId,
           branchId: params.branchId,
           detail: { applies: body.applies, rateBps: body.rateBps, from: body.effectiveFrom, ...by.detail },
+        },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/commission-rules/:id/end',
+    tag: 'payouts',
+    summary: 'End a rate from a date on, so that the next general rate counts again',
+    access: 'staff',
+    params: itemParams,
+    body: () => obj({ from: localDate }),
+    handler: async (ctx, { params, body }) => {
+      const actor = need(ctx, 'payouts.manage', params.branchId);
+      const { date } = await outlet(ctx, params.branchId);
+      const r = await getRule(ctx, params.id, params.branchId);
+      if (body.from < date) throw invalid('date_past');
+      if (r.ended) throw conflict('invalid_transition');
+      const by = await approval(ctx, 'payouts.manage', params.branchId, r.staff_id && r.staff_id === actor.staffId ? actor.id : null);
+      const { id: _, ...same } = r;
+      return {
+        body: { ok: true },
+        write: [
+          ...by.guard,
+          insert('commission_rules', { id: newId('cmr'), ...same, rate_bps: 0, ended: 1, effective_from: body.from, created_by: actor.id, created_at: ctx.now }),
+        ],
+        audit: { action: 'commission.end', target: r.id, branchId: params.branchId, detail: { from: body.from, ...by.detail } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/commission-rules/:id/withdraw',
+    tag: 'payouts',
+    summary: 'Take back a rate that has not started yet',
+    access: 'staff',
+    params: itemParams,
+    handler: async (ctx, { params }) => {
+      const actor = need(ctx, 'payouts.manage', params.branchId);
+      const { date } = await outlet(ctx, params.branchId);
+      const r = await getRule(ctx, params.id, params.branchId);
+      // A sale may already carry a rate that has started.
+      if (r.effective_from <= date) throw conflict('invalid_transition');
+      const by = await approval(ctx, 'payouts.manage', params.branchId, r.staff_id && r.staff_id === actor.staffId ? actor.id : null);
+      return {
+        body: { ok: true },
+        write: [
+          ...by.guard,
+          // One that was planned earlier for the same day must not come back with it.
+          sql`DELETE FROM commission_rules WHERE branch_id = ${r.branch_id} AND applies = ${r.applies} AND ref_id IS ${r.ref_id} AND staff_id IS ${r.staff_id} AND effective_from = ${r.effective_from}`,
+        ],
+        audit: {
+          action: 'commission.withdraw',
+          target: r.id,
+          branchId: params.branchId,
+          detail: { applies: r.applies, rateBps: r.rate_bps, from: r.effective_from, ended: r.ended, ...by.detail },
         },
       };
     },
