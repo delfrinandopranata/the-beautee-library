@@ -40,7 +40,7 @@ export function answer(ctx: Ctx, askedBy: string | null, n: { kind: string; key:
 /** Tell the managers of an outlet and the owner. `except` is someone the news is about, who cannot act on it. */
 export async function tellManagers(
   ctx: Ctx,
-  n: { kind: string; key: string; branchId: string; params?: Record<string, SqlValue> },
+  n: { kind: string; key: string; branchId: string; visitId?: string; params?: Record<string, SqlValue> },
   except: string | null = null,
 ): Promise<Statement[]> {
   const people = await ctx.db.all<{ id: string }>(

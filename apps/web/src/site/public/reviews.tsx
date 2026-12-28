@@ -12,7 +12,7 @@ interface Reviews {
   waiting: number;
   hidden: { reason: string; n: number }[];
   more: boolean;
-  items: { rating: number; body: string; name: string; at: number; services: Bilingual[] }[];
+  items: { rating: number; body: string; name: string; at: number; reply: string; services: Bilingual[] }[];
 }
 
 /** Published reviews with the full count, including how many are hidden, so nothing is quietly left out. */
@@ -46,6 +46,11 @@ export function PublicReviews({ branch }: { branch: string }) {
             </p>
             {x.body && <blockquote className="mt-1 whitespace-pre-line">{x.body}</blockquote>}
             <p className="mt-1 text-sm text-muted-foreground">{[x.name || t('site.a_client'), x.services.map(pick).join(', '), date(x.at, r.timeZone)].filter(Boolean).join(', ')}</p>
+            {x.reply && (
+              <p className="mt-2 whitespace-pre-line">
+                <span className="font-bold">{t('site.review_reply')}:</span> {x.reply}
+              </p>
+            )}
           </li>
         ))}
       </ul>

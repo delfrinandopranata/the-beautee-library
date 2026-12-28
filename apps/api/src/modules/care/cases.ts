@@ -7,9 +7,9 @@ import { conflict, notFound } from '../../core/errors.ts';
 import { permits } from '../../core/permissions.ts';
 import { type App, cut, id, instant, lazy, localDate, obj, read, required, shown, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { creditWrites } from '../crm/credit.ts';
+import { creditWrites, tellCredit } from '../crm/credit.ts';
 import { confirmWrites, history, holdWrites, nextDates, type PricedItem, placeAt, searchDay } from '../engine.ts';
-import { notice } from '../notices.ts';
+import { answer, notice, settled, tellManagers } from '../notices.ts';
 import { agreedItems, getItems, getVisit, newLink, visitEvent } from '../visits.ts';
 
 interface CaseRow {
@@ -27,6 +27,8 @@ interface CaseRow {
   due_on: string | null;
   created_at: number;
   resolved_at: number | null;
+  resolved_by: string | null;
+  created_by: string;
   version: number;
 }
 const branch = lazy(() => z.object({ branchId: id }));
@@ -47,10 +49,20 @@ async function resolvers(ctx: Ctx, branchId: string): Promise<{ id: string; name
 }
 
 const touch = (c: CaseRow, seen: number) => guard('stale_version', sql`(SELECT version FROM cases WHERE id = ${c.id} AND state <> 'resolved') = ${seen}`);
-const tellAssignee = (ctx: Ctx, branchId: string, caseId: string, visitId: string, code: string, userId: string | null, step: number): Statement[] =>
+/** Tell whoever looks after a complaint. `step` keeps two pieces of news apart. */
+const tellAssignee = (
+  ctx: Ctx,
+  kind: 'case_assigned' | 'case_note' | 'case_reopened',
+  c: Pick<CaseRow, 'id' | 'branch_id' | 'visit_id'>,
+  userId: string | null,
+  step: string | number,
+): Statement[] =>
   userId && userId !== staff(ctx).userId
-    ? [notice(ctx, { audience: 'staff', userId }, { kind: 'case_assigned', key: `case:${caseId}:${step}:${userId}`, branchId, visitId, params: { code } })]
+    ? [notice(ctx, { audience: 'staff', userId }, { kind, key: `case:${c.id}:${step}:${userId}`, branchId: c.branch_id, visitId: c.visit_id, params: { caseId: c.id } })]
     : [];
+/** A complaint without an owner is everyone's until somebody takes it. */
+const tellNew = (ctx: Ctx, c: Pick<CaseRow, 'id' | 'branch_id' | 'visit_id'>, step: number) =>
+  tellManagers(ctx, { kind: 'case_new', key: `case_new:${c.id}:${step}`, branchId: c.branch_id, visitId: c.visit_id, params: { caseId: c.id } }, staff(ctx).userId);
 
 /** The original services at the versions the client had, free of charge. */
 async function correctiveItems(ctx: Ctx, visitId: string, itemIds: readonly string[] | null, staffId: string | null): Promise<PricedItem[]> {
@@ -78,8 +90,8 @@ export function caseRoutes(app: App): void {
       need(ctx, 'cases.open', params.branchId);
       const manage = can(ctx, 'cases.manage', params.branchId);
       const b = await getBranch(ctx, params.branchId);
-      const found = await ctx.db.all<Record<string, unknown> & { dueOn: string | null; summary: string }>({
-        sql: `SELECT k.id, k.summary, k.origin, k.state, k.due_on AS dueOn, k.created_at AS at, k.resolved_at AS resolvedAt, v.code, v.starts, c.name AS client, u.name AS assignee, k.redo_visit_id IS NOT NULL AS redo
+      const found = await ctx.db.all<Record<string, unknown> & { dueOn: string | null; summary: string; outcome: string }>({
+        sql: `SELECT k.id, k.summary, k.origin, k.state, k.due_on AS dueOn, k.created_at AS at, k.resolved_at AS resolvedAt, CASE WHEN k.resolved_by IS NOT NULL THEN k.outcome ELSE '' END AS outcome, v.code, v.starts, c.name AS client, u.name AS assignee, k.redo_visit_id IS NOT NULL AS redo
           FROM cases k JOIN visits v ON v.id = k.visit_id LEFT JOIN clients c ON c.id = k.client_id LEFT JOIN users u ON u.id = k.assignee_id
           WHERE k.branch_id = ? AND k.state IN (${query.state === 'active' ? "'open','in_progress'" : "'resolved'"}) ORDER BY ${query.state === 'active' ? 'k.due_on IS NULL, k.due_on, k.created_at' : 'k.resolved_at DESC'} LIMIT ?`,
         args: [params.branchId, query.shown + 1],
@@ -95,6 +107,8 @@ export function caseRoutes(app: App): void {
         cases: rows.map((r) => ({
           ...r,
           summary: manage || r.origin !== 'review' ? r.summary : '',
+          // Reception reads what was agreed about complaints made at the desk, in case the client asks.
+          outcome: r.state === 'resolved' && (manage || r.origin !== 'review') ? r.outcome : '',
           redo: r.redo === 1,
           overdue: query.state === 'active' && r.dueOn !== null && r.dueOn < today,
         })),
@@ -116,14 +130,23 @@ export function caseRoutes(app: App): void {
         getBranch(ctx, c.branch_id),
         getItems(ctx, c.visit_id),
         ctx.db.many([
-          sql`SELECT v.id, v.code, v.starts, v.state, c.name AS client FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${c.visit_id}`,
+          sql`SELECT v.id, v.code, v.starts, v.state, c.name AS client, CASE WHEN c.anonymized_at IS NULL THEN c.id END AS clientId FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${c.visit_id}`,
           sql`SELECT n.id, n.body, n.at, u.name AS author FROM case_notes n LEFT JOIN users u ON n.author = 'staff:' || u.id WHERE n.case_id = ${c.id} ORDER BY n.at, n.rowid LIMIT 200`,
           sql`SELECT id, code, starts, state FROM visits WHERE id = ${c.redo_visit_id}`,
           sql`SELECT a.expires_at AS expiresAt, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id AND e.amount > 0) AS given FROM credit_accounts a WHERE a.id = ${c.credit_account_id}`,
-          sql`SELECT name FROM users WHERE id = ${c.assignee_id}`,
+          sql`SELECT (SELECT name FROM users WHERE id = ${c.assignee_id}) AS assignee, (SELECT name FROM users WHERE 'staff:' || id = ${c.created_by}) AS openedBy, (SELECT name FROM users WHERE 'staff:' || id = ${c.resolved_by}) AS resolvedBy`,
+          sql`SELECT rating, private, state, reply FROM reviews WHERE visit_id = ${c.visit_id} AND ${c.origin} = 'review'`,
         ]),
       ]);
-      const [visit, notes, redo, credit, assignee] = rest as [unknown[], unknown[], unknown[], unknown[], { name: string }[]];
+      const [visit, notes, redo, credit, people, review] = rest as [
+        unknown[],
+        unknown[],
+        unknown[],
+        unknown[],
+        { assignee: string | null; openedBy: string | null; resolvedBy: string | null }[],
+        { rating: number; private: number; state: string; reply: string }[],
+      ];
+      const said = review[0];
       return {
         id: c.id,
         summary: c.summary,
@@ -135,7 +158,17 @@ export function caseRoutes(app: App): void {
         resolvedAt: c.resolved_at,
         outcome: c.outcome,
         assigneeId: c.assignee_id,
-        assignee: assignee[0]?.name ?? null,
+        assignee: people[0]?.assignee ?? null,
+        openedBy: people[0]?.openedBy ?? null,
+        resolvedBy: people[0]?.resolvedBy ?? null,
+        // Where the review stands on the page that lists them, so it can be answered there.
+        review: said
+          ? {
+              rating: said.rating,
+              show: said.private ? 'private' : said.state === 'approved' ? 'published' : said.state === 'hidden' ? 'hidden' : 'waiting',
+              answered: said.reply !== '',
+            }
+          : null,
         timeZone: b.time_zone,
         visit: visit[0],
         items: items.map((i) => ({ id: i.id, title: { id: i.title_id, en: i.title_en }, staffId: i.staff_id, staff: i.staff_name })),
@@ -169,6 +202,7 @@ export function caseRoutes(app: App): void {
       if (!v) throw notFound();
       if (body.assigneeId && !(await resolvers(ctx, params.branchId)).some((p) => p.id === body.assigneeId)) throw conflict('cannot_resolve_cases');
       const caseId = newId('cas');
+      const made = { id: caseId, branch_id: params.branchId, visit_id: v.id };
       return {
         status: 201,
         body: { id: caseId },
@@ -186,7 +220,7 @@ export function caseRoutes(app: App): void {
             created_by: ctx.actor.id,
             created_at: ctx.now,
           }),
-          ...tellAssignee(ctx, params.branchId, caseId, v.id, v.code, body.assigneeId, 0),
+          ...(body.assigneeId ? tellAssignee(ctx, 'case_assigned', made, body.assigneeId, 0) : await tellNew(ctx, made, 0)),
         ],
         audit: { action: 'case.open', target: caseId, branchId: params.branchId, detail: { visitId: v.id } },
       };
@@ -205,13 +239,13 @@ export function caseRoutes(app: App): void {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
       if (body.assigneeId && !(await resolvers(ctx, params.branchId)).some((p) => p.id === body.assigneeId)) throw conflict('cannot_resolve_cases');
-      const v = await getVisit(ctx, c.visit_id);
       return {
         body: { version: body.version + 1 },
         write: [
           touch(c, body.version),
           sql`UPDATE cases SET assignee_id = ${body.assigneeId}, due_on = ${body.dueOn}, state = ${body.assigneeId ? 'in_progress' : 'open'}, version = version + 1 WHERE id = ${c.id}`,
-          ...(body.assigneeId !== c.assignee_id ? tellAssignee(ctx, c.branch_id, c.id, v.id, v.code, body.assigneeId, body.version) : []),
+          ...(body.assigneeId ? [settled(ctx, `case_new:${c.id}`)] : []),
+          ...(body.assigneeId !== c.assignee_id ? [settled(ctx, `case:${c.id}`), ...tellAssignee(ctx, 'case_assigned', c, body.assigneeId, body.version)] : []),
         ],
         audit: { action: 'case.assign', target: c.id, branchId: c.branch_id, detail: { assigneeId: body.assigneeId } },
       };
@@ -228,10 +262,14 @@ export function caseRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
+      const noteId = newId('csn');
       return {
         status: 201,
         body: { ok: true },
-        write: [insert('case_notes', { id: newId('csn'), case_id: c.id, body: body.body, author: ctx.actor.id, at: ctx.now })],
+        write: [
+          insert('case_notes', { id: noteId, case_id: c.id, body: body.body, author: ctx.actor.id, at: ctx.now }),
+          ...(c.state === 'resolved' ? [] : tellAssignee(ctx, 'case_note', c, c.assignee_id, noteId)),
+        ],
         audit: { action: 'case.note', target: c.id, branchId: c.branch_id },
       };
     },
@@ -267,10 +305,10 @@ export function caseRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       need(ctx, 'cases.manage', params.branchId);
       const c = await getCase(ctx, params.branchId, params.id);
-      // A corrective visit that never took place leaves the salon owing one.
-      const over = sql`NOT EXISTS (SELECT 1 FROM visits WHERE id = (SELECT redo_visit_id FROM cases WHERE id = ${c.id}) AND state NOT IN ('cancelled','expired','no_show'))`;
+      // A corrective visit that never took place, or did not help, leaves the salon owing one.
+      const over = sql`NOT EXISTS (SELECT 1 FROM visits WHERE id = (SELECT redo_visit_id FROM cases WHERE id = ${c.id}) AND state NOT IN ('completed','cancelled','expired','no_show'))`;
       const last = c.redo_visit_id ? await getVisit(ctx, c.redo_visit_id) : null;
-      if (last && !['cancelled', 'expired', 'no_show'].includes(last.state)) throw conflict('redo_exists');
+      if (last && !['completed', 'cancelled', 'expired', 'no_show'].includes(last.state)) throw conflict('redo_exists');
       const [b, original, items] = await Promise.all([getBranch(ctx, c.branch_id), getVisit(ctx, c.visit_id), correctiveItems(ctx, c.visit_id, body.itemIds, body.staffId)]);
       const { placement, rev } = await placeAt(ctx, b, items, body.start, { ignoreLead: true });
       const hold = holdWrites(ctx, {
@@ -321,6 +359,8 @@ export function caseRoutes(app: App): void {
       const c = await getCase(ctx, params.branchId, params.id);
       if (!c.client_id) throw conflict('client_not_found');
       const b = await getBranch(ctx, c.branch_id);
+      const them = await ctx.db.one<{ user_id: string | null }>(sql`SELECT user_id FROM clients WHERE id = ${c.client_id}`);
+      const expiresAt = ctx.now + CREDIT_DAYS * 86_400;
       const credit = creditWrites(ctx, {
         branchId: b.id,
         clientId: c.client_id,
@@ -329,7 +369,7 @@ export function caseRoutes(app: App): void {
         source: `case:${c.id}`,
         date: toLocal(ctx.now, b.time_zone).date,
         memo: `case ${c.id}`,
-        expiresAt: ctx.now + CREDIT_DAYS * 86_400,
+        expiresAt,
       });
       return {
         status: 201,
@@ -339,6 +379,7 @@ export function caseRoutes(app: App): void {
           guard('credit_given', sql`(SELECT credit_account_id FROM cases WHERE id = ${c.id}) IS NULL`),
           ...credit.write,
           sql`UPDATE cases SET credit_account_id = ${credit.accountId}, version = version + 1 WHERE id = ${c.id}`,
+          ...(await tellCredit(ctx, c.client_id, { accountId: credit.accountId, branchId: b.id, amount: body.amount, expiresAt, byHand: !them?.user_id })),
         ],
         audit: { action: 'case.credit', target: c.id, branchId: c.branch_id, detail: { amount: body.amount } },
       };
@@ -357,8 +398,40 @@ export function caseRoutes(app: App): void {
       const c = await getCase(ctx, params.branchId, params.id);
       return {
         body: { state: 'resolved', version: body.version + 1 },
-        write: [touch(c, body.version), sql`UPDATE cases SET state = 'resolved', outcome = ${body.outcome}, resolved_at = ${ctx.now}, version = version + 1 WHERE id = ${c.id}`],
+        write: [
+          touch(c, body.version),
+          sql`UPDATE cases SET state = 'resolved', outcome = ${body.outcome}, resolved_at = ${ctx.now}, resolved_by = ${ctx.actor.id}, version = version + 1 WHERE id = ${c.id}`,
+          settled(ctx, `case_new:${c.id}`),
+          settled(ctx, `case:${c.id}`),
+          ...answer(ctx, c.created_by, { kind: 'complaint_done', key: `case:${c.id}:${body.version}`, branchId: c.branch_id, visitId: c.visit_id, params: { caseId: c.id } }),
+        ],
         audit: { action: 'case.resolve', target: c.id, branchId: c.branch_id },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/cases/:id/reopen',
+    tag: 'cases',
+    summary: 'Open a settled complaint again. The earlier outcome stays among its notes',
+    access: 'staff',
+    params: one,
+    body: () => obj({ reason: required(1000), version }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'cases.manage', params.branchId);
+      const c = await getCase(ctx, params.branchId, params.id);
+      // Whoever had it may have left since.
+      const owner = (await resolvers(ctx, c.branch_id)).some((p) => p.id === c.assignee_id) ? c.assignee_id : null;
+      return {
+        body: { state: owner ? 'in_progress' : 'open', version: body.version + 1 },
+        write: [
+          guard('stale_version', sql`(SELECT version FROM cases WHERE id = ${c.id} AND state = 'resolved') = ${body.version}`),
+          ...(c.outcome ? [insert('case_notes', { id: newId('csn'), case_id: c.id, body: c.outcome, author: c.resolved_by ?? '', at: c.resolved_at ?? ctx.now })] : []),
+          insert('case_notes', { id: newId('csn'), case_id: c.id, body: body.reason, author: ctx.actor.id, at: ctx.now }),
+          sql`UPDATE cases SET state = ${owner ? 'in_progress' : 'open'}, assignee_id = ${owner}, due_on = NULL, outcome = '', resolved_at = NULL, resolved_by = NULL, version = version + 1 WHERE id = ${c.id}`,
+          ...(owner ? tellAssignee(ctx, 'case_reopened', c, owner, body.version) : await tellNew(ctx, c, body.version)),
+        ],
+        audit: { action: 'case.reopen', target: c.id, branchId: c.branch_id },
       };
     },
   });

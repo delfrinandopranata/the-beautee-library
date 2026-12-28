@@ -10,6 +10,7 @@ import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
+import { Stars } from '../clients/stars.tsx';
 import { useCareAction, workKey } from './data.ts';
 import { Back, Section } from './parts.tsx';
 
@@ -25,8 +26,11 @@ interface Case {
   outcome: string;
   assigneeId: string | null;
   assignee: string | null;
+  openedBy: string | null;
+  resolvedBy: string | null;
+  review: { rating: number; show: 'waiting' | 'published' | 'hidden' | 'private'; answered: boolean } | null;
   timeZone: string;
-  visit: { id: string; code: string; starts: number; state: VisitState; client: string | null };
+  visit: { id: string; code: string; starts: number; state: VisitState; client: string | null; clientId: string | null };
   items: { id: string; title: Bilingual; staffId: string | null; staff: string | null }[];
   notes: { id: string; body: string; at: number; author: string | null }[];
   redo: { id: string; code: string; starts: number; state: VisitState } | null;
@@ -49,7 +53,7 @@ export default function CasePage() {
 
 function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNode }) {
   const { t, pick, date, time, money } = useI18n();
-  const [sheet, setSheet] = useState<'redo' | 'credit' | 'resolve' | null>(null);
+  const [sheet, setSheet] = useState<'redo' | 'credit' | 'resolve' | 'reopen' | null>(null);
   const [note, setNote] = useState('');
   const add = useCareAction({ onDone: () => setNote('') });
   useUnsaved(note.trim() !== '');
@@ -61,14 +65,31 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
         back={back}
         title={c.visit.client ?? t('care.no_name')}
         description={c.summary}
-        actions={open && <Button onClick={() => setSheet('resolve')}>{t('care.case.resolve')}</Button>}
+        actions={
+          open ? (
+            <Button onClick={() => setSheet('resolve')}>{t('care.case.resolve')}</Button>
+          ) : (
+            <Button variant="outline" onClick={() => setSheet('reopen')}>
+              {t('care.case.reopen')}
+            </Button>
+          )
+        }
       />
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">
         <div className="grid content-start gap-10">
           {!open && (
             <Note tone="success" title={t('care.case.resolved_on', { date: c.resolvedAt ? date(c.resolvedAt, c.timeZone, 'full') : '' })}>
               {c.outcome}
+              {c.resolvedBy && <span className="block text-sm">{t('care.case.settled_by', { name: c.resolvedBy })}</span>}
             </Note>
+          )}
+          {c.review && (
+            <Section title={t('care.case.review')}>
+              <Stars rating={c.review.rating} />
+              <Link className="inline-flex min-h-11 items-center justify-self-start underline underline-offset-4" to={`/team/reviews?show=${c.review.show}`}>
+                {t(c.review.answered ? 'care.case.review_see' : 'care.case.review_answer')}
+              </Link>
+            </Section>
           )}
           <Section title={t('care.case.notes')} hint={t('care.case.notes_hint')}>
             {c.notes.length > 0 && (
@@ -104,6 +125,26 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
             <Facts
               items={[
                 {
+                  key: 'reported',
+                  label: t('care.case.reported'),
+                  value: c.openedBy
+                    ? t('care.case.opened_by', { name: c.openedBy, date: date(c.at, c.timeZone, 'medium') })
+                    : t('care.case.opened_client', { date: date(c.at, c.timeZone, 'medium') }),
+                },
+                ...(c.visit.clientId
+                  ? [
+                      {
+                        key: 'client',
+                        label: t('desk.client'),
+                        value: (
+                          <Link className="underline underline-offset-4" to={`/team/clients/${c.visit.clientId}`}>
+                            {c.visit.client}
+                          </Link>
+                        ),
+                      },
+                    ]
+                  : []),
+                {
                   key: 'code',
                   label: t('care.visit_code'),
                   value: (
@@ -130,7 +171,7 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
                 <StateBadge state={c.redo.state} />
               </div>
             )}
-            {open && (!c.redo || ['cancelled', 'expired', 'no_show'].includes(c.redo.state)) && (
+            {open && (!c.redo || ['completed', 'cancelled', 'expired', 'no_show'].includes(c.redo.state)) && (
               <Button variant="outline" className="justify-self-start" onClick={() => setSheet('redo')}>
                 {t('care.redo.action')}
               </Button>
@@ -154,6 +195,7 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
       {sheet === 'redo' && <Redo c={c} path={path} onClose={() => setSheet(null)} />}
       {sheet === 'credit' && <Credit c={c} path={path} onClose={() => setSheet(null)} />}
       {sheet === 'resolve' && <Resolve c={c} path={path} onClose={() => setSheet(null)} />}
+      {sheet === 'reopen' && <Reopen c={c} path={path} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -336,8 +378,32 @@ function Resolve({ c, path, onClose }: { c: Case; path: string; onClose(): void 
         </Button>
       }
     >
-      <Field label={t('care.case.outcome')} hint={t('care.case.outcome_hint')}>
+      <Field label={t('care.case.outcome')} hint={t(c.origin === 'review' ? 'care.case.outcome_hint' : 'care.case.outcome_shared')}>
         <Textarea rows={4} maxLength={1000} value={outcome} onChange={(e) => setOutcome(e.target.value)} />
+      </Field>
+    </Sheet>
+  );
+}
+
+function Reopen({ c, path, onClose }: { c: Case; path: string; onClose(): void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState('');
+  const act = useCareAction({ success: 'care.case.reopened', onDone: onClose });
+  return (
+    <Sheet
+      open
+      onOpenChange={onClose}
+      side="center"
+      title={t('care.case.reopen')}
+      description={t('care.case.reopen_hint')}
+      footer={
+        <Button busy={act.busy} disabled={!reason.trim()} onClick={() => act.run({ path: `${path}/reopen`, body: { reason: reason.trim(), version: c.version } })}>
+          {t('care.case.reopen')}
+        </Button>
+      }
+    >
+      <Field label={t('care.case.reopen_why')}>
+        <Textarea rows={4} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </Sheet>
   );

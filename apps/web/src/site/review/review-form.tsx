@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router';
 import { Badge, Button, Choices, Confirm, Field, Input, Note, PartFailed, Textarea } from '@/components/ui';
 import { failing, get } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { homeZone } from '@/lib/currency';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { Stars } from '../../staff/clients/stars.tsx';
@@ -20,6 +21,7 @@ interface Mine {
     state: 'pending' | 'approved' | 'hidden';
     at: number;
     hidden: { reason: 'personal_data' | 'abusive' | 'not_about_visit' | 'client_asked'; note: string } | null;
+    reply: { body: string; at: number } | null;
   } | null;
 }
 const RATINGS = [1, 2, 3, 4, 5] as const;
@@ -129,7 +131,7 @@ function Write({ visitId }: { visitId: string }) {
 }
 
 function Written({ visitId, r }: { visitId: string; r: NonNullable<Mine['review']> }) {
-  const { t } = useI18n();
+  const { t, date } = useI18n();
   const [asking, setAsking] = useState(false);
   const off = useAction({ refresh: [['my-review', visitId]], success: 'crm.my_review_off', onDone: () => setAsking(false) });
   const state = !r.public ? 'private' : r.state;
@@ -143,6 +145,12 @@ function Written({ visitId, r }: { visitId: string; r: NonNullable<Mine['review'
         <Note title={t('crm.my_review_hidden_why', { reason: t(`crm.hide.${r.hidden.reason}`) })}>
           {r.hidden.note} {t('crm.hidden_counts')}
         </Note>
+      )}
+      {r.reply && (
+        <div className="my-2 border-l-2 border-accent pl-4">
+          <h3 className="font-sans text-base font-bold">{t('crm.salon_answer', { date: date(r.reply.at, homeZone(), 'medium') })}</h3>
+          <p className="max-w-prose whitespace-pre-line break-words">{r.reply.body}</p>
+        </div>
       )}
       {r.public && (
         <Button variant="outline" onClick={() => setAsking(true)}>

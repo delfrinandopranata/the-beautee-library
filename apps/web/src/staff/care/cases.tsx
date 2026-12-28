@@ -21,6 +21,8 @@ interface CaseLine {
   dueOn: string | null;
   at: number;
   resolvedAt: number | null;
+  /** What was agreed, for whoever may read it. */
+  outcome: string;
   code: string;
   client: string | null;
   assignee: string | null;
@@ -39,8 +41,14 @@ interface Cases {
 export default function CasesPage() {
   const { t } = useI18n();
   const b = useBranch();
-  const [params] = useSearchParams();
-  const [tab, setTab] = useKept('cases.tab', 'active');
+  const [params, setParams] = useSearchParams();
+  const [kept, setKept] = useKept('cases.tab', 'active');
+  // A notice about a settled complaint opens that list, whatever was open last.
+  const tab = params.get('tab') === 'resolved' ? 'resolved' : kept;
+  const setTab = (next: string) => {
+    setKept(next);
+    if (params.has('tab')) setParams({}, { replace: true, preventScrollReset: true });
+  };
   const [adding, setAdding] = useState(params.has('visit'));
   const shown = useShown(50, tab, 'cases');
   const q = useQuery({
@@ -92,6 +100,11 @@ function List({ d, tab }: { d: Cases; tab: string }) {
                 {t('care.case.line', { code: c.code, date: date(c.at, d.timeZone, 'medium') })}
                 {c.assignee && ` ${t('care.case.with', { name: c.assignee })}`}
               </span>
+              {c.outcome && (
+                <span className="mt-1 block whitespace-pre-line break-words">
+                  <span className="font-bold">{t('care.case.outcome')}:</span> {c.outcome}
+                </span>
+              )}
             </span>
             <span className="flex flex-wrap items-center gap-2">
               {c.redo && <Badge>{t('care.case.redo_badge')}</Badge>}

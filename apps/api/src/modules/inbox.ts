@@ -69,6 +69,7 @@ const STILL_TRUE = `(CASE
   WHEN n.kind = 'waitlist_offer' THEN EXISTS (SELECT 1 FROM waitlist_offers o WHERE o.id = json_extract(n.params, '$.offerId') AND o.state = 'open' AND o.expires_at > unixepoch())
   WHEN n.kind = 'visit_feedback' THEN n.created_at > unixepoch() - 14 * 86400 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.visit_id = n.visit_id)
     AND NOT EXISTS (SELECT 1 FROM cases k WHERE k.visit_id IN (n.visit_id, v.corrective_of) AND k.state <> 'resolved')
+  WHEN n.kind = 'review_answered' THEN n.created_at > unixepoch() - 14 * 86400 AND EXISTS (SELECT 1 FROM reviews r WHERE r.visit_id = n.visit_id AND r.reply <> '')
   WHEN n.kind = 'package_ending' THEN EXISTS (SELECT 1 FROM packages p WHERE p.id = json_extract(n.params, '$.packageId') AND p.state = 'active' AND p.expires_at = json_extract(n.params, '$.expires')
     AND p.expires_at > unixepoch() AND p.visits - (SELECT COUNT(*) FROM package_uses u WHERE u.package_id = p.id AND u.state <> 'released') = json_extract(n.params, '$.left'))
   WHEN n.kind = 'membership_ending' THEN EXISTS (SELECT 1 FROM memberships m WHERE m.id = json_extract(n.params, '$.membershipId') AND m.state = 'active' AND m.ends_at = json_extract(n.params, '$.expires') AND m.ends_at > unixepoch())
@@ -142,7 +143,7 @@ export function inboxRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE WHEN n.kind = 'visit_awaiting_deposit' THEN 0 WHEN n.kind IN ('visit_feedback','package_ending','credit_ending','membership_ending') THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned','late_returned','credit_given','credit_given_until','package_ending','credit_ending','membership_ending') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE WHEN n.kind = 'visit_awaiting_deposit' THEN 0 WHEN n.kind IN ('visit_feedback','package_ending','credit_ending','membership_ending') THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned','late_returned','review_answered','credit_given','credit_given_until','package_ending','credit_ending','membership_ending') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
         args: [params.branchId, query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);
@@ -183,7 +184,7 @@ export function inboxRoutes(app: App): void {
         };
       } else if (n.visit_id && !NO_LINK.includes(n.kind)) {
         const made = await newLink(ctx, await getVisit(ctx, n.visit_id, params.branchId), false);
-        link = { path: `/visit${n.kind === 'visit_feedback' ? '?review' : ''}#${made.token}`, write: made.write };
+        link = { path: `/visit${n.kind === 'visit_feedback' || n.kind === 'review_answered' ? '?review' : ''}#${made.token}`, write: made.write };
       }
       return {
         secret: true,

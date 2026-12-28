@@ -18,13 +18,16 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   transfer: ['/team/transfers', ['stock.manage']],
   unit: ['/team/equipment/{unitId}', ['equipment.manage', 'resets.work']],
   count: ['/team/counts', ['stock.manage']],
+  case: ['/team/cases/{caseId}', ['cases.manage']],
+  complaint: ['/team/cases?tab=resolved', ['cases.open']],
 };
 
 /** Where a notice leads for this person, or null when there is nothing for them to open in the outlet they are in. */
 export function placeOf(n: Pick<Notice, 'kind' | 'visitId' | 'branchId' | 'params'>, branchId: string, can: (permission: string) => boolean): string | null {
   // Whoever gave a visit away can only see it on the calendar. Its record is for the person who has it now.
   if (n.kind === 'team_visit_given' && !can('visits.read')) return null;
-  if (n.visitId) return can('visits.read') ? `/team/calendar?visit=${n.visitId}` : can('care.read') || can('stages.work') ? `/team/care/${n.visitId}` : null;
+  // News of a complaint names the visit it is about, but it is handled on its own page.
+  if (n.visitId && !n.params.caseId) return can('visits.read') ? `/team/calendar?visit=${n.visitId}` : can('care.read') || can('stages.work') ? `/team/care/${n.visitId}` : null;
   const [path, permissions] = PLACES[n.kind.split('_')[0] ?? ''] ?? [null, []];
   if (!path || n.branchId !== branchId || !permissions.some(can)) return null;
   return path.replace(/\{(\w+)\}/, (_, key: string) => String(n.params[key] ?? ''));

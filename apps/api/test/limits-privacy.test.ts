@@ -12,7 +12,7 @@ const ERASED = `birthday_consents.document care_grants.purpose care_notes.body c
   client_notes.body client_preferences.value client_tags.tag clients.name clients.phone clients.email clients.source day_logs.exceptions day_logs.handover deposit_reviews.reason
   guest_links.target_id idempotency.response intakes.answers intakes.flagged intakes.review_note interventions.note invites.handle invites.name invoices.cart invoices.void_reason journals.memo
   legal_holds.note notifications.params parties.name photos.alt_id photos.alt_en privacy_requests.detail queue_tickets.name queue_tickets.phone refunds.reason
-  review_decisions.note reviews.body reviews.display_name sessions.device stage_handoffs.note start_overrides.reason stock_moves.reason tenders.note usage_sheets.waste
+  review_decisions.note reviews.body reviews.display_name reviews.reply sessions.device stage_handoffs.note start_overrides.reason stock_moves.reason tenders.note usage_sheets.waste
   users.handle users.name users.password_hash users.totp_secret visit_changes.selection visit_events.detail visit_stages.handover visits.request_note`;
 /** Belongs to one client and stays, because the books or the proof of a choice would be wrong without it. */
 const KEPT = `consents.document invoices.snapshot memberships.terms packages.terms privacy_requests.outcome receipts.reference refunds.reference settlement_lines.reference settlements.bank_reference
@@ -187,7 +187,17 @@ describe('the records of one client', () => {
     await row('care_grants', { user_id: w.manager.userId, client_id, branch_id, purpose: m('care_grants.purpose') });
     await row('legal_holds', { client_id, reason: 'dispute', note: m('legal_holds.note'), released_at: 1, released_by: 'x' });
     await row('photos', { branch_id, client_id, visit_id, kind: 'before', content_type: 'image/png', alt_id: m('photos.alt_id'), alt_en: m('photos.alt_en') });
-    await row('reviews', { id: 'rev_q', visit_id, branch_id, client_id, rating: 5, body: m('reviews.body'), private: 0, display_name: m('reviews.display_name') });
+    await row('reviews', {
+      id: 'rev_q',
+      visit_id,
+      branch_id,
+      client_id,
+      rating: 5,
+      body: m('reviews.body'),
+      private: 0,
+      display_name: m('reviews.display_name'),
+      reply: m('reviews.reply'),
+    });
     await row('review_decisions', { review_id: 'rev_q', state: 'hidden', reason: 'personal_data', note: m('review_decisions.note') });
     await row('cases', { id: 'cas_q', branch_id, visit_id, client_id, summary: m('cases.summary'), outcome: m('cases.outcome'), state: 'resolved', origin: 'desk' });
     await row('case_notes', { case_id: 'cas_q', body: m('case_notes.body') });

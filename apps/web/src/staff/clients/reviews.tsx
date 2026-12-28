@@ -29,6 +29,10 @@ interface Review {
   client: string;
   staff: string | null;
   caseState: string | null;
+  caseId: string | null;
+  reply: string;
+  repliedAt: number | null;
+  repliedBy: string | null;
   decision: { reason: Hide | ''; note: string; at: number; by: string | null } | null;
 }
 
@@ -38,6 +42,7 @@ export default function ReviewsPage() {
   const [params, setParams] = useSearchParams();
   const show: Show = SHOW.find((s) => s === params.get('show')) ?? 'waiting';
   const [hide, setHide] = useState<Review | null>(null);
+  const [answer, setAnswer] = useState<Review | null>(null);
   const refresh = [['reviews', branch.id]];
   const shown = useShown(50, show);
   const q = useQuery({
@@ -67,6 +72,7 @@ export default function ReviewsPage() {
                       show={show}
                       busy={publish.busy}
                       onHide={() => setHide(r)}
+                      onAnswer={() => setAnswer(r)}
                       onPublish={() => publish.run({ path: at(`reviews/${r.id}/decision`), body: { to: 'approved' } })}
                     />
                   ))}
@@ -80,11 +86,12 @@ export default function ReviewsPage() {
         </TabPanel>
       </Tabs>
       {hide && <HideSheet review={hide} onClose={() => setHide(null)} />}
+      {answer && <AnswerSheet review={answer} onClose={() => setAnswer(null)} />}
     </div>
   );
 }
 
-function Item({ r, show, busy, onHide, onPublish }: { r: Review; show: Show; busy: boolean; onHide(): void; onPublish(): void }) {
+function Item({ r, show, busy, onHide, onAnswer, onPublish }: { r: Review; show: Show; busy: boolean; onHide(): void; onAnswer(): void; onPublish(): void }) {
   const { t } = useI18n();
   const day = useDay();
   return (
@@ -92,6 +99,11 @@ function Item({ r, show, busy, onHide, onPublish }: { r: Review; show: Show; bus
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars rating={r.rating} />
         {r.caseState && <Badge tone={r.caseState === 'resolved' ? 'success' : 'attention'}>{t(r.caseState === 'resolved' ? 'crm.case_done' : 'crm.case_open')}</Badge>}
+        {r.caseId && (
+          <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to={`/team/cases/${r.caseId}`}>
+            {t('crm.review_case')}
+          </Link>
+        )}
       </div>
       {r.body ? <p className="mt-2 max-w-prose whitespace-pre-line break-words">{r.body}</p> : <p className="mt-2 text-muted-foreground">{t('crm.review_no_words')}</p>}
       <p className="mt-2 text-sm text-muted-foreground">
@@ -107,20 +119,27 @@ function Item({ r, show, busy, onHide, onPublish }: { r: Review; show: Show; bus
           {r.decision.note} {t('crm.decided_by', { name: r.decision.by ?? t('crm.someone'), date: day(r.decision.at) })}
         </Note>
       )}
-      {show !== 'private' && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {show !== 'published' && (
-            <Button busy={busy} onClick={onPublish}>
-              {t('crm.review_publish')}
-            </Button>
-          )}
-          {show !== 'hidden' && (
-            <Button variant="outline" onClick={onHide}>
-              {t('crm.review_hide')}
-            </Button>
-          )}
+      {r.reply && (
+        <div className="mt-3 border-l-2 border-accent pl-4">
+          <p className="max-w-prose whitespace-pre-line break-words">{r.reply}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('crm.review_replied_by', { name: r.repliedBy ?? t('crm.someone'), date: day(r.repliedAt ?? r.at) })}</p>
         </div>
       )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(show === 'waiting' || show === 'hidden') && (
+          <Button busy={busy} onClick={onPublish}>
+            {t('crm.review_publish')}
+          </Button>
+        )}
+        <Button variant="outline" onClick={onAnswer}>
+          {t(r.reply ? 'crm.review_reply_edit' : 'crm.review_reply')}
+        </Button>
+        {(show === 'waiting' || show === 'published') && (
+          <Button variant="outline" onClick={onHide}>
+            {t('crm.review_hide')}
+          </Button>
+        )}
+      </div>
     </li>
   );
 }
@@ -152,6 +171,42 @@ function HideSheet({ review, onClose }: { review: Review; onClose(): void }) {
         <Choices label={t('common.reason')} value={reason} onValue={(v) => setReason(v)} options={HIDE.map((x) => ({ value: x, label: t(`crm.hide.${x}`) }))} />
         <Field label={t('crm.hide_note')} hint={t('crm.hide_note_hint')}>
           <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+    </Sheet>
+  );
+}
+
+function AnswerSheet({ review, onClose }: { review: Review; onClose(): void }) {
+  const { t } = useI18n();
+  const { branch, at } = useOutlet();
+  const [body, setBody] = useState(review.reply);
+  const save = useAction({ refresh: [['reviews', branch.id]], success: 'crm.review_replied', onDone: onClose });
+  const words = body.trim();
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      side="center"
+      title={t(review.reply ? 'crm.review_reply_edit' : 'crm.review_reply')}
+      description={t(review.private ? 'crm.review_reply_private' : 'crm.review_reply_public')}
+      footer={
+        <Button
+          disabled={words === review.reply}
+          busy={save.busy}
+          onClick={() => save.run({ path: at(`reviews/${review.id}/reply`), body: { body: words, seen: review.repliedAt } })}
+        >
+          {t(review.reply ? 'common.save' : 'crm.review_reply_send')}
+        </Button>
+      }
+    >
+      <div className="grid gap-5">
+        <div>
+          <Stars rating={review.rating} />
+          {review.body && <p className="mt-2 whitespace-pre-line break-words">{review.body}</p>}
+        </div>
+        <Field label={t('crm.review_reply_words')} hint={review.reply ? t('crm.review_reply_empty') : undefined}>
+          <Textarea rows={5} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
       </div>
     </Sheet>

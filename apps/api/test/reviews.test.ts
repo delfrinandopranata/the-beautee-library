@@ -78,6 +78,44 @@ describe('TBL-085 reviews', () => {
   });
 });
 
+describe('TBL-085 the salon answers', () => {
+  const reply = (reviewId: string, body: object, c: Client = w.manager) => c.post(url(w, `reviews/${reviewId}/reply`), body);
+  const told = (visitId: string) => sql("SELECT audience FROM notifications WHERE visit_id = ? AND kind = 'review_answered'", visitId);
+
+  it('answers a private review for its client only, tells them once, and lets the answer be corrected or taken back', async () => {
+    const v = await done();
+    const r = ok(await review(v, { rating: 2, body: 'Terlalu lama', publish: false }));
+    expect(await sql("SELECT DISTINCT kind FROM notifications WHERE visit_id = ? AND audience = 'staff' AND kind = 'case_new'", v.id)).toEqual([{ kind: 'case_new' }]);
+    expect((await reply(r.id, { body: 'Maaf' }, w.desk)).status).toBe(403);
+    const elsewhere = await member('ubud2', [{ role: 'manager', branchId: w.other }]);
+    expect((await elsewhere.post(url(w, `reviews/${r.id}/reply`, w.other), { body: 'Maaf' })).status).toBe(404);
+    const first = ok(await reply(r.id, { body: 'Maaf, kami tambah orang di hari Sabtu.' }));
+    expect(ok(await v.client.get(`/v1/visits/${v.id}/review`)).review.reply).toEqual({ body: 'Maaf, kami tambah orang di hari Sabtu.', at: first.repliedAt });
+    expect(await told(v.id)).toEqual([{ audience: 'desk' }]);
+    expect(JSON.stringify(await open())).not.toContain('tambah orang');
+    // Someone who has not seen that answer cannot replace it.
+    expect((await reply(r.id, { body: 'Lain' })).body.code).toBe('stale_version');
+    const inside = ok(await w.manager.get(url(w, 'reviews?show=private'))).items.find((i: any) => i.id === r.id);
+    expect(inside).toMatchObject({ reply: 'Maaf, kami tambah orang di hari Sabtu.', repliedBy: 'manager', caseState: 'open' });
+    ok(await reply(r.id, { body: 'Maaf atas antreannya.', seen: inside.repliedAt }));
+    expect(await told(v.id)).toHaveLength(1);
+    const now = ok(await w.manager.get(url(w, 'reviews?show=private'))).items.find((i: any) => i.id === r.id);
+    ok(await reply(r.id, { body: '', seen: now.repliedAt }));
+    expect(ok(await v.client.get(`/v1/visits/${v.id}/review`)).review.reply).toBeNull();
+  });
+
+  it('shows the answer to everyone only while the review is public', async () => {
+    const v = await done();
+    const r = ok(await review(v, { body: 'Ramah semua' }));
+    ok(await reply(r.id, { body: 'Sampai jumpa lagi!' }));
+    expect(JSON.stringify(await open())).not.toContain('Sampai jumpa');
+    ok(await decide(r.id, { to: 'approved' }));
+    expect((await open()).items.find((i: any) => i.body === 'Ramah semua')).toMatchObject({ reply: 'Sampai jumpa lagi!' });
+    ok(await v.client.post(`/v1/visits/${v.id}/review/withdraw`));
+    expect(JSON.stringify(await open())).not.toContain('Sampai jumpa');
+  });
+});
+
 describe('TBL-085 referrals', () => {
   const settle = async (v: { id: string }) => {
     const i = await draft(w, {}, v.id);

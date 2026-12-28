@@ -185,6 +185,21 @@ test('hides the words of a review only with a reason, and keeps private feedback
   const hush = page.getByRole('listitem').filter({ hasText: `Rahasia ${s}` });
   await expect(hush).toBeVisible();
   await expect(hush.getByRole('button', { name: 'Publish review' })).toHaveCount(0);
+
+  await hush.getByRole('button', { name: 'Answer' }).click();
+  await expect(sheet.getByText('Only this client reads it.')).toBeVisible();
+  await sheet.getByLabel('Your answer').fill('Maaf, kami hubungi Anda hari ini.');
+  await checkQuiet(page);
+  await sheet.getByRole('button', { name: 'Send answer' }).click();
+  await expect(hush.getByText('Maaf, kami hubungi Anda hari ini.')).toBeVisible();
+  await expect(hush.getByRole('button', { name: 'Change the answer' })).toBeVisible();
+  await checkQuiet(page);
+  await hush.getByRole('link', { name: 'Open the complaint' }).click();
+  await expect(page.getByRole('link', { name: 'See the review and the answer' })).toBeVisible();
+  await expect(page.getByText(/^From the client, /)).toBeVisible();
+  await page.goto(`/visit#${quiet.token}`);
+  await expect(page.getByText('Maaf, kami hubungi Anda hari ini.')).toBeVisible();
+  await checkQuiet(page);
 });
 
 test('turns points into credit for a visit that is not paid yet (TBL-082)', async ({ page }) => {
