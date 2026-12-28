@@ -76,7 +76,8 @@ test.describe('at the drawer', () => {
     await sheet.getByLabel('Reason').fill('Tip tunai');
     await sheet.getByLabel('What it is for').selectOption('2200');
     const save = sheet.getByRole('button', { name: 'Record cash out' });
-    await expect(save).toBeDisabled();
+    await save.click();
+    await expect(sheet.getByLabel('Who receives the tip')).toBeFocused();
     await sheet.getByLabel('Who receives the tip').selectOption(who.staffId);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 860 });

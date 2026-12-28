@@ -3,7 +3,8 @@ import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Empty, Field, Input, Loaded, Select, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Empty, Field, Input, Loaded, Select, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -153,52 +154,43 @@ function NewCase({ people, code: given, manage, onClose }: { people: Cases['peop
   const [assigneeId, setAssignee] = useState('');
   const act = useCareAction<{ id: string }>({ success: 'care.case.added', onDone: (r) => (manage ? go(`/team/cases/${r.id}`) : onClose()) });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('care.case.add')}
-      footer={
-        <Button
-          busy={act.busy}
-          disabled={code.trim().length < 4 || !summary.trim()}
-          onClick={() =>
-            act.run({ path: `/v1/branches/${b.id}/cases`, body: { visitCode: code.trim(), summary: summary.trim(), dueOn: dueOn || null, assigneeId: assigneeId || null } })
-          }
-        >
-          {t('care.case.save')}
-        </Button>
+      action={t('care.case.save')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() =>
+        act.run({ path: `/v1/branches/${b.id}/cases`, body: { visitCode: code.trim(), summary: summary.trim(), dueOn: dueOn || null, assigneeId: assigneeId || null } })
       }
     >
-      <div className="grid gap-5">
-        <Field label={t('care.visit_code')} hint={t('care.visit_code_hint')}>
-          <Input
-            autoComplete="off"
-            autoCapitalize="characters"
-            maxLength={12}
-            className="tabular max-w-48 uppercase"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-          />
+      <Field label={t('care.visit_code')} needed={code.trim().length < 4 && t('common.wrong.short', { n: 4 })} hint={t('care.visit_code_hint')}>
+        <Input
+          autoComplete="off"
+          autoCapitalize="characters"
+          maxLength={12}
+          className="tabular max-w-48 uppercase"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+        />
+      </Field>
+      <Field label={t('care.case.summary')} needed={!summary.trim() && t('common.wrong.missing')} hint={t('care.case.summary_hint')}>
+        <Textarea rows={4} maxLength={1000} value={summary} onChange={(e) => setSummary(e.target.value)} />
+      </Field>
+      <Field label={t('care.case.due_on')} optional>
+        <Input type="date" className="max-w-52" value={dueOn} onChange={(e) => setDue(e.target.value)} />
+      </Field>
+      {people.length > 0 && (
+        <Field label={t('care.case.owner')} optional>
+          <Select value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
+            <option value="">{t('care.case.nobody')}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
         </Field>
-        <Field label={t('care.case.summary')} hint={t('care.case.summary_hint')}>
-          <Textarea rows={4} maxLength={1000} value={summary} onChange={(e) => setSummary(e.target.value)} />
-        </Field>
-        <Field label={t('care.case.due_on')} optional>
-          <Input type="date" className="max-w-52" value={dueOn} onChange={(e) => setDue(e.target.value)} />
-        </Field>
-        {people.length > 0 && (
-          <Field label={t('care.case.owner')} optional>
-            <Select value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
-              <option value="">{t('care.case.nobody')}</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-      </div>
-    </Sheet>
+      )}
+    </FormSheet>
   );
 }

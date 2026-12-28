@@ -1,15 +1,30 @@
 import { Check } from 'lucide-react';
 import { Checkbox as C, RadioGroup as R, Switch as S } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, useContext, useId } from 'react';
 import { cn } from '@/lib/cn';
+import { Refused } from './field.tsx';
 
-export function Checkbox({ label, hint, className, ...props }: ComponentProps<typeof C.Root> & { label: ReactNode; hint?: ReactNode }) {
+export function Checkbox({
+  label,
+  hint: usual,
+  needed,
+  className,
+  ...props
+}: ComponentProps<typeof C.Root> & {
+  label: ReactNode;
+  hint?: ReactNode;
+  /** What to say when the form is sent while this is not ticked. Nothing while it is. */
+  needed?: string | false;
+}) {
   const id = useId();
+  const said = useContext(Refused) && needed;
+  const hint = said ? <span className="font-bold text-destructive">{said}</span> : usual;
   return (
-    <div className={cn('flex min-h-11 items-start gap-3 py-2 has-disabled:text-muted-foreground', className)}>
+    <div className={cn('flex min-h-11 items-start gap-3 py-2 has-disabled:text-muted-foreground', className)} data-needed={needed ? '' : undefined}>
       <C.Root
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-invalid={said ? true : undefined}
         className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm border-2 border-input bg-card data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground disabled:opacity-50"
         {...props}
       >

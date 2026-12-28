@@ -1,6 +1,7 @@
 import { toInstant, toLocal } from '@tbl/domain';
 import { useState } from 'react';
-import { Badge, Button, Field, Input, Select, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Field, Input, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -67,65 +68,56 @@ export function CorrectionForm({ entry, person, date, onClose }: { entry?: Clock
   const [reason, setReason] = useState('');
   const save = useAction({ refresh: [['my-time'], ['attendance']], success: person ? 'common.saved' : 'people.correction_sent', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={entry ? t('people.correct_entry') : t('people.add_entry')}
       description={person ? t('people.correct_for', { name: person.name }) : t('people.correct_hint')}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={!reason.trim() || !day}
-          onClick={() =>
-            save.run({
-              path: `/v1/branches/${branch.id}/clock/requests`,
-              body: {
-                action,
-                eventId: entry?.id ?? null,
-                kind,
-                at: action === 'remove' && entry ? entry.at : toInstant(day, minute % 1440, branch.timeZone),
-                reason,
-                staffId: person?.id ?? null,
-              },
-            })
-          }
-        >
-          {person ? t('people.save_correction') : t('people.ask_correction')}
-        </Button>
+      action={person ? t('people.save_correction') : t('people.ask_correction')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() =>
+        save.run({
+          path: `/v1/branches/${branch.id}/clock/requests`,
+          body: {
+            action,
+            eventId: entry?.id ?? null,
+            kind,
+            at: action === 'remove' && entry ? entry.at : toInstant(day, minute % 1440, branch.timeZone),
+            reason,
+            staffId: person?.id ?? null,
+          },
+        })
       }
     >
-      <div className="grid gap-5">
-        {entry && (
-          <Field label={t('people.what_wrong')}>
-            <Select value={action} onChange={(e) => setAction(e.target.value as typeof action)}>
-              <option value="change">{t('people.wrong_time')}</option>
-              <option value="remove">{t('people.not_happened')}</option>
+      {entry && (
+        <Field label={t('people.what_wrong')}>
+          <Select value={action} onChange={(e) => setAction(e.target.value as typeof action)}>
+            <option value="change">{t('people.wrong_time')}</option>
+            <option value="remove">{t('people.not_happened')}</option>
+          </Select>
+        </Field>
+      )}
+      {action !== 'remove' && (
+        <>
+          <Field label={t('people.entry')}>
+            <Select value={kind} onChange={(e) => setKind(e.target.value as ClockKind)}>
+              {CLOCK_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`people.clock.${k}`)}
+                </option>
+              ))}
             </Select>
           </Field>
-        )}
-        {action !== 'remove' && (
-          <>
-            <Field label={t('people.entry')}>
-              <Select value={kind} onChange={(e) => setKind(e.target.value as ClockKind)}>
-                {CLOCK_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`people.clock.${k}`)}
-                  </option>
-                ))}
-              </Select>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label={t('common.date')} needed={!day && t('common.wrong.missing')}>
+              <Input type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
             </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label={t('common.date')}>
-                <Input type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
-              </Field>
-              <TimeInput label={t('common.time')} value={minute} onValue={setMinute} />
-            </div>
-          </>
-        )}
-        <Field label={t('common.reason')}>
-          <Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+            <TimeInput label={t('common.time')} value={minute} onValue={setMinute} />
+          </div>
+        </>
+      )}
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
+        <Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }

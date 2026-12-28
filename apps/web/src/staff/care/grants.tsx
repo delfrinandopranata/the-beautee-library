@@ -3,7 +3,8 @@ import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Select, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Select, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -142,56 +143,47 @@ function Add({ people, onClose }: { people: Grants['people']; onClose(): void })
   const [hours, setHours] = useState<(typeof HOURS)[number]>('24');
   const act = useCareAction({ success: 'care.grant.done', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('care.grant.add')}
-      footer={
-        <Button
-          busy={act.busy}
-          disabled={!userId || code.trim().length < 4 || !purpose.trim()}
-          onClick={() => act.run({ path: `/v1/branches/${b.id}/care/grants`, body: { userId, visitCode: code.trim(), purpose: purpose.trim(), hours: Number(hours) } })}
-        >
-          {t('care.grant.confirm')}
-        </Button>
-      }
+      action={t('care.grant.confirm')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() => act.run({ path: `/v1/branches/${b.id}/care/grants`, body: { userId, visitCode: code.trim(), purpose: purpose.trim(), hours: Number(hours) } })}
     >
-      <div className="grid gap-5">
-        <Note>{t('care.grant.add_hint')}</Note>
-        <Field label={t('care.grant.person')}>
-          <Select value={userId} onChange={(e) => setUser(e.target.value)}>
-            <option value="">{t('care.choose')}</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t('care.visit_code')} hint={t('care.grant.code_hint')}>
-          <Input
-            autoComplete="off"
-            autoCapitalize="characters"
-            maxLength={12}
-            className="tabular max-w-48 uppercase"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-          />
-        </Field>
-        <Field label={t('care.grant.purpose')} hint={t('care.grant.purpose_hint')}>
-          <Textarea maxLength={300} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-        </Field>
-        <div className="grid gap-2">
-          <p className="font-bold">{t('care.grant.hours')}</p>
-          <Choices<(typeof HOURS)[number]>
-            layout="chips"
-            label={t('care.grant.hours')}
-            value={hours}
-            onValue={setHours}
-            options={HOURS.map((h) => ({ value: h, label: Number(h) < 48 ? t('care.hours', { n: Number(h) }) : t('care.days', { n: Number(h) / 24 }) }))}
-          />
-        </div>
+      <Note>{t('care.grant.add_hint')}</Note>
+      <Field label={t('care.grant.person')} needed={!userId && t('common.wrong.choose')}>
+        <Select value={userId} onChange={(e) => setUser(e.target.value)}>
+          <option value="">{t('care.choose')}</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={t('care.visit_code')} needed={code.trim().length < 4 && t('common.wrong.short', { n: 4 })} hint={t('care.grant.code_hint')}>
+        <Input
+          autoComplete="off"
+          autoCapitalize="characters"
+          maxLength={12}
+          className="tabular max-w-48 uppercase"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+        />
+      </Field>
+      <Field label={t('care.grant.purpose')} needed={!purpose.trim() && t('common.wrong.missing')} hint={t('care.grant.purpose_hint')}>
+        <Textarea maxLength={300} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+      </Field>
+      <div className="grid gap-2">
+        <p className="font-bold">{t('care.grant.hours')}</p>
+        <Choices<(typeof HOURS)[number]>
+          layout="chips"
+          label={t('care.grant.hours')}
+          value={hours}
+          onValue={setHours}
+          options={HOURS.map((h) => ({ value: h, label: Number(h) < 48 ? t('care.hours', { n: Number(h) }) : t('care.days', { n: Number(h) / 24 }) }))}
+        />
       </div>
-    </Sheet>
+    </FormSheet>
   );
 }

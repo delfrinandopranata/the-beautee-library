@@ -1,6 +1,7 @@
 import { CircleCheck, LockKeyhole, PencilLine } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Empty, Field, Input, Loaded, MoneyInput, Note, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -8,7 +9,6 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 import { type BookRequest, Requests } from './requests.tsx';
 
 export type PeriodState = 'open' | 'locked' | 'paid';
@@ -130,14 +130,14 @@ function PeriodSheet({ from: first, onClose }: { from: string; onClose(): void }
       description={t('fin.new_period_hint')}
       action={t('fin.new_period')}
       busy={save.busy}
-      disabled={!from || !to || from > to}
+      disabled={from !== '' && to !== '' && from > to}
       onClose={onClose}
       onSave={() => save.run({ path: at('payouts'), body: { dateFrom: from, dateTo: to } })}
     >
-      <Field label={t('fin.from')}>
+      <Field label={t('fin.from')} needed={!from && t('common.wrong.missing')}>
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
       </Field>
-      <Field label={t('fin.to')}>
+      <Field label={t('fin.to')} error={from && to && from > to ? t('error.date_order') : undefined} needed={!to && t('common.wrong.missing')}>
         <Input type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} />
       </Field>
     </FormSheet>
@@ -159,12 +159,11 @@ function AdjustSheet({ data: { staff, me, alone }, onClose }: { data: Data; onCl
       description={t('fin.adjust_hint')}
       action={t(own && !alone ? 'fin.journal_send' : 'fin.adjust_save')}
       busy={save.busy}
-      disabled={!person || !amount || !note.trim()}
       onClose={onClose}
       onSave={() => amount && save.run({ path: at('earnings/adjust'), body: { staffId: person, amount: kind === 'add' ? amount : -amount, note: note.trim() } })}
     >
       {!staff.length && <Note tone="attention">{t('people.empty')}</Note>}
-      <Field label={t('pos.person')}>
+      <Field label={t('pos.person')} needed={!person && t('common.wrong.choose')}>
         <Select value={person} onChange={(e) => setPerson(e.target.value)}>
           <option value="">{t('pos.choose')}</option>
           {staff.map((s) => (
@@ -185,10 +184,10 @@ function AdjustSheet({ data: { staff, me, alone }, onClose }: { data: Data; onCl
           { value: 'less', label: t('fin.less_amount') },
         ]}
       />
-      <Field label={t('common.amount')}>
+      <Field label={t('common.amount')} needed={!amount && t('common.wrong.missing')}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-      <Field label={t('common.reason')}>
+      <Field label={t('common.reason')} needed={!note.trim() && t('common.wrong.missing')}>
         <Input maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </FormSheet>

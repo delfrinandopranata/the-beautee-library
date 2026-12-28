@@ -1,11 +1,11 @@
 import { CircleSlash, Undo2, UserRound } from 'lucide-react';
 import { useState } from 'react';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Field, MoneyInput, Note } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { CHANNEL_LABEL, type Ending, type IssuedSale, useMoneyKeys, useOutletPath } from './data.ts';
-import { FormSheet } from './draft-sheets.tsx';
 import { MerchantCheck } from './pay.tsx';
 import { ReasonSheet } from './reason-sheet.tsx';
 
@@ -112,7 +112,6 @@ export function LateSheet({ sale: s, tenderId, onClose }: { sale: IssuedSale; te
       description={t('pos.late_hint')}
       action={t('pos.late_save')}
       busy={save.busy}
-      disabled={!amount || !seen || reference.trim().length < 4}
       onClose={onClose}
       onSave={() => save.run({ path: at(`sales/${s.id}/late-payment`), body: { channel, amount, reference: reference.trim(), seenInMerchantRecord: true, tenderId } })}
     >
@@ -126,7 +125,7 @@ export function LateSheet({ sale: s, tenderId, onClose }: { sale: IssuedSale; te
         }}
         options={(['transfer', 'qris', 'card'] as const).map((c) => ({ value: c, label: t(CHANNEL_LABEL[c]) }))}
       />
-      <Field label={t('pos.amount_received')}>
+      <Field label={t('pos.amount_received')} needed={!amount && t('common.wrong.missing')}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
       <MerchantCheck channel={channel} reference={reference} onReference={setReference} seen={seen} onSeen={setSeen} />

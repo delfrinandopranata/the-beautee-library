@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FormSheet } from '@/components/form-sheet';
 import { asTyped, Button, Failed, Field, Input, MoneyInput } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -7,7 +8,6 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 
 interface Bill {
   kind: 'expense' | 'receipt';
@@ -87,14 +87,19 @@ function PaySheet({ bill: b, today, onClose }: { bill: Bill; today: string; onCl
       description={[b.supplier || b.description, b.reference].filter(Boolean).join(', ')}
       action={t('fin.bill_save')}
       busy={save.busy}
-      disabled={!amount || over || !date}
+      disabled={over}
       onClose={onClose}
       onSave={() => save.run({ path: at(`bills/${b.kind}/${b.id}/pay`), body: { amount, owed: b.owed, date, reference: reference.trim() } })}
     >
-      <Field label={t('fin.bill_amount')} hint={t('fin.bill_amount_hint', { amount: money(b.owed) })} error={over ? t('error.bill_too_much') : undefined}>
+      <Field
+        label={t('fin.bill_amount')}
+        hint={t('fin.bill_amount_hint', { amount: money(b.owed) })}
+        error={over ? t('error.bill_too_much') : undefined}
+        needed={!amount && t('common.wrong.missing')}
+      >
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-      <Field label={t('common.date')}>
+      <Field label={t('common.date')} needed={!date && t('common.wrong.missing')}>
         <Input type="date" min={b.date} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
       <Field label={t('fin.bank_reference')} optional>

@@ -2,6 +2,7 @@ import { LockKeyhole, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Table, TabPanel, Tabs } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -9,7 +10,6 @@ import { useAction } from '@/lib/use-action';
 import { useKept } from '../memory.ts';
 import { BackLink, LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 import { AloneBadge } from '../till/ending.tsx';
 import { ReasonSheet } from '../till/reason-sheet.tsx';
 import { DownloadButton, type Range, RangeFields, useDigits, useMonthRange, useToday } from './parts.tsx';
@@ -505,14 +505,13 @@ function JournalSheet({ accounts, alone, onClose }: { accounts: Account[]; alone
   const set = (id: string, change: Partial<EntryDraft>) => setEntries(entries.map((e) => (e.id === id ? { ...e, ...change } : e)));
   const sum = (side: EntryDraft['side']) => entries.reduce((a, e) => a + (e.side === side ? (e.amount ?? 0) : 0), 0);
   const off = sum('debit') - sum('credit');
-  const complete = entries.every((e) => e.account && e.amount) && memo.trim() !== '';
   return (
     <FormSheet
       title={t('fin.new_journal')}
       description={`${t('fin.journal_hint')} ${t(alone ? 'fin.journal_alone' : 'fin.journal_second')}`}
       action={t(alone ? 'fin.post' : 'fin.journal_send')}
       busy={save.busy}
-      disabled={!complete || off !== 0}
+      disabled={off !== 0}
       onClose={onClose}
       onSave={() =>
         save.run({
@@ -528,13 +527,13 @@ function JournalSheet({ accounts, alone, onClose }: { accounts: Account[]; alone
       <Field label={t('common.date')}>
         <Input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      <Field label={t('fin.memo')}>
+      <Field label={t('fin.memo')} needed={!memo.trim() && t('common.wrong.missing')}>
         <Input maxLength={300} value={memo} onChange={(e) => setMemo(e.target.value)} />
       </Field>
       {entries.map((e, i) => (
         <fieldset key={e.id} className="grid gap-3 rounded-lg border border-border p-3">
           <legend className="px-1 font-bold">{t('fin.entry', { n: i + 1 })}</legend>
-          <Field label={t('fin.account')}>
+          <Field label={t('fin.account')} needed={!e.account && t('common.wrong.choose')}>
             <Select value={e.account} onChange={(x) => set(e.id, { account: x.target.value })}>
               <option value="">{t('pos.choose')}</option>
               {accounts.map((a) => (
@@ -551,7 +550,7 @@ function JournalSheet({ accounts, alone, onClose }: { accounts: Account[]; alone
                 <option value="credit">{t('fin.credit')}</option>
               </Select>
             </Field>
-            <Field label={t('common.amount')} className="min-w-0 flex-1">
+            <Field label={t('common.amount')} needed={!e.amount && t('common.wrong.missing')} className="min-w-0 flex-1">
               <MoneyInput value={e.amount} onValue={(amount) => set(e.id, { amount })} />
             </Field>
             <Button

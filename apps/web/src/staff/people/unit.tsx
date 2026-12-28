@@ -3,6 +3,7 @@ import { addDays, daysBetween, toInstant, toLocal } from '@tbl/domain';
 import { type FormEvent, useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { LoadedPage, Missing } from '@/components/page';
 import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Select, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -286,35 +287,26 @@ function EditUnit({ u, onClose }: { u: Unit; onClose(): void }) {
   const [capabilities, setCapabilities] = useState(u.capabilities.join(', '));
   const save = useAction({ refresh: [['equipment', branch.id]], onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('ops.edit_unit')}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={!name.trim()}
-          onClick={() =>
-            save.run({
-              method: 'PUT',
-              path: `/v1/branches/${branch.id}/units/${u.id}`,
-              body: { name, capabilities: split(capabilities), sort: u.sort, retired: false, version: u.version },
-            })
-          }
-        >
-          {t('common.save')}
-        </Button>
+      action={t('common.save')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() =>
+        save.run({
+          method: 'PUT',
+          path: `/v1/branches/${branch.id}/units/${u.id}`,
+          body: { name, capabilities: split(capabilities), sort: u.sort, retired: false, version: u.version },
+        })
       }
     >
-      <div className="grid gap-5">
-        <Field label={t('common.name')}>
-          <Input maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label={t('ops.capabilities')} optional hint={t('ops.capabilities_hint')}>
-          <Input value={capabilities} onChange={(e) => setCapabilities(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      <Field label={t('common.name')} needed={!name.trim() && t('common.wrong.missing')}>
+        <Input maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label={t('ops.capabilities')} optional hint={t('ops.capabilities_hint')}>
+        <Input value={capabilities} onChange={(e) => setCapabilities(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 
@@ -328,36 +320,28 @@ function Downtime({ u, onClose }: { u: Unit; onClose(): void }) {
   const save = useAction({ refresh: [['equipment', branch.id]], onDone: onClose });
   const wrong = Boolean(d.from && d.to) && starts >= ends;
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('ops.plan_downtime')}
       description={t('ops.plan_downtime_hint')}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={!starts || !ends || wrong || !d.reason.trim()}
-          onClick={() => save.run({ path: `/v1/branches/${branch.id}/blocks`, body: { resourceId: u.id, kind: 'maintenance', starts, ends, reason: d.reason } })}
-        >
-          {t('ops.plan_downtime')}
-        </Button>
-      }
+      action={t('ops.plan_downtime')}
+      busy={save.busy}
+      disabled={wrong}
+      onClose={onClose}
+      onSave={() => save.run({ path: `/v1/branches/${branch.id}/blocks`, body: { resourceId: u.id, kind: 'maintenance', starts, ends, reason: d.reason } })}
     >
-      <div className="grid gap-5">
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t('ops.from_date')}>
-            <Input type="date" min={today} value={d.from} onChange={(e) => setD({ ...d, from: e.target.value, ...(d.to < e.target.value ? { to: e.target.value } : {}) })} />
-          </Field>
-          <TimeInput label={t('ops.from_time')} value={d.start} onValue={(start) => setD({ ...d, start })} />
-          <Field label={t('ops.to_date')} error={wrong ? t('error.date_order') : undefined}>
-            <Input type="date" min={d.from} value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} />
-          </Field>
-          <TimeInput end label={t('ops.to_time')} value={d.end} onValue={(end) => setD({ ...d, end })} />
-        </div>
-        <Field label={t('common.reason')}>
-          <Input maxLength={200} value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} />
+      <div className="grid grid-cols-2 gap-4">
+        <Field label={t('ops.from_date')} needed={!d.from && t('common.wrong.missing')}>
+          <Input type="date" min={today} value={d.from} onChange={(e) => setD({ ...d, from: e.target.value, ...(d.to < e.target.value ? { to: e.target.value } : {}) })} />
         </Field>
+        <TimeInput label={t('ops.from_time')} value={d.start} onValue={(start) => setD({ ...d, start })} />
+        <Field label={t('ops.to_date')} needed={!d.to && t('common.wrong.missing')} error={wrong ? t('error.date_order') : undefined}>
+          <Input type="date" min={d.from} value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} />
+        </Field>
+        <TimeInput end label={t('ops.to_time')} value={d.end} onValue={(end) => setD({ ...d, end })} />
       </div>
-    </Sheet>
+      <Field label={t('common.reason')} needed={!d.reason.trim() && t('common.wrong.missing')}>
+        <Input maxLength={200} value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} />
+      </Field>
+    </FormSheet>
   );
 }

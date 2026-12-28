@@ -6,6 +6,9 @@ import { useI18n } from '@/lib/i18n';
 
 const FieldContext = createContext<{ id: string; describedBy?: string; invalid: boolean } | null>(null);
 
+/** Whether the form around a control was sent while something was missing. From then on each such place says what it needs. */
+export const Refused = createContext(false);
+
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Flaw = Exclude<keyof ValidityState, 'valid' | 'customError'>;
 const FLAWS: readonly Flaw[] = ['badInput', 'valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch'];
@@ -47,11 +50,29 @@ function useFlaw() {
   return { found, onInvalidCapture };
 }
 
+/** Several controls under one name, of which the form needs at least one. The message stands under the name. */
+export function Group({ label, needed, children }: { label: ReactNode; needed?: string | false; children: ReactNode }) {
+  const id = useId();
+  const said = useContext(Refused) && needed;
+  return (
+    <fieldset data-needed={needed ? '' : undefined} aria-describedby={said ? id : undefined}>
+      <legend className="mb-1 font-bold">{label}</legend>
+      {said && (
+        <p id={id} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {said}
+        </p>
+      )}
+      {children}
+    </fieldset>
+  );
+}
+
 /** Label, hint and error wired to the control inside. */
 export function Field({
   label,
   hint,
-  error: given,
+  error,
+  needed,
   optional,
   children,
   className,
@@ -59,6 +80,8 @@ export function Field({
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
+  /** What to say when the form is sent while this is not in order. Nothing while it is. */
+  needed?: string | false;
   optional?: boolean;
   children: ReactNode;
   className?: string;
@@ -66,10 +89,12 @@ export function Field({
   const id = useId();
   const { t } = useI18n();
   const { found, onInvalidCapture } = useFlaw();
-  const error = given || found?.text;
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+  const refused = useContext(Refused);
+  const given = error || (refused && needed);
+  const said = given || found?.text;
+  const describedBy = [hint && `${id}-hint`, said && `${id}-error`].filter(Boolean).join(' ') || undefined;
   return (
-    <div className={cn('grid content-start gap-1.5', className)} onInvalidCapture={onInvalidCapture}>
+    <div className={cn('grid content-start gap-1.5', className)} onInvalidCapture={onInvalidCapture} data-needed={needed ? '' : undefined}>
       <label htmlFor={id} className="font-bold">
         {label} {optional && <span className="font-normal text-muted-foreground">({t('common.optional')})</span>}
       </label>
@@ -78,11 +103,11 @@ export function Field({
           {hint}
         </p>
       )}
-      <FieldContext.Provider value={{ id, invalid: Boolean(error), ...(describedBy ? { describedBy } : {}) }}>{children}</FieldContext.Provider>
-      {error && (
+      <FieldContext.Provider value={{ id, invalid: Boolean(said), ...(describedBy ? { describedBy } : {}) }}>{children}</FieldContext.Provider>
+      {said && (
         // Moving to the field reads the message out. Someone already in the field hears it as an alert.
         <p id={`${id}-error`} role={!given && found?.here ? 'alert' : undefined} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
-          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {said}
         </p>
       )}
     </div>

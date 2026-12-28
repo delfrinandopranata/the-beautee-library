@@ -3,8 +3,9 @@ import { LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { LoadedPage } from '@/components/page';
-import { Badge, Button, Choices, Empty, Facts, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Choices, Empty, Facts, Field, Loaded, Note, Textarea } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -211,29 +212,21 @@ function Correct({ note: n, onClose }: { note: CareNote; onClose(): void }) {
   const [reason, setReason] = useState('');
   const act = useCareAction({ onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('care.notes.correct')}
-      footer={
-        <Button
-          busy={act.busy}
-          disabled={!body.trim() || !reason.trim() || body.trim() === n.body}
-          onClick={() => act.run({ path: `/v1/branches/${b.id}/care/notes/${n.id}/correct`, body: { number: n.number, body: body.trim(), reason: reason.trim() } })}
-        >
-          {t('care.notes.save_correction')}
-        </Button>
-      }
+      action={t('care.notes.save_correction')}
+      busy={act.busy}
+      disabled={body.trim() === n.body}
+      onClose={onClose}
+      onSave={() => act.run({ path: `/v1/branches/${b.id}/care/notes/${n.id}/correct`, body: { number: n.number, body: body.trim(), reason: reason.trim() } })}
     >
-      <div className="grid gap-5">
-        <Note>{t('care.notes.correct_hint')}</Note>
-        <Field label={t(`care.notes.${n.kind}`)}>
-          <Textarea rows={6} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} />
-        </Field>
-        <Field label={t('common.reason')}>
-          <Textarea rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      <Note>{t('care.notes.correct_hint')}</Note>
+      <Field label={t(`care.notes.${n.kind}`)} needed={!body.trim() && t('common.wrong.missing')}>
+        <Textarea rows={6} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} />
+      </Field>
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
+        <Textarea rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }

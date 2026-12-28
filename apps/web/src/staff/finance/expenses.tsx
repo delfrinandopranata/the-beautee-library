@@ -1,6 +1,7 @@
 import { CircleCheck, Hourglass, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { asTyped, Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -9,7 +10,6 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 import { AloneBadge } from '../till/ending.tsx';
 import { BillsToPay } from './bills.tsx';
 import { RangeFields, useMonthRange, yearBack } from './parts.tsx';
@@ -220,11 +220,10 @@ function Item({ expense: e, alone, onAgain }: { expense: Expense; alone: boolean
           description={e.description}
           action={t('fin.reject')}
           busy={run.busy}
-          disabled={!reason.trim()}
           onClose={() => setAsk(null)}
           onSave={() => decide(false)}
         >
-          <Field label={t('common.reason')} hint={t('fin.reject_reason_hint')}>
+          <Field label={t('common.reason')} hint={t('fin.reject_reason_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
             <Textarea maxLength={300} value={reason} onChange={(x) => setReason(x.target.value)} />
           </Field>
         </FormSheet>
@@ -254,7 +253,6 @@ function ExpenseSheet({ data: d, from, onClose }: { data: Data; from?: Expense; 
       title={t('fin.add_expense')}
       action={t('fin.send_expense')}
       busy={save.busy}
-      disabled={!x.account || !x.amount || !x.description.trim()}
       onClose={onClose}
       onSave={() => save.run({ path: at('expenses'), body: { ...x, supplier: x.supplier.trim(), description: x.description.trim(), reference: x.reference.trim() } })}
     >
@@ -265,7 +263,7 @@ function ExpenseSheet({ data: d, from, onClose }: { data: Data; from?: Expense; 
       ) : (
         <Note>{t('fin.not_stock')}</Note>
       )}
-      <Field label={t('fin.category')}>
+      <Field label={t('fin.category')} needed={!x.account && t('common.wrong.choose')}>
         <Select value={x.account} onChange={(e) => set({ account: e.target.value })}>
           <option value="">{t('pos.choose')}</option>
           {d.accounts.map((a) => (
@@ -275,10 +273,10 @@ function ExpenseSheet({ data: d, from, onClose }: { data: Data; from?: Expense; 
           ))}
         </Select>
       </Field>
-      <Field label={t('fin.what_for')}>
+      <Field label={t('fin.what_for')} needed={!x.description.trim() && t('common.wrong.missing')}>
         <Input maxLength={300} value={x.description} onChange={(e) => set({ description: e.target.value })} />
       </Field>
-      <Field label={t('common.amount')}>
+      <Field label={t('common.amount')} needed={!x.amount && t('common.wrong.missing')}>
         <MoneyInput value={x.amount} onValue={(amount) => set({ amount })} />
       </Field>
       <Field label={t('common.date')}>

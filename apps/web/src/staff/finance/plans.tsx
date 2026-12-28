@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, MoneyInput, Note, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Group, Input, Loaded, MoneyInput, Note, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { percent, toBps, useMoneyKeys } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 
 type State = 'draft' | 'active' | 'retired';
 interface PackagePlan {
@@ -206,10 +206,10 @@ function Names({ id, en, onChange }: { id: string; en: string; onChange(v: { nam
   const { t } = useI18n();
   return (
     <>
-      <Field label={t('fin.name_id')}>
+      <Field label={t('fin.name_id')} needed={!id.trim() && t('common.wrong.missing')}>
         <Input lang="id" maxLength={80} value={id} onChange={(e) => onChange({ nameId: e.target.value })} />
       </Field>
-      <Field label={t('fin.name_en')}>
+      <Field label={t('fin.name_en')} needed={!en.trim() && t('common.wrong.missing')}>
         <Input lang="en" maxLength={80} value={en} onChange={(e) => onChange({ nameEn: e.target.value })} />
       </Field>
     </>
@@ -241,13 +241,12 @@ function PackageForm({ data: d, from: p, copy = false, onClose }: { data: Data; 
       description={t('fin.plan_hint')}
       action={t('fin.save_draft')}
       busy={save.busy}
-      disabled={!x.nameId.trim() || !x.nameEn.trim() || !x.price || !visits || !validDays || !x.serviceIds.length || !x.branchIds.length}
+      disabled={services.length === 0}
       onClose={onClose}
       onSave={() => save.run({ ...target(p, copy), body: { kind: 'package', ...x, nameId: x.nameId.trim(), nameEn: x.nameEn.trim(), visits, validDays } })}
     >
       <Names id={x.nameId} en={x.nameEn} onChange={set} />
-      <fieldset>
-        <legend className="font-bold">{t('fin.covers')}</legend>
+      <Group label={t('fin.covers')} needed={!x.serviceIds.length && t('fin.covers_needed')}>
         {services.length === 0 && <p>{t('fin.no_services')}</p>}
         {services.map((s) => (
           <Checkbox
@@ -257,23 +256,26 @@ function PackageForm({ data: d, from: p, copy = false, onClose }: { data: Data; 
             onCheckedChange={() => set({ serviceIds: toggle(x.serviceIds, s.id) })}
           />
         ))}
-      </fieldset>
-      <Field label={t('fin.visits_count')}>
+      </Group>
+      <Field label={t('fin.visits_count')} needed={!visits && t('fin.visits_range')}>
         <Input inputMode="numeric" className="max-w-32" value={x.visits} onChange={(e) => set({ visits: digits(e.target.value) })} />
       </Field>
-      <Field label={t('fin.plan_price')} hint={x.price && visits ? t('fin.per_visit', { amount: money(Math.floor(x.price / visits)) }) : undefined}>
+      <Field
+        label={t('fin.plan_price')}
+        hint={x.price && visits ? t('fin.per_visit', { amount: money(Math.floor(x.price / visits)) }) : undefined}
+        needed={!x.price && t('common.wrong.missing')}
+      >
         <MoneyInput value={x.price} onValue={(price) => set({ price })} />
       </Field>
-      <Field label={t('fin.valid_days')}>
+      <Field label={t('fin.valid_days')} needed={!validDays && t('fin.valid_days_range')}>
         <Input inputMode="numeric" className="max-w-32" value={x.validDays} onChange={(e) => set({ validDays: digits(e.target.value) })} />
       </Field>
       {d.branches.length > 1 && (
-        <fieldset>
-          <legend className="font-bold">{t('fin.usable_at')}</legend>
+        <Group label={t('fin.usable_at')} needed={!x.branchIds.length && t('fin.usable_needed')}>
           {d.branches.map((b) => (
             <Checkbox key={b.id} label={b.name} checked={x.branchIds.includes(b.id)} onCheckedChange={() => set({ branchIds: toggle(x.branchIds, b.id) })} />
           ))}
-        </fieldset>
+        </Group>
       )}
     </FormSheet>
   );
@@ -300,7 +302,6 @@ function MembershipForm({ from: m, copy = false, onClose }: { from?: MembershipP
       description={t('fin.plan_hint')}
       action={t('fin.save_draft')}
       busy={save.busy}
-      disabled={!x.nameId.trim() || !x.nameEn.trim() || !x.price || bps === null || !x.termsId.trim() || !x.termsEn.trim()}
       onClose={onClose}
       onSave={() =>
         save.run({
@@ -326,16 +327,16 @@ function MembershipForm({ from: m, copy = false, onClose }: { from?: MembershipP
         onValue={(period) => set({ period })}
         options={periods.map((d) => ({ value: d, label: t('fin.days', { n: d }) }))}
       />
-      <Field label={t('fin.term_price')} hint={t('fin.term_price_hint')}>
+      <Field label={t('fin.term_price')} hint={t('fin.term_price_hint')} needed={!x.price && t('common.wrong.missing')}>
         <MoneyInput value={x.price} onValue={(price) => set({ price })} />
       </Field>
-      <Field label={t('fin.member_rate')} hint={t('fin.member_rate_hint')}>
+      <Field label={t('fin.member_rate')} hint={t('fin.member_rate_hint')} needed={bps === null && t('common.wrong.missing')}>
         <Input inputMode="decimal" className="max-w-32" value={x.rate} onChange={(e) => set({ rate: e.target.value })} />
       </Field>
-      <Field label={t('fin.terms_id')}>
+      <Field label={t('fin.terms_id')} needed={!x.termsId.trim() && t('common.wrong.missing')}>
         <Textarea lang="id" maxLength={2000} value={x.termsId} onChange={(e) => set({ termsId: e.target.value })} />
       </Field>
-      <Field label={t('fin.terms_en')}>
+      <Field label={t('fin.terms_en')} needed={!x.termsEn.trim() && t('common.wrong.missing')}>
         <Textarea lang="en" maxLength={2000} value={x.termsEn} onChange={(e) => set({ termsEn: e.target.value })} />
       </Field>
     </FormSheet>

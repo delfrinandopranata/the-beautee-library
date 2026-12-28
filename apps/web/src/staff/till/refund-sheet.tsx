@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import { FormSheet } from '@/components/form-sheet';
 import { Button, Field, Input, Loaded, MoneyInput, Note, Sheet } from '@/components/ui';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { CHANNEL_LABEL, type Channel, type IssuedSale, type LineKind, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
-import { FormSheet } from './draft-sheets.tsx';
 
 interface Refundable {
   lines: { id: string; kind: LineKind; title: Bilingual; qty: number; left: number; whole: boolean }[];
@@ -62,7 +62,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
       description={t('pos.refund_hint')}
       action={t('pos.refund_request', { amount: money(total) })}
       busy={send.busy}
-      disabled={total === 0 || total > most || covered !== total || over || !reason.trim()}
+      disabled={total === 0 || total > most || covered !== total || over}
       onClose={onClose}
       onSave={() =>
         send.run({
@@ -142,7 +142,7 @@ function Form({ saleId, data, onClose }: { saleId: string; data: Refundable; onC
       )}
       {total > most && <Note tone="attention">{t('error.refund_exceeds_collected')}</Note>}
       {total > 0 && total <= most && covered !== total && <Note tone="attention">{t('error.refund_parts_differ')}</Note>}
-      <Field label={t('common.reason')}>
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Input maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </FormSheet>

@@ -2,6 +2,7 @@ import { CircleCheck, Ellipsis, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Empty, Field, Input, Loaded, Menu, MenuItem, MoneyInput } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -11,7 +12,6 @@ import { useShown } from '../shown.ts';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { ClientSearch } from '../till/add-items.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
-import { FormSheet } from '../till/draft-sheets.tsx';
 import { type GiftCode, GiftCodes } from '../till/gift-codes.tsx';
 import { ReasonSheet } from '../till/reason-sheet.tsx';
 import { type Entitled, EntitlementLists, type Entitlements } from './entitled.tsx';
@@ -151,17 +151,16 @@ function GiveCredit({ client, onClose }: { client: { id: string; name: string };
       description={t('fin.give_credit_hint', { name: client.name })}
       action={t('fin.give_credit')}
       busy={save.busy}
-      disabled={!amount || !reason.trim() || !valid}
       onClose={onClose}
       onSave={() => save.run({ path: at('credits'), body: { clientId: client.id, amount, reason: reason.trim(), validDays: days ? Number(days) : null } })}
     >
-      <Field label={t('common.amount')}>
+      <Field label={t('common.amount')} needed={!amount && t('common.wrong.missing')}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-      <Field label={t('fin.valid_days')} optional>
+      <Field label={t('fin.valid_days')} needed={!valid && t('fin.valid_days_range')} optional>
         <Input inputMode="numeric" className="max-w-32" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, '').slice(0, 4))} />
       </Field>
-      <Field label={t('common.reason')}>
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </FormSheet>
@@ -289,11 +288,10 @@ function NewCode({ id, onClose, onCode }: { id: string; onClose(): void; onCode(
       description={t('fin.new_code_hint')}
       action={t('fin.new_code')}
       busy={save.busy}
-      disabled={!reason.trim()}
       onClose={onClose}
       onSave={() => save.run({ path: at(`credits/${id}/state`), body: { action: 'new_code', reason: reason.trim() } })}
     >
-      <Field label={t('common.reason')}>
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </FormSheet>

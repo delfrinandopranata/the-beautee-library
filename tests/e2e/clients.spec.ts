@@ -258,6 +258,12 @@ test('hides the words of a review only with a reason, and keeps private feedback
   await expect(item.getByText('Complaint open')).toBeVisible();
   await item.getByRole('button', { name: 'Hide the words' }).click();
   const sheet = page.getByRole('dialog');
+  // What is missing says so, first the reason, then the explanation.
+  await sheet.getByRole('button', { name: 'Hide the words' }).click();
+  await expect(sheet.getByRole('group', { name: 'Reason' }).getByRole('radio').first()).toBeFocused();
+  await expect(sheet.getByText('Choose one.')).toBeVisible();
+  await expect(sheet.getByText('Write at least 5 characters.')).toBeVisible();
+  await checkQuiet(page);
   await sheet.getByText("Contains someone's personal details").click();
   await sheet.getByLabel('Explanation for the client').fill('Menyebut nama staf');
   await checkQuiet(page);

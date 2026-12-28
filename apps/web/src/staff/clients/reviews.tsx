@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Field, Loaded, Note, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Choices, Empty, Field, Group, Loaded, Note, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -151,29 +152,22 @@ function HideSheet({ review, onClose }: { review: Review; onClose(): void }) {
   const [note, setNote] = useState('');
   const save = useAction({ refresh: [['reviews', branch.id]], success: 'crm.review_hidden', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('crm.review_hide')}
       description={t('crm.review_hide_hint')}
-      footer={
-        <Button
-          disabled={!reason || note.trim().length < 5}
-          busy={save.busy}
-          onClick={() => save.run({ path: at(`reviews/${review.id}/decision`), body: { to: 'hidden', reason, note: note.trim() } })}
-        >
-          {t('crm.review_hide')}
-        </Button>
-      }
+      action={t('crm.review_hide')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: at(`reviews/${review.id}/decision`), body: { to: 'hidden', reason, note: note.trim() } })}
     >
-      <div className="grid gap-5">
+      <Group label={t('common.reason')} needed={!reason && t('common.wrong.choose')}>
         <Choices label={t('common.reason')} value={reason} onValue={(v) => setReason(v)} options={HIDE.map((x) => ({ value: x, label: t(`crm.hide.${x}`) }))} />
-        <Field label={t('crm.hide_note')} hint={t('crm.hide_note_hint')}>
-          <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      </Group>
+      <Field label={t('crm.hide_note')} needed={note.trim().length < 5 && t('common.wrong.short', { n: 5 })} hint={t('crm.hide_note_hint')}>
+        <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 
