@@ -101,6 +101,12 @@ function lists(ctx: Ctx, b: string): (readonly [string, Permission, Statement])[
     ['journals', 'ledger.manage', request('journal', 'ledger.manage')],
     ['adjustments', 'payouts.manage', request('adjustment', 'payouts.manage')],
     [
+      'payouts_lock',
+      'payouts.manage',
+      sql`SELECT COUNT(*) AS n, NULL AS since FROM payout_periods WHERE branch_id = ${b} AND state = 'open' AND date_to < date(${ctx.now}, 'unixepoch')`,
+    ],
+    ['payouts_pay', 'payouts.manage', sql`SELECT COUNT(*) AS n, MIN(locked_at) AS since FROM payout_periods WHERE branch_id = ${b} AND state = 'locked'`],
+    [
       'orders',
       'stock.approve',
       sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM purchase_orders WHERE branch_id = ${b} AND state = 'draft' AND (created_by <> ${userId} OR ${owner} = 1)`,

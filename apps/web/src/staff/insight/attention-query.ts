@@ -12,6 +12,8 @@ export const PLACES = {
   settlements: '/team/settlements',
   journals: '/team/ledger',
   adjustments: '/team/payouts',
+  payouts_lock: '/team/payouts',
+  payouts_pay: '/team/payouts',
   orders: '/team/purchases',
   counts: '/team/counts',
   waivers: '/team/deposits',

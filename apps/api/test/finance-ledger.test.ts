@@ -1,6 +1,7 @@
 import { addDays } from '@tbl/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDay, pass } from './care-helpers.ts';
+import { drain } from './desk-helpers.ts';
 import { balance, booksBalance, cart, doneVisit, draft, issue, journal, ok, openDrawer, payWith, product, rate, retail, sale, sold, url } from './finance-helpers.ts';
 import { at, day, key, member, now, sql, type World, world } from './helpers.ts';
 
@@ -246,6 +247,14 @@ describe('TBL-067 and TBL-078 payouts', () => {
     const locks = await Promise.all([w.finance, w.owner].map((c) => c.post(url(w, `payouts/${period}/lock`))));
     expect(locks.map((r) => r.status).sort()).toEqual([200, 409]);
     const locked = ok(await w.finance.get(url(w, `payouts/${period}`)));
+    // Everyone with a statement hears about their own, without any amount.
+    const told = () => sql("SELECT kind, user_id AS userId, params FROM notifications WHERE kind LIKE 'payslip_%' ORDER BY id");
+    await drain(now() + 5);
+    const ready = await told();
+    expect(ready.map((n) => n.userId).sort()).toEqual([w.rani.userId, w.mira.userId].sort());
+    for (const n of ready) expect(Object.keys(JSON.parse(n.params)).sort()).toEqual(['from', 'periodId', 'statementId', 'to']);
+    const waits = async () => ok(await w.finance.get(url(w, 'reports/attention'))).items.map((i: any) => i.kind);
+    expect(await waits()).toContain('payouts_pay');
     expect(locked.statements.map((x: any) => x.total)).toEqual(preview.map((x: any) => x.total));
     await expect(sql('UPDATE payout_statements SET total = 1')).rejects.toThrow('period_locked');
     await expect(sql('UPDATE earnings SET amount = 1 WHERE period_id IS NOT NULL')).rejects.toThrow('period_locked');
@@ -279,6 +288,11 @@ describe('TBL-067 and TBL-078 payouts', () => {
     expect(JSON.stringify(own)).not.toContain(w.staff.mira);
 
     ok(await w.finance.post(url(w, `payouts/${period}/paid`)));
+    await drain(now() + 5);
+    expect((await told()).filter((n) => n.kind === 'payslip_paid')).toHaveLength(ready.length);
+    expect(await waits()).not.toContain('payouts_pay');
+    expect(mine.paidOn).toBeNull();
+    expect(ok(await w.rani.get(url(w, 'my-earnings'))).statements[0].paidOn).toBe(day(0));
     expect((await w.finance.post(url(w, `payouts/${period}/paid`))).body.code).toBe('invalid_transition');
     const csv = await w.finance.get(url(w, `payouts/${period}/export.csv`));
     expect(csv.body).toContain('Rani');

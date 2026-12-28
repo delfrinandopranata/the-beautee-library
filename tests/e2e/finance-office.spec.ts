@@ -134,6 +134,41 @@ test('TBL-078: a practitioner sees only their own earnings', async ({ browser })
   await expect(own.getByRole('heading', { name: 'My earnings' })).toBeVisible();
   await expect(own.getByRole('listitem').filter({ hasText: 'Haircut' }).first()).toBeVisible();
   await checkPage(own);
+  // A change by finance is news, and leads to its reason.
+  await (await person('finance')).post(`${outlet()}/earnings/adjust`, { staffId: who.staffId, amount: 25_000, note: 'Training on Sunday' });
+  await own.reload();
+  await own.getByRole('button', { name: /^Notices/ }).click();
+  await own
+    .getByRole('dialog')
+    .getByRole('button', { name: /Your earnings were adjusted/ })
+    .click();
+  await expect(own.getByRole('listitem').filter({ hasText: 'Training on Sunday' })).toContainText('Rp25.000');
+  // A notice about a statement opens it. A period can only be locked on a later day, so the answer is made up here.
+  await own.route('**/payouts/pay_sample/statements/sta_sample', (route) =>
+    route.fulfill({
+      json: {
+        id: 'sta_sample',
+        staff: who.name,
+        dateFrom: '2026-11-01',
+        dateTo: '2026-11-30',
+        state: 'paid',
+        paidOn: '2026-12-03',
+        commission: 500_000,
+        adjustments: 0,
+        tips: 20_000,
+        total: 520_000,
+        minutes: 9_600,
+        entries: [],
+      },
+    }),
+  );
+  await own.goto('/team/my-earnings?period=pay_sample&statement=sta_sample');
+  const sheet = own.getByRole('dialog');
+  await expect(sheet).toContainText('Paid');
+  await expect(sheet).toContainText('Thu, 3 Dec');
+  await checkPage(own);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(own).toHaveURL(/my-earnings$/);
   const rani = await (await browser.newContext(as('practitioner'))).newPage();
   await rani.goto('/team/my-earnings');
   await expect(rani.getByText('New commission and tips will appear here.')).toBeVisible();

@@ -6,6 +6,8 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   leave: ['/team/time', ['time.own']],
   shift: ['/team/time?week={from}', ['time.own']],
   clock: ['/team/time', ['time.own']],
+  payslip: ['/team/my-earnings?period={periodId}&statement={statementId}', ['payouts.own']],
+  earning: ['/team/my-earnings', ['payouts.own']],
   refund: ['/team/refunds', ['pos.sell', 'ledger.read']],
   journal: ['/team/ledger', ['ledger.read']],
   adjustment: ['/team/payouts', ['payouts.manage']],
