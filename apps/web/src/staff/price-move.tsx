@@ -31,9 +31,11 @@ export function usePriceMove() {
           <option value="amount">{t('menu.prices_amount')}</option>
         </Select>
       </Field>
-      <Field label={t('menu.prices_value')} error={tried && !sized ? t(by === 'percent' ? 'menu.prices_need' : 'menu.prices_need_amount') : undefined}>
-        {by === 'percent' ? <NumberInput value={share} onValue={setShare} unit="%" /> : <MoneyInput value={amount} onValue={setAmount} />}
-      </Field>
+      <div id="price-size">
+        <Field label={t('menu.prices_value')} error={tried && !sized ? t(by === 'percent' ? 'menu.prices_need' : 'menu.prices_need_amount') : undefined}>
+          {by === 'percent' ? <NumberInput value={share} onValue={setShare} unit="%" /> : <MoneyInput value={amount} onValue={setAmount} />}
+        </Field>
+      </div>
       <Field label={t('menu.prices_round')}>
         <Select value={round} onChange={(e) => setRound(Number(e.target.value))}>
           {steps.map((n) => (
@@ -70,9 +72,11 @@ export function usePriceStart() {
         ]}
       />
       {when === 'later' && (
-        <Field label={t('menu.starts_on')} className="max-w-60" error={dated ? undefined : t('menu.need.date')}>
-          <Input type="date" min={addDays(today, 1)} max={addDays(today, 730)} value={day} onChange={(e) => setDay(e.target.value)} />
-        </Field>
+        <div id="price-start">
+          <Field label={t('menu.starts_on')} className="max-w-60" error={dated ? undefined : t('menu.need.date')}>
+            <Input type="date" min={addDays(today, 1)} max={addDays(today, 730)} value={day} onChange={(e) => setDay(e.target.value)} />
+          </Field>
+        </div>
       )}
     </>
   );

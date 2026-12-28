@@ -8,6 +8,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 - The booking form and the care forms list the parts that are still missing, and each one leads to its field.
 
+### Fixed
+
+- Creating an account, choosing a password, a review, changing many prices, categories, options and products: after sending, the page goes to the field with a mistake. It only showed a message, sometimes out of view.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

@@ -68,3 +68,17 @@ test.describe('the team', () => {
       );
     });
 });
+
+test('a refused form moves to the field with the mistake (TBL-016)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/account');
+  await page.getByRole('tab', { name: 'Create an account' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Tamu Sandi');
+  await page.getByLabel('Email').fill('tamu.sandi@example.com');
+  const password = page.getByLabel('New password');
+  await password.fill('pendek');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(password).toBeFocused();
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await expect(password).toBeInViewport({ ratio: 1 });
+});

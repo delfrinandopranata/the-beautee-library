@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Failed, Field, Input, Loaded, Note } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
@@ -57,7 +58,7 @@ function Accept({ token, invite }: { token: string; invite: InviteView }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (passwordProblem(password, invite.handle)) return;
+    if (passwordProblem(password, invite.handle)) return firstWrong(e.currentTarget);
     setWorking(true);
     setError(null);
     try {

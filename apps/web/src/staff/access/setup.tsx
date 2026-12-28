@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router';
 import { PasswordInput } from '@/components/password.tsx';
 import { Button, Failed, Field, Input, Loading, Select } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
@@ -55,7 +56,7 @@ export default function Setup() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (passwordProblem(password, f.handle)) return;
+    if (passwordProblem(password, f.handle)) return firstWrong(e.currentTarget);
     setWorking(true);
     setError(null);
     try {

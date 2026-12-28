@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Sheet } from '@/components/ui';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { List, Row } from '../stock/parts.tsx';
@@ -97,7 +98,7 @@ function CategoryForm({ category: c, all, onClose, onSaved }: { category: Catego
         onSubmit={(e) => {
           e.preventDefault();
           setTried(true);
-          if (!nameId) return;
+          if (!nameId) return firstWrong(e.currentTarget);
           if (c) save.run({ method: 'PUT', path: `/v1/categories/${c.id}`, body: { ...names, sort: c.sort } });
           else
             save.run({

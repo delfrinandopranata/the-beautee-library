@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Failed, Field, Input } from '@/components/ui';
+import { firstWrong } from '@/lib/first-wrong';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useAction } from '@/lib/use-action';
@@ -32,7 +33,7 @@ export default function ResetPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!codeOk || passwordProblem(password, handle)) return;
+    if (!codeOk || passwordProblem(password, handle)) return firstWrong(e.currentTarget);
     setWorking(true);
     setError(null);
     try {

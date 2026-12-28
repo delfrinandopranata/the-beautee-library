@@ -312,11 +312,12 @@ test.describe('the owner', () => {
     const sheet = page.getByRole('dialog');
     await sheet.getByRole('button', { name: 'Change prices' }).click();
     await expect(sheet.getByText('Enter a number from 1 to 90.')).toBeVisible();
+    await expect(sheet.getByLabel('How much')).toBeFocused();
     await sheet.getByLabel('How much').fill('12');
     // Other tests sell the rest of the menu at its price.
     for (const all of await sheet.getByRole('checkbox', { name: /^Everything in/ }).all()) if (await all.isChecked()) await all.click();
     await sheet.getByRole('button', { name: 'Change prices' }).click();
-    await expect(sheet.getByText('Choose services whose price changes.')).toBeVisible();
+    await expect(sheet.getByText('Choose services whose price changes.')).toBeInViewport();
     await sheet.getByRole('checkbox', { name: 'Harga naik' }).click();
     await expect(sheet.getByText('Rp80.000 becomes Rp90.000')).toBeVisible();
     await sheet.getByLabel('Round to the nearest').selectOption('Rp5.000');

@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/chrome';
 import { PasswordInput } from '@/components/password.tsx';
 import { Button, Empty, Failed, Field, Input, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
+import { firstWrong } from '@/lib/first-wrong';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
@@ -143,7 +144,7 @@ function Register({ next }: { next: string | null }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (passwordProblem(password, handle)) return;
+    if (passwordProblem(password, handle)) return firstWrong(e.currentTarget);
     void door.run(async () => {
       const proof = await passwordProof('client', handle, password);
       await action.runAsync({ path: '/v1/account/register', body: { handle: handle.trim(), name: name.trim(), phone: phone.trim(), locale, proof } });

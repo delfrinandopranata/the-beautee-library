@@ -1,6 +1,7 @@
 import { movedPrice } from '@tbl/domain';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Missing, useMistakes } from '@/components/mistakes';
 import { Button, Checkbox, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -33,9 +34,15 @@ export function ProductPrices({ products, onClose }: { products: readonly Produc
       onClose();
     },
   });
+  const nothing = sized && chosen.length === 0;
+  const mistakes = useMistakes([
+    { place: 'price-size', label: t('menu.prices_value'), wrong: !sized },
+    { place: 'price-lines', label: t('stock.all_products'), wrong: nothing },
+    { place: 'price-start', label: t('menu.starts_on'), wrong: !dated },
+  ]);
   const send = () => {
     setTried(true);
-    if (!sized || !dated || chosen.length === 0) return;
+    if (mistakes.stop()) return;
     save.run({ path: '/v1/stock/products/prices', body: { products: chosen.map((l) => ({ id: l.p.id, version: l.p.version, price: l.next })), startsAt: start } });
   };
   return (
@@ -52,9 +59,11 @@ export function ProductPrices({ products, onClose }: { products: readonly Produc
       }
     >
       <div className="grid gap-6">
+        {mistakes.list}
         {fields(tried)}
-        <fieldset className="border-t border-border pt-2">
+        <fieldset id="price-lines" aria-describedby={tried && nothing ? 'price-lines-error' : undefined} className="border-t border-border pt-2">
           <legend className="sr-only">{t('stock.all_products')}</legend>
+          {tried && nothing && <Missing id="price-lines-error">{t('stock.prices_none')}</Missing>}
           <Checkbox
             label={<span className="font-bold">{t('stock.all_products')}</span>}
             disabled={open.length === 0}
@@ -86,11 +95,6 @@ export function ProductPrices({ products, onClose }: { products: readonly Produc
               );
             })}
           </div>
-          {tried && sized && chosen.length === 0 && (
-            <p role="alert" className="font-bold text-destructive">
-              {t('stock.prices_none')}
-            </p>
-          )}
         </fieldset>
         <section className="grid gap-3">{begin.fields}</section>
       </div>
