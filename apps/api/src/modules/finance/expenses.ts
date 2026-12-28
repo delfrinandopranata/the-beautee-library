@@ -6,6 +6,7 @@ import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { answer } from '../notices.ts';
+import { payments, STANDING } from './bills.ts';
 import { branchParams, itemParams, needAny, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone } from './two-people.ts';
@@ -22,11 +23,15 @@ export function expenseRoutes(app: App): void {
       needAny(ctx, ['expenses.submit', 'expenses.approve'], params.branchId);
       if (q.from > q.to) throw invalid('date_order');
       const [expenses, accounts, sums] = await ctx.db.many([
-        sql`SELECT x.id, x.date, x.account, a.name_id AS accountId, a.name_en AS accountEn, x.supplier, x.description, x.amount, x.paid_from AS paidFrom, x.invoice_reference AS reference, x.state, x.version,
-              x.created_by = ${ctx.actor.id} AS mine, x.alone, x.reason, x.state = 'rejected' AND x.decided_by = x.created_by AS withdrawn, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId
+        {
+          sql: `SELECT x.id, x.date, x.account, a.name_id AS accountId, a.name_en AS accountEn, x.supplier, x.description, x.amount, x.paid_from AS paidFrom, x.invoice_reference AS reference, x.state, x.version,
+              x.created_by = ? AS mine, x.alone, x.reason, x.state = 'rejected' AND x.decided_by = x.created_by AS withdrawn, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId,
+              CASE WHEN x.paid_from = '2000' AND (SELECT SUM(p.amount) ${payments('x.id')}) >= x.amount THEN (SELECT MAX(p.date) ${payments('x.id')}) END AS paidOn
             FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON x.created_by = 'staff:' || u.id LEFT JOIN users d ON x.decided_by = 'staff:' || d.id
               LEFT JOIN journals j ON j.source_type = 'expense' AND j.source_id = x.id
-            WHERE x.branch_id = ${params.branchId} AND (x.state = 'submitted' OR x.date BETWEEN ${q.from} AND ${q.to}) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ${q.shown + 1}`,
+            WHERE x.branch_id = ? AND (x.state = 'submitted' OR x.date BETWEEN ? AND ?) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ?`,
+          args: [ctx.actor.id, params.branchId, q.from, q.to, q.shown + 1],
+        },
         sql`SELECT code, name_id AS nameId, name_en AS nameEn FROM accounts WHERE code >= '6000' AND type = 'expense' ORDER BY code`,
         sql`SELECT COALESCE(SUM(amount), 0) AS spent FROM expenses WHERE branch_id = ${params.branchId} AND state = 'approved' AND date BETWEEN ${q.from} AND ${q.to}`,
       ]);
@@ -161,9 +166,6 @@ export function expenseRoutes(app: App): void {
     },
   });
 }
-
-/** An approved expense that was not undone in the books afterwards. */
-const STANDING = `x.state = 'approved' AND NOT EXISTS (SELECT 1 FROM journals j JOIN journals u ON u.source_type = 'reversal' AND u.source_id = j.id WHERE j.source_type = 'expense' AND j.source_id = x.id)`;
 
 /**
  * An expense and a delivery are the same purchase when they carry the same invoice number. When either

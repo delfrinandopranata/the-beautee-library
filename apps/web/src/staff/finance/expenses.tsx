@@ -11,11 +11,13 @@ import { List, Row, Section } from '../stock/parts.tsx';
 import { useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 import { FormSheet } from '../till/draft-sheets.tsx';
 import { AloneBadge } from '../till/ending.tsx';
+import { BillsToPay } from './bills.tsx';
 import { RangeFields, useMonthRange, yearBack } from './parts.tsx';
 
 interface Expense {
   id: string;
   date: string;
+  account: string;
   accountId: string;
   accountEn: string;
   supplier: string;
@@ -34,6 +36,8 @@ interface Expense {
   submittedBy: string | null;
   decidedBy: string | null;
   journalId: string | null;
+  /** The day the last part was paid, for an expense that was first booked as owed. */
+  paidOn: string | null;
 }
 interface Data {
   today: string;
@@ -50,7 +54,7 @@ export default function Expenses() {
   const { t, money } = useI18n();
   const { can } = useSession();
   const [range, setRange] = useMonthRange();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ from?: Expense } | null>(null);
   const shown = useShown(100, `${range.from}:${range.to}`);
   const query = useOutletQuery<Data>(`expenses:${range.from}:${range.to}`, `expenses?from=${range.from}&to=${range.to}`, { shown: shown.n });
   return (
@@ -60,7 +64,7 @@ export default function Expenses() {
         description={t('fin.expenses_lead')}
         actions={
           can('expenses.submit') && (
-            <Button disabled={!query.data} onClick={() => setAdding(true)}>
+            <Button disabled={!query.data} onClick={() => setAdding({})}>
               {t('fin.add_expense')}
             </Button>
           )
@@ -82,18 +86,24 @@ export default function Expenses() {
                   </List>
                 </Section>
               )}
+              {can('ledger.read') && <BillsToPay />}
               {decided.length > 0 && (
                 <Section title={t('fin.approved_total', { amount: money(d.spent) })}>
                   <List>
                     {decided.map((e) => (
-                      <Item key={e.id} expense={e} alone={d.alone} />
+                      <Item
+                        key={e.id}
+                        expense={e}
+                        alone={d.alone}
+                        {...(can('expenses.submit') && (e.state === 'approved' || e.mine) ? { onAgain: () => setAdding({ from: e }) } : {})}
+                      />
                     ))}
                   </List>
                 </Section>
               )}
               <More more={d.more} shown={shown} busy={query.isPlaceholderData} />
               {d.expenses.length === 0 && <Empty title={t('fin.no_expenses')}>{t('fin.no_expenses_hint')}</Empty>}
-              {adding && <ExpenseSheet data={d} onClose={() => setAdding(false)} />}
+              {adding && <ExpenseSheet data={d} {...adding} onClose={() => setAdding(null)} />}
             </>
           );
         }}
@@ -102,7 +112,7 @@ export default function Expenses() {
   );
 }
 
-function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
+function Item({ expense: e, alone, onAgain }: { expense: Expense; alone: boolean; onAgain?(): void }) {
   const { t, money, pick, localDate } = useI18n();
   const { can } = useSession();
   const at = useOutletPath();
@@ -120,7 +130,8 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
         <>
           <span className="block">{[localDate(e.date), pick({ id: e.accountId, en: e.accountEn }), e.supplier, e.reference].filter(Boolean).join(', ')}</span>
           <span className="block">
-            {t(e.paidFrom === '1010' ? 'fin.paid_bank' : 'fin.paid_later')}, {t('fin.sent_by', { name: e.submittedBy ?? '' })}
+            {e.paidOn ? t('fin.paid_on', { date: localDate(e.paidOn) }) : t(e.paidFrom === '1010' ? 'fin.paid_bank' : 'fin.paid_later')},{' '}
+            {t('fin.sent_by', { name: e.submittedBy ?? '' })}
             {e.decidedBy && !e.withdrawn && `, ${t(e.state === 'approved' ? 'fin.approved_by' : 'fin.rejected_by', { name: e.decidedBy })}`}
           </span>
           {e.reason && (
@@ -156,6 +167,15 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
               {t('fin.reject')}
             </Button>
           )}
+          {onAgain && (
+            <Button
+              variant={e.state === 'rejected' ? 'outline' : 'link'}
+              aria-label={`${t(e.state === 'rejected' ? 'fin.correct' : 'fin.repeat')}: ${e.description}`}
+              onClick={onAgain}
+            >
+              {t(e.state === 'rejected' ? 'fin.correct' : 'fin.repeat')}
+            </Button>
+          )}
           {approves && <Button onClick={() => setAsk('approve')}>{t('fin.approve')}</Button>}
         </>
       }
@@ -189,10 +209,20 @@ function Item({ expense: e, alone }: { expense: Expense; alone: boolean }) {
   );
 }
 
-function ExpenseSheet({ data: d, onClose }: { data: Data; onClose(): void }) {
+/** Starts empty, from a rejected expense that needs a correction, or from an approved one that comes back, such as the rent. */
+function ExpenseSheet({ data: d, from, onClose }: { data: Data; from?: Expense; onClose(): void }) {
   const { t, pick } = useI18n();
   const at = useOutletPath();
-  const [x, setX] = useState({ date: d.today, account: '', supplier: '', description: '', amount: null as number | null, paidFrom: '1010' as '1010' | '2000', reference: '' });
+  const wrong = from?.state === 'rejected' ? from : null;
+  const [x, setX] = useState({
+    date: wrong?.date ?? d.today,
+    account: from?.account ?? '',
+    supplier: from?.supplier ?? '',
+    description: from?.description ?? '',
+    amount: from?.amount ?? null,
+    paidFrom: from?.paidFrom ?? '1010',
+    reference: wrong?.reference ?? '',
+  });
   const set = (change: Partial<typeof x>) => setX({ ...x, ...change });
   const save = useAction({ refresh: useMoneyKeys(), success: 'fin.expense_sent', onDone: onClose });
   return (
@@ -204,7 +234,13 @@ function ExpenseSheet({ data: d, onClose }: { data: Data; onClose(): void }) {
       onClose={onClose}
       onSave={() => save.run({ path: at('expenses'), body: { ...x, supplier: x.supplier.trim(), description: x.description.trim(), reference: x.reference.trim() } })}
     >
-      <Note>{t('fin.not_stock')}</Note>
+      {wrong?.reason ? (
+        <Note tone="attention" title={t('fin.rejected_because')}>
+          {wrong.reason}
+        </Note>
+      ) : (
+        <Note>{t('fin.not_stock')}</Note>
+      )}
       <Field label={t('fin.category')}>
         <Select value={x.account} onChange={(e) => set({ account: e.target.value })}>
           <option value="">{t('pos.choose')}</option>

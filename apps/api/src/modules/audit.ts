@@ -21,6 +21,7 @@ export const AUDIT_SUBJECTS = {
     'plan',
     'promotion',
     'expense',
+    'bill',
     'ledger',
     'settlement',
     'payout',

@@ -200,6 +200,60 @@ test('TBL-079: an expense waits for a different person and posts once', async ({
   await finance.context().close();
 });
 
+test('TBL-079: a rejected expense is corrected and sent again, and stays on the list of bills until it is paid', async ({ browser }) => {
+  const what = `Sewa ${Date.now()}`;
+  const manager = await (await browser.newContext(as('manager'))).newPage();
+  await manager.goto('/team/expenses');
+  await manager.getByRole('button', { name: 'Add an expense' }).click();
+  await manager.getByLabel('Category').selectOption({ index: 1 });
+  await manager.getByLabel('What it was for').fill(what);
+  await manager.getByLabel('Amount').fill('450000');
+  await manager.getByText('Not paid yet').click();
+  await manager.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(manager.getByRole('listitem').filter({ hasText: what })).toContainText('Waiting for another person');
+  // A manager does not read the books, so what is owed is not listed here.
+  await expect(manager.getByRole('heading', { name: /Still to pay/ })).toHaveCount(0);
+
+  const finance = await (await browser.newContext({ ...as('finance'), viewport: { width: 390, height: 844 } })).newPage();
+  await finance.goto('/team/expenses');
+  const sent = finance.getByRole('listitem').filter({ hasText: what });
+  await sent.getByRole('button', { name: 'Reject' }).click();
+  await finance.getByRole('dialog').getByLabel('Reason').fill('Jumlahnya 500 ribu');
+  await finance.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+  await expect(sent).toContainText('Rejected');
+
+  await manager.reload();
+  await manager.getByRole('button', { name: `Correct and send again: ${what}` }).click();
+  const sheet = manager.getByRole('dialog');
+  await expect(sheet).toContainText('Jumlahnya 500 ribu');
+  await expect(sheet.getByLabel('What it was for')).toHaveValue(what);
+  await checkPage(manager);
+  await sheet.getByLabel('Amount').fill('500000');
+  await sheet.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(manager.getByRole('listitem').filter({ hasText: what })).toHaveCount(2);
+
+  await finance.reload();
+  await sent.getByRole('button', { name: 'Approve' }).click();
+  await finance.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
+  const bill = finance.getByRole('list', { name: 'Bills to pay' }).getByRole('listitem').filter({ hasText: what });
+  await expect(bill).toContainText('500.000');
+  await checkPage(finance);
+  await bill.getByRole('button', { name: /^Record payment/ }).click();
+  const paying = finance.getByRole('dialog');
+  await paying.getByLabel('Amount paid from the bank').fill('200000');
+  await checkPage(finance);
+  await paying.getByRole('button', { name: 'Save payment' }).click();
+  await expect(bill).toContainText('already paid');
+  await bill.getByRole('button', { name: /^Record payment/ }).click();
+  await finance.getByRole('dialog').getByRole('button', { name: 'Save payment' }).click();
+  await expect(bill).toHaveCount(0);
+  await expect(finance.getByRole('listitem').filter({ hasText: what }).filter({ hasText: 'Paid on' })).toHaveCount(1);
+  await finance.getByRole('button', { name: `Record again: ${what}` }).click();
+  await expect(finance.getByRole('dialog').getByLabel('Amount')).toHaveValue(/500/);
+  await manager.context().close();
+  await finance.context().close();
+});
+
 test('TBL-079: finance starts at what needs attention, and the sender reads why an expense was rejected', async ({ browser }) => {
   const what = `Parkir ${Date.now()}`;
   const send = async (text: string) => {

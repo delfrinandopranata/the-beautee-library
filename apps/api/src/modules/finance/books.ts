@@ -6,6 +6,7 @@ import { guard, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, lazy, localDate, money, obj, read, required, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
+import { payments } from './bills.ts';
 import { branchParams, itemParams, outlet } from './common.ts';
 import { reverseWrites } from './ledger.ts';
 import { ask, pendingRequests } from './requests.ts';
@@ -171,7 +172,7 @@ export function bookRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/journals',
     tag: 'ledger',
-    summary: 'Enter a manual journal, for example paying a supplier or an opening balance. A second person approves it before it is posted',
+    summary: 'Enter a manual journal, for example an opening balance. The payment of a bill has its own form. A second person approves it before it is posted',
     access: 'staff',
     params: branchParams,
     body: () =>
@@ -210,7 +211,7 @@ export function bookRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/journals/:id/reverse',
     tag: 'ledger',
-    summary: 'Undo a manual journal or an approved expense with an equal and opposite one. Sales and refunds are corrected where they were made',
+    summary: 'Undo a manual journal, an approved expense or the payment of a bill with an equal and opposite one. Sales and refunds are corrected where they were made',
     access: 'staff',
     params: itemParams,
     body: () => obj({ reason: required(300) }),
@@ -219,13 +220,15 @@ export function bookRoutes(app: App): void {
       const j = await ctx.db.one<{ source_type: string; source_id: string }>(
         sql`SELECT source_type, source_id FROM journals WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
       );
-      if (!j || !['manual', 'expense'].includes(j.source_type)) throw conflict('reverse_at_source');
+      if (!j || !['manual', 'expense', 'bill_payment'].includes(j.source_type)) throw conflict('reverse_at_source');
       const { date } = await outlet(ctx, params.branchId);
       return {
         status: 201,
         body: { ok: true },
         write: [
           guard('already_reversed', sql`NOT EXISTS (SELECT 1 FROM journals WHERE source_type = 'reversal' AND source_id = ${params.id})`),
+          // What is owed cannot go away while a payment for it stands.
+          ...(j.source_type === 'expense' ? [guard('bill_paid', { sql: `NOT EXISTS (SELECT 1 ${payments('?')})`, args: [j.source_id] })] : []),
           ...(await reverseWrites(ctx, { type: j.source_type, id: j.source_id }, date, body.reason)),
         ],
         audit: { action: 'ledger.reverse', target: params.id, branchId: params.branchId },
