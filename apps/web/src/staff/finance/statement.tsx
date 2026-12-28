@@ -22,6 +22,7 @@ interface Statement {
   dateFrom: string;
   dateTo: string;
   state: PeriodState;
+  paidOn: string | null;
   commission: number;
   adjustments: number;
   tips: number;
@@ -76,7 +77,10 @@ export function StatementSheet({ periodId, statementId, onClose }: { periodId: s
           <div className="grid gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="tabular text-2xl font-bold">{money(d.total)}</p>
-              <PeriodBadge state={d.state} />
+              <span className="flex flex-wrap items-center gap-2">
+                <PeriodBadge state={d.state} />
+                {d.paidOn && <span>{localDate(d.paidOn)}</span>}
+              </span>
             </div>
             <p>
               <Parts commission={d.commission} adjustments={d.adjustments} tips={d.tips} />

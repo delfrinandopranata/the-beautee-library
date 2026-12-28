@@ -4,8 +4,10 @@ import { type Ctx, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
+import { onEvent } from '../../core/jobs.ts';
 import { type App, cut, id, localDate, obj, read, required, shown, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
+import { notice } from '../notices.ts';
 import { csvFile } from './books.ts';
 import { checkPeople } from './cart.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
@@ -33,6 +35,26 @@ const totals = `SUM(CASE WHEN kind IN ('commission','commission_reversal') THEN 
 /** One earning as a statement shows it: which work, on what basis. Clients are never named. */
 const entries = `SELECT e.id, e.kind, e.amount, e.date, e.rate_bps AS rate, e.basis, e.note, l.title_id AS titleId, l.title_en AS titleEn, i.number AS invoice FROM earnings e
   LEFT JOIN invoice_lines l ON l.id = e.invoice_line_id LEFT JOIN invoices i ON i.id = l.invoice_id`;
+
+// Everyone hears about their own statement, and nobody about anyone else's. Amounts are only shown in the app itself.
+for (const [topic, kind] of [
+  ['payout.locked', 'payslip_ready'],
+  ['payout.paid', 'payslip_paid'],
+] as const)
+  onEvent(topic, async (ctx, event) => {
+    const rows = await ctx.db.all<{ id: string; userId: string; from: string; to: string }>(sql`
+      SELECT t.id, s.user_id AS userId, p.date_from AS "from", p.date_to AS "to" FROM payout_statements t JOIN payout_periods p ON p.id = t.period_id
+      JOIN staff s ON s.id = t.staff_id JOIN users u ON u.id = s.user_id AND u.status = 'active' WHERE p.id = ${event.payload.periodId ?? null}`);
+    return {
+      write: rows.map((r) =>
+        notice(
+          ctx,
+          { audience: 'staff', userId: r.userId },
+          { kind, key: `${event.id}:${r.id}`, branchId: event.branchId, params: { periodId: String(event.payload.periodId), statementId: r.id, from: r.from, to: r.to } },
+        ),
+      ),
+    };
+  });
 
 export function payoutRoutes(app: App): void {
   read(app, {
@@ -220,6 +242,7 @@ export function payoutRoutes(app: App): void {
           },
           sql`UPDATE payout_periods SET state = 'locked', locked_by = ${actor.id}, locked_at = ${ctx.now} WHERE id = ${p.id}`,
         ],
+        events: [{ topic: 'payout.locked', branchId: params.branchId, payload: { periodId: p.id }, dedupe: `payout.locked:${p.id}` }],
         audit: { action: 'payout.lock', target: p.id, branchId: params.branchId, detail: { from: p.date_from, to: p.date_to } },
       };
     },
@@ -257,6 +280,7 @@ export function payoutRoutes(app: App): void {
             ],
           }),
         ],
+        events: [{ topic: 'payout.paid', branchId: params.branchId, payload: { periodId: p.id }, dedupe: `payout.paid:${p.id}` }],
         audit: { action: 'payout.paid', target: p.id, branchId: params.branchId, detail: { total: commission + tips } },
       };
     },
@@ -280,10 +304,14 @@ export function payoutRoutes(app: App): void {
       // Somebody else has to agree to a change of one's own earnings.
       if (body.staffId === actor.staffId) return ask(ctx, { ...change, kind: 'adjustment' });
       const adjustId = newId('adj');
+      const them = await ctx.db.one<{ user_id: string }>(sql`SELECT s.user_id FROM staff s JOIN users u ON u.id = s.user_id AND u.status = 'active' WHERE s.id = ${body.staffId}`);
       return {
         status: 201,
         body: { id: adjustId, state: 'approved' },
-        write: adjustWrites(ctx, { ...change, id: adjustId }),
+        write: [
+          ...adjustWrites(ctx, { ...change, id: adjustId }),
+          ...(them ? [notice(ctx, { audience: 'staff', userId: them.user_id }, { kind: 'earning_adjusted', key: `adjust:${adjustId}`, branchId: params.branchId })] : []),
+        ],
         audit: { action: 'payout.adjust', target: body.staffId, branchId: params.branchId, detail: { amount: body.amount } },
       };
     },
@@ -323,12 +351,13 @@ export function payoutRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       const mine = ctx.actor.kind === 'staff' ? ctx.actor.staffId : null;
       const row = await ctx.db.one<{ staff_id: string; detail: string; date_from: string }>(sql`
-        SELECT t.id, t.staff_id, s.name AS staff, t.commission, t.adjustments, t.tips, t.total, t.minutes_worked AS minutes, t.detail, p.date_from, p.date_from AS dateFrom, p.date_to AS dateTo, p.state
+        SELECT t.id, t.staff_id, s.name AS staff, t.commission, t.adjustments, t.tips, t.total, t.minutes_worked AS minutes, t.detail, p.date_from, p.date_from AS dateFrom, p.date_to AS dateTo, p.state, (SELECT j.date FROM journals j WHERE j.source_type = 'payout' AND j.source_id = p.id) AS paidOn
         FROM payout_statements t JOIN payout_periods p ON p.id = t.period_id JOIN staff s ON s.id = t.staff_id WHERE t.id = ${params.statementId} AND p.id = ${params.id} AND p.branch_id = ${params.branchId}`);
       if (row && row.staff_id === mine) need(ctx, 'payouts.own', params.branchId);
       else need(ctx, 'payouts.manage', params.branchId);
       if (!row) throw notFound();
       const { detail, staff_id: _, date_from: __, ...rest } = row;
+      // `paidOn` is the date of the payout in the books. A period without amounts has none.
       return { ...rest, entries: json(detail, []) };
     },
   });
@@ -349,7 +378,7 @@ export function payoutRoutes(app: App): void {
           sql: `${entries} WHERE e.branch_id = ? AND e.staff_id = ? AND e.period_id IS NULL ORDER BY e.date DESC, e.id DESC LIMIT ?`,
           args: [params.branchId, actor.staffId, query.shown + 1],
         },
-        sql`SELECT t.id, t.period_id AS periodId, t.total, t.commission, t.adjustments, t.tips, t.minutes_worked AS minutes, p.date_from AS dateFrom, p.date_to AS dateTo, p.state FROM payout_statements t JOIN payout_periods p ON p.id = t.period_id
+        sql`SELECT t.id, t.period_id AS periodId, t.total, t.commission, t.adjustments, t.tips, t.minutes_worked AS minutes, p.date_from AS dateFrom, p.date_to AS dateTo, p.state, (SELECT j.date FROM journals j WHERE j.source_type = 'payout' AND j.source_id = p.id) AS paidOn FROM payout_statements t JOIN payout_periods p ON p.id = t.period_id
           WHERE t.staff_id = ${actor.staffId} AND p.branch_id = ${params.branchId} ORDER BY p.date_from DESC LIMIT ${query.shown + 1}`,
       ])) as [Record<string, number | null>[], unknown[], unknown[]];
       const [mine, sheets] = [cut(recent, query.shown), cut(statements, query.shown)];

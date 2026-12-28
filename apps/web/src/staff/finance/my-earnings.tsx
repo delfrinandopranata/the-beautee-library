@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Empty, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
@@ -13,7 +13,7 @@ interface Mine {
   linked: boolean;
   open: { commission: number; adjustments: number; tips: number; total: number } | null;
   entries: EarningEntry[];
-  statements: { id: string; periodId: string; dateFrom: string; dateTo: string; state: PeriodState; total: number }[];
+  statements: { id: string; periodId: string; dateFrom: string; dateTo: string; state: PeriodState; paidOn: string | null; total: number }[];
   more: { entries: boolean; statements: boolean };
 }
 
@@ -22,7 +22,10 @@ export default function MyEarnings() {
   const { t, money, localDate } = useI18n();
   const shown = useShown();
   const query = useOutletQuery<Mine>('my-earnings', 'my-earnings', { shown: shown.n });
-  const [open, setOpen] = useState<Mine['statements'][number] | null>(null);
+  // The open statement stands in the address, so that a notice leads straight to it.
+  const [params, setParams] = useSearchParams();
+  const [period, statement] = [params.get('period'), params.get('statement')];
+  const show = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true });
   return (
     <>
       <PageHeader title={t('fin.mine')} description={t('fin.mine_lead')} />
@@ -50,13 +53,14 @@ export default function MyEarnings() {
                         <button
                           type="button"
                           className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-secondary"
-                          onClick={() => setOpen(s)}
+                          onClick={() => show({ period: s.periodId, statement: s.id })}
                         >
                           <span className="min-w-0 flex-1 basis-32 font-bold">
                             {localDate(s.dateFrom, 'short')} – {localDate(s.dateTo, 'short')} {s.dateTo.slice(0, 4)}
                           </span>
                           <span className="order-last basis-full sm:order-none sm:basis-auto">
                             <PeriodBadge state={s.state} />
+                            {s.paidOn && <span className="ml-2 text-sm text-muted-foreground">{localDate(s.paidOn)}</span>}
                           </span>
                           <span className="tabular ml-auto font-bold">{money(s.total)}</span>
                         </button>
@@ -70,7 +74,7 @@ export default function MyEarnings() {
           )
         }
       </Loaded>
-      {open && <StatementSheet periodId={open.periodId} statementId={open.id} onClose={() => setOpen(null)} />}
+      {period && statement && <StatementSheet periodId={period} statementId={statement} onClose={() => show({})} />}
     </>
   );
 }

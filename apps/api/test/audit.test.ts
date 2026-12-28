@@ -48,6 +48,8 @@ describe('TBL-009 the change history', () => {
   it('leaves the amount of earnings and manual entries to those who keep the books', async () => {
     const add = await w.owner.post(`/v1/branches/${w.branch}/earnings/adjust`, { staffId: w.staff.rani, amount: 75_000, note: 'Training day' });
     expect(add.status, JSON.stringify(add.body)).toBe(201);
+    // Rani hears of it, and the notice itself keeps the amount out.
+    expect(await sql("SELECT user_id AS userId, params FROM notifications WHERE kind = 'earning_adjusted'")).toEqual([{ userId: w.rani.userId, params: '{}' }]);
     const seen = async (c: Client) => (await list(c, '&subject=money')).body.entries.find((e: any) => e.action === 'payout.adjust');
     expect(await seen(w.manager)).toMatchObject({ who: 'owner', amount: null });
     expect(await seen(w.owner)).toMatchObject({ amount: 75_000 });
