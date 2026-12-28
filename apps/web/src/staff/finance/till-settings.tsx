@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
+import { ScanButton } from '../stock/scan.tsx';
 import { onSubmit, percent, toBps, useMoneyKeys, useOutletPath, useOutletQuery } from '../till/data.ts';
 
 interface Settings {
@@ -17,6 +18,17 @@ interface Settings {
   taxInclusive: boolean;
   /** Always off today: a person checks every payment. */
   automaticPayments: boolean;
+}
+
+/** The merchant's name inside a QRIS text, which is a row of fields: two digits of name, two of length, then the value. */
+function merchantName(qris: string): string {
+  for (let at = 0; at + 4 <= qris.length; ) {
+    const size = Number(qris.slice(at + 2, at + 4));
+    if (!Number.isInteger(size)) break;
+    if (qris.slice(at, at + 2) === '59') return qris.slice(at + 4, at + 4 + size).trim();
+    at += 4 + size;
+  }
+  return '';
 }
 
 export default function TillSettings() {
@@ -62,9 +74,21 @@ function Form({ settings: s }: { settings: Settings }) {
       >
         <Input inputMode="decimal" className="max-w-32" disabled={!editable} value={rate} onChange={(e) => setRate(e.target.value)} />
       </Field>
-      <Field label={t('fin.qris_text')} hint={t('fin.qris_text_hint')}>
-        <Textarea rows={4} maxLength={600} {...asTyped} className="break-all font-mono" disabled={!editable} value={payload} onChange={(e) => setPayload(e.target.value)} />
-      </Field>
+      <div className="grid gap-3">
+        <Field label={t('fin.qris_text')} hint={t('fin.qris_text_hint')}>
+          <Textarea rows={4} maxLength={600} {...asTyped} className="break-all font-mono" disabled={!editable} value={payload} onChange={(e) => setPayload(e.target.value)} />
+        </Field>
+        {editable && (
+          <ScanButton
+            what="qr"
+            className="justify-self-start"
+            onCode={(code) => {
+              setPayload(code);
+              setName((was) => merchantName(code) || was);
+            }}
+          />
+        )}
+      </div>
       <Field label={t('fin.qris_name')} hint={t('fin.qris_name_hint')} optional>
         <Input maxLength={80} disabled={!editable} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>

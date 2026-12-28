@@ -4,7 +4,7 @@ import { can, need, needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { forbidden, invalid, notFound } from '../../core/errors.ts';
-import { type App, id, lazy, localDate, money, obj, page, read, required, text, version, write } from '../../core/router.ts';
+import { type App, id, instant, lazy, localDate, money, obj, page, read, required, text, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { ACCOUNT } from '../finance/ledger.ts';
 import { postMoves } from './posting.ts';
@@ -46,6 +46,10 @@ export const onOrder = (branchId: string) => sql`
     FROM purchase_orders o JOIN receipts r ON r.order_id = o.id, json_each(r.lines) j WHERE o.branch_id = ${branchId} AND o.state = 'partial'
   ) GROUP BY productId HAVING SUM(qty) > 0`;
 
+/*
+ * A planned price counts by itself from its first moment on, so every read of a price asks
+ * CASE WHEN next_price_at <= now THEN next_price ELSE price END. The next change of the product stores it as its price.
+ */
 export function productRoutes(app: App): void {
   read(app, {
     path: '/v1/branches/:branchId/stock/products',
@@ -58,7 +62,7 @@ export function productRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       const today = toLocal(ctx.now, b.time_zone).date;
       const [products, soon, transit, due] = (await ctx.db.many([
-        sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, p.price, p.lot_tracked AS lotTracked, p.status, p.version,
+        sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, CASE WHEN next_price_at <= ${ctx.now} THEN next_price ELSE price END AS price, CASE WHEN next_price_at > ${ctx.now} THEN next_price END AS nextPrice, CASE WHEN next_price_at > ${ctx.now} THEN next_price_at END AS nextPriceAt, p.lot_tracked AS lotTracked, p.status, p.version,
               COALESCE(q.usable, 0) AS usable, COALESCE(q.held, 0) AS held, q.expires AS nextExpiry, r.qty AS reorderAt
             FROM products p
             LEFT JOIN reorder_points r ON r.product_id = p.id AND r.branch_id = ${b.id}
@@ -103,7 +107,7 @@ export function productRoutes(app: App): void {
       const costs = can(ctx, 'stock.manage', params.branchId);
       const before = Number(query.cursor ?? 0) || 9_999_999_999_999;
       const [found, lots, moves, elsewhere, due] = (await ctx.db.many([
-        sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, p.price, p.lot_tracked AS lotTracked, p.status, p.version,
+        sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, CASE WHEN next_price_at <= ${ctx.now} THEN next_price ELSE price END AS price, CASE WHEN next_price_at > ${ctx.now} THEN next_price END AS nextPrice, CASE WHEN next_price_at > ${ctx.now} THEN next_price_at END AS nextPriceAt, p.lot_tracked AS lotTracked, p.status, p.version,
               (SELECT qty FROM reorder_points WHERE product_id = p.id AND branch_id = ${params.branchId}) AS reorderAt,
               EXISTS (SELECT 1 FROM lots WHERE product_id = p.id) AS used
             FROM products p WHERE p.id = ${params.id}`,
@@ -166,7 +170,7 @@ export function productRoutes(app: App): void {
   write(app, {
     path: '/v1/stock/products/prices',
     tag: 'stock',
-    summary: 'Give many products new prices in one step. All change together or none does',
+    summary: 'Give many products new prices in one step, now or from a later time. All change together or none does',
     access: 'staff',
     body: () =>
       obj({
@@ -174,11 +178,14 @@ export function productRoutes(app: App): void {
           .array(obj({ id, version, price: money.min(1) }))
           .min(1)
           .max(500),
+        startsAt: instant.nullable().default(null),
       }),
     handler: async (ctx, { body }) => {
       needAnywhere(ctx, 'stock.manage');
       if (new Set(body.products.map((p) => p.id)).size !== body.products.length) throw invalid('invalid_input');
       const list = JSON.stringify(body.products);
+      const at = body.startsAt !== null && body.startsAt > ctx.now ? body.startsAt : null;
+      if (at !== null && at > ctx.now + 731 * 86_400) throw invalid('invalid_input');
       return {
         body: { changed: body.products.length },
         write: [
@@ -186,10 +193,34 @@ export function productRoutes(app: App): void {
             'stale_version',
             sql`(SELECT COUNT(*) FROM json_each(${list}) j JOIN products p ON p.id = j.value ->> 'id' AND p.version = j.value ->> 'version' AND p.kind = 'retail' AND p.status = 'active') = ${body.products.length}`,
           ),
-          sql`UPDATE products SET price = (SELECT j.value ->> 'price' FROM json_each(${list}) j WHERE j.value ->> 'id' = products.id), version = version + 1
+          // A planned price would replace this one as soon as it starts.
+          guard('changes_waiting', sql`NOT EXISTS (SELECT 1 FROM products WHERE next_price_at > ${ctx.now} AND id IN (SELECT value ->> 'id' FROM json_each(${list})))`),
+          sql`UPDATE products SET price = CASE WHEN ${at} IS NULL THEN (SELECT j.value ->> 'price' FROM json_each(${list}) j WHERE j.value ->> 'id' = products.id) ELSE CASE WHEN next_price_at <= ${ctx.now} THEN next_price ELSE price END END,
+              next_price = CASE WHEN ${at} IS NOT NULL THEN (SELECT j.value ->> 'price' FROM json_each(${list}) j WHERE j.value ->> 'id' = products.id) END, next_price_at = ${at}, version = version + 1
             WHERE id IN (SELECT value ->> 'id' FROM json_each(${list}))`,
         ],
-        audit: body.products.map((p) => ({ action: 'product.reprice', target: p.id, detail: { price: p.price } })),
+        audit: body.products.map((p) => ({ action: 'product.reprice', target: p.id, detail: at === null ? { price: p.price } : { price: p.price, startsAt: at } })),
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/stock/products/:id/planned-price/cancel',
+    tag: 'stock',
+    summary: 'Take back a price that has not started yet',
+    access: 'staff',
+    params: () => z.object({ id }),
+    body: () => obj({ version }),
+    handler: async (ctx, { params, body }) => {
+      needAnywhere(ctx, 'stock.manage');
+      return {
+        body: { version: body.version + 1 },
+        write: [
+          guard('not_found', sql`EXISTS (SELECT 1 FROM products WHERE id = ${params.id})`),
+          guard('stale_version', sql`EXISTS (SELECT 1 FROM products WHERE id = ${params.id} AND version = ${body.version} AND next_price_at > ${ctx.now})`),
+          sql`UPDATE products SET next_price = NULL, next_price_at = NULL, version = version + 1 WHERE id = ${params.id}`,
+        ],
+        audit: { action: 'product.reprice_cancel', target: params.id },
       };
     },
   });
@@ -228,6 +259,7 @@ export function productRoutes(app: App): void {
               WHERE r.number = (SELECT MAX(number) FROM recipes WHERE service_id = r.service_id) AND json_extract(j.value, '$.productId') = ${params.id})`,
           ),
           sql`UPDATE products SET sku = ${b.sku}, barcode = ${b.barcode}, name = ${b.name}, kind = ${b.kind}, base_unit = ${b.baseUnit}, pack_size = ${b.packSize}, price = ${b.price},
+            next_price = CASE WHEN ${b.kind} = 'retail' AND next_price_at > ${ctx.now} THEN next_price END, next_price_at = CASE WHEN ${b.kind} = 'retail' AND next_price_at > ${ctx.now} THEN next_price_at END,
             lot_tracked = ${b.lotTracked ? 1 : 0}, status = ${body.status}, version = version + 1 WHERE id = ${params.id}`,
         ],
         audit: { action: 'product.update', target: params.id, detail: { price: b.price, status: body.status } },

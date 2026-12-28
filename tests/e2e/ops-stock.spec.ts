@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { camera } from './camera.ts';
 import { bookVisit, colleague, enter, joins, ownService, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -11,27 +11,6 @@ const newProduct = async (name: string, sku: string, qty: number, more: object =
   if (qty) await (await api('manager')).post(`${outlet()}/stock/products/${id}/opening`, { lotCode: `${sku}-A`, qty, cost: 100_000 });
   return id;
 };
-
-/** A camera that shows this barcode, or one that may not be used. The test browser has neither. */
-const camera = (page: Page, code: string | null) =>
-  page.addInitScript((shown) => {
-    const tracks: MediaStreamTrack[] = [];
-    Object.assign(window, {
-      live: () => tracks.filter((x) => x.readyState === 'live').length,
-      BarcodeDetector: class {
-        static getSupportedFormats = async () => ['ean_13', 'qr_code'];
-        detect = async () => [{ rawValue: shown }];
-      },
-    });
-    navigator.mediaDevices.getUserMedia = async () => {
-      if (!shown) throw new DOMException('', 'NotAllowedError');
-      const canvas = document.createElement('canvas');
-      canvas.getContext('2d')?.fillRect(0, 0, 10, 10);
-      const stream = canvas.captureStream(10);
-      tracks.push(...stream.getTracks());
-      return stream;
-    };
-  }, code);
 
 test('a product is added, ordered, approved by someone else and received in part', async ({ browser }) => {
   await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Uji Jaya', contact: 'Budi, 0812-3456-7890', terms: '' });
@@ -140,6 +119,38 @@ test('product prices go up together, with the new price shown first', async ({ b
   await sheet.getByRole('button', { name: 'Change 2 prices' }).click();
   await expect(page.getByText('2 prices changed')).toBeVisible();
   await expect(page.getByRole('link', { name: /Serum naik 1/ })).toContainText('Rp90.000');
+  await context.close();
+});
+
+test('a product price can start on a later day, and be cancelled before it does', async ({ browser }) => {
+  const keeper = await api('stock');
+  for (const name of ['Serum nanti', 'Serum tetap'])
+    await keeper.post('/v1/stock/products', { sku: `E2E-${name}`, barcode: '', name, kind: 'retail', baseUnit: 'pc', packSize: 1, price: 50_000 });
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/team/stock');
+  await page.getByRole('button', { name: 'Change prices' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('How much').fill('20');
+  await sheet.getByRole('checkbox', { name: 'All products' }).click();
+  await sheet.getByRole('checkbox', { name: 'Serum nanti' }).click();
+  await sheet.getByRole('radio', { name: 'On a date' }).click();
+  await expect(sheet.getByLabel('Starts on')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await checkPage(page);
+  await sheet.getByRole('button', { name: 'Change 1 price' }).click();
+  await expect(page.getByText(/^1 price changes on /)).toBeVisible();
+  const row = page.getByRole('link', { name: /Serum nanti/ });
+  await expect(row).toContainText(/Rp50\.000.*Rp60\.000 from /);
+  // It cannot be planned a second time.
+  await page.getByRole('button', { name: 'Change prices' }).click();
+  await expect(sheet.getByRole('checkbox', { name: 'Serum nanti' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await row.click();
+  await expect(page.getByText(/^Rp60\.000 from /)).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Cancel the new price' }).click();
+  await expect(page.getByText('The current price stays')).toBeVisible();
+  await expect(page.getByText(/^Rp60\.000 from /)).toHaveCount(0);
   await context.close();
 });
 

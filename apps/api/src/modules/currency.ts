@@ -91,7 +91,7 @@ export function currencyRoutes(app: App): void {
                 OR id = (SELECT id FROM policies y WHERE y.branch_id = p.branch_id AND y.state = 'published' AND y.effective_at <= ? ORDER BY effective_at DESC, number DESC LIMIT 1))`,
             args: [ctx.now, actor.userId, ctx.now, ctx.now],
           },
-          plain(`UPDATE products SET price = ${scaled('price')} WHERE price IS NOT NULL`),
+          plain(`UPDATE products SET price = ${scaled('price')}, next_price = max(1, ${scaled('next_price')}) WHERE price IS NOT NULL`),
           plain(`UPDATE package_plans SET price = ${scaled('price')}`),
           plain(`UPDATE membership_plans SET price = ${scaled('price')}`),
           plain(`UPDATE outreach_settings SET referral_reward = min(10000000, ${scaled('referral_reward')}), referral_min_sale = ${scaled('referral_min_sale')}`),

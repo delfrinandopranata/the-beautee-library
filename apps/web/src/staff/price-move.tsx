@@ -1,8 +1,9 @@
-import { PRICE_STEPS, type PriceMove } from '@tbl/domain';
+import { addDays, dayBounds, PRICE_STEPS, type PriceMove } from '@tbl/domain';
 import { useState } from 'react';
-import { Field, MoneyInput, Select } from '@/components/ui';
+import { Choices, Field, Input, MoneyInput, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { NumberInput } from './stock/parts.tsx';
+import { useBranch } from '@/lib/session';
+import { NumberInput, useToday } from './stock/parts.tsx';
 
 /** How far many prices move together: up or down, by a share or an amount, and rounded. */
 export function usePriceMove() {
@@ -45,4 +46,35 @@ export function usePriceMove() {
     </div>
   );
   return { move, sized, fields };
+}
+
+/** When new prices start: now, or at the beginning of a later day. */
+export function usePriceStart() {
+  const { t } = useI18n();
+  const b = useBranch();
+  const today = useToday();
+  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [day, setDay] = useState(addDays(today, 1));
+  const dated = when === 'now' || (/^\d{4}-\d{2}-\d{2}$/.test(day) && day > today && day <= addDays(today, 730));
+  const start = when === 'now' || !dated ? null : dayBounds(day, b.timeZone).start;
+  const fields = (
+    <>
+      <h3>{t('menu.when')}</h3>
+      <Choices<'now' | 'later'>
+        label={t('menu.when')}
+        value={when}
+        onValue={setWhen}
+        options={[
+          { value: 'now', label: t('menu.when_now') },
+          { value: 'later', label: t('menu.when_later'), hint: t('menu.when_later_hint') },
+        ]}
+      />
+      {when === 'later' && (
+        <Field label={t('menu.starts_on')} className="max-w-60" error={dated ? undefined : t('menu.need.date')}>
+          <Input type="date" min={addDays(today, 1)} max={addDays(today, 730)} value={day} onChange={(e) => setDay(e.target.value)} />
+        </Field>
+      )}
+    </>
+  );
+  return { start, dated, fields };
 }

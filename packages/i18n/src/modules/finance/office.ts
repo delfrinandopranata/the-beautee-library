@@ -393,7 +393,7 @@ export const ledger = define({
     'fin.service_charge_bad': 'Isi angka dari 0 sampai 30.',
     'fin.qris_text': 'Isi kode QRIS statis salon',
     'fin.qris_text_hint':
-      'Pindai stiker QRIS salon dengan aplikasi pembaca QR biasa, lalu tempel teksnya. Dimulai dengan 000201. Klien melihat kodenya saat membayar, juga untuk deposit di situs.',
+      'Pindai stiker QRIS salon di sini, atau dengan aplikasi pembaca QR biasa lalu tempel teksnya. Dimulai dengan 000201. Klien melihat kodenya saat membayar, juga untuk deposit di situs.',
     'fin.qris_name': 'Nama merchant',
     'fin.qris_name_hint': 'Ditampilkan di bawah kode agar klien bisa mencocokkannya.',
     'fin.bank_details': 'Rekening untuk transfer',
@@ -804,7 +804,7 @@ export const ledger = define({
     'fin.service_charge_bad': 'Enter a number from 0 to 30.',
     'fin.qris_text': 'Text of the salon’s static QRIS code',
     'fin.qris_text_hint':
-      'Scan the salon’s QRIS sticker with a plain QR reader app and paste the text. It starts with 000201. Clients see the code when they pay, also for a deposit on the site.',
+      'Scan the salon’s QRIS sticker here, or with a plain QR reader app and paste the text. It starts with 000201. Clients see the code when they pay, also for a deposit on the site.',
     'fin.qris_name': 'Merchant name',
     'fin.qris_name_hint': 'Shown below the code so clients can compare it.',
     'fin.bank_details': 'Bank account for transfers',

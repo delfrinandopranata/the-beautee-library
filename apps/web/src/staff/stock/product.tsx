@@ -34,7 +34,10 @@ interface Move {
   actor: string | null;
 }
 interface Detail {
-  product: Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'lotTracked' | 'status' | 'version' | 'reorderAt' | 'ordered'> & {
+  product: Pick<
+    Product,
+    'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'nextPrice' | 'nextPriceAt' | 'lotTracked' | 'status' | 'version' | 'reorderAt' | 'ordered'
+  > & {
     used: boolean;
   };
   lots: Lot[];
@@ -58,7 +61,8 @@ export default function ProductPage() {
 }
 
 function View({ d, title }: { d: Detail; title: string }) {
-  const { t, money, localDate } = useI18n();
+  const { t, money, date, localDate } = useI18n();
+  const branch = useBranch();
   const { amount, packs } = useAmount();
   const { can } = useSession();
   const go = useNavigate();
@@ -69,6 +73,7 @@ function View({ d, title }: { d: Detail; title: string }) {
   const usable = (l: Lot) => l.state === 'ok' && (l.expiresOn === null || l.expiresOn >= today);
   const total = d.lots.filter(usable).reduce((a, l) => a + l.qty, 0);
   const close = () => setOpen(null);
+  const keep = useAction({ refresh: [['stock'], ['money']], success: 'stock.price_kept' });
   return (
     <>
       <PageHeader
@@ -161,6 +166,15 @@ function View({ d, title }: { d: Detail; title: string }) {
               items={[
                 { key: 'kind', label: t('stock.kind'), value: t(`stock.kind.${p.kind}`) },
                 ...(p.price !== null ? [{ key: 'price', label: t('stock.price'), value: money(p.price) }] : []),
+                ...(p.nextPrice !== null && p.nextPriceAt !== null
+                  ? [
+                      {
+                        key: 'next',
+                        label: t('stock.next_price'),
+                        value: t('stock.price_from', { price: money(p.nextPrice), date: date(p.nextPriceAt, branch.timeZone, 'medium') }),
+                      },
+                    ]
+                  : []),
                 { key: 'pack', label: t('stock.pack_size'), value: amount(p.packSize, p.baseUnit) },
                 { key: 'sku', label: t('stock.sku'), value: p.sku },
                 ...(p.barcode ? [{ key: 'barcode', label: t('stock.barcode'), value: p.barcode }] : []),
@@ -170,9 +184,16 @@ function View({ d, title }: { d: Detail; title: string }) {
               ]}
             />
             {manage && (
-              <Button variant="outline" className="mt-4" onClick={() => setOpen({ sheet: 'reorder' })}>
-                {t('stock.set_reorder')}
-              </Button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => setOpen({ sheet: 'reorder' })}>
+                  {t('stock.set_reorder')}
+                </Button>
+                {p.nextPrice !== null && (
+                  <Button variant="outline" busy={keep.busy} onClick={() => keep.run({ path: `/v1/stock/products/${p.id}/planned-price/cancel`, body: { version: p.version } })}>
+                    {t('stock.keep_price')}
+                  </Button>
+                )}
+              </div>
             )}
           </Section>
         </aside>

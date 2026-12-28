@@ -1,3 +1,4 @@
+import { camera } from './camera.ts';
 import { as, BASE, salon } from './env.ts';
 import { bill, type Colleague, colleague, doneVisit, enter, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -587,6 +588,25 @@ test('TBL-029: a client books from their package and sees that it pays', async (
 
 test.describe('till settings', () => {
   test.use(as('owner'));
+  test('TBL-063: the QRIS sticker is read with the camera of a phone, which goes off again', async ({ page }) => {
+    const sticker = '00020101021126180014ID.CO.QRIS.WWW53033605802ID5912SALON KEMANG6304ABCD';
+    await camera(page, sticker);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/team/till-settings');
+    await page.getByRole('button', { name: 'Scan with the camera' }).click();
+    await expect(page.getByLabel('Text of the salon’s static QRIS code')).toHaveValue(sticker);
+    await expect(page.getByLabel('Merchant name')).toHaveValue('SALON KEMANG');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { live(): number }).live())).toBe(0);
+    await checkPage(page);
+  });
+  test('TBL-063: without permission for the camera the page says what to do instead', async ({ page }) => {
+    await camera(page, null);
+    await page.goto('/team/till-settings');
+    await page.getByRole('button', { name: 'Scan with the camera' }).click();
+    await expect(page.getByRole('dialog')).toContainText('paste the text of the code');
+    await checkPage(page);
+  });
   test('TBL-063: only a complete static QRIS text is accepted', async ({ page }) => {
     await page.goto('/team/till-settings');
     await page.getByLabel('Text of the salon’s static QRIS code').fill('000201010211broken');

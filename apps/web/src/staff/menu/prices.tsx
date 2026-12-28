@@ -1,13 +1,12 @@
-import { addDays, dayBounds, lowestPrice, movedPrice, type PriceMove } from '@tbl/domain';
+import { lowestPrice, movedPrice, type PriceMove } from '@tbl/domain';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Button, Checkbox, Choices, Field, Input, Sheet } from '@/components/ui';
+import { Button, Checkbox, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { usePrice } from '@/site/public/catalog.ts';
-import { usePriceMove } from '../price-move.tsx';
-import { useToday } from '../stock/parts.tsx';
+import { usePriceMove, usePriceStart } from '../price-move.tsx';
 import { MENU_KEYS, type Menu, type MenuService, timeline, type Version } from './data.ts';
 
 interface Line {
@@ -42,13 +41,12 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
   const { t, pick, date } = useI18n();
   const { session } = useSession();
   const b = useBranch();
-  const today = useToday();
   const price = usePrice();
   const { move, sized, fields } = usePriceMove();
   const [extras, setExtras] = useState(true);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  const [when, setWhen] = useState<'now' | 'later'>('now');
-  const [day, setDay] = useState(addDays(today, 1));
+  const begin = usePriceStart();
+  const { start, dated } = begin;
   const [tried, setTried] = useState(false);
 
   const outlets = new Set((session?.branches ?? []).map((x) => x.id));
@@ -56,8 +54,6 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
     .map((c) => ({ c, lines: menu.services.filter((s) => s.categoryId === c.id).flatMap((s) => lineOf(s, move, extras && move.by === 'percent', outlets)) }))
     .filter((g) => g.lines.length > 0);
   const chosen = groups.flatMap((g) => g.lines).filter((l) => !l.out && !l.same && !left.has(l.s.id));
-  const dated = when === 'now' || (/^\d{4}-\d{2}-\d{2}$/.test(day) && day > today && day <= addDays(today, 730));
-  const start = when === 'now' || !dated ? null : dayBounds(day, b.timeZone).start;
   const save = useAction<{ changed: number }>({
     refresh: MENU_KEYS,
     success: null,
@@ -148,21 +144,7 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
           )}
         </section>
         <section className="grid gap-3">
-          <h3>{t('menu.when')}</h3>
-          <Choices<'now' | 'later'>
-            label={t('menu.when')}
-            value={when}
-            onValue={setWhen}
-            options={[
-              { value: 'now', label: t('menu.when_now') },
-              { value: 'later', label: t('menu.when_later'), hint: t('menu.when_later_hint') },
-            ]}
-          />
-          {when === 'later' && (
-            <Field label={t('menu.starts_on')} className="max-w-60" error={dated ? undefined : t('menu.need.date')}>
-              <Input type="date" min={addDays(today, 1)} max={addDays(today, 730)} value={day} onChange={(e) => setDay(e.target.value)} />
-            </Field>
-          )}
+          {begin.fields}
           <p className="text-muted-foreground">{t('menu.booked_keep')}</p>
         </section>
       </div>
