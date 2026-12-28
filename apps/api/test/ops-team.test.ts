@@ -227,6 +227,25 @@ describe('units and equipment', () => {
     const list = (await w.manager.get(b('equipment'))).body.units.find((u: any) => u.id === w.unit.chair2);
     expect(list).toMatchObject({ condition: 'ready', dues: [{ topic: 'calibration', nextDue: day(-1) }] });
   });
+  it('a check that was passed ends the reminder, and one that failed or a repair does not', async () => {
+    const id = (await w.manager.post(b('units'), { kind: 'device', name: 'Steamer' })).body.id;
+    const log = async (body: object) => expect((await w.manager.post(b(`equipment/${id}/logs`), { topic: 'safety', note: 'x', ...body })).status).toBe(201);
+    const later = () => sql('UPDATE equipment_logs SET at = at - 10 WHERE resource_id = ?', id);
+    const dues = async () => (await w.manager.get(b('equipment'))).body.units.find((u: any) => u.id === id).dues.map((d: any) => d.nextDue);
+    const waits = async () => (await w.manager.get(b('reports/attention'))).body.items.find((i: any) => i.kind === 'checks_due')?.n ?? 0;
+    const morning = async () =>
+      (await w.manager.get(b(`day/${day(0)}`))).body.opening.checks.find((c: any) => c.key === 'safety_checks').items.filter((i: any) => i.id === id).length;
+    const before = await waits();
+    await log({ kind: 'check', passed: true, nextDue: day(-2) });
+    expect([await dues(), await waits(), await morning()]).toEqual([[day(-2)], before + 1, 1]);
+    await later();
+    await log({ kind: 'repair' });
+    await log({ kind: 'check', passed: false });
+    expect(await dues()).toEqual([day(-2)]);
+    await later();
+    await log({ kind: 'check', passed: true, backInUse: true });
+    expect([await dues(), await waits(), await morning()]).toEqual([[], before, 0]);
+  });
 });
 
 describe('joining and leaving', () => {

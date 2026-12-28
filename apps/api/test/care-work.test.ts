@@ -115,7 +115,18 @@ describe('a visit at work', () => {
     expect(ok(await w.rani.post(`${base()}/resets/${reset.id}/problem`, { note: 'Bocor' })).affected).toBe(1);
     expect(await sql('SELECT reason, state FROM interventions WHERE visit_id = ?', v.id)).toEqual([{ reason: 'maintenance', state: 'open' }]);
     expect((await sql('SELECT state FROM visits WHERE id = ?', v.id))[0].state).toBe('confirmed');
-    await sql("UPDATE resources SET condition = 'ready' WHERE id = ?", w.unit.basin);
+    const heard = async (who: typeof w.rani, kind: string) => (await who.get('/v1/me/notices?limit=50')).body.items.filter((n: any) => n.kind === kind);
+    expect((await heard(w.manager, 'unit_fault'))[0]).toMatchObject({ unread: true, params: { unitId: w.unit.basin } });
+    const unit = `${base()}/equipment/${w.unit.basin}`;
+    const log = ok(await w.manager.get(unit)).logs[0];
+    expect(log).toMatchObject({ kind: 'fault', passed: null });
+    expect(log.actor).toBe('rani');
+    expect(ok(await w.manager.get(`${base()}/reports/attention`)).items.find((i: any) => i.kind === 'faults')).toMatchObject({ n: 1 });
+    // The repair settles the visits that were flagged, reads the news for everyone, and tells whoever reported it.
+    ok(await w.manager.post(`${unit}/logs`, { kind: 'repair', note: 'Baru', backInUse: true }));
+    expect(await sql('SELECT reason, state FROM interventions WHERE visit_id = ?', v.id)).toEqual([{ reason: 'maintenance', state: 'resolved' }]);
+    expect((await heard(w.manager, 'unit_fault'))[0].unread).toBe(false);
+    expect(await heard(w.rani, 'unit_ready')).toHaveLength(1);
     await clean();
   });
 

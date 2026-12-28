@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { addDays, toInstant } from '@tbl/domain';
+import { addDays, daysBetween, toInstant, toLocal } from '@tbl/domain';
 import { type FormEvent, useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -158,7 +158,7 @@ function View({ u, d }: { u: Unit; d: Detail }) {
           )}
         </aside>
       </div>
-      {(open === 'fault' || open === 'log') && <LogForm u={u} fault={open === 'fault'} onClose={close} />}
+      {(open === 'fault' || open === 'log') && <LogForm u={u} logs={d.logs} fault={open === 'fault'} onClose={close} />}
       {open === 'edit' && <EditUnit u={u} onClose={close} />}
       {open === 'downtime' && <Downtime u={u} onClose={close} />}
       <Confirm
@@ -180,7 +180,7 @@ function View({ u, d }: { u: Unit; d: Detail }) {
   );
 }
 
-function LogForm({ u, fault, onClose }: { u: Unit; fault: boolean; onClose(): void }) {
+function LogForm({ u, logs, fault, onClose }: { u: Unit; logs: Log[]; fault: boolean; onClose(): void }) {
   const { t } = useI18n();
   const branch = useBranch();
   const today = useToday();
@@ -189,10 +189,14 @@ function LogForm({ u, fault, onClose }: { u: Unit; fault: boolean; onClose(): vo
   const [note, setNote] = useState('');
   const [reading, setReading] = useState('');
   const [passed, setPassed] = useState<'yes' | 'no' | null>(null);
-  const [nextDue, setNextDue] = useState('');
+  const [typed, setNextDue] = useState<string | null>(null);
   const [back, setBack] = useState(u.condition === 'fault');
   const save = useAction<{ affected: Affected[] }>({ refresh: [['equipment', branch.id]], onDone: onClose });
   const failed = kind === 'check' && passed === 'no';
+  // The next check is as far ahead as it was the last time, until someone picks a date.
+  const before = logs.find((l) => l.topic === topic && l.nextDue && (l.kind === 'check' || l.kind === 'service'));
+  const every = before?.nextDue ? daysBetween(toLocal(before.at, branch.timeZone).date, before.nextDue) : 0;
+  const nextDue = typed ?? (every > 0 && !fault && !failed && kind !== 'repair' ? addDays(today, every) : '');
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.run({
@@ -262,7 +266,7 @@ function LogForm({ u, fault, onClose }: { u: Unit; fault: boolean; onClose(): vo
                 ]}
               />
             )}
-            <Field label={t('ops.next_due')} optional>
+            <Field label={t('ops.next_due')} optional hint={kind === 'repair' || failed ? t('ops.next_due_kept') : t('ops.next_due_hint')}>
               <Input type="date" min={today} value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
             </Field>
             {u.condition === 'fault' && !failed && (

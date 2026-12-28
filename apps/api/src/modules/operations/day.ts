@@ -6,7 +6,9 @@ import { guard, insert, json, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid } from '../../core/errors.ts';
 import { type App, id, localDate, obj, read, required, text, write } from '../../core/router.ts';
 import { type BranchRow, getBranch } from '../branches.ts';
+import { compose } from '../crm/shared.ts';
 import { loadRosters, openOn } from './cover.ts';
+import { plannedChecks } from './equipment.ts';
 import { branchParam } from './products.ts';
 
 const OPENING = ['handover', 'old_drawer', 'resets', 'equipment', 'safety_checks', 'visits_to_decide', 'staffing'] as const;
@@ -29,15 +31,14 @@ function openItems(ctx: Ctx, b: BranchRow, date: string): Record<Exclude<CheckKe
     old_drawer: sql`SELECT id, business_date AS label FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed' AND business_date < ${date}`,
     resets: resets(b),
     equipment: sql`SELECT r.id, r.name AS label FROM resources r JOIN assignments a ON a.resource_id = r.id AND a.branch_id = ${b.id} AND a.active = 1 WHERE r.kind <> 'person' AND r.condition = 'fault'`,
-    safety_checks: sql`SELECT DISTINCT r.id, r.name AS label FROM equipment_logs l JOIN resources r ON r.id = l.resource_id AND r.condition <> 'retired'
-      WHERE l.branch_id = ${b.id} AND l.next_due <= ${date} AND NOT EXISTS (SELECT 1 FROM equipment_logs n WHERE n.resource_id = l.resource_id AND n.topic = l.topic AND n.next_due IS NOT NULL AND (n.at > l.at OR (n.at = l.at AND n.id > l.id)))`,
+    safety_checks: compose('SELECT DISTINCT r.id, r.name AS label FROM (', plannedChecks(b.id, date), ") d JOIN resources r ON r.id = d.resourceId AND r.condition <> 'retired'"),
     visits_to_decide: toDecide(b, start, end),
     drawer: sql`SELECT id, business_date AS label FROM drawers WHERE branch_id = ${b.id} AND state <> 'closed' AND business_date <= ${date}`,
     variance: sql`SELECT id, business_date AS label FROM drawers WHERE branch_id = ${b.id} AND business_date = ${date} AND COALESCE(variance, 0) <> 0 AND trim(note) = ''`,
     in_service: sql`SELECT id, code AS label FROM visits WHERE branch_id = ${b.id} AND starts >= ${start - 86_400} AND starts < ${end} AND state IN ('arrived','in_service')`,
     not_arrived: sql`SELECT id, code AS label FROM visits WHERE branch_id = ${b.id} AND starts >= ${start} AND starts < ${Math.min(end, ctx.now)} AND state = 'confirmed'`,
     invoices: sql`SELECT id, COALESCE(number, '') AS label FROM invoices WHERE branch_id = ${b.id} AND business_date = ${date} AND state IN ('draft','issued','partially_paid')`,
-    payments: sql`SELECT id, method AS label FROM tenders WHERE branch_id = ${b.id} AND state = 'pending' AND created_at < ${end}`,
+    payments: sql`SELECT id, method AS label, COALESCE(invoice_id, '') AS sale FROM tenders WHERE branch_id = ${b.id} AND state = 'pending' AND created_at < ${end}`,
     clocked_in: sql`SELECT s.id, s.name AS label FROM staff s WHERE (SELECT CASE WHEN e.kind = 'out' THEN 0 ELSE 1 END FROM clock_events e
         WHERE e.staff_id = s.id AND e.branch_id = ${b.id} AND e.at >= ${start - 43_200} AND e.at < ${end} AND e.void = 0
           AND NOT EXISTS (SELECT 1 FROM clock_events c WHERE c.corrects = e.id) ORDER BY e.at DESC, e.id DESC LIMIT 1) = 1
@@ -51,7 +52,7 @@ function openItems(ctx: Ctx, b: BranchRow, date: string): Record<Exclude<CheckKe
 interface Check {
   key: CheckKey;
   count: number;
-  items: { id: string; label: string }[];
+  items: { id: string; label: string; sale?: string }[];
 }
 
 async function onDuty(ctx: Ctx, b: BranchRow, date: string): Promise<{ id: string; name: string; starts: number; ends: number }[]> {
@@ -74,7 +75,7 @@ async function onDuty(ctx: Ctx, b: BranchRow, date: string): Promise<{ id: strin
 async function runChecks(ctx: Ctx, b: BranchRow, date: string, kind: Kind, team: readonly unknown[]): Promise<Check[]> {
   const all = openItems(ctx, b, date);
   const keys = (kind === 'opening' ? OPENING : CLOSING).filter((k): k is Exclude<CheckKey, 'staffing'> => k !== 'staffing');
-  const rows = (await ctx.db.many(keys.map((k) => ({ sql: `${all[k].sql} LIMIT 50`, args: all[k].args })))) as { id: string; label: string }[][];
+  const rows = (await ctx.db.many(keys.map((k) => ({ sql: `${all[k].sql} LIMIT 50`, args: all[k].args })))) as Check['items'][];
   const checks: Check[] = keys.map((key, i) => ({ key, count: rows[i]?.length ?? 0, items: (rows[i] ?? []).slice(0, 12) }));
   if (kind === 'opening') checks.push({ key: 'staffing', count: team.length ? 0 : 1, items: [] });
   return checks;
