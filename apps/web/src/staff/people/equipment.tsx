@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { LinkRow, List, Section } from '../stock/parts.tsx';
+import { FindName, useFind } from './find-name.tsx';
 import { type Equipment, UNIT_KINDS, type Unit, type UnitKind, UnitState } from './unit-parts.tsx';
 
 export const equipmentQuery = (branchId: string) => ({ queryKey: ['equipment', branchId], queryFn: () => get<Equipment>(`/v1/branches/${branchId}/equipment`) });
@@ -18,6 +19,8 @@ export default function EquipmentPage() {
   const branch = useBranch();
   const [adding, setAdding] = useState(false);
   const query = useQuery(equipmentQuery(branch.id));
+  const find = useFind('equipment');
+  const units = (query.data?.units ?? []).filter((u) => find.fits(u.name));
   const manage = can('equipment.manage');
   return (
     <>
@@ -27,19 +30,22 @@ export default function EquipmentPage() {
           d.units.length === 0 ? (
             <Empty title={t('ops.no_units')}>{t('ops.no_units_hint')}</Empty>
           ) : (
-            <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
-              {UNIT_KINDS.filter((k) => d.units.some((u) => u.kind === k)).map((k) => (
-                <Section key={k} title={t(`ops.units.${k}`)}>
-                  <List>
-                    {d.units
-                      .filter((u) => u.kind === k)
-                      .map((u) => (
-                        <LinkRow key={u.id} to={`/team/equipment/${u.id}`} title={u.name} detail={<Dues u={u} today={d.today} />} end={<UnitState u={u} />} />
-                      ))}
-                  </List>
-                </Section>
-              ))}
-            </div>
+            <>
+              <FindName find={find} among={d.units.length} shown={units.length} />
+              <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+                {UNIT_KINDS.filter((k) => units.some((u) => u.kind === k)).map((k) => (
+                  <Section key={k} title={t(`ops.units.${k}`)}>
+                    <List>
+                      {units
+                        .filter((u) => u.kind === k)
+                        .map((u) => (
+                          <LinkRow key={u.id} to={`/team/equipment/${u.id}`} title={u.name} detail={<Dues u={u} today={d.today} />} end={<UnitState u={u} />} />
+                        ))}
+                    </List>
+                  </Section>
+                ))}
+              </div>
+            </>
           )
         }
       </Loaded>

@@ -57,9 +57,9 @@ export default function History() {
   return (
     <>
       <PageHeader title={t('audit.title')} description={wide ? t('audit.lead_salon') : t('audit.lead', { branch: b.name })} />
-      <div className={cn('mb-6 grid grid-cols-2 gap-4', owner ? 'md:grid-cols-4' : 'md:grid-cols-3 xl:max-w-3xl')}>
+      <div className={cn('mb-6 grid grid-cols-1 gap-4 min-[22.5rem]:grid-cols-2', owner ? 'md:grid-cols-4' : 'md:grid-cols-3 xl:max-w-3xl')}>
         {owner && (
-          <Field label={t('audit.where')} className="max-md:col-span-2">
+          <Field label={t('audit.where')} className="max-md:col-span-full">
             <Select value={wide ? 'salon' : ''} onChange={(e) => set('where', e.target.value)}>
               <option value="">{b.name}</option>
               <option value="salon">{t('audit.salon_wide')}</option>
@@ -91,7 +91,7 @@ export default function History() {
             ))}
           </Select>
         </Field>
-        <Field label={t('audit.until')} className="max-md:col-span-2">
+        <Field label={t('audit.until')} className="max-md:col-span-full">
           <Input type="date" max={today} value={until} onChange={(e) => set('until', e.target.value)} />
         </Field>
       </div>

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Choices, Empty, Field, Input, Loaded, PartFailed, Select } from '@/components/ui';
 import { ask } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useKept } from '../memory.ts';
@@ -76,7 +77,7 @@ export default function ClientsPage() {
             <Input type="search" autoComplete="off" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
           </Field>
           {(tags.data?.items.length ?? 0) > 0 && (
-            <Field label={t('crm.tag')} className="basis-48">
+            <Field label={t('crm.tag')} className="max-sm:flex-1 max-sm:basis-36 sm:basis-48">
               <Select value={tag} onChange={(e) => setTag(e.target.value)}>
                 <option value="">{t('crm.any_tag')}</option>
                 {tags.data?.items.map((x) => (
@@ -87,6 +88,16 @@ export default function ClientsPage() {
               </Select>
             </Field>
           )}
+          {/* As chips these take a line each on a phone, and push the clients off the screen. */}
+          <Field label={t('crm.show')} className="flex-1 basis-36 sm:hidden">
+            <Select value={show} onChange={(e) => setShow(e.target.value as Show)}>
+              {SHOW.map((s) => (
+                <option key={s} value={s}>
+                  {t(`crm.show.${s}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </form>
         <PartFailed className="mb-4" query={tags} part={t('crm.tags')} />
         <Choices
@@ -95,7 +106,7 @@ export default function ClientsPage() {
           value={show}
           onValue={(v) => setShow(v)}
           options={SHOW.map((s) => ({ value: s, label: t(`crm.show.${s}`) }))}
-          className={show === 'all' ? 'mb-5' : 'mb-3'}
+          className={cn('max-sm:hidden', show === 'all' ? 'mb-5' : 'mb-3')}
         />
         {show !== 'all' && <p className="mb-5 text-muted-foreground">{t(`crm.show_hint.${show}`)}</p>}
       </search>

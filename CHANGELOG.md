@@ -7,6 +7,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 ### Changed
 
 - The report on time and chairs starts with four figures: how much of the team's time and of the chairs was used, how much was booked, and how many clients did not come. The busiest people and chairs come first.
+- On a phone, the list of clients is closer to the top: who to show is one field instead of four buttons. Stations and equipment can be searched by name.
 - Long charts and tables in reports start with ten rows and a button that shows the rest. The total still counts everyone.
 
 ### Fixed
