@@ -306,7 +306,7 @@ export function purchaseRoutes(app: App): void {
         body: { state },
         write: [
           guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id}) = ${body.version}`),
-          sql`UPDATE purchase_orders SET state = ${state}, note = trim(note || char(10) || ${body.reason}), version = version + 1 WHERE id = ${o.id}`,
+          sql`UPDATE purchase_orders SET state = ${state}, note = trim(note || char(10) || ${body.reason}, char(10) || ' '), version = version + 1 WHERE id = ${o.id}`,
           ...(state === 'cancelled'
             ? answer(ctx, `staff:${o.created_by}`, {
                 kind: 'order_cancelled',

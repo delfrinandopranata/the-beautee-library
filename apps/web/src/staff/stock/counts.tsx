@@ -91,6 +91,12 @@ export default function Counts() {
                     <>
                       <Badge tone={c.state === 'submitted' ? 'attention' : c.state === 'approved' ? 'success' : 'neutral'}>{t(`stock.count_state.${c.state}`)}</Badge>
                       {c.state === 'submitted' && can('stock.approve') && !c.mine && <Button onClick={() => setDeciding(c)}>{t('stock.review_count')}</Button>}
+                      {/* Someone who has to count again must not see what the system expects. */}
+                      {c.differences.length > 0 && (c.state === 'approved' || (c.state === 'rejected' && can('stock.approve'))) && (
+                        <Button variant="outline" onClick={() => setDeciding(c)}>
+                          {t('stock.see_differences')}
+                        </Button>
+                      )}
                     </>
                   }
                 />
@@ -254,6 +260,7 @@ function Decide({ count, onClose }: { count: Count; onClose(): void }) {
   const { amount } = useAmount();
   const branch = useBranch();
   const [reason, setReason] = useState('');
+  const open = count.state === 'submitted';
   const save = useAction({ refresh: [['stock', branch.id]], onDone: onClose });
   const decide = (approve: boolean) => save.run({ path: `/v1/branches/${branch.id}/stock/counts/${count.id}/decide`, body: { approve, reason } });
   return (
@@ -261,17 +268,19 @@ function Decide({ count, onClose }: { count: Count; onClose(): void }) {
       open
       wide
       onOpenChange={onClose}
-      title={t('stock.review_count')}
-      description={t('stock.review_count_hint')}
+      title={t(open ? 'stock.review_count' : 'stock.see_differences')}
+      description={open ? t('stock.review_count_hint') : t(`stock.count_state.${count.state}`)}
       footer={
-        <>
-          <Button variant="outline" busy={save.busy} disabled={!reason.trim()} onClick={() => decide(false)}>
-            {t('stock.count_again')}
-          </Button>
-          <Button busy={save.busy} disabled={!reason.trim()} onClick={() => decide(true)}>
-            {t('stock.accept_count')}
-          </Button>
-        </>
+        open && (
+          <>
+            <Button variant="outline" busy={save.busy} disabled={!reason.trim()} onClick={() => decide(false)}>
+              {t('stock.count_again')}
+            </Button>
+            <Button busy={save.busy} disabled={!reason.trim()} onClick={() => decide(true)}>
+              {t('stock.accept_count')}
+            </Button>
+          </>
+        )
       }
     >
       <List className="mb-5">
@@ -297,9 +306,13 @@ function Decide({ count, onClose }: { count: Count; onClose(): void }) {
           );
         })}
       </List>
-      <Field label={t('stock.explain')} hint={t('stock.explain_hint')}>
-        <Textarea maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Field>
+      {open ? (
+        <Field label={t('stock.explain')} hint={t('stock.explain_hint')}>
+          <Textarea maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      ) : (
+        count.reason && <p className="whitespace-pre-line">{count.reason}</p>
+      )}
     </Sheet>
   );
 }

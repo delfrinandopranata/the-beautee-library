@@ -213,6 +213,35 @@ describe('transfers and counts', () => {
       { kind: 'waste', q: -10 },
     ]);
   });
+  it('tells the other outlet what is coming, and lets the sender take it back until it arrives', async () => {
+    const id = await product();
+    const lot = await opening(id, 'BACK', 1000);
+    const news = async (who: typeof w.stock, kind: string) => (await who.get('/v1/me/notices?limit=50')).body.items.filter((x: any) => x.kind === kind);
+    const before = (await news(otherStock, 'transfer_coming')).length;
+    const send = async () => (await w.stock.post(at('transfers'), { toBranchId: w.other, lines: [{ lotId: lot, qty: 400 }] })).body.id as string;
+    const books = async (t: string) => (await sql("SELECT COUNT(*) AS n FROM journals WHERE source_id = ? AND source_type IN ('transfer_in','transfer_out')", t))[0].n;
+    const first = await send();
+    expect(await news(otherStock, 'transfer_coming')).toHaveLength(before + 1);
+    expect((await news(otherStock, 'transfer_coming'))[0]).toMatchObject({ unread: true, branchId: w.other });
+    // Only the outlet that sent it, and only someone who keeps its stock.
+    expect((await otherStock.post(at(`transfers/${first}/take-back`, w.other))).status).toBe(404);
+    expect((await w.desk.post(at(`transfers/${first}/take-back`))).status).toBe(403);
+    expect((await w.stock.post(at(`transfers/${first}/take-back`))).status).toBe(200);
+    expect([await shelf(id), await shelf(id, w.other)]).toEqual([1000, 0]);
+    expect(await books(first)).toBe(2);
+    expect((await news(otherStock, 'transfer_coming'))[0].unread).toBe(false);
+    expect((await w.stock.post(at(`transfers/${first}/take-back`))).body.code).toBe('transfer_returned');
+    const arrive = (t: string, received: number) => otherStock.post(at(`transfers/${t}/receive`, w.other), { reason: 'Box was open', lines: [{ lotId: lot, received }] });
+    expect((await arrive(first, 400)).body.code).toBe('transfer_returned');
+    expect((await w.stock.get(at('transfers'))).body.transfers.find((x: any) => x.id === first)).toMatchObject({ state: 'received', returned: true });
+    const second = await send();
+    expect((await arrive(second, 300)).status).toBe(200);
+    expect((await w.stock.post(at(`transfers/${second}/take-back`))).body.code).toBe('transfer_received');
+    expect([await shelf(id), await shelf(id, w.other)]).toEqual([600, 300]);
+    // A reason without a note before it starts on the first line.
+    expect((await sql('SELECT note FROM transfers WHERE id = ?', second))[0].note).toBe('Box was open');
+    expect((await news(w.stock, 'transfer_short'))[0]).toMatchObject({ branchId: w.branch });
+  });
   it('a recalled lot is excluded from sale, use and transfer everywhere', async () => {
     const id = await product({ kind: 'retail', price: 50_000, baseUnit: 'pc', packSize: 1 });
     const lot = await opening(id, 'BAD', 5);
@@ -241,6 +270,7 @@ describe('transfers and counts', () => {
     expect(await shelf(id)).toBe(90);
     expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).status).toBe(200);
     expect((await w.owner.post(at(`counts/${c.id}/decide`), { approve: true, reason: 'ok' })).body.code).toBe('already_decided');
+    expect((await sql('SELECT reason FROM stock_counts WHERE id = ?', c.id))[0].reason).toBe('Monthly\nok');
     expect(await shelf(id)).toBe(80);
   });
   it('leaves out of the differences what moved between counting a lot and handing in', async () => {

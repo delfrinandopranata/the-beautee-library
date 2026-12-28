@@ -6,7 +6,7 @@ import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { answer } from '../notices.ts';
+import { answer, settled, tellStockKeepers } from '../notices.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { costOf, type Move, moveWrites } from './stock.ts';
@@ -35,6 +35,9 @@ interface Named {
   expiresOn: string | null;
 }
 
+/** The news that a transfer is coming. */
+const coming = (transferId: string) => `transfer:${transferId}:coming`;
+
 const names = (lines: string) =>
   sql`SELECT l.id, l.code, l.expires_on AS expiresOn, p.name, p.base_unit AS baseUnit, p.pack_size AS packSize FROM lots l JOIN products p ON p.id = l.product_id
     WHERE l.id IN (SELECT json_extract(value, '$.lotId') FROM json_each(${lines}))`;
@@ -50,12 +53,12 @@ export function transferRoutes(app: App): void {
     handler: async (ctx, { params, query }) => {
       need(ctx, 'stock.manage', params.branchId);
       const [found, outlets] = (await ctx.db.many([
-        sql`SELECT t.id, t.from_branch AS fromId, t.to_branch AS toId, a.name AS fromName, b.name AS toName, t.lines, t.state, t.note, t.sent_at AS sentAt, t.received_at AS receivedAt,
+        sql`SELECT t.id, t.from_branch AS fromId, t.to_branch AS toId, a.name AS fromName, b.name AS toName, t.lines, t.state, t.returned, t.note, t.sent_at AS sentAt, t.received_at AS receivedAt,
               s.name AS sentBy, r.name AS receivedBy
             FROM transfers t JOIN branches a ON a.id = t.from_branch JOIN branches b ON b.id = t.to_branch LEFT JOIN users s ON s.id = t.sent_by LEFT JOIN users r ON r.id = t.received_by
             WHERE t.from_branch = ${params.branchId} OR t.to_branch = ${params.branchId} ORDER BY t.state = 'received', t.sent_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT id, name FROM branches WHERE id <> ${params.branchId} AND status <> 'closed' ORDER BY name`,
-      ])) as [{ lines: string }[], unknown[]];
+      ])) as [{ lines: string; returned: number }[], unknown[]];
       const { rows, more } = cut(found, query.shown);
       const lots = await ctx.db.all<Named>(names(JSON.stringify(rows.flatMap((r) => json<TransferLine[]>(r.lines, []).map((l) => ({ lotId: l.lotId }))))));
       return {
@@ -63,6 +66,7 @@ export function transferRoutes(app: App): void {
         more,
         transfers: rows.map((r) => ({
           ...r,
+          returned: r.returned === 1,
           lines: json<TransferLine[]>(r.lines, []).map((l) => {
             const n = lots.find((x) => x.id === l.lotId);
             return {
@@ -129,6 +133,7 @@ export function transferRoutes(app: App): void {
           }),
           ...moveWrites(ctx, moves, today),
           ...(await postMoves(ctx, params.branchId, { type: 'transfer_out', id: transferId }, moves)),
+          ...(await tellStockKeepers(ctx, { kind: 'transfer_coming', key: coming(transferId), branchId: body.toBranchId })),
         ],
         audit: { action: 'transfer.send', target: transferId, branchId: params.branchId, detail: { to: body.toBranchId, lines: lines.length } },
       };
@@ -151,9 +156,11 @@ export function transferRoutes(app: App): void {
       }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'stock.manage', params.branchId);
-      const t = await ctx.db.one<{ lines: string; state: string }>(sql`SELECT lines, state FROM transfers WHERE id = ${params.id} AND to_branch = ${params.branchId}`);
+      const t = await ctx.db.one<{ lines: string; state: string; returned: number; from_branch: string; sent_by: string }>(
+        sql`SELECT lines, state, returned, from_branch, sent_by FROM transfers WHERE id = ${params.id} AND to_branch = ${params.branchId}`,
+      );
       if (!t) throw notFound();
-      if (t.state !== 'in_transit') throw conflict('transfer_received');
+      if (t.state !== 'in_transit') throw conflict(t.returned ? 'transfer_returned' : 'transfer_received');
       const lines = json<TransferLine[]>(t.lines, []).map((l) => {
         const got = body.lines.find((x) => x.lotId === l.lotId);
         if (!got) throw invalid('count_every_line');
@@ -181,9 +188,41 @@ export function transferRoutes(app: App): void {
           ...moveWrites(ctx, moves),
           ...(await postMoves(ctx, params.branchId, { type: 'transfer_in', id: params.id }, moves)),
           sql`UPDATE transfers SET state = 'received', lines = ${JSON.stringify(lines)}, received_by = ${staff(ctx).userId}, received_at = ${ctx.now},
-            note = trim(note || char(10) || ${body.reason}) WHERE id = ${params.id}`,
+            note = trim(note || char(10) || ${body.reason}, char(10) || ' ') WHERE id = ${params.id}`,
+          settled(ctx, coming(params.id)),
+          ...(missing.length ? answer(ctx, `staff:${t.sent_by}`, { kind: 'transfer_short', key: `transfer:${params.id}:short`, branchId: t.from_branch }) : []),
         ],
         audit: { action: 'transfer.receive', target: params.id, branchId: params.branchId, detail: { missing: missing.length } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/stock/transfers/:id/take-back',
+    tag: 'stock',
+    summary: 'Take back stock that has not arrived yet. All of it returns to the shelf it left',
+    access: 'staff',
+    params: oneParam,
+    handler: async (ctx, { params }) => {
+      const actor = need(ctx, 'stock.manage', params.branchId);
+      const t = await ctx.db.one<{ lines: string; state: string; returned: number }>(
+        sql`SELECT lines, state, returned FROM transfers WHERE id = ${params.id} AND from_branch = ${params.branchId}`,
+      );
+      if (!t) throw notFound();
+      if (t.state !== 'in_transit') throw conflict(t.returned ? 'transfer_returned' : 'transfer_received');
+      const moves = json<TransferLine[]>(t.lines, []).map(
+        (l): Move => ({ branchId: params.branchId, productId: l.productId, lotId: l.lotId, qty: l.sent, kind: 'transfer_in', source: `transfer:${params.id}`, cost: l.cost }),
+      );
+      return {
+        body: { ok: true },
+        write: [
+          guard('transfer_received', sql`(SELECT state FROM transfers WHERE id = ${params.id}) = 'in_transit'`),
+          ...moveWrites(ctx, moves),
+          ...(await postMoves(ctx, params.branchId, { type: 'transfer_in', id: params.id }, moves)),
+          sql`UPDATE transfers SET state = 'received', returned = 1, received_by = ${actor.userId}, received_at = ${ctx.now} WHERE id = ${params.id}`,
+          settled(ctx, coming(params.id)),
+        ],
+        audit: { action: 'transfer.take_back', target: params.id, branchId: params.branchId },
       };
     },
   });
@@ -331,7 +370,7 @@ export function transferRoutes(app: App): void {
                 ),
               ]
             : []),
-          sql`UPDATE stock_counts SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.userId}, decided_at = ${ctx.now}, reason = trim(reason || char(10) || ${body.reason}) WHERE id = ${params.id}`,
+          sql`UPDATE stock_counts SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.userId}, decided_at = ${ctx.now}, reason = trim(reason || char(10) || ${body.reason}, char(10) || ' ') WHERE id = ${params.id}`,
           ...(body.approve ? [...moveWrites(ctx, moves), ...(await postMoves(ctx, params.branchId, { type: 'stock_count', id: params.id }, moves))] : []),
           ...answer(ctx, `staff:${c.counted_by}`, { kind: body.approve ? 'count_approved' : 'count_rejected', key: `count:${params.id}`, branchId: params.branchId }),
         ],

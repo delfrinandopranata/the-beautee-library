@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bookVisit, colleague, enter, startVisit } from './care-scene.ts';
+import { bookVisit, colleague, enter, joins, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { api } from './ops-helpers.ts';
@@ -188,6 +188,12 @@ test('a counted difference changes the stock only after someone else accepts it'
   await checkPage(manager);
   await sheet.getByRole('button', { name: 'Accept and adjust stock' }).click();
   await expect(manager.getByText('Accepted').first()).toBeVisible();
+  // What was accepted can be read again, also by whoever counted.
+  await stock.reload();
+  await stock.getByRole('listitem').filter({ hasText: 'Tumpah saat dibuka' }).getByRole('button', { name: 'See differences' }).click();
+  await expect(stock.getByRole('dialog').getByText('35 ml missing')).toBeVisible();
+  await expect(stock.getByRole('dialog').getByRole('button', { name: 'Accept and adjust stock' })).toHaveCount(0);
+  await checkPage(stock);
   await manager.goto(`/team/stock/${id}`);
   await expect(manager.getByText('965 ml ready to use in this outlet')).toBeVisible();
   await expect(manager.getByText('Adjusted to a count')).toBeVisible();
@@ -345,4 +351,43 @@ test('a line that arrived complete is taken in with one tap (TBL-073)', async ({
   await box.getByRole('button', { name: 'Save what arrived' }).click();
   await expect(page.getByText('Complete', { exact: true }).first()).toBeVisible();
   await context.close();
+});
+
+test('the other outlet hears that stock is coming, and the sender takes a mistake back (TBL-074)', async ({ browser }) => {
+  const id = await newProduct('Serum pindah', 'E2E-TRF', 3000);
+  const stock = await api('stock');
+  const lotId = (await stock.get(`${outlet()}/stock/products/${id}?limit=1`)).lots[0].id as string;
+  const send = (qty: number) => stock.post(`${outlet()}/stock/transfers`, { toBranchId: salon().second, note: '', lines: [{ lotId, qty }] });
+  await send(1000);
+  const mine = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const sender = await mine.newPage();
+  await sender.goto('/team/transfers');
+  const row = sender.getByRole('listitem').filter({ hasText: 'Serum pindah' });
+  await row.getByRole('button', { name: 'Take back' }).click();
+  await checkPage(sender);
+  await sender.getByRole('alertdialog').getByRole('button', { name: 'Take back' }).click();
+  await expect(row.getByText('Taken back', { exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Take back' })).toHaveCount(0);
+
+  const there = await joins('Komang Gudang', `komang-${Date.now()}@example.test`, 'stock', salon().second);
+  await send(2000);
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const receiver = await other.newPage();
+  await enter(receiver, there.api);
+  await receiver.goto('/team/transfers');
+  await receiver.getByRole('button', { name: /^Notices/ }).click();
+  await receiver
+    .getByRole('dialog')
+    .getByText(/Stock is on its way to/)
+    .click();
+  await expect(receiver.getByRole('dialog')).toHaveCount(0);
+  await receiver.getByRole('listitem').filter({ hasText: 'Serum pindah' }).getByRole('button', { name: 'Receive transfer' }).click();
+  const box = receiver.getByRole('dialog');
+  await box.getByRole('button', { name: 'All of it arrived: Serum pindah' }).click();
+  await expect(box.getByLabel(/What arrived: full packs/)).toHaveValue('2');
+  await checkPage(receiver);
+  await box.getByRole('button', { name: 'Save what arrived' }).click();
+  await expect(receiver.getByText('All received')).toBeVisible();
+  await mine.close();
+  await other.close();
 });
