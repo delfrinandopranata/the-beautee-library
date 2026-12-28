@@ -8,6 +8,7 @@ import { Badge, Button, Empty, Failed, LeaveGuard, Loading, Menu, MenuItem, Menu
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { KeptSession, useKeptSession, useSession } from '@/lib/session';
+import { remember } from '@/lib/store';
 import { useAction } from '@/lib/use-action';
 import { GROUPS, type StaffRoute, staffRoutes } from '../routes.tsx';
 import { Bell } from './bell.tsx';
@@ -172,6 +173,8 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
   usePlace();
   // The menu is longer than most screens, so the open page is brought into view in it.
   const side = useRef<HTMLElement>(null);
+  // theme.js reads this when the installed app starts.
+  useEffect(() => remember('opens', 'team'), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the menu moves when another page opens
   useEffect(() => {
     const list = side.current;

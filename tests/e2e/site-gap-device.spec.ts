@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { colleague, enter } from './care-scene.ts';
 import { at, book, day, phone } from './desk-scene.ts';
 import { as } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -255,4 +256,40 @@ test.describe('for the team', () => {
     await page.getByRole('button', { name: 'Cancel link for Citra Salin' }).click();
     await expect(page.getByText(handle)).toHaveCount(0);
   });
+});
+
+test('the icon of the installed app counts new notices for the team, and signing out clears it (TBL-019)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const marks: number[] = [];
+    Object.assign(window, { marks });
+    Object.defineProperty(navigator, 'setAppBadge', { value: async (n: number) => void marks.push(n) });
+  });
+  const mark = () => page.evaluate(() => (window as unknown as { marks: number[] }).marks.at(-1));
+  await page.route(/\/v1\/me\/notices(\?|$)/, (route) => route.fulfill({ json: { items: [], unread: 3 } }));
+  await enter(page, (await colleague('Sinta Ikon')).api);
+  await page.goto('/team');
+  await expect.poll(mark).toBe(3);
+  await page.getByRole('button', { name: 'Sinta Ikon' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/team\/login/);
+  await expect.poll(mark).toBe(0);
+  // The next time the app is opened from its icon, it starts where this person signs in.
+  await page.goto('/?source=app');
+  await expect(page.getByRole('button', { name: 'Sign in to the workspace' })).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'For the salon team' })).toBeVisible();
+});
+
+test('a guest opens the installed app on the first page of the site (TBL-019)', async ({ page }) => {
+  await page.goto('/?source=app');
+  await expect(page.getByRole('link', { name: 'For the salon team' })).toBeVisible();
+});
+
+test('the menu of the installed app opens pages that exist (TBL-019)', async ({ page }) => {
+  const { shortcuts } = await (await page.request.get('/manifest.webmanifest')).json();
+  expect(shortcuts.map((s: { url: string }) => s.url)).toEqual(['/book', '/visits', '/team']);
+  for (const { url } of shortcuts) {
+    await page.goto(url);
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(/not here|not found/i);
+  }
 });

@@ -27,17 +27,19 @@ export default function EquipmentPage() {
           d.units.length === 0 ? (
             <Empty title={t('ops.no_units')}>{t('ops.no_units_hint')}</Empty>
           ) : (
-            UNIT_KINDS.filter((k) => d.units.some((u) => u.kind === k)).map((k) => (
-              <Section key={k} title={t(`ops.units.${k}`)}>
-                <List>
-                  {d.units
-                    .filter((u) => u.kind === k)
-                    .map((u) => (
-                      <LinkRow key={u.id} to={`/team/equipment/${u.id}`} title={u.name} detail={<Dues u={u} today={d.today} />} end={<UnitState u={u} />} />
-                    ))}
-                </List>
-              </Section>
-            ))
+            <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+              {UNIT_KINDS.filter((k) => d.units.some((u) => u.kind === k)).map((k) => (
+                <Section key={k} title={t(`ops.units.${k}`)}>
+                  <List>
+                    {d.units
+                      .filter((u) => u.kind === k)
+                      .map((u) => (
+                        <LinkRow key={u.id} to={`/team/equipment/${u.id}`} title={u.name} detail={<Dues u={u} today={d.today} />} end={<UnitState u={u} />} />
+                      ))}
+                  </List>
+                </Section>
+              ))}
+            </div>
           )
         }
       </Loaded>

@@ -16,6 +16,7 @@
   ],
   "shortcuts": [
     { "name": "Pesan kunjungan", "url": "/book", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Kunjungan saya", "url": "/account", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Kunjungan saya", "url": "/visits", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Untuk tim salon", "url": "/team", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { PasswordInput } from '@/components/password.tsx';
@@ -9,6 +9,7 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { passwordProblem, passwordProof } from '@/lib/password';
 import { useSession } from '@/lib/session';
+import { remember } from '@/lib/store';
 import { useAction } from '@/lib/use-action';
 import { PasswordFields } from '../../staff/access/parts.tsx';
 import { Page, useClient, WhoIsHere } from './parts.tsx';
@@ -177,6 +178,8 @@ function Signed({ name }: { name: string }) {
   const inbox = useQuery({ queryKey: ['notices'], queryFn: () => get<{ unread: number }>('/v1/me/notices?limit=30') });
   const out = useAction({ success: null, onDone: refresh });
   const unread = inbox.data?.unread ?? 0;
+  // A client on this device opens the installed app on the site again.
+  useEffect(() => remember('opens', null), []);
   return (
     <Page>
       <PageHeader

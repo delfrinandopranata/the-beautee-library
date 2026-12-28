@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Button, Empty, Failed, Field, Input, Loading, Note, Select } from '@/components/ui';
 import { get } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useToday } from '../stock/parts.tsx';
@@ -56,9 +57,9 @@ export default function History() {
   return (
     <>
       <PageHeader title={t('audit.title')} description={wide ? t('audit.lead_salon') : t('audit.lead', { branch: b.name })} />
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className={cn('mb-6 grid grid-cols-2 gap-4', owner ? 'md:grid-cols-4' : 'md:grid-cols-3 xl:max-w-3xl')}>
         {owner && (
-          <Field label={t('audit.where')} className="max-lg:col-span-2">
+          <Field label={t('audit.where')} className="max-md:col-span-2">
             <Select value={wide ? 'salon' : ''} onChange={(e) => set('where', e.target.value)}>
               <option value="">{b.name}</option>
               <option value="salon">{t('audit.salon_wide')}</option>
@@ -90,7 +91,7 @@ export default function History() {
             ))}
           </Select>
         </Field>
-        <Field label={t('audit.until')} className="max-lg:col-span-2">
+        <Field label={t('audit.until')} className="max-md:col-span-2">
           <Input type="date" max={today} value={until} onChange={(e) => set('until', e.target.value)} />
         </Field>
       </div>
@@ -143,14 +144,17 @@ function Entry({ entry: e, focused, onOnly }: { entry: HistoryEntry; focused: bo
       <time className="tabular text-muted-foreground" dateTime={new Date(e.at * 1000).toISOString()}>
         {time(e.at, b.timeZone)}
       </time>
-      <div className="min-w-0">
-        <p>
-          <span className="font-bold">{by(e)}</span> {did(e.action)}
-          {about && <span className="break-words">: {about}</span>}
-          {e.amount !== null && <span className="tabular">, {money(Math.abs(e.amount))}</span>}
-        </p>
-        {e.alone && <p className="text-sm">{t('audit.alone')}</p>}
-        <p className="flex flex-wrap items-center gap-x-5 text-sm">
+      {/* The code of a change is long, so beside the text there is only room for the links. */}
+      <div className={cn('min-w-0', !focused && e.target && 'md:flex md:items-start md:justify-between md:gap-x-6')}>
+        <div className="min-w-0">
+          <p>
+            <span className="font-bold">{by(e)}</span> {did(e.action)}
+            {about && <span className="break-words">: {about}</span>}
+            {e.amount !== null && <span className="tabular">, {money(Math.abs(e.amount))}</span>}
+          </p>
+          {e.alone && <p className="text-sm">{t('audit.alone')}</p>}
+        </div>
+        <p className={cn('flex flex-wrap items-center gap-x-5 text-sm', !focused && e.target && 'md:-mt-2.5 md:shrink-0 md:justify-end')}>
           {e.visit && (
             <Link className={link} to={`/team/calendar?visit=${e.visit.id}`}>
               {t('audit.see_visit', { code: e.visit.code })}

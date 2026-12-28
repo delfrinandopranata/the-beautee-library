@@ -75,3 +75,8 @@ export async function showAlert(title: string, body: string, path: string): Prom
     // The notice itself stays in the app.
   }
 }
+
+/** The number on the icon of the installed app. Nothing happens where there is no such icon, or without permission. */
+export function markIcon(count: number): void {
+  void navigator.setAppBadge?.(count).catch(() => undefined);
+}

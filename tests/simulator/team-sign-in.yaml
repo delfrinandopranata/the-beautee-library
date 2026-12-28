@@ -1,0 +1,14 @@
+# The team's sign-in page on a simulated phone. It types made-up words and never sends them, so no account is touched.
+steps:
+  - open: https://the-beautee-library.delfrinando.workers.dev/team/login
+  - tap: { text: Use without an account, optional: true, timeout: 20000 }
+  - tap: { text: No thanks, optional: true }
+  - waitFor: { matches: "(Kata sandi|Password)", timeout: 60000 }
+  - screenshot: empty
+  - tap: { matches: "(Kata sandi|Password)" }
+  - type: melati di tepi kolam
+  - screenshot: hidden
+  - tap: { matches: "(Tampilkan yang diketik|Show what is typed)" }
+  - wait: 1s
+  - tree
+  - screenshot: shown
