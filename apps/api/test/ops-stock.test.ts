@@ -155,6 +155,30 @@ describe('purchases and receiving', () => {
     expect((await w.owner.post(at(`orders/${draft}/approve`), { version: 1 })).status).toBe(200);
     expect((await otherStock.get(at(`orders/${draft}`, w.other))).status).toBe(404);
   });
+  it('notes once when an order went to its supplier, and starts the next one from the last', async () => {
+    const id = await product();
+    const draft = (await w.stock.post(at('orders'), { supplierId: supplier, lines: [{ productId: id, qty: 3, cost: 90_000 }] })).body.id;
+    expect((await w.stock.post(at(`orders/${draft}/sent`))).body.code).toBe('order_not_approved');
+    const last = async () => (await w.stock.get(at('last-orders'))).body.last.find((l: any) => l.productId === id);
+    // What nobody approved is no example for the next order.
+    expect(await last()).toBeUndefined();
+    const first = await ordered(id, 10, 200_000);
+    await sql('UPDATE purchase_orders SET created_at = created_at - 100 WHERE id = ?', first);
+    const second = await ordered(id, 12, 260_000);
+    expect(await last()).toMatchObject({ qty: 12, cost: 260_000, supplierId: supplier });
+    const seen = async () => (await w.stock.get(at(`orders/${second}`))).body.sentAt;
+    expect(await seen()).toBeNull();
+    expect((await w.desk.post(at(`orders/${second}/sent`))).status).toBe(403);
+    expect((await otherStock.post(at(`orders/${second}/sent`, w.other))).status).toBe(404);
+    expect((await w.stock.post(at(`orders/${second}/sent`))).status).toBe(200);
+    const when = await seen();
+    expect(when).toBeGreaterThan(0);
+    await sql('UPDATE purchase_orders SET sent_at = sent_at - 50 WHERE id = ?', second);
+    expect((await w.manager.post(at(`orders/${second}/sent`))).status).toBe(200);
+    expect(await seen()).toBe(when - 50);
+    expect((await w.stock.get(at('orders'))).body.orders.find((o: any) => o.id === second).sentAt).toBe(when - 50);
+    expect((await w.desk.get(at('last-orders'))).status).toBe(403);
+  });
   it('averages the cost of a lot that is topped up without touching earlier movements', async () => {
     const id = await product();
     const order = await ordered(id, 2000, 300_000);

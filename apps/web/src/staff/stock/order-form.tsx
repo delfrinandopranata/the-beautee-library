@@ -11,7 +11,18 @@ import type { Order, Supplier } from './order-parts.tsx';
 import { AmountInput, type Product, ProductPicker, useAmount } from './parts.tsx';
 import { productsQuery } from './products.tsx';
 
-type Line = { productId: string; name: string; baseUnit: Product['baseUnit']; packSize: number; qty: number | null; cost: number | null };
+type Line = { productId: string; name: string; baseUnit: Product['baseUnit']; packSize: number; qty: number | null; cost: number | null; priced?: boolean };
+/** The last order of a product, to start the next one from. */
+interface Last {
+  productId: string;
+  qty: number;
+  cost: number;
+  supplierId: string;
+  supplier: string;
+  at: number;
+}
+/** The same price per unit as last time. */
+const atLastPrice = (last: Last | undefined, qty: number | null) => (last && qty ? Math.round((last.cost / last.qty) * qty) : null);
 
 type Start = Pick<Product, 'id' | 'name' | 'baseUnit' | 'packSize'>;
 
@@ -20,19 +31,21 @@ export function OrderForm({ order, start = [], onClose, onSaved }: { order?: Ord
   const branch = useBranch();
   const products = useQuery(productsQuery(branch.id));
   const suppliers = useQuery({ queryKey: ['stock', branch.id, 'suppliers'], queryFn: () => get<{ suppliers: Supplier[] }>('/v1/stock/suppliers') });
-  const failed = products.error ?? suppliers.error;
+  const last = useQuery({ queryKey: ['stock', branch.id, 'last-orders'], queryFn: () => get<{ last: Last[] }>(`/v1/branches/${branch.id}/stock/last-orders`) });
+  const failed = products.error ?? suppliers.error ?? last.error;
   if (failed)
     return (
       <Sheet open onOpenChange={onClose} title={t('stock.new_order')}>
-        <Failed error={failed} onRetry={() => Promise.all([products.refetch(), suppliers.refetch()])} />
+        <Failed error={failed} onRetry={() => Promise.all([products.refetch(), suppliers.refetch(), last.refetch()])} />
       </Sheet>
     );
-  if (!products.data || !suppliers.data) return null;
+  if (!products.data || !suppliers.data || !last.data) return null;
   return (
     <Form
       {...(order ? { order } : {})}
       {...(onSaved ? { onSaved } : {})}
       start={start}
+      last={last.data.last}
       suppliers={suppliers.data.suppliers.filter((x) => x.status === 'active' || x.id === order?.supplier.id)}
       products={products.data.products.filter((x) => x.status === 'active')}
       onClose={onClose}
@@ -44,6 +57,7 @@ export function OrderForm({ order, start = [], onClose, onSaved }: { order?: Ord
 function Form({
   order,
   start,
+  last,
   suppliers,
   products,
   title,
@@ -52,22 +66,30 @@ function Form({
 }: {
   order?: Order;
   start: Start[];
+  last: Last[];
   suppliers: Supplier[];
   products: Product[];
   title: string;
   onClose(): void;
   onSaved?(id: string): void;
 }) {
-  const { t, money } = useI18n();
+  const { t, money, date } = useI18n();
   const { packs } = useAmount();
   const branch = useBranch();
-  const [supplierId, setSupplier] = useState(order?.supplier.id ?? (suppliers.length === 1 ? (suppliers[0]?.id ?? '') : ''));
+  const lastOf = (productId: string) => last.find((x) => x.productId === productId);
+  const lineFor = (p: Start): Line => {
+    const before = lastOf(p.id);
+    return { productId: p.id, name: p.name, baseUnit: p.baseUnit, packSize: p.packSize, qty: before?.qty ?? null, cost: before?.cost ?? null };
+  };
+  const usual = (all: readonly Start[]) => {
+    const [one, ...others] = [...new Set(all.flatMap((p) => lastOf(p.id)?.supplierId ?? []))].filter((id) => suppliers.some((s) => s.id === id));
+    return one && !others.length ? one : '';
+  };
+  const [supplierId, setSupplier] = useState(order?.supplier.id ?? (suppliers.length === 1 ? (suppliers[0]?.id ?? '') : usual(start)));
   const [expectedOn, setExpected] = useState(order?.expectedOn ?? '');
   const [note, setNote] = useState(order?.note ?? '');
   const [lines, setLines] = useState<Line[]>(() =>
-    order
-      ? order.lines.flatMap((l) => (l.product ? [{ ...l.product, productId: l.productId, qty: l.qty, cost: l.cost }] : []))
-      : start.map((p) => ({ productId: p.id, name: p.name, baseUnit: p.baseUnit, packSize: p.packSize, qty: null, cost: null })),
+    order ? order.lines.flatMap((l) => (l.product ? [{ ...l.product, productId: l.productId, qty: l.qty, cost: l.cost, priced: true }] : [])) : start.map(lineFor),
   );
   const save = useAction<{ id?: string }>({
     refresh: [['stock', branch.id]],
@@ -126,12 +148,16 @@ function Form({
         <ProductPicker
           label={t('stock.add_line')}
           products={products.filter((p) => !lines.some((l) => l.productId === p.id))}
-          onPick={(p) => setLines([...lines, { productId: p.id, name: p.name, baseUnit: p.baseUnit, packSize: p.packSize, qty: null, cost: null }])}
+          onPick={(p) => {
+            setLines([...lines, lineFor(p)]);
+            if (!supplierId) setSupplier(usual([p]));
+          }}
         />
         {lines.length > 0 && (
           <ul className="divide-y divide-border border-y border-border">
             {lines.map((l) => {
               const p = products.find((x) => x.id === l.productId);
+              const before = lastOf(l.productId);
               return (
                 <li key={l.productId} className="grid gap-3 py-4">
                   <div className="flex items-center justify-between gap-3">
@@ -143,14 +169,30 @@ function Form({
                           {!order && p.ordered > 0 && <span className="block">{t('stock.already_ordered', { amount: packs(p.ordered, p.baseUnit, p.packSize) })}</span>}
                         </p>
                       )}
+                      {before && (
+                        <p className="text-sm text-muted-foreground">
+                          {t('stock.last_order', {
+                            amount: packs(before.qty, l.baseUnit, l.packSize),
+                            cost: money(before.cost),
+                            supplier: before.supplier,
+                            date: date(before.at, branch.timeZone),
+                          })}
+                        </p>
+                      )}
                     </div>
                     <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: l.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
                       <Trash2 aria-hidden />
                     </Button>
                   </div>
-                  <AmountInput label={t('stock.quantity')} value={l.qty} onValue={(qty) => change(l.productId, { qty })} unit={l.baseUnit} packSize={l.packSize} />
+                  <AmountInput
+                    label={t('stock.quantity')}
+                    value={l.qty}
+                    onValue={(qty) => change(l.productId, before && !l.priced ? { qty, cost: atLastPrice(before, qty) } : { qty })}
+                    unit={l.baseUnit}
+                    packSize={l.packSize}
+                  />
                   <Field label={t('stock.line_cost')} className="max-w-60">
-                    <MoneyInput value={l.cost} onValue={(cost) => change(l.productId, { cost })} />
+                    <MoneyInput value={l.cost} onValue={(cost) => change(l.productId, { cost, priced: true })} />
                   </Field>
                 </li>
               );
