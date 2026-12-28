@@ -61,53 +61,14 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
   return (
     <div className="grid gap-6">
       <div className="grid gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <StateBadge state={v.state} deposit={v.deposit.required > 0} />
-          {['confirmed', 'arrived'].includes(v.state) && <FormsLine readiness={v.readiness} />}
-        </div>
-        <p className="text-xl">
-          {date(v.starts, zone)},{' '}
-          <span className="tabular font-bold">
-            {time(v.starts, zone)}–{time(v.ends, zone)}
-          </span>
-        </p>
-        {v.state === 'held' && v.holdExpires && (
-          <Note tone="attention">{t(v.deposit.required ? 'desk.held_deposit' : 'desk.held', { time: time(v.holdExpires, zone), amount: money(v.deposit.required) })}</Note>
-        )}
-        {v.attention.map((a) => (
-          <Flag key={a.id} id={a.id} reason={a.reason} />
-        ))}
-        <div className="flex flex-wrap gap-2">
-          {write && v.state === 'confirmed' && sameDay && <Button onClick={() => checkIn.ask(v.id, v.client?.name ?? v.code)}>{t('desk.check_in')}</Button>}
-          {can('pos.sell') && ['arrived', 'in_service', 'completed'].includes(v.state) && (
-            <Button asChild variant={v.state === 'completed' ? 'default' : 'outline'}>
-              <Link to={`/team/till?visit=${v.id}`}>
-                <ReceiptText aria-hidden /> {t('desk.open_till')}
-              </Link>
-            </Button>
-          )}
-          {(can('care.read') || can('stages.work') || can('stages.supervise')) && !['held', 'cancelled', 'expired', 'no_show'].includes(v.state) && (
-            <Button asChild variant="outline">
-              <Link to={`/team/care/${v.id}`}>
-                <HeartHandshake aria-hidden /> {t('desk.open_care')}
-              </Link>
-            </Button>
-          )}
-          {write && v.client && ['in_service', 'completed', 'cancelled', 'no_show', 'expired'].includes(v.state) && (
-            <Button asChild variant="outline">
-              <Link to={bookNext(v.id)}>
-                <CalendarPlus aria-hidden /> {t('desk.next_visit')}
-              </Link>
-            </Button>
-          )}
-          {movable && (
-            <Button variant="outline" onClick={() => setDialog('move')}>
-              <ArrowRightLeft aria-hidden /> {t('desk.move')}
-            </Button>
-          )}
+        {/* The menu has a place of its own. Among the buttons it could end up alone on a line. */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-2">
+            <StateBadge state={v.state} deposit={v.deposit.required > 0} />
+            {['confirmed', 'arrived'].includes(v.state) && <FormsLine readiness={v.readiness} />}
+          </div>
           {write && (
             <Menu
-              align="start"
               trigger={
                 <Button variant="outline" size="icon" aria-label={t('desk.more')}>
                   <Ellipsis aria-hidden />
@@ -135,6 +96,47 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
                 </MenuItem>
               )}
             </Menu>
+          )}
+        </div>
+        <p className="text-xl">
+          {date(v.starts, zone)},{' '}
+          <span className="tabular font-bold">
+            {time(v.starts, zone)}–{time(v.ends, zone)}
+          </span>
+        </p>
+        {v.state === 'held' && v.holdExpires && (
+          <Note tone="attention">{t(v.deposit.required ? 'desk.held_deposit' : 'desk.held', { time: time(v.holdExpires, zone), amount: money(v.deposit.required) })}</Note>
+        )}
+        {v.attention.map((a) => (
+          <Flag key={a.id} id={a.id} reason={a.reason} />
+        ))}
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {write && v.state === 'confirmed' && sameDay && <Button onClick={() => checkIn.ask(v.id, v.client?.name ?? v.code)}>{t('desk.check_in')}</Button>}
+          {can('pos.sell') && ['arrived', 'in_service', 'completed'].includes(v.state) && (
+            <Button asChild variant={v.state === 'completed' ? 'default' : 'outline'}>
+              <Link to={`/team/till?visit=${v.id}`}>
+                <ReceiptText aria-hidden /> {t('desk.open_till')}
+              </Link>
+            </Button>
+          )}
+          {(can('care.read') || can('stages.work') || can('stages.supervise')) && !['held', 'cancelled', 'expired', 'no_show'].includes(v.state) && (
+            <Button asChild variant="outline">
+              <Link to={`/team/care/${v.id}`}>
+                <HeartHandshake aria-hidden /> {t('desk.open_care')}
+              </Link>
+            </Button>
+          )}
+          {write && v.client && ['in_service', 'completed', 'cancelled', 'no_show', 'expired'].includes(v.state) && (
+            <Button asChild variant="outline">
+              <Link to={bookNext(v.id)}>
+                <CalendarPlus aria-hidden /> {t('desk.next_visit')}
+              </Link>
+            </Button>
+          )}
+          {movable && (
+            <Button variant="outline" onClick={() => setDialog('move')}>
+              <ArrowRightLeft aria-hidden /> {t('desk.move')}
+            </Button>
           )}
         </div>
       </div>
@@ -178,7 +180,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
         <section className="grid gap-2">
           <h3>{t('desk.client')}</h3>
           <div className="flex flex-wrap gap-x-5">
-            {v.client.phone ? <PhoneLinks phone={v.client.phone} /> : <p className="text-muted-foreground">{t('desk.no_phone')}</p>}
+            {v.client.phone ? <PhoneLinks phone={v.client.phone} /> : <p className="self-center text-muted-foreground">{t('desk.no_phone')}</p>}
             {can('clients.read') && (
               <Link className={contactLink} to={`/team/clients/${v.client.id}`}>
                 <UserRound className="size-5" aria-hidden /> {t('desk.open_client')}

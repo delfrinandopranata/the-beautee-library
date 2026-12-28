@@ -56,3 +56,17 @@ test('no report on a phone has to be moved sideways (TBL-088, TBL-090, TBL-093)'
     await checkPage(page);
   }
 });
+
+test('the filter of the calendar stays beside the views on a small phone (TBL-032)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const locale of ['id', 'en']) {
+    await page.addInitScript((l) => localStorage.setItem('tbl.locale', l), locale);
+    await page.goto('/team/calendar');
+    const views = page.getByRole('radiogroup', { name: /^(Tampilan kalender|Calendar view)$/ });
+    const filter = page.getByRole('button', { name: /^(Saring|Filter)/ });
+    await expect(filter).toBeVisible();
+    const middle = async (l: typeof filter) => l.evaluate((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2);
+    expect(Math.abs((await middle(filter)) - (await middle(views)))).toBeLessThan(2);
+  }
+  await checkPage(page);
+});
