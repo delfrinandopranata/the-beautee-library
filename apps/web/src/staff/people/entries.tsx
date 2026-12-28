@@ -1,5 +1,7 @@
 import { Trash2 } from 'lucide-react';
-import { Button, Field, Note, Select } from '@/components/ui';
+import { useContext, useId } from 'react';
+import { Missing } from '@/components/mistakes';
+import { Button, Field, Note, Refused, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { type Entry, type EntryKind, TimeInput } from './parts.tsx';
 
@@ -23,6 +25,8 @@ export function EntriesEditor({ entries, onChange }: { entries: EntryDraft[]; on
   const { t } = useI18n();
   const set = (key: string, patch: Partial<Entry>) => onChange(entries.map((e) => (e.key === key ? { ...e, ...patch } : e)));
   const problem = entryProblem(entries);
+  const said = useContext(Refused) && !entries.length;
+  const id = useId();
   const add = (kind: EntryKind) => {
     const last = entries.filter((e) => e.kind === 'work').at(-1);
     if (kind === 'work') onChange([...entries, draft({ kind, starts: Math.min(last ? last.ends + 60 : 540, 1380), ends: Math.min(last ? last.ends + 240 : 1080, 1440) })]);
@@ -32,7 +36,15 @@ export function EntriesEditor({ entries, onChange }: { entries: EntryDraft[]; on
     }
   };
   return (
-    <div className="grid gap-3">
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset needs a legend, and the day stands above this already
+    <div
+      role="group"
+      aria-label={t('people.hours_of_day')}
+      aria-describedby={said ? id : undefined}
+      className="grid gap-3"
+      data-needed={problem || !entries.length ? '' : undefined}
+    >
+      {said && <Missing id={id}>{t('people.shift_needed')}</Missing>}
       {entries.map((e) => (
         <div key={e.key} className="grid grid-cols-[1fr_1fr_auto] items-end gap-3 sm:grid-cols-[1.2fr_1fr_1fr_auto]">
           <Field label={t('people.entry')} className="col-span-3 sm:col-span-1">

@@ -3,6 +3,7 @@ import { addDays } from '@tbl/domain';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { LoadedPage, Missing } from '@/components/page';
 import { Badge, Button, Choices, Confirm, Facts, Field, Input, Note, Sheet, Switch } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
@@ -274,39 +275,30 @@ function Leaving({ p, onClose, onDone }: { p: Person; onClose(): void; onDone(v:
   const run = () => save.run({ path: `/v1/branches/${branch.id}/team/${p.id}/leaving`, body: { lastDay: when === 'now' ? today : lastDay, now: when === 'now' } });
   return (
     <>
-      <Sheet
-        open
-        onOpenChange={onClose}
+      <FormSheet
         title={t('people.leaving_of', { name: p.name })}
         description={t('people.leaving_what')}
-        footer={
-          <Button
-            variant={when === 'now' ? 'destructive' : 'default'}
-            busy={save.busy}
-            disabled={when === 'later' && !lastDay}
-            onClick={() => (when === 'now' ? setSure(true) : run())}
-          >
-            {when === 'now' ? t('people.end_now') : t('people.save_last_day')}
-          </Button>
-        }
+        action={when === 'now' ? t('people.end_now') : t('people.save_last_day')}
+        destructive={when === 'now'}
+        busy={save.busy}
+        onClose={onClose}
+        onSave={() => (when === 'now' ? setSure(true) : run())}
       >
-        <div className="grid gap-5">
-          <Choices<'later' | 'now'>
-            label={t('people.leaving')}
-            value={when}
-            onValue={setWhen}
-            options={[
-              { value: 'later', label: t('people.leave_later'), hint: t('people.leave_later_hint') },
-              { value: 'now', label: t('people.end_now'), hint: t('people.end_now_hint') },
-            ]}
-          />
-          {when === 'later' && (
-            <Field label={t('people.last_day')}>
-              <Input type="date" min={today} value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
-            </Field>
-          )}
-        </div>
-      </Sheet>
+        <Choices<'later' | 'now'>
+          label={t('people.leaving')}
+          value={when}
+          onValue={setWhen}
+          options={[
+            { value: 'later', label: t('people.leave_later'), hint: t('people.leave_later_hint') },
+            { value: 'now', label: t('people.end_now'), hint: t('people.end_now_hint') },
+          ]}
+        />
+        {when === 'later' && (
+          <Field label={t('people.last_day')}>
+            <Input type="date" required min={today} value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+          </Field>
+        )}
+      </FormSheet>
       <Confirm
         open={sure}
         onOpenChange={setSure}

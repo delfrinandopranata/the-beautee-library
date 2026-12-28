@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
 import { Checkbox as C, RadioGroup as R, Switch as S } from 'radix-ui';
 import { type ComponentProps, type ReactNode, useContext, useId } from 'react';
 import { cn } from '@/lib/cn';
@@ -85,6 +85,7 @@ export function Choices<V extends string>({
   options,
   value,
   onValue,
+  needed,
   layout = 'rows',
   className,
 }: {
@@ -92,11 +93,28 @@ export function Choices<V extends string>({
   options: readonly Option<V>[];
   value: V | null;
   onValue(v: V): void;
+  /** What to say when the form is sent while nothing is chosen. Nothing once something is. */
+  needed?: string | false;
   layout?: 'rows' | 'chips';
   className?: string;
 }) {
+  const id = useId();
+  const said = useContext(Refused) && needed;
   return (
-    <R.Root aria-label={label} value={value ?? ''} onValueChange={(v) => onValue(v as V)} className={cn(layout === 'chips' ? 'flex flex-wrap gap-2' : 'grid gap-2', className)}>
+    <R.Root
+      aria-label={label}
+      aria-describedby={said ? id : undefined}
+      aria-invalid={said ? true : undefined}
+      data-needed={needed ? '' : undefined}
+      value={value ?? ''}
+      onValueChange={(v) => onValue(v as V)}
+      className={cn(layout === 'chips' ? 'flex flex-wrap gap-2' : 'grid gap-2', className)}
+    >
+      {said && (
+        <p id={id} className="flex w-full items-start gap-1.5 text-sm font-bold text-destructive">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {said}
+        </p>
+      )}
       {options.map((o) => (
         <R.Item
           key={o.value}

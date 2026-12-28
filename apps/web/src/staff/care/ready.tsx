@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, Eye } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Field, Loaded, Sheet, Textarea, type Tone } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -95,23 +96,16 @@ function Override({ w, onClose }: { w: Work; onClose(): void }) {
   const [reason, setReason] = useState('');
   const act = useCareAction({ success: 'care.override.done', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       side="center"
       title={t('care.override.title')}
       description={t('care.override.hint')}
-      footer={
-        <Button
-          busy={act.busy}
-          disabled={!reason.trim()}
-          onClick={() => act.run({ path: `${carePath(b.id, w.id)}/override`, body: { reason: reason.trim(), version: w.version } })}
-        >
-          {t('care.override.action')}
-        </Button>
-      }
+      action={t('care.override.action')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() => act.run({ path: `${carePath(b.id, w.id)}/override`, body: { reason: reason.trim(), version: w.version } })}
     >
-      <ul className="mb-4 list-disc pl-5">
+      <ul className="list-disc pl-5">
         {w.checks
           .filter((c) => c.status !== 'ok')
           .map((c) => (
@@ -120,10 +114,10 @@ function Override({ w, onClose }: { w: Work; onClose(): void }) {
             </li>
           ))}
       </ul>
-      <Field label={t('common.reason')} hint={t('care.override.reason_hint')}>
+      <Field label={t('common.reason')} hint={t('care.override.reason_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Textarea maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
-    </Sheet>
+    </FormSheet>
   );
 }
 

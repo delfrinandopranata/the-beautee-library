@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Ban, CalendarClock } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { FormSheet } from '@/components/form-sheet';
 import { LoadedPage } from '@/components/page';
-import { Badge, Button, Choices, Empty, Facts, Field, Input, MoneyInput, Note, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Choices, Empty, Facts, Field, Input, MoneyInput, Note, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -274,26 +274,23 @@ function Reorder({ p, onClose }: SheetProps) {
   const save = useAction({ refresh: [['stock', branch.id]], onDone: onClose });
   const run = (value: number | null) => save.run({ method: 'PUT', path: `/v1/branches/${branch.id}/stock/products/${p.id}/reorder`, body: { qty: value } });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('stock.set_reorder')}
       description={t('stock.reorder_hint')}
-      footer={
-        <>
-          {p.reorderAt !== null && (
-            <Button variant="outline" busy={save.busy} onClick={() => run(null)}>
-              {t('stock.stop_watching')}
-            </Button>
-          )}
-          <Button busy={save.busy} disabled={qty === null} onClick={() => run(qty)}>
-            {t('common.save')}
+      action={t('common.save')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => run(qty)}
+      extra={
+        p.reorderAt !== null && (
+          <Button variant="outline" busy={save.busy} onClick={() => run(null)}>
+            {t('stock.stop_watching')}
           </Button>
-        </>
+        )
       }
     >
-      <AmountInput label={t('stock.reorder_at')} value={qty} onValue={setQty} unit={p.baseUnit} packSize={p.packSize} />
-    </Sheet>
+      <AmountInput label={t('stock.reorder_at')} needed={qty === null && t('common.wrong.missing')} value={qty} onValue={setQty} unit={p.baseUnit} packSize={p.packSize} />
+    </FormSheet>
   );
 }
 
@@ -305,35 +302,26 @@ function Opening({ p, onClose }: SheetProps) {
   const [lotCode, setLot] = useState('');
   const [expiresOn, setExpires] = useState('');
   const save = useAction({ refresh: [['stock', branch.id]], onDone: onClose });
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (qty) save.run({ path: `/v1/branches/${branch.id}/stock/products/${p.id}/opening`, body: { qty, cost, lotCode, expiresOn: expiresOn || null } });
-  };
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('stock.enter_existing')}
       description={t('stock.enter_existing_hint')}
-      footer={
-        <Button type="submit" form="opening" busy={save.busy} disabled={!qty}>
-          {t('stock.add_to_shelf')}
-        </Button>
-      }
+      action={t('stock.add_to_shelf')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: `/v1/branches/${branch.id}/stock/products/${p.id}/opening`, body: { qty, cost, lotCode, expiresOn: expiresOn || null } })}
     >
-      <form id="opening" onSubmit={submit} className="grid gap-5">
-        <AmountInput label={t('stock.quantity')} value={qty} onValue={setQty} unit={p.baseUnit} packSize={p.packSize} />
-        <Field label={t('stock.lot_code')} optional={!p.lotTracked}>
-          <Input required={p.lotTracked} maxLength={60} value={lotCode} onChange={(e) => setLot(e.target.value)} />
-        </Field>
-        <Field label={t('stock.expiry')} optional>
-          <Input type="date" value={expiresOn} onChange={(e) => setExpires(e.target.value)} />
-        </Field>
-        <Field label={t('stock.total_cost')} optional hint={t('stock.total_cost_hint')}>
-          <MoneyInput value={cost} onValue={setCost} />
-        </Field>
-      </form>
-    </Sheet>
+      <AmountInput label={t('stock.quantity')} needed={!qty && t('common.wrong.missing')} value={qty} onValue={setQty} unit={p.baseUnit} packSize={p.packSize} />
+      <Field label={t('stock.lot_code')} optional={!p.lotTracked}>
+        <Input required={p.lotTracked} maxLength={60} value={lotCode} onChange={(e) => setLot(e.target.value)} />
+      </Field>
+      <Field label={t('stock.expiry')} optional>
+        <Input type="date" value={expiresOn} onChange={(e) => setExpires(e.target.value)} />
+      </Field>
+      <Field label={t('stock.total_cost')} optional hint={t('stock.total_cost_hint')}>
+        <MoneyInput value={cost} onValue={setCost} />
+      </Field>
+    </FormSheet>
   );
 }
 
@@ -347,39 +335,37 @@ function Remove({ p, lot, onClose }: SheetProps & { lot: Lot }) {
   const save = useAction({ refresh: [['stock', branch.id]], onDone: onClose });
   const tooMuch = qty !== null && qty > lot.qty;
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('stock.take_off')}
       description={t('stock.lot_amount', { lot: lot.code, amount: amount(lot.qty, p.baseUnit) })}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={!qty || tooMuch || !reason.trim()}
-          onClick={() => save.run({ path: `/v1/branches/${branch.id}/stock/lots/${lot.id}/remove`, body: { kind, qty, reason } })}
-        >
-          {t('stock.take_off')}
-        </Button>
-      }
+      action={t('stock.take_off')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: `/v1/branches/${branch.id}/stock/lots/${lot.id}/remove`, body: { kind, qty, reason } })}
     >
-      <div className="grid gap-5">
-        <Choices<'waste' | 'sample' | 'supplier_return'>
-          label={t('stock.take_off')}
-          value={kind}
-          onValue={setKind}
-          options={(['waste', 'sample', 'supplier_return'] as const).map((k) => ({ value: k, label: t(`stock.remove.${k}`) }))}
-        />
-        <AmountInput label={t('stock.quantity')} value={qty} onValue={setQty} unit={p.baseUnit} packSize={p.packSize} />
-        {tooMuch && (
-          <Note tone="destructive" live>
-            {t('stock.more_than_lot')}
-          </Note>
-        )}
-        <Field label={t('common.reason')}>
-          <Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+      <Choices<'waste' | 'sample' | 'supplier_return'>
+        label={t('stock.take_off')}
+        value={kind}
+        onValue={setKind}
+        options={(['waste', 'sample', 'supplier_return'] as const).map((k) => ({ value: k, label: t(`stock.remove.${k}`) }))}
+      />
+      <AmountInput
+        label={t('stock.quantity')}
+        value={qty}
+        onValue={setQty}
+        unit={p.baseUnit}
+        packSize={p.packSize}
+        needed={!qty ? t('common.wrong.missing') : tooMuch && t('stock.more_than_lot')}
+      />
+      {tooMuch && (
+        <Note tone="destructive" live>
+          {t('stock.more_than_lot')}
+        </Note>
+      )}
+      <Field label={t('common.reason')} needed={!reason.trim() && t('common.wrong.missing')}>
+        <Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 

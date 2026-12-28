@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { DayStrip } from '@/components/day-strip';
+import { FormSheet } from '@/components/form-sheet';
 import { Badge, Button, Choices, Empty, Field, Loaded, Note, Select, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -13,7 +14,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { useToday } from '../stock/parts.tsx';
-import { draft, EntriesEditor, type EntryDraft, entryProblem, usualShift } from './entries.tsx';
+import { draft, EntriesEditor, type EntryDraft, usualShift } from './entries.tsx';
 import { type Affected, AffectedVisits, clockText, type Entry, monday, useHours, WeekNav } from './parts.tsx';
 
 interface Cell {
@@ -334,81 +335,72 @@ function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
       body: { date: cell.date, entries: list.map(({ kind, starts, ends }) => ({ kind, starts, ends })) },
     });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={person.name}
       description={localDate(cell.date, 'full')}
-      footer={
-        <>
-          {cell.changed && (
-            <Button variant="outline" busy={save.busy} onClick={() => send([])}>
-              {t('people.back_to_week')}
-            </Button>
-          )}
-          <Button
-            busy={save.busy}
-            disabled={mode === 'work' && (entries.length === 0 || entryProblem(entries) !== null)}
-            onClick={() => send(mode === 'off' ? [{ kind: 'off', starts: 0, ends: 1440 }] : entries)}
-          >
-            {t('people.save_day')}
+      action={t('people.save_day')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => send(mode === 'off' ? [{ kind: 'off', starts: 0, ends: 1440 }] : entries)}
+      extra={
+        cell.changed && (
+          <Button variant="outline" busy={save.busy} onClick={() => send([])}>
+            {t('people.back_to_week')}
           </Button>
-        </>
+        )
       }
     >
-      <div className="grid gap-5">
-        {cell.leave && <Note tone="attention">{t(cell.leave === 'approved' ? 'people.leave_on_day' : 'people.leave_asked')}</Note>}
-        <p className="text-muted-foreground">{t('people.day_form_hint')}</p>
-        <Choices<'work' | 'off'>
-          layout="chips"
-          label={t('common.status')}
-          value={mode}
-          onValue={setMode}
-          options={[
-            { value: 'work', label: t('people.working') },
-            { value: 'off', label: t('people.day_off') },
-          ]}
-        />
-        {mode === 'work' && <EntriesEditor entries={entries} onChange={setEntries} />}
-        {others.length > 0 && (
-          <section className="grid gap-3 border-t border-border pt-5">
-            <Field label={t('people.swap')} hint={t('people.swap_hint')} optional>
-              <Select
-                value={second}
-                onChange={(e) => {
-                  setSecond(e.target.value);
-                  setBack('');
-                }}
-              >
-                <option value="">{t('people.swap_choose')}</option>
-                {others.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
+      {cell.leave && <Note tone="attention">{t(cell.leave === 'approved' ? 'people.leave_on_day' : 'people.leave_asked')}</Note>}
+      <p className="text-muted-foreground">{t('people.day_form_hint')}</p>
+      <Choices<'work' | 'off'>
+        layout="chips"
+        label={t('common.status')}
+        value={mode}
+        onValue={setMode}
+        options={[
+          { value: 'work', label: t('people.working') },
+          { value: 'off', label: t('people.day_off') },
+        ]}
+      />
+      {mode === 'work' && <EntriesEditor entries={entries} onChange={setEntries} />}
+      {others.length > 0 && (
+        <section className="grid gap-3 border-t border-border pt-5">
+          <Field label={t('people.swap')} hint={t('people.swap_hint')} optional>
+            <Select
+              value={second}
+              onChange={(e) => {
+                setSecond(e.target.value);
+                setBack('');
+              }}
+            >
+              <option value="">{t('people.swap_choose')}</option>
+              {others.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {taker && returns.length > 0 && (
+            <Field label={t('people.swap_back')} hint={t('people.swap_back_hint', { name: person.name })} optional>
+              <Select value={back} onChange={(e) => setBack(e.target.value)}>
+                <option value="">{t('people.swap_back_none')}</option>
+                {returns.map((d) => (
+                  <option key={d.date} value={d.date}>
+                    {localDate(d.date)}, {theirs(d.date)}
                   </option>
                 ))}
               </Select>
             </Field>
-            {taker && returns.length > 0 && (
-              <Field label={t('people.swap_back')} hint={t('people.swap_back_hint', { name: person.name })} optional>
-                <Select value={back} onChange={(e) => setBack(e.target.value)}>
-                  <option value="">{t('people.swap_back_none')}</option>
-                  {returns.map((d) => (
-                    <option key={d.date} value={d.date}>
-                      {localDate(d.date)}, {theirs(d.date)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
-            {second && (
-              <Button variant="outline" className="justify-self-start" busy={save.busy} onClick={swap}>
-                {t('people.swap_do')}
-              </Button>
-            )}
-          </section>
-        )}
-      </div>
-    </Sheet>
+          )}
+          {second && (
+            <Button variant="outline" className="justify-self-start" busy={save.busy} onClick={swap}>
+              {t('people.swap_do')}
+            </Button>
+          )}
+        </section>
+      )}
+    </FormSheet>
   );
 }
 

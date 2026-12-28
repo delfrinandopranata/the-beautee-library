@@ -4,6 +4,7 @@ import { Ellipsis, MonitorSmartphone, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { NewTab } from '@/components/new-tab';
 import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
@@ -247,28 +248,26 @@ function SkipDialog({ ticket, onClose }: { ticket: Ticket; onClose(): void }) {
   const [why, setWhy] = useState<'away' | 'no_capacity' | null>(null);
   const call = useAction({ refresh: [['queue', b.id]], success: null, onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('desk.skip_title', { name: ticket.name })}
       description={t('desk.skip_hint')}
-      footer={
-        <Button disabled={!why} busy={call.busy} onClick={() => call.run({ path: `/v1/branches/${b.id}/queue/${ticket.id}/call`, body: { skipReason: why } })}>
-          {t('desk.queue_call')}
-        </Button>
-      }
+      action={t('desk.queue_call')}
+      busy={call.busy}
+      onClose={onClose}
+      onSave={() => call.run({ path: `/v1/branches/${b.id}/queue/${ticket.id}/call`, body: { skipReason: why } })}
     >
       <Choices<'away' | 'no_capacity'>
         label={t('common.reason')}
         value={why}
         onValue={setWhy}
+        needed={!why && t('common.wrong.choose')}
         options={[
           { value: 'away', label: t('desk.skip_away') },
           { value: 'no_capacity', label: t('desk.skip_capacity') },
         ]}
       />
-    </Sheet>
+    </FormSheet>
   );
 }
 
@@ -280,31 +279,26 @@ function EstimateDialog({ ticket, onClose }: { ticket: Ticket; onClose(): void }
   const save = useAction({ refresh: [['queue', b.id]], onDone: onClose });
   const path = `/v1/branches/${b.id}/queue/${ticket.id}/estimate`;
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('desk.queue_estimate')}
       description={t('desk.estimate_hint')}
-      footer={
-        <>
-          {ticket.byHand && (
-            <Button variant="outline" onClick={() => save.run({ path, body: { at: null } })}>
-              {t('desk.estimate_auto')}
-            </Button>
-          )}
-          <Button type="submit" form="estimate-form" busy={save.busy} disabled={!at}>
-            {t('desk.estimate_save')}
+      action={t('desk.estimate_save')}
+      extra={
+        ticket.byHand && (
+          <Button variant="outline" onClick={() => save.run({ path, body: { at: null } })}>
+            {t('desk.estimate_auto')}
           </Button>
-        </>
+        )
       }
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path, body: { at: toInstant(today, Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5)), b.timeZone) } })}
     >
-      <form id="estimate-form" onSubmit={onSubmit(() => save.run({ path, body: { at: toInstant(today, Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5)), b.timeZone) } }))}>
-        <Field label={t('desk.estimate_time')}>
-          <Input type="time" required value={at} onChange={(e) => setAt(e.target.value)} />
-        </Field>
-      </form>
-    </Sheet>
+      <Field label={t('desk.estimate_time')}>
+        <Input type="time" required value={at} onChange={(e) => setAt(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 

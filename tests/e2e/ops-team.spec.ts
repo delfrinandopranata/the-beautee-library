@@ -229,6 +229,21 @@ test.describe('as manager', () => {
     await expect(page.getByRole('button', { name: /Change Citra Jadwal/ }).nth(weekday)).toContainText('this day only');
   });
 
+  test('TBL-016 a day without hours says what it still needs', async ({ page }) => {
+    await colleague('Wening Kosong');
+    await page.goto(`/team/roster?week=${weekStart(day(24))}&day=${day(24)}`);
+    await page
+      .getByRole('button', { name: /^(Change|Edit:) Wening Kosong/ })
+      .first()
+      .click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('radio', { name: 'Working', exact: true }).click();
+    for (const remove of await sheet.getByRole('button', { name: /^Remove/ }).all()) await remove.click();
+    await sheet.getByRole('button', { name: 'Save this day' }).click();
+    await expect(sheet.getByRole('group', { name: 'Hours of this day' })).toHaveAccessibleDescription('Add a shift, or choose a day off.');
+    await expect(sheet.getByRole('button', { name: 'Add a shift' })).toBeFocused();
+    await checkPage(page);
+  });
   test('TBL-031: days with the same hours share one line in the usual week', async ({ page }) => {
     const who = await colleague('Sinar Minggu');
     const owner = await member('owner');
@@ -417,6 +432,10 @@ test.describe('as owner', () => {
     await page.goto('/team/access');
     await checkPage(page);
     await page.getByRole('button', { name: 'Invite to sign in' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Make the link' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Name')).toBeFocused();
+    await expect(page.getByRole('dialog').getByRole('group', { name: 'Roles' })).toHaveAccessibleDescription('Choose at least one role.');
+    await checkPage(page);
     const sheet = page.getByRole('dialog');
     await sheet.getByLabel('Name', { exact: true }).fill('Bella Uji');
     await sheet.getByLabel('Email').fill('bella-uji@example.test');

@@ -3,7 +3,7 @@ import { LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { FormSheet } from '@/components/form-sheet';
+import { FormSheet, SmallForm } from '@/components/form-sheet';
 import { LoadedPage } from '@/components/page';
 import { Badge, Button, Choices, Empty, Facts, Field, Loaded, Note, Textarea } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
@@ -151,17 +151,14 @@ function Write({ visitId }: { visitId: string }) {
   return (
     <Section title={t('care.notes.write')}>
       <Choices<NoteKind> layout="chips" label={t('care.notes.kind')} value={kind} onValue={setKind} options={KINDS.map((k) => ({ value: k, label: t(`care.notes.${k}`) }))} />
-      <Field label={t(`care.notes.${kind}`)} hint={t(`care.notes.${kind}_hint`)}>
-        <Textarea rows={4} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} />
-      </Field>
-      <Button
-        className="justify-self-start"
-        busy={act.busy}
-        disabled={!body.trim()}
-        onClick={() => act.run({ path: `${carePath(b.id, visitId)}/notes`, body: { kind, body: body.trim() } })}
-      >
-        {t('care.notes.save')}
-      </Button>
+      <SmallForm className="grid gap-3" onSave={() => act.run({ path: `${carePath(b.id, visitId)}/notes`, body: { kind, body: body.trim() } })}>
+        <Field label={t(`care.notes.${kind}`)} hint={t(`care.notes.${kind}_hint`)} needed={!body.trim() && t('common.wrong.missing')}>
+          <Textarea rows={4} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} />
+        </Field>
+        <Button type="submit" className="justify-self-start" busy={act.busy}>
+          {t('care.notes.save')}
+        </Button>
+      </SmallForm>
     </Section>
   );
 }

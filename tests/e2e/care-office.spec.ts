@@ -1,4 +1,4 @@
-import { bookVisit, type Colleague, checkScreen, colleague, enter, finishVisit, outlet, person, startVisit, work } from './care-scene.ts';
+import { bookVisit, type Colleague, checkScreen, colleague, enter, finishVisit, inTheMorning, outlet, person, startVisit, work } from './care-scene.ts';
 import { salon } from './env.ts';
 import { expect, test } from './fixtures.ts';
 
@@ -164,25 +164,32 @@ test('TBL-055 access to a record is given for a purpose and a time, and ends whe
 });
 
 test('TBL-054 a delay lists the next guest and moves them only after a choice', async ({ page }) => {
-  const first = await bookVisit('cut', me.staffId, 'Lestari Ningsih');
-  const next = await bookVisit('cut', me.staffId, 'Hana Oktaviani', 60);
-  await startVisit(me.api, first);
-  const starts = (await work(me.api, next)).starts;
-  const r = await me.api.post(`${outlet()}/care/visits/${first.id}/extend`, { minutes: 60, version: (await work(me.api, first)).version });
-  expect(r.extended).toBe(false);
-  expect((await work(me.api, next)).starts).toBe(starts);
-  await page.goto('/team/delays');
-  await expect(page.getByText(new RegExp(`${next.code}`)).first()).toBeVisible();
-  await checkScreen(page);
-  await page
-    .getByRole('button', { name: /Find a solution/ })
-    .first()
-    .click();
-  const sheet = page.getByRole('dialog');
-  await expect(sheet.getByText('Choices that are really free')).toBeVisible();
-  await checkScreen(page);
-  await sheet.getByRole('radio').first().click();
-  await sheet.getByRole('button', { name: 'Save the guest’s choice' }).click();
-  await expect(page.getByText('The guest’s visit was updated')).toBeVisible();
-  await finishVisit(me.api, first);
+  await inTheMorning('Anggun Pagi', async ({ me, manager }) => {
+    await enter(page, manager);
+    const first = await bookVisit('cut', me.staffId, 'Lestari Ningsih');
+    const next = await bookVisit('cut', me.staffId, 'Hana Oktaviani', 60);
+    await startVisit(me.api, first);
+    const starts = (await work(me.api, next)).starts;
+    const r = await me.api.post(`${outlet()}/care/visits/${first.id}/extend`, { minutes: 60, version: (await work(me.api, first)).version });
+    expect(r.extended).toBe(false);
+    expect((await work(me.api, next)).starts).toBe(starts);
+    await page.goto('/team/delays');
+    await expect(page.getByText(new RegExp(`${next.code}`)).first()).toBeVisible();
+    await checkScreen(page);
+    await page
+      .getByRole('button', { name: /Find a solution/ })
+      .first()
+      .click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Choices that are really free')).toBeVisible();
+    await checkScreen(page);
+    await sheet.getByRole('button', { name: 'Save the guest’s choice' }).click();
+    await expect(sheet.getByRole('radiogroup')).toHaveAccessibleDescription('Choose one.');
+    await expect(sheet.getByRole('radio').first()).toBeFocused();
+    await checkScreen(page);
+    await sheet.getByRole('radio').first().click();
+    await sheet.getByRole('button', { name: 'Save the guest’s choice' }).click();
+    await expect(page.getByText('The guest’s visit was updated')).toBeVisible();
+    await finishVisit(me.api, first);
+  });
 });

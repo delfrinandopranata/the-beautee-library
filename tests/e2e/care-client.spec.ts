@@ -7,6 +7,7 @@ import {
   colleague,
   enter,
   finishVisit,
+  inTheMorning,
   outlet,
   ownService,
   person,
@@ -82,39 +83,41 @@ test('TBL-049 TBL-050 a client answers at home on a phone and may refuse photos'
 });
 
 test('TBL-058 the client declines one extra and agrees to another', async ({ page, browser }) => {
-  const v = await bookVisit('colour', me.staffId, 'Kirana Putri');
-  await startVisit(me.api, v);
-  await enter(page, me.api);
-  const offer = async () => {
-    await page.goto(`/team/care/${v.id}`);
-    await page.getByRole('button', { name: 'Offer an extra' }).click();
-    await page.getByRole('radio', { name: /^Gloss/ }).click();
-    await checkScreen(page);
-    await page.getByRole('button', { name: 'Send offer' }).click();
-    await expect(page.getByText('Waiting for the client')).toBeVisible();
-  };
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const phone = await context.newPage();
-  await phone.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
-  const before = await work(me.api, v);
-  await offer();
-  await phone.goto(`/visit#${v.token}`);
-  await expect(phone.getByText('Rp120.000 more')).toBeVisible();
-  await checkScreen(phone);
-  await phone.getByRole('button', { name: 'No, thank you' }).click();
-  await expect(phone.getByText('Declined')).toBeVisible();
-  let now = await work(me.api, v);
-  expect([now.price.total, now.ends]).toEqual([before.price.total, before.ends]);
-  await offer();
-  // The page drops the private link from its address, so it is opened again from the message.
-  await phone.goto('about:blank');
-  await phone.goto(`/visit#${v.token}`);
-  await phone.getByRole('button', { name: 'Agree', exact: true }).click();
-  await expect(phone.getByText('Agreed')).toBeVisible();
-  now = await work(me.api, v);
-  expect(now.price.total).toBe(before.price.total + 120_000);
-  await context.close();
-  await finishVisit(me.api, v);
+  await inTheMorning('Wulan Pagi', async ({ me }) => {
+    const v = await bookVisit('colour', me.staffId, 'Kirana Putri');
+    await startVisit(me.api, v);
+    await enter(page, me.api);
+    const offer = async () => {
+      await page.goto(`/team/care/${v.id}`);
+      await page.getByRole('button', { name: 'Offer an extra' }).click();
+      await page.getByRole('radio', { name: /^Gloss/ }).click();
+      await checkScreen(page);
+      await page.getByRole('button', { name: 'Send offer' }).click();
+      await expect(page.getByText('Waiting for the client')).toBeVisible();
+    };
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const phone = await context.newPage();
+    await phone.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+    const before = await work(me.api, v);
+    await offer();
+    await phone.goto(`/visit#${v.token}`);
+    await expect(phone.getByText('Rp120.000 more')).toBeVisible();
+    await checkScreen(phone);
+    await phone.getByRole('button', { name: 'No, thank you' }).click();
+    await expect(phone.getByText('Declined')).toBeVisible();
+    let now = await work(me.api, v);
+    expect([now.price.total, now.ends]).toEqual([before.price.total, before.ends]);
+    await offer();
+    // The page drops the private link from its address, so it is opened again from the message.
+    await phone.goto('about:blank');
+    await phone.goto(`/visit#${v.token}`);
+    await phone.getByRole('button', { name: 'Agree', exact: true }).click();
+    await expect(phone.getByText('Agreed')).toBeVisible();
+    now = await work(me.api, v);
+    expect(now.price.total).toBe(before.price.total + 120_000);
+    await context.close();
+    await finishVisit(me.api, v);
+  });
 });
 
 test('the client fills in on the salon device, and giving it back needs the password', async ({ page }) => {

@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/chrome';
-import { Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Note, Select, Sheet, Table } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Note, Select, Table } from '@/components/ui';
 import { ask, get } from '@/lib/api';
 import { isKey, useI18n } from '@/lib/i18n';
 import { saveText } from '@/lib/save-file';
@@ -380,37 +381,25 @@ function NameSheet({ saved, definition, period, onClose }: { saved: Saved | null
   const change = saved
     ? { method: 'PUT' as const, path: `/v1/reports/saved/${saved.id}`, body: { name: name.trim(), definition, period, version: saved.version } }
     : { path: '/v1/reports/saved', body: { name: name.trim(), definition, period } };
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    save.run(change);
-  };
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} side="center" title={t(saved ? 'insight.view_change' : 'insight.view_save')} description={t('insight.view_hint')}>
-      <form onSubmit={submit} className="grid gap-5">
-        <Field label={t('common.name')}>
-          <Input required maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <p>
-          {period
-            ? t('insight.view_follows', { period: t(`insight.period.${period}`) })
-            : t('insight.view_fixed', { from: localDate(definition.from, 'medium'), to: localDate(definition.to, 'medium') })}
-        </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          {saved && (
-            <Button
-              variant="outline"
-              busy={save.busy}
-              disabled={!name.trim()}
-              onClick={() => save.run({ path: '/v1/reports/saved', body: { name: name.trim(), definition, period } })}
-            >
-              {t('insight.view_copy')}
-            </Button>
-          )}
-          <Button type="submit" busy={save.busy} disabled={!name.trim()}>
-            {t(saved ? 'insight.view_change' : 'insight.view_save')}
-          </Button>
-        </div>
-      </form>
-    </Sheet>
+    <FormSheet
+      side="center"
+      title={t(saved ? 'insight.view_change' : 'insight.view_save')}
+      description={t('insight.view_hint')}
+      action={t(saved ? 'insight.view_change' : 'insight.view_save')}
+      other={saved !== null && { action: t('insight.view_copy'), onSave: () => save.run({ path: '/v1/reports/saved', body: { name: name.trim(), definition, period } }) }}
+      busy={save.busy}
+      onClose={() => onClose()}
+      onSave={() => save.run(change)}
+    >
+      <Field label={t('common.name')} needed={!name.trim() && t('common.wrong.missing')}>
+        <Input maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <p>
+        {period
+          ? t('insight.view_follows', { period: t(`insight.period.${period}`) })
+          : t('insight.view_fixed', { from: localDate(definition.from, 'medium'), to: localDate(definition.to, 'medium') })}
+      </p>
+    </FormSheet>
   );
 }

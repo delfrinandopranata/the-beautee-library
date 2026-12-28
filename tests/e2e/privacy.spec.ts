@@ -34,6 +34,8 @@ test('a deletion waits for an identity check and an ended hold, then keeps the b
   await page.goto('/team/privacy');
   await page.getByRole('button', { name: new RegExp(name) }).click();
   sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Identity confirmed' }).click();
+  await expect(sheet.getByRole('radiogroup', { name: 'Check who is asking' })).toHaveAccessibleDescription('Choose one.');
   await sheet.getByText('Identity card seen at the salon').click();
   await sheet.getByRole('button', { name: 'Identity confirmed' }).click();
   await expect(sheet.getByText('1 hold on the records')).toBeVisible();
