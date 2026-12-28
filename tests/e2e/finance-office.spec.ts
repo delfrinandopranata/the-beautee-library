@@ -394,6 +394,14 @@ test.describe('prepaid value', () => {
     await expect(page.getByRole('listitem').filter({ hasText: name })).toContainText('3 of 3 visits left');
     await expect(page.getByText('Differs from the ledger')).toHaveCount(0);
     await checkPage(page);
+
+    // The same answer stands in the client's profile, and leads back here.
+    await page.goto(`/team/clients/${await findClient(client)}`);
+    await expect(page.getByRole('list', { name: 'Still to use' }).getByRole('listitem')).toContainText([/3 of 3 visits left.*Valid until/]);
+    await checkPage(page);
+    await page.getByRole('link', { name: 'Open prepaid balances' }).click();
+    await expect(page.getByRole('heading', { name: client })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toContainText('3 of 3 visits left');
   });
 
   test('TBL-070: the till shows what is left on a gift code before it is used', async ({ page }) => {

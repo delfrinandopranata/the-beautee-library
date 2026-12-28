@@ -206,6 +206,30 @@ test.describe('as manager', () => {
     await expect(page.getByRole('button', { name: /Change Citra Jadwal/ }).nth(weekday)).toContainText('this day only');
   });
 
+  test('two people swap a day in the roster (TBL-031)', async ({ page }) => {
+    const [one, two] = [await colleague('Nina Tukar'), await colleague('Oki Tukar')];
+    const manager = await member('manager');
+    const date = day(24);
+    await manager.post(`${outlet()}/team/${one.staffId}/exceptions`, { date, entries: [{ kind: 'work', starts: 600, ends: 840 }] });
+    await manager.post(`${outlet()}/team/${two.staffId}/exceptions`, { date, entries: [{ kind: 'off', starts: 0, ends: 1440 }] });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/team/roster?week=${weekStart(date)}&day=${date}`);
+    const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+    await expect(row('Nina Tukar')).toContainText('10:00–14:00');
+    await expect(row('Nina Tukar')).toContainText('this week');
+    await page.getByRole('button', { name: /^Edit: Nina Tukar/ }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Swap this day with someone').selectOption({ label: 'Oki Tukar, Day off' });
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Swap hours' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(row('Oki Tukar')).toContainText('10:00–14:00');
+    await expect(row('Nina Tukar')).toContainText('Day off');
+    await checkPage(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await checkPage(page);
+  });
+
   test('someone calls in sick, and their visits of the day are handed over together on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const sick = await colleague('Tari Demam');

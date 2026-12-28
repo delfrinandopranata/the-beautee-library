@@ -39,6 +39,8 @@ export interface Profile {
   more: { visits: boolean; notes: boolean };
   visits: { id: string; code: string; state: VisitState; starts: number; source: VisitSource; completedAt: number | null; items: Bilingual[]; staff: string | null }[];
   completed: number;
+  /** Visits the client did not turn up for. */
+  missed: number;
   rebookDue: number | null;
   tags: string[];
   notes: { id: string; body: string; at: number; author: string | null }[];
