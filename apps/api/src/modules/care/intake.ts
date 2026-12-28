@@ -111,7 +111,7 @@ export function intakeRoutes(app: App): void {
       const { visit: v } = await careVisit(ctx, params.branchId, params.id);
       const rows = await ctx.db.all<IntakeRow>(sql`
         SELECT n.id, n.answers, n.flagged, n.review, n.review_note, n.submitted_at, n.reviewed_at, n.visit_id, t.key, t.number, t.title_id, t.title_en, t.questions, u.name AS reviewer
-        FROM intakes n JOIN form_templates t ON t.id = n.template_id LEFT JOIN users u ON n.reviewed_by = 'staff:' || u.id
+        FROM intakes n JOIN form_templates t ON t.id = n.template_id LEFT JOIN users u ON u.id = substr(n.reviewed_by, 7) AND n.reviewed_by = 'staff:' || u.id
         WHERE n.client_id = ${v.client_id} AND t.key IN (SELECT r.form_key FROM visit_items i JOIN service_requirements r ON r.service_id = i.service_id WHERE i.visit_id = ${v.id})
         ORDER BY n.submitted_at DESC, n.rowid DESC LIMIT 20`);
       await auditRead(ctx, 'care.read_intake', v.id, v.branch_id, { count: rows.length });

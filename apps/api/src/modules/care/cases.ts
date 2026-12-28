@@ -41,10 +41,10 @@ async function getCase(ctx: Ctx, branchId: string, caseId: string): Promise<Case
   return row;
 }
 
-/** People who may look after a complaint in this outlet. */
+/** People who may look after a complaint in this outlet. CROSS JOIN reads the few roles first, not every account. */
 async function resolvers(ctx: Ctx, branchId: string): Promise<{ id: string; name: string }[]> {
   const rows = await ctx.db.all<{ id: string; name: string; role: 'owner' | 'manager'; branch_id: string | null }>(sql`
-    SELECT u.id, u.name, g.role, g.branch_id FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE g.branch_id = ${branchId} OR g.branch_id IS NULL ORDER BY u.name LIMIT 300`);
+    SELECT u.id, u.name, g.role, g.branch_id FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE g.branch_id = ${branchId} OR g.branch_id IS NULL ORDER BY u.name LIMIT 300`);
   return [...new Map(rows.filter((r) => permits([{ role: r.role, branchId: r.branch_id }], 'cases.manage', branchId)).map((r) => [r.id, { id: r.id, name: r.name }])).values()];
 }
 
@@ -134,10 +134,10 @@ export function caseRoutes(app: App): void {
         getItems(ctx, c.visit_id),
         ctx.db.many([
           sql`SELECT v.id, v.code, v.starts, v.state, c.name AS client, COALESCE(c.phone, '') AS phone, CASE WHEN c.anonymized_at IS NULL THEN c.id END AS clientId FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.id = ${c.visit_id}`,
-          sql`SELECT n.id, n.body, n.at, u.name AS author FROM case_notes n LEFT JOIN users u ON n.author = 'staff:' || u.id WHERE n.case_id = ${c.id} ORDER BY n.at, n.rowid LIMIT 200`,
+          sql`SELECT n.id, n.body, n.at, u.name AS author FROM case_notes n LEFT JOIN users u ON u.id = substr(n.author, 7) AND n.author = 'staff:' || u.id WHERE n.case_id = ${c.id} ORDER BY n.at, n.rowid LIMIT 200`,
           sql`SELECT id, code, starts, state FROM visits WHERE id = ${c.redo_visit_id}`,
           sql`SELECT a.expires_at AS expiresAt, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id) AS balance, (SELECT COALESCE(SUM(amount), 0) FROM credit_entries e WHERE e.account_id = a.id AND e.amount > 0) AS given FROM credit_accounts a WHERE a.id = ${c.credit_account_id}`,
-          sql`SELECT (SELECT name FROM users WHERE id = ${c.assignee_id}) AS assignee, (SELECT name FROM users WHERE 'staff:' || id = ${c.created_by}) AS openedBy, (SELECT name FROM users WHERE 'staff:' || id = ${c.resolved_by}) AS resolvedBy`,
+          sql`SELECT (SELECT name FROM users WHERE id = ${c.assignee_id}) AS assignee, (SELECT name FROM users WHERE id = substr(${c.created_by}, 7) AND 'staff:' || id = ${c.created_by}) AS openedBy, (SELECT name FROM users WHERE id = substr(${c.resolved_by}, 7) AND 'staff:' || id = ${c.resolved_by}) AS resolvedBy`,
           sql`SELECT rating, private, state, reply FROM reviews WHERE visit_id = ${c.visit_id} AND ${c.origin} = 'review'`,
         ]),
       ]);

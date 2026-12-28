@@ -329,7 +329,7 @@ export function privacyDeskRoutes(app: App): void {
     handler: async (ctx, { params, query }) => {
       need(ctx, 'audit.read', params.branchId);
       const rows = await ctx.db.all<{ id: number; at: number; action: string; actor: string | null; client: string | null; target: string; detail: string }>(sql`
-        SELECT a.id, a.at, a.action, u.name AS actor, c.name AS client, a.target, a.detail FROM audit a LEFT JOIN users u ON a.actor = 'staff:' || u.id LEFT JOIN clients c ON c.id = a.target
+        SELECT a.id, a.at, a.action, u.name AS actor, c.name AS client, a.target, a.detail FROM audit a LEFT JOIN users u ON u.id = substr(a.actor, 7) AND a.actor = 'staff:' || u.id LEFT JOIN clients c ON c.id = a.target
         WHERE a.branch_id = ${params.branchId} AND a.id < ${query.before ?? Number.MAX_SAFE_INTEGER} AND a.action IN (SELECT value FROM json_each(${JSON.stringify(SENSITIVE)})) ORDER BY a.id DESC LIMIT 51`);
       return {
         items: rows.slice(0, 50).map((r) => ({ id: r.id, at: r.at, action: r.action, actor: r.actor, client: r.client, rows: json<{ rows?: number }>(r.detail, {}).rows ?? null })),

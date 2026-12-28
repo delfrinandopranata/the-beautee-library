@@ -107,7 +107,7 @@ export function campaignRoutes(app: App): void {
       const [found, counts, booked] = (await ctx.db.many([
         sql`SELECT c.id, c.kind, c.name, c.message_id AS messageId, c.message_en AS messageEn, c.promotion_id AS promotionId, p.code, c.segment, c.min_gap_days AS minGapDays, c.send_at AS sendAt,
               c.state, c.version, c.approved_at AS approvedAt, u.name AS approvedBy, c.created_at AS createdAt
-            FROM campaigns c LEFT JOIN promotions p ON p.id = c.promotion_id LEFT JOIN users u ON 'staff:' || u.id = c.approved_by
+            FROM campaigns c LEFT JOIN promotions p ON p.id = c.promotion_id LEFT JOIN users u ON u.id = substr(c.approved_by, 7) AND c.approved_by = 'staff:' || u.id
             WHERE c.branch_id = ${params.branchId} ORDER BY c.created_at DESC, c.id DESC LIMIT ${query.shown + 1}`,
         sql`SELECT o.campaign_id AS id, o.state, o.reason, COUNT(*) AS n FROM outreach o JOIN (SELECT id FROM campaigns WHERE branch_id = ${params.branchId} ORDER BY created_at DESC, id DESC LIMIT ${query.shown}) c ON c.id = o.campaign_id
             GROUP BY o.campaign_id, o.state, o.reason`,

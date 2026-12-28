@@ -122,7 +122,7 @@ export async function pendingRequests(ctx: Ctx, branchId: string, kind: Kind) {
   const [rows, alone] = await Promise.all([
     ctx.db.all<{ entries: string; mine: number }>(sql`
       SELECT r.id, r.date, r.amount, s.name AS staff, r.note, r.entries, r.created_at AS at, u.name AS requestedBy, r.created_by = ${ctx.actor.id} AS mine
-      FROM book_requests r LEFT JOIN staff s ON s.id = r.staff_id LEFT JOIN users u ON r.created_by = 'staff:' || u.id
+      FROM book_requests r LEFT JOIN staff s ON s.id = r.staff_id LEFT JOIN users u ON u.id = substr(r.created_by, 7) AND r.created_by = 'staff:' || u.id
       WHERE r.branch_id = ${branchId} AND r.kind = ${kind} AND r.state = 'pending' ORDER BY r.created_at, r.id LIMIT 100`),
     isAlone(ctx, PERMISSION[kind], branchId),
   ]);

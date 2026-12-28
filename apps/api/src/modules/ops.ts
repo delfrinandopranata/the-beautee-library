@@ -75,7 +75,7 @@ export function opsRoutes(app: App): void {
                 OR (SELECT COALESCE(SUM(debit) - SUM(credit), 1) FROM entries e WHERE e.journal_id = j.id) <> 0) AS journals,
               (SELECT COUNT(*) FROM settlement_lines l WHERE l.state = 'exception' AND l.settlement_id IN (SELECT id FROM settlements ORDER BY rowid DESC LIMIT 100)) AS statements`,
           sql`SELECT d.id, d.started_at AS startedAt, d.finished_at AS finishedAt, d.source_release AS release, d.checks, d.passed, u.name AS who
-              FROM recovery_drills d LEFT JOIN users u ON d.actor = 'staff:' || u.id ORDER BY d.finished_at DESC, d.rowid DESC LIMIT 5`,
+              FROM recovery_drills d LEFT JOIN users u ON u.id = substr(d.actor, 7) AND d.actor = 'staff:' || u.id ORDER BY d.finished_at DESC, d.rowid DESC LIMIT 5`,
           sql`SELECT MAX(finished_at) AS passedAt FROM recovery_drills WHERE passed = 1`,
         ]) as Promise<
           [
@@ -165,7 +165,7 @@ export function opsRoutes(app: App): void {
       need(ctx, 'ops.read', null);
       const [changes, tasks] = await ctx.db.many([
         sql`SELECT a.id, a.at, a.action, a.target, u.name AS who, substr(a.actor || ':', 1, instr(a.actor || ':', ':') - 1) AS kind, b.name AS branch FROM audit a
-            LEFT JOIN users u ON a.actor = 'staff:' || u.id LEFT JOIN branches b ON b.id = a.branch_id WHERE a.request_id = ${params.id} ORDER BY a.id LIMIT 100`,
+            LEFT JOIN users u ON u.id = substr(a.actor, 7) AND a.actor = 'staff:' || u.id LEFT JOIN branches b ON b.id = a.branch_id WHERE a.request_id = ${params.id} ORDER BY a.id LIMIT 100`,
         sql`SELECT id, topic, state, attempts, last_error AS reason, due_at AS dueAt, done_at AS doneAt FROM outbox WHERE request_id = ${params.id} ORDER BY created_at, id LIMIT 100`,
       ]);
       return { requestId: params.id, changes, tasks };

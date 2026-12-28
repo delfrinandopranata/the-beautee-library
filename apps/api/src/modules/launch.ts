@@ -44,7 +44,7 @@ export function launchRoutes(app: App): void {
               JOIN assignments a ON a.resource_id = k.staff_id AND a.branch_id = k.branch_id AND a.active = 1
               JOIN staff t ON t.id = k.staff_id AND t.status = 'active'
               WHERE k.branch_id = ${b.id} AND (k.valid_to IS NULL OR k.valid_to >= ${today})
-                AND EXISTS (SELECT 1 FROM roster_rules r WHERE r.staff_id = k.staff_id AND r.branch_id = ${b.id} AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= ${today}))) AS people,
+                AND EXISTS (SELECT 1 FROM roster_rules r WHERE r.staff_id = k.staff_id AND +r.branch_id = ${b.id} AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= ${today}))) AS people,
             EXISTS (SELECT 1 FROM branch_features WHERE branch_id = ${b.id} AND feature = 'online_booking' AND enabled = 1) AS online`,
         ),
         onOffered(

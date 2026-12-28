@@ -113,7 +113,7 @@ export function bookRoutes(app: App): void {
           SELECT j.id, j.date, j.source_type AS sourceType, j.source_id AS sourceId, j.memo, j.reverses, o.source_type AS undoneType, o.source_id AS undoneId, j.created_at AS at, u.name AS actor, w.name AS requestedBy, COALESCE(b.alone, 0) AS alone,
             EXISTS (SELECT 1 FROM journals r WHERE r.source_type = 'reversal' AND r.source_id = j.id) AS reversed,
             (SELECT json_group_array(json_array(account, debit, credit)) FROM entries e WHERE e.journal_id = j.id) AS entries
-          FROM journals j LEFT JOIN journals o ON o.id = j.reverses LEFT JOIN users u ON j.created_by = 'staff:' || u.id LEFT JOIN book_requests b ON j.source_type IN ('manual','earning_adjustment') AND b.id = j.source_id LEFT JOIN users w ON b.created_by = 'staff:' || w.id
+          FROM journals j LEFT JOIN journals o ON o.id = j.reverses LEFT JOIN users u ON u.id = substr(j.created_by, 7) AND j.created_by = 'staff:' || u.id LEFT JOIN book_requests b ON j.source_type IN ('manual','earning_adjustment') AND b.id = j.source_id LEFT JOIN users w ON w.id = substr(b.created_by, 7) AND b.created_by = 'staff:' || w.id
           WHERE j.branch_id = ${params.branchId} AND j.date BETWEEN ${q.from} AND ${q.to} AND (${q.before ?? null} IS NULL OR j.id < ${q.before ?? null})
             AND (${q.account ?? null} IS NULL OR EXISTS (SELECT 1 FROM entries e WHERE e.journal_id = j.id AND e.account = ${q.account ?? null}))
           ORDER BY j.id DESC LIMIT 50`),

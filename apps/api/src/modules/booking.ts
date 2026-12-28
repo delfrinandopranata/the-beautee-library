@@ -510,7 +510,7 @@ export function bookingRoutes(app: App): void {
         getItems(ctx, v.id),
         ctx.db.many([
           sql`SELECT id, name, phone, email, contact, locale, user_id IS NOT NULL AS account FROM clients WHERE id = ${v.client_id}`,
-          sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
+          sql`SELECT e.at, e.kind, e.detail, u.name AS actor FROM visit_events e LEFT JOIN users u ON u.id = substr(e.actor, 7) AND e.actor = 'staff:' || u.id WHERE e.visit_id = ${v.id} ORDER BY e.id DESC LIMIT 50`,
           sql`SELECT id, CASE WHEN source LIKE 'hours:%' THEN 'hours' WHEN source LIKE 'horizon:%' THEN 'horizon' ELSE reason END AS reason, note, created_at AS at FROM interventions WHERE visit_id = ${v.id} AND state = 'open'`,
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
           { sql: `SELECT ${movedFee('?')} AS fee`, args: [v.id] },

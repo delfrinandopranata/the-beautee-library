@@ -150,7 +150,7 @@ export function dayRoutes(app: App): void {
           sql`SELECT h.at, h.note, f.name AS fromName, t.name AS toName FROM stage_handoffs h LEFT JOIN staff f ON f.id = h.from_staff_id JOIN staff t ON t.id = h.to_staff_id WHERE h.visit_id = ${v.id} ORDER BY h.at LIMIT 20`,
           sql`SELECT MIN(c.starts) AS at FROM visit_items i JOIN claims c ON c.resource_id = i.staff_id JOIN visits w ON w.id = c.visit_id AND w.state IN ('confirmed','arrived')
               WHERE i.visit_id = ${v.id} AND c.visit_id <> ${v.id} AND c.starts >= ${v.starts} AND c.ends > ${ctx.now}`,
-          sql`SELECT o.reason, o.at, u.name AS person FROM start_overrides o LEFT JOIN users u ON o.actor = 'staff:' || u.id WHERE o.visit_id = ${v.id} ORDER BY o.at DESC LIMIT 5`,
+          sql`SELECT o.reason, o.at, u.name AS person FROM start_overrides o LEFT JOIN users u ON u.id = substr(o.actor, 7) AND o.actor = 'staff:' || u.id WHERE o.visit_id = ${v.id} ORDER BY o.at DESC LIMIT 5`,
           sql`SELECT DISTINCT s.id, s.name, k.service_id AS serviceId, k.valid_from AS validFrom, k.valid_to AS validTo FROM visit_items i CROSS JOIN staff_skills k ON k.service_id = i.service_id JOIN staff s ON s.id = k.staff_id AND s.status = 'active'
               WHERE i.visit_id = ${v.id} AND k.branch_id = ${v.branch_id} ORDER BY s.name LIMIT 100`,
           sql`SELECT s.id FROM staff s JOIN users u ON u.id = s.user_id AND u.status = 'active' JOIN grants g ON g.user_id = u.id AND g.role = 'practitioner' AND g.branch_id = ${v.branch_id}

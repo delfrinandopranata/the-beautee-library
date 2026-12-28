@@ -51,7 +51,7 @@ export function frontDeskRoutes(app: App): void {
         publishedServices(ctx, b.id),
         ctx.db.many([
           sql`SELECT id, name_id, name_en FROM categories ORDER BY sort, name_id`,
-          sql`SELECT st.id, st.name, (SELECT json_group_array(service_id) FROM staff_skills k WHERE k.staff_id = st.id AND k.branch_id = ${b.id} AND k.valid_from <= ${today} AND (k.valid_to IS NULL OR k.valid_to >= ${today})) AS services
+          sql`SELECT st.id, st.name, (SELECT json_group_array(service_id) FROM staff_skills k WHERE k.staff_id = st.id AND +k.branch_id = ${b.id} AND k.valid_from <= ${today} AND (k.valid_to IS NULL OR k.valid_to >= ${today})) AS services
               FROM staff st JOIN assignments a ON a.resource_id = st.id AND a.branch_id = ${b.id} AND a.active = 1 WHERE st.status = 'active' ORDER BY st.name`,
         ]),
       ]);

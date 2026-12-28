@@ -195,7 +195,7 @@ export async function issuedView(ctx: Ctx, inv: InvoiceRow) {
     groupPayer(ctx, inv),
     paymentsOf(ctx, inv.id),
     ctx.db.all(sql`SELECT r.id, r.number, r.amount, r.reason, r.state, r.approved_by <> '' AS approved, r.created_by = ${ctx.actor.id} AS mine, r.created_at AS at, u.name AS requestedBy
-      FROM refunds r LEFT JOIN users u ON r.created_by = 'staff:' || u.id WHERE r.invoice_id = ${inv.id} ORDER BY r.created_at, r.id`),
+      FROM refunds r LEFT JOIN users u ON u.id = substr(r.created_by, 7) AND r.created_by = 'staff:' || u.id WHERE r.invoice_id = ${inv.id} ORDER BY r.created_at, r.id`),
     asked && can(ctx, 'refunds.approve', inv.branch_id) ? isAlone(ctx, 'refunds.approve', inv.branch_id) : false,
   ]);
   return {

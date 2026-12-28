@@ -36,7 +36,7 @@ export function expenseRoutes(app: App): void {
           sql: `SELECT x.id, x.date, x.account, a.name_id AS accountId, a.name_en AS accountEn, x.supplier, x.description, x.amount, x.paid_from AS paidFrom, x.invoice_reference AS reference, x.state, x.version,
               x.created_by = ? AS mine, x.alone, x.reason, x.state = 'rejected' AND x.decided_by = x.created_by AS withdrawn, u.name AS submittedBy, d.name AS decidedBy, j.id AS journalId,
               CASE WHEN x.paid_from = '2000' AND (SELECT SUM(p.amount) ${payments('x.id')}) >= x.amount THEN (SELECT MAX(p.date) ${payments('x.id')}) END AS paidOn
-            FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON x.created_by = 'staff:' || u.id LEFT JOIN users d ON x.decided_by = 'staff:' || d.id
+            FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON u.id = substr(x.created_by, 7) AND x.created_by = 'staff:' || u.id LEFT JOIN users d ON d.id = substr(x.decided_by, 7) AND x.decided_by = 'staff:' || d.id
               LEFT JOIN journals j ON j.source_type = 'expense' AND j.source_id = x.id
             WHERE x.branch_id = ? AND (x.state = 'submitted' OR (x.date BETWEEN ? AND ? AND x.account = COALESCE(?, x.account))) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ?`,
           args: [ctx.actor.id, params.branchId, q.from, q.to, q.account ?? null, q.shown + 1],

@@ -64,7 +64,7 @@ export function resetRoutes(app: App): void {
         sql`SELECT x.id, x.resource_id AS resourceId, r.name, r.kind, x.mandatory, x.tasks, x.created_at AS since, v.code,
               (SELECT MIN(c.starts) FROM claims c JOIN visits w ON w.id = c.visit_id AND w.state IN ('confirmed','arrived') WHERE c.resource_id = x.resource_id AND c.ends > ${ctx.now}) AS nextAt
             FROM resets x JOIN resources r ON r.id = x.resource_id LEFT JOIN visits v ON v.id = x.visit_id WHERE x.branch_id = ${params.branchId} AND x.state = 'open' ORDER BY nextAt IS NULL, nextAt, x.created_at LIMIT 100`,
-        sql`SELECT x.id, r.name, x.done_at AS at, u.name AS person FROM resets x JOIN resources r ON r.id = x.resource_id LEFT JOIN users u ON x.done_by = 'staff:' || u.id
+        sql`SELECT x.id, r.name, x.done_at AS at, u.name AS person FROM resets x JOIN resources r ON r.id = x.resource_id LEFT JOIN users u ON u.id = substr(x.done_by, 7) AND x.done_by = 'staff:' || u.id
             WHERE x.branch_id = ${params.branchId} AND x.state = 'done' AND x.done_at > ${ctx.now - 86_400} ORDER BY x.done_at DESC LIMIT 30`,
         sql`SELECT r.id, r.name, r.kind, r.condition FROM resources r JOIN assignments a ON a.resource_id = r.id WHERE a.branch_id = ${params.branchId} AND a.active = 1 AND r.kind <> 'person' AND r.condition <> 'retired' ORDER BY r.kind, r.sort, r.name LIMIT 200`,
         sql`SELECT kind, tasks, mandatory FROM reset_plans WHERE branch_id = ${params.branchId}`,

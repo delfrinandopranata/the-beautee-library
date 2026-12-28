@@ -205,4 +205,34 @@ describe('TBL-094 load', () => {
     for (const [limit, x] of Object.entries(used)) expect(x, limit).toBeLessThan(0.7);
     expect(size).toBeLessThan(STORAGE_LIMIT * 0.5);
   }, 60_000);
+
+  it('a large team does not make a page dearer than the people it shows', async () => {
+    const people = 40;
+    const seq = (n: number) => `WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < ${n})`;
+    const services = Object.values(w.service)
+      .map((x) => `SELECT '${x}' AS id`)
+      .join(' UNION ');
+    for (const q of [
+      `INSERT INTO resources (id, kind, name) ${seq(people)} SELECT 'stf_l' || n, 'person', 'Rekan ' || n FROM s`,
+      `INSERT INTO staff (id, name, slug, profile_state) ${seq(people)} SELECT 'stf_l' || n, 'Rekan ' || n, 'rekan-' || n, 'published' FROM s`,
+      `INSERT INTO assignments (branch_id, resource_id) ${seq(people)} SELECT '${w.branch}', 'stf_l' || n FROM s`,
+      `INSERT INTO staff_skills (id, staff_id, service_id, branch_id, valid_from, verified_by) ${seq(people)} SELECT 'skl_l' || n || v.id, 'stf_l' || n, v.id, '${w.branch}', '2020-01-01', 'x' FROM s JOIN (${services}) v`,
+      `INSERT INTO roster_rules (id, branch_id, staff_id, weekday, kind, starts, ends, valid_from) ${seq(people * 7)} SELECT 'rul_l' || n, '${w.branch}', 'stf_l' || ((n - 1) / 7 + 1), n % 7, 'work', 540, 1080, '2020-01-01' FROM s`,
+    ])
+      await env.DB.prepare(q).run();
+    const over: string[] = [];
+    // A few rows for each of the people: who they are, their services and their days. Never everyone's for each of them.
+    for (const [path, most] of [
+      ['desk/services', 500],
+      ['launch', 2_500],
+    ] as const) {
+      const c = await cost(() => w.owner.get(url(w, path)));
+      expect(c.result.status, path).toBe(200);
+      if (c.read > most) over.push(`${path} read ${c.read}`);
+    }
+    const g = await guest();
+    const c = await cost(() => g.get('/v1/catalog'));
+    if (c.read > 1_000) over.push(`catalog read ${c.read}`);
+    expect(over).toEqual([]);
+  }, 60_000);
 });

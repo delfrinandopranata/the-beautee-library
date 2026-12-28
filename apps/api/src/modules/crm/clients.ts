@@ -142,10 +142,10 @@ export function clientRoutes(app: App): void {
               (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff
             FROM visits v WHERE v.client_id = ${c.id} AND v.branch_id = ${b.id} AND v.state NOT IN ('held','expired') ORDER BY v.starts DESC LIMIT ${query.shown + 1}`,
         sql`SELECT tag FROM client_tags WHERE client_id = ${c.id} ORDER BY tag`,
-        sql`SELECT n.id, n.body, n.at, u.name AS author FROM client_notes n LEFT JOIN users u ON 'staff:' || u.id = n.author WHERE n.client_id = ${c.id} AND n.branch_id = ${b.id} ORDER BY n.at DESC, n.id DESC LIMIT ${query.shown + 1}`,
+        sql`SELECT n.id, n.body, n.at, u.name AS author FROM client_notes n LEFT JOIN users u ON u.id = substr(n.author, 7) AND n.author = 'staff:' || u.id WHERE n.client_id = ${c.id} AND n.branch_id = ${b.id} ORDER BY n.at DESC, n.id DESC LIMIT ${query.shown + 1}`,
         sql`SELECT key, value FROM client_preferences WHERE client_id = ${c.id} AND key IN (SELECT value FROM json_each(${JSON.stringify(DESK_KEYS)}))`,
         sql`SELECT granted, at FROM consents WHERE client_id = ${c.id} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1`,
-        sql`SELECT m.id, m.at, m.reason, m.moved, u.name AS actor FROM client_merges m LEFT JOIN users u ON 'staff:' || u.id = m.actor WHERE m.into_client_id = ${c.id} ORDER BY m.at DESC LIMIT 20`,
+        sql`SELECT m.id, m.at, m.reason, m.moved, u.name AS actor FROM client_merges m LEFT JOIN users u ON u.id = substr(m.actor, 7) AND m.actor = 'staff:' || u.id WHERE m.into_client_id = ${c.id} ORDER BY m.at DESC LIMIT 20`,
         sql`SELECT COUNT(*) AS n FROM legal_holds WHERE client_id = ${c.id} AND released_at IS NULL`,
         sql`SELECT kind, state, due_at AS dueAt FROM privacy_requests WHERE client_id = ${c.id} AND state IN ('open','verified')`,
         money

@@ -28,7 +28,7 @@ async function notesOf(ctx: Ctx, clientId: string, onlyBranch: string | null, mo
   // The newest threads with all their versions, so that no note comes without what it corrected.
   const found = await ctx.db.all<NoteRow>(sql`
     SELECT n.thread_id, n.number, n.visit_id, n.kind, n.body, n.reason, n.at, u.name AS author, v.starts AS visit_at, v.code
-    FROM care_notes n JOIN visits v ON v.id = n.visit_id LEFT JOIN users u ON n.author = 'staff:' || u.id
+    FROM care_notes n JOIN visits v ON v.id = n.visit_id LEFT JOIN users u ON u.id = substr(n.author, 7) AND n.author = 'staff:' || u.id
     WHERE n.client_id = ${clientId} AND (${onlyBranch} IS NULL OR n.branch_id = ${onlyBranch}) 
       AND n.thread_id IN (SELECT thread_id FROM care_notes WHERE client_id = ${clientId} AND (${onlyBranch} IS NULL OR branch_id = ${onlyBranch}) GROUP BY thread_id ORDER BY MAX(at) DESC, thread_id LIMIT ${most + 1})
     ORDER BY n.at DESC, n.number DESC`);
@@ -67,7 +67,7 @@ export function historyRoutes(app: App): void {
           sql`SELECT c.visit_id AS visitId, p.name AS product, p.base_unit AS unit, l.code AS lot, c.actual AS qty, s.name AS staff, c.at FROM consumptions c JOIN visits v ON v.id = c.visit_id JOIN products p ON p.id = c.product_id JOIN lots l ON l.id = c.lot_id LEFT JOIN staff s ON s.id = c.staff_id
               WHERE v.client_id = ${params.id} AND (${only} IS NULL OR v.branch_id = ${only}) AND v.starts >= COALESCE((SELECT starts FROM visits WHERE client_id = ${params.id} AND state IN ('in_service','completed') AND (${only} IS NULL OR branch_id = ${only}) ORDER BY starts DESC LIMIT 1 OFFSET ${query.shown - 1}), 0) ORDER BY c.at DESC`,
           sql`SELECT n.id, n.answers, n.flagged, n.review, n.review_note, n.submitted_at, n.reviewed_at, n.visit_id, t.key, t.number, t.title_id, t.title_en, t.questions, u.name AS reviewer
-              FROM intakes n JOIN form_templates t ON t.id = n.template_id LEFT JOIN users u ON n.reviewed_by = 'staff:' || u.id
+              FROM intakes n JOIN form_templates t ON t.id = n.template_id LEFT JOIN users u ON u.id = substr(n.reviewed_by, 7) AND n.reviewed_by = 'staff:' || u.id
               WHERE n.client_id = ${params.id} AND (${only} IS NULL OR n.branch_id = ${only}) ORDER BY n.submitted_at DESC, n.rowid DESC LIMIT ${query.shown + 1}`,
           sql`SELECT key, value FROM client_preferences WHERE client_id = ${params.id}`,
         ]),
@@ -227,7 +227,7 @@ export function historyRoutes(app: App): void {
       const all = can(ctx, 'care.grant', params.branchId);
       const [grants, people] = (await ctx.db.many([
         sql`SELECT g.id, g.user_id AS userId, u.name AS person, g.client_id AS clientId, c.name AS client, g.purpose, g.expires_at AS expiresAt, g.revoked_at AS revokedAt, by.name AS grantedBy
-            FROM care_grants g JOIN users u ON u.id = g.user_id JOIN clients c ON c.id = g.client_id LEFT JOIN users by ON g.granted_by = 'staff:' || by.id
+            FROM care_grants g JOIN users u ON u.id = g.user_id JOIN clients c ON c.id = g.client_id LEFT JOIN users by ON by.id = substr(g.granted_by, 7) AND g.granted_by = 'staff:' || by.id
             WHERE g.branch_id = ${params.branchId} AND (g.user_id = ${me} OR ${all ? 1 : 0}) AND (${all ? 1 : 0} OR (g.revoked_at IS NULL AND g.expires_at > ${ctx.now})) ORDER BY g.rowid DESC LIMIT 100`,
         all
           ? sql`SELECT DISTINCT u.id, u.name FROM users u JOIN grants g ON g.user_id = u.id WHERE u.kind = 'staff' AND u.status = 'active' AND g.role IN (SELECT value FROM json_each(${JSON.stringify(GRANTEES)})) AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL) ORDER BY u.name LIMIT 200`
@@ -257,7 +257,7 @@ export function historyRoutes(app: App): void {
         write: [
           guard(
             'not_found',
-            sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE g.user_id = ${body.userId} AND g.role IN (SELECT value FROM json_each(${JSON.stringify(GRANTEES)})) AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL))`,
+            sql`EXISTS (SELECT 1 FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.status = 'active' WHERE g.user_id = ${body.userId} AND g.role IN (SELECT value FROM json_each(${JSON.stringify(GRANTEES)})) AND (g.branch_id = ${params.branchId} OR g.branch_id IS NULL))`,
           ),
           insert('care_grants', {
             id: grantId,
