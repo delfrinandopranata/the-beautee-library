@@ -78,7 +78,7 @@ export default function ReviewsPage() {
                   ))}
                 </List>
               ) : (
-                <Empty title={t(`crm.review_none.${show}`)} />
+                <Empty title={t(`crm.review_none.${show}`)}>{show === 'waiting' && t('crm.review_none_hint')}</Empty>
               )
             }
           </Loaded>

@@ -57,7 +57,10 @@ export function Note({
 }) {
   const { icon: Icon, box } = NOTE[tone];
   return (
-    <div role={live ? (tone === 'destructive' ? 'alert' : 'status') : undefined} className={cn('flex flex-wrap items-start gap-3 rounded-lg px-4 py-3', box, className)}>
+    <div
+      role={live ? (tone === 'destructive' ? 'alert' : 'status') : undefined}
+      className={cn('flex flex-wrap items-start gap-3 rounded-lg px-4 py-3 forced-colors:border', box, className)}
+    >
       <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1 basis-48">
         {title && <p className="font-bold">{title}</p>}

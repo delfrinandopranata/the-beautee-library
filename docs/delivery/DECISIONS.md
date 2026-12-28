@@ -282,3 +282,6 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Typing a password | A button in every password field shows what is typed | Only a new password could be looked at, not the one for signing in | None | TBL-006, TBL-015 |
 | Rows of a list on a phone | A change in the history shows its links on one line, and the button of a short row stands beside it | The page of changes was a fifth longer, and buttons stood on a line of their own | None | TBL-015, TBL-076 |
 | Till settings for finance | They read as text with the QRIS code and say who changes them | Grey fields that could not be filled in, without a reason | None | TBL-063 |
+| Arrivals on a phone | The button that marks someone as arrived stands beside the visit | It stood below, so four visits filled the screen | None | TBL-015, TBL-041 |
+| Notes in high contrast colours | A note has an edge | Its text ran into the page, as on the chosen booking time | None | TBL-015 |
+| How the salon reaches a client, in the account | The five answers are chips, as when booking | Each took a full line, so the page was longer than two screens | None | TBL-042, TBL-015 |

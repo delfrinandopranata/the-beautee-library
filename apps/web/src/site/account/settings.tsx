@@ -59,6 +59,7 @@ function Details({ profile }: { profile: Profile }) {
       <div className="grid gap-2">
         <p className="font-bold">{t('account.contact')}</p>
         <Choices
+          layout="chips"
           label={t('account.contact')}
           value={p.contact}
           onValue={(contact) => set({ contact })}
