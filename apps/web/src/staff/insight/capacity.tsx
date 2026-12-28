@@ -69,6 +69,9 @@ function Report({ d }: { d: Capacity }) {
   const { percent, hours, moment } = useFigures();
   const lost = d.lost.filter((x) => x.minutes > 0).sort((a, b) => b.minutes - a.minutes);
   const lead = d.bookings.leadSeconds;
+  // Whoever and whatever was busiest comes first, so a long list says something from its first rows.
+  const staff = [...d.staff].sort((a, b) => b.worked - a.worked || b.booked - a.booked || a.name.localeCompare(b.name));
+  const chairs = [...d.chairs].sort((a, b) => b.occupied - a.occupied || a.name.localeCompare(b.name));
   return (
     <>
       {d.running && (
@@ -76,6 +79,21 @@ function Report({ d }: { d: Capacity }) {
           {t('insight.capacity_running')}
         </Note>
       )}
+      <Section title={t('insight.in_short')}>
+        <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border bg-border min-[20rem]:grid-cols-2 lg:grid-cols-4">
+          {[
+            { key: 'u', label: t('insight.term.utilization'), value: percent(d.total.utilization) },
+            { key: 'b', label: t('insight.booked_share'), value: percent(d.total.bookedShare) },
+            { key: 'o', label: t('insight.term.occupancy'), value: percent(d.total.occupancy) },
+            { key: 'n', label: t('insight.term.no_show_rate'), value: percent(d.bookings.noShowRate) },
+          ].map((x) => (
+            <div key={x.key} className="flex min-w-0 flex-col justify-between gap-1 bg-card px-4 py-3">
+              <dt className="break-words text-sm text-muted-foreground">{x.label}</dt>
+              <dd className="tabular font-serif text-2xl font-bold">{x.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
       {d.staff.length > 0 && (
         <Bars
           title={t('insight.by_person')}
@@ -83,7 +101,7 @@ function Report({ d }: { d: Capacity }) {
           valueHead={t('insight.worked')}
           legend={{ value: t('insight.worked'), against: t('insight.staffed') }}
           format={hours}
-          rows={d.staff.map((s) => ({ key: s.id, label: s.name, value: s.worked, against: s.staffed, text: t('insight.of', { part: hours(s.worked), whole: hours(s.staffed) }) }))}
+          rows={staff.map((s) => ({ key: s.id, label: s.name, value: s.worked, against: s.staffed, text: t('insight.of', { part: hours(s.worked), whole: hours(s.staffed) }) }))}
         />
       )}
       <Section title={t('insight.team_time')}>
@@ -97,19 +115,12 @@ function Report({ d }: { d: Capacity }) {
             { key: 'worked', label: t('insight.worked') },
             { key: 'overtime', label: t('insight.overtime') },
           ]}
-          rows={[...d.staff.map((s) => ({ ...s, title: s.name, total: false })), { ...d.total, id: 'total', title: t('common.total'), total: true }].map((s) => ({
+          rows={[...staff.map((s) => ({ ...s, title: s.name, total: false })), { ...d.total, id: 'total', title: t('common.total'), total: true }].map((s) => ({
             key: s.id,
             title: s.title,
             total: s.total,
             cells: { staffed: hours(s.staffed), booked: hours(s.booked), worked: hours(s.worked), overtime: hours(s.overtime) },
           }))}
-        />
-        <Facts
-          className="mt-4 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[auto_1fr]"
-          items={[
-            { key: 'u', label: t('insight.term.utilization'), value: percent(d.total.utilization) },
-            { key: 'b', label: t('insight.booked_share'), value: percent(d.total.bookedShare) },
-          ]}
         />
       </Section>
       {lost.length ? (
@@ -132,7 +143,7 @@ function Report({ d }: { d: Capacity }) {
           valueHead={t('insight.occupied')}
           legend={{ value: t('insight.occupied'), against: t('insight.chair_open') }}
           format={hours}
-          rows={d.chairs.map((c) => ({ key: c.id, label: c.name, value: c.occupied, against: c.open, text: t('insight.of', { part: hours(c.occupied), whole: hours(c.open) }) }))}
+          rows={chairs.map((c) => ({ key: c.id, label: c.name, value: c.occupied, against: c.open, text: t('insight.of', { part: hours(c.occupied), whole: hours(c.open) }) }))}
         />
       )}
       <Section title={t('insight.booking_habits')}>

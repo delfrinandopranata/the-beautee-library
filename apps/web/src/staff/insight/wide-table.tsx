@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Table } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { List } from '../stock/parts.tsx';
+import { useFirst } from './charts.tsx';
 
 export interface WideRow {
   key: string;
@@ -54,15 +55,21 @@ export function PhoneBlocks({ caption, columns, lead, rows }: { caption: string;
 
 /** A table with more columns than a phone has room for. There each row becomes a block. */
 export function WideTable({ caption, name, columns, lead, rows }: { caption: string; name: string; columns: Column[]; lead: string; rows: WideRow[] }) {
+  const { shown, toggle } = useFirst(
+    rows.filter((r) => !r.total),
+    caption,
+  );
+  // The total always counts every row, also those that are not shown.
+  const visible = [...shown, ...rows.filter((r) => r.total)];
   return (
     <>
-      <PhoneBlocks caption={caption} columns={columns} lead={lead} rows={rows} />
+      <PhoneBlocks caption={caption} columns={columns} lead={lead} rows={visible} />
       <Table
         caption={caption}
         className="hidden sm:block max-lg:[&_td]:px-3 max-lg:[&_th]:px-3"
         head={[{ key: 'name', label: name }, ...columns.map((c) => ({ ...c, align: 'right' as const }))]}
       >
-        {rows.map((r) => (
+        {visible.map((r) => (
           <tr key={r.key}>
             <th scope="row">{r.title}</th>
             {columns.map((c) => (
@@ -73,6 +80,7 @@ export function WideTable({ caption, name, columns, lead, rows }: { caption: str
           </tr>
         ))}
       </Table>
+      {toggle}
     </>
   );
 }

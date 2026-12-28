@@ -50,6 +50,15 @@ test('every figure on the overview opens the records behind it, and gaps are nam
 
 test('shows hours, returning clients and margins with a table for every chart (TBL-087, TBL-088, TBL-089)', async ({ page }) => {
   await page.goto('/team/reports/capacity');
+  await expect(page.getByRole('heading', { name: 'In short' })).toBeVisible();
+  // A long list starts with its first ten people. Whether it is long here depends on how many the other tests added.
+  await expect(page.getByRole('table', { name: 'Team hours' })).toBeVisible();
+  const all = page.getByRole('button', { name: /^Show all \d+: Team hours$/ });
+  if (await all.isVisible()) {
+    await expect(page.getByRole('table', { name: 'Team hours' }).getByRole('row')).toHaveCount(12);
+    await all.click();
+    await expect(page.getByRole('button', { name: 'Show only the first 10: Team hours' })).toHaveAttribute('aria-expanded', 'true');
+  }
   await expect(page.getByRole('row', { name: new RegExp(`Laras Angka ${stamp}`) })).toBeVisible();
   await page.getByRole('button', { name: 'Show as table' }).last().click();
   await expect(page.getByRole('table', { name: 'Chair use' })).toBeVisible();

@@ -4,6 +4,15 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Changed
+
+- The report on time and chairs starts with four figures: how much of the team's time and of the chairs was used, how much was booked, and how many clients did not come. The busiest people and chairs come first.
+- Long charts and tables in reports start with ten rows and a button that shows the rest. The total still counts everyone.
+
+### Fixed
+
+- On a small phone, the top bar of the workspace took two lines for someone with several outlets.
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed
