@@ -5,7 +5,17 @@ import { address } from './salon.ts';
 /** Every test fails on an uncaught error in the page, and comes from a network address of its own. */
 export const test = base.extend({
   extraHTTPHeaders: async ({ baseURL: _ }, use) => use({ 'CF-Connecting-IP': address() }),
-  page: async ({ page }, use, info) => {
+  page: async ({ page, browserName }, use, info) => {
+    // Now and then Firefox shows the page in full while Playwright never hears that it loaded, so the page itself is asked.
+    // https://github.com/microsoft/playwright/issues/42183
+    if (browserName === 'firefox') {
+      const goto = page.goto.bind(page);
+      page.goto = async (url, options) => {
+        const answer = await goto(url, { ...options, waitUntil: 'commit' });
+        await page.waitForFunction(() => document.readyState === 'complete');
+        return answer;
+      };
+    }
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     // A page that never finishes loading says in the log what it was still waiting for.
