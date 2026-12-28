@@ -1,4 +1,6 @@
+import { CircleAlert } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { useMistakes } from '@/components/mistakes';
 import { Button, Checkbox, Choices, Field, Textarea } from '@/components/ui';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 
@@ -42,21 +44,16 @@ export function QuestionForm({
   const [tried, setTried] = useState(false);
   const shown = visibleQuestions(questions, answers);
   const set = (id: string, value: string | string[]) => setAnswers((a) => ({ ...a, [id]: value }));
-  const open = shown.filter((q) => q.required && blank(answers[q.id]));
+  const mistakes = useMistakes(shown.map((q) => ({ place: `q-${q.id}`, label: pick(q.label), wrong: q.required && blank(answers[q.id]) })));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    const first = open[0];
-    if (first) {
-      const place = document.getElementById(`q-${first.id}`);
-      place?.scrollIntoView({ block: 'center' });
-      place?.querySelector<HTMLElement>('textarea, button:not([disabled]), input')?.focus({ preventScroll: true });
-      return;
-    }
+    if (mistakes.stop()) return;
     onSend(Object.fromEntries(shown.filter((q) => !blank(answers[q.id])).map((q) => [q.id, answers[q.id] ?? ''])));
   };
   return (
     <form onSubmit={submit} noValidate data-written={!preview && Object.values(answers).some((a) => !blank(a)) ? '' : undefined} className="grid gap-6">
+      {mistakes.list}
       {shown.map((q) => {
         const label = pick(q.label);
         const error = tried && q.required && blank(answers[q.id]) ? t('care.form.answer_needed') : undefined;
@@ -77,7 +74,7 @@ export function QuestionForm({
               ]
             : q.options.map((o) => ({ value: o.id, label: pick(o.label) }));
         return (
-          <fieldset key={q.id} id={`q-${q.id}`} className="grid gap-2">
+          <fieldset key={q.id} id={`q-${q.id}`} aria-describedby={error ? `q-${q.id}-error` : undefined} className="grid gap-2">
             <legend className="mb-1.5 font-bold">
               {label} {!q.required && <span className="font-normal text-muted-foreground">({t('common.optional')})</span>}
             </legend>
@@ -104,8 +101,8 @@ export function QuestionForm({
               />
             )}
             {error && (
-              <p role="alert" className="text-sm font-bold text-destructive">
-                {error}
+              <p id={`q-${q.id}-error`} className="flex items-start gap-1.5 text-sm font-bold text-destructive">
+                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
               </p>
             )}
           </fieldset>

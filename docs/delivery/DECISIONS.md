@@ -305,3 +305,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Policies for clients | Drafts modelled on Basecamp's, in English and Indonesian, with the salon's figures left open; not in force and not shown in the app until the owner decides | None beside the page about data and each outlet's terms | None | TBL-001 |
 | Public roadmap | Issues with labels for phase and area and a quarter as milestone, as GitHub does it | None | None | TBL-001 |
 | An account changes during an access review | The review stays open, keeps every other decision and the note, and asks only about the changed account | It closed, and all decisions were lost | None | TBL-076 |
+| Several mistakes in the booking form or a care form | A list above the form takes the focus and leads to each field; a part put right stays with a tick, so nothing moves. One mistake still leads straight to its field | Focus on the first field, the others marked further down | None | TBL-016 |

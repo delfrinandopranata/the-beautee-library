@@ -36,11 +36,22 @@ test('TBL-041 a first-time guest books on a phone and gets a private link', asyn
   await page.getByRole('button', { name: /^Take / }).click();
   await expect(page.getByRole('heading', { name: 'Review and confirm' })).toBeFocused();
   await page.getByRole('button', { name: 'Confirm visit' }).click();
-  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
+  // Several mistakes are listed above the form, and each entry leads to its field.
+  const mistakes = page.getByRole('group', { name: 'Complete these parts first' });
+  await expect(mistakes).toBeFocused();
+  await expect(mistakes.getByRole('button')).toHaveCount(3);
   await expect(page.getByText('Tick this to continue.')).toBeVisible();
   await checkPage(page);
-  await page.getByLabel('Name', { exact: true }).fill('Tamu Pertama');
+  await mistakes.getByRole('button', { name: 'Phone number' }).click();
+  await expect(page.getByLabel('Phone number')).toBeFocused();
   await page.getByLabel('Phone number').fill('0812 0000 1234');
+  await expect(mistakes.getByRole('button', { name: 'Phone number complete' })).toBeVisible();
+  await checkPage(page);
+  await page.getByLabel('Name', { exact: true }).fill('Tamu Pertama');
+  // With one mistake left the page goes straight to it.
+  await page.getByRole('button', { name: 'Confirm visit' }).click();
+  await expect(mistakes).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'I accept the price and the visit terms' })).toBeFocused();
   await page.getByRole('checkbox', { name: 'I accept the price and the visit terms' }).click();
   await page.getByRole('button', { name: 'Confirm visit' }).click();
   await expect(page).toHaveURL(/\/visit$/);
