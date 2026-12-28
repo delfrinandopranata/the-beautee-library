@@ -276,3 +276,5 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Long service names in the menu | The name takes a second line and the price stays at the edge of its last line | The price moved to a line of its own, away from the dots that lead to it | None | TBL-021 |
 | Staff bar on a phone turned sideways | Each name stands beside its icon, so the bar is 45 px high | The bar was 57 px high, on a screen that is only about 330 px high | None | TBL-013 |
 | Finished today at the till | Bills that got a number. A bill thrown away before that is only in the change history | It was listed as Voided, without a number and with the time 07:00 | None | TBL-061 |
+| Product prices from a later day | Change prices can start at the beginning of a chosen day. The till takes the new price by itself, and it can be cancelled until then | A product price could only change at once, unlike a service price | One planned price per product | TBL-071 |
+| The salon's QRIS sticker | Till settings reads it with the phone's camera, where the browser can. Typing and pasting stay | The owner needed another app to read it and had to paste the text | None | TBL-063 |

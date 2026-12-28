@@ -157,7 +157,7 @@ async function addedLines(ctx: Ctx, b: BranchRow, cart: Cart): Promise<CartLine[
   if (!cart.lines.length) return [];
   const ids = list(cart.lines.flatMap((l) => (l.refId ? [l.refId] : [])));
   const [products, packages, memberships] = (await ctx.db.many([
-    sql`SELECT id, name, price FROM products WHERE id IN (SELECT value FROM json_each(${ids})) AND kind = 'retail' AND status = 'active'`,
+    sql`SELECT id, name, CASE WHEN next_price_at <= ${ctx.now} THEN next_price ELSE price END AS price FROM products WHERE id IN (SELECT value FROM json_each(${ids})) AND kind = 'retail' AND status = 'active'`,
     sql`SELECT id, name_id, name_en, price, branch_ids FROM package_plans WHERE id IN (SELECT value FROM json_each(${ids})) AND state = 'active'`,
     sql`SELECT id, name_id, name_en, price FROM membership_plans WHERE id IN (SELECT value FROM json_each(${ids})) AND state = 'active'`,
   ])) as [

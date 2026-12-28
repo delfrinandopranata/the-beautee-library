@@ -112,6 +112,54 @@ describe('prices of many products', () => {
     ]);
     expect(await sql("SELECT target FROM audit WHERE action = 'product.reprice' ORDER BY id")).toEqual([{ target: a }, { target: b }]);
   });
+
+  it('can start on a later day: the till keeps the old price until then, and takes the new one by itself', async () => {
+    const a = await product({ kind: 'retail', baseUnit: 'pc', packSize: 1, price: 50_000 });
+    const starts = now() + 3 * 86_400;
+    const plan = (version: number, price: number, startsAt: number | null = starts, who = w.stock) =>
+      who.post('/v1/stock/products/prices', { products: [{ id: a, version, price }], startsAt });
+    const seen = async () => {
+      const p = ok(await w.stock.get(at(`products/${a}`))).product;
+      const listed = ok(await w.stock.get(at('products'))).products.find((x: any) => x.id === a);
+      const sold = ok(await w.desk.get(`/v1/branches/${w.branch}/till/items`)).products.find((x: any) => x.id === a);
+      expect([listed.price, listed.nextPrice, listed.nextPriceAt]).toEqual([p.price, p.nextPrice, p.nextPriceAt]);
+      expect(sold.price).toBe(p.price);
+      return [p.price, p.nextPrice, p.version];
+    };
+    expect((await plan(1, 60_000, starts, w.desk)).status).toBe(403);
+    expect((await plan(1, 60_000, now() + 900 * 86_400)).status).toBe(422);
+    ok(await plan(1, 60_000));
+    expect(await seen()).toEqual([50_000, 60_000, 2]);
+    // One plan at a time, also for a change that starts now.
+    expect((await plan(2, 70_000)).body.code).toBe('changes_waiting');
+    expect((await plan(2, 70_000, null)).body.code).toBe('changes_waiting');
+    // Changing something else keeps the plan.
+    const body = { sku: `SKU-${n}`, barcode: '', name: 'Renamed', kind: 'retail', baseUnit: 'pc', packSize: 1, price: 50_000, lotTracked: true };
+    ok(await w.stock.put(`/v1/stock/products/${a}`, { product: body, status: 'active', version: 2 }));
+    expect(await seen()).toEqual([50_000, 60_000, 3]);
+    const cancel = (version: number, who = w.stock) => who.post(`/v1/stock/products/${a}/planned-price/cancel`, { version });
+    expect((await cancel(3, w.desk)).status).toBe(403);
+    expect((await cancel(2)).body.code).toBe('stale_version');
+    ok(await cancel(3));
+    expect(await seen()).toEqual([50_000, null, 4]);
+    expect((await cancel(4)).body.code).toBe('stale_version');
+    // The day comes: every screen and a new sale use the new price, and it cannot be cancelled any more.
+    ok(await plan(4, 65_000));
+    await sql('UPDATE products SET next_price_at = ? WHERE id = ?', now() - 60, a);
+    expect(await seen()).toEqual([65_000, null, 5]);
+    expect((await cancel(5)).body.code).toBe('stale_version');
+    const sales = `/v1/branches/${w.branch}/sales`;
+    const { id } = ok(await w.desk.post(sales, { visitId: null }));
+    const line = { key: 'p1', kind: 'product', refId: a, qty: 2, amount: null, staff: [] };
+    const cart = { version: 1, clientId: null, lines: [line], splits: {}, discounts: [], promo: null, tips: [] };
+    expect(ok(await w.desk.put(`${sales}/${id}/cart`, cart)).totals.total).toBe(130_000);
+    // The next plan starts from the price that counts now, not from the one before it.
+    ok(await plan(5, 80_000));
+    expect(await seen()).toEqual([65_000, 80_000, 6]);
+    // A product that is no longer sold has no planned price.
+    ok(await w.stock.put(`/v1/stock/products/${a}`, { product: { ...body, kind: 'supply', price: null }, status: 'active', version: 6 }));
+    expect(await sql('SELECT price, next_price, next_price_at FROM products WHERE id = ?', a)).toEqual([{ price: null, next_price: null, next_price_at: null }]);
+  });
 });
 
 describe('products', () => {

@@ -20,6 +20,9 @@ export interface Product {
   baseUnit: Unit;
   packSize: number;
   price: number | null;
+  /** A price that starts later. */
+  nextPrice: number | null;
+  nextPriceAt: number | null;
   lotTracked: boolean;
   status: 'active' | 'retired';
   version: number;

@@ -3,34 +3,40 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button, Checkbox, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { usePriceMove } from '../price-move.tsx';
+import { usePriceMove, usePriceStart } from '../price-move.tsx';
 import type { Product } from './parts.tsx';
 
 /** Raise or lower the prices of many products together. Every new price is on the screen before anything changes. */
 export function ProductPrices({ products, onClose }: { products: readonly Product[]; onClose(): void }) {
-  const { t, money } = useI18n();
+  const { t, money, date } = useI18n();
+  const branch = useBranch();
   const { move, sized, fields } = usePriceMove();
+  const begin = usePriceStart();
+  const { start, dated } = begin;
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [tried, setTried] = useState(false);
   const lines = products.map((p) => {
     const old = p.price ?? 0;
     const next = movedPrice(old, move);
-    return { p, old, next, free: next === 0 };
+    const out = p.nextPriceAt !== null ? t('stock.prices_waiting') : next === 0 ? t('stock.prices_free') : null;
+    return { p, old, next, out };
   });
-  const open = lines.filter((l) => !l.free);
+  const open = lines.filter((l) => !l.out);
   const chosen = open.filter((l) => l.next !== l.old && !left.has(l.p.id));
   const save = useAction<{ changed: number }>({
     refresh: [['stock'], ['money']],
     success: null,
     onDone: ({ changed }) => {
-      toast.success(t('menu.prices_done', { n: changed }));
+      toast.success(start === null ? t('menu.prices_done', { n: changed }) : t('menu.prices_planned', { n: changed, date: date(start, branch.timeZone, 'medium') }));
       onClose();
     },
   });
   const send = () => {
     setTried(true);
-    if (sized && chosen.length > 0) save.run({ path: '/v1/stock/products/prices', body: { products: chosen.map((l) => ({ id: l.p.id, version: l.p.version, price: l.next })) } });
+    if (!sized || !dated || chosen.length === 0) return;
+    save.run({ path: '/v1/stock/products/prices', body: { products: chosen.map((l) => ({ id: l.p.id, version: l.p.version, price: l.next })), startsAt: start } });
   };
   return (
     <Sheet
@@ -62,8 +68,8 @@ export function ProductPrices({ products, onClose }: { products: readonly Produc
                 <Checkbox
                   key={l.p.id}
                   label={l.p.name}
-                  disabled={l.free}
-                  checked={!l.free && !left.has(l.p.id)}
+                  disabled={l.out !== null}
+                  checked={l.out === null && !left.has(l.p.id)}
                   onCheckedChange={(on) =>
                     setLeft((was) => {
                       const next = new Set(was);
@@ -73,7 +79,7 @@ export function ProductPrices({ products, onClose }: { products: readonly Produc
                   }
                   hint={
                     <span className="tabular">
-                      {l.free ? t('stock.prices_free') : stays ? t('menu.prices_same', { price: money(l.old) }) : t('menu.prices_line', { old: money(l.old), new: money(l.next) })}
+                      {l.out ? l.out : stays ? t('menu.prices_same', { price: money(l.old) }) : t('menu.prices_line', { old: money(l.old), new: money(l.next) })}
                     </span>
                   }
                 />
@@ -86,6 +92,7 @@ export function ProductPrices({ products, onClose }: { products: readonly Produc
             </p>
           )}
         </fieldset>
+        <section className="grid gap-3">{begin.fields}</section>
       </div>
     </Sheet>
   );

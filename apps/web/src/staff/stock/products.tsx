@@ -128,7 +128,8 @@ function Shelf({ data }: { data: ProductList }) {
 }
 
 function ProductRow({ p }: { p: Product }) {
-  const { t, money, localDate } = useI18n();
+  const { t, money, date, localDate } = useI18n();
+  const { timeZone } = useBranch();
   const { amount } = useAmount();
   const detail = [p.sku, p.kind === 'retail' && p.price !== null ? money(p.price) : t(`stock.kind.${p.kind}`)].join(', ');
   return (
@@ -138,6 +139,9 @@ function ProductRow({ p }: { p: Product }) {
       detail={
         <>
           {detail}
+          {p.nextPrice !== null && p.nextPriceAt !== null && (
+            <span className="block">{t('stock.price_from', { price: money(p.nextPrice), date: date(p.nextPriceAt, timeZone, 'medium') })}</span>
+          )}
           {p.nextExpiry && <span className="block">{t('stock.first_expires', { date: localDate(p.nextExpiry) })}</span>}
         </>
       }
