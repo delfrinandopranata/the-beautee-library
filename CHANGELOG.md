@@ -2,6 +2,12 @@
 
 What changes for the people who use the app. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every single choice is in the [decision log](docs/delivery/DECISIONS.md).
 
+## [Unreleased]
+
+### Added
+
+- The booking form and the care forms list the parts that are still missing, and each one leads to its field.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

@@ -168,3 +168,35 @@ test('the workspace locks when it is left alone', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'The workspace is locked' })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith('tbl.')))).toEqual([]);
 });
+
+test('TBL-049 a form with several open questions lists them above', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  const lashes = await colleague('Sekar Lashes');
+  const own = await ownService(lashes, 'Lash lift', 60);
+  await publishForm(
+    'cek-mata',
+    'Cek mata',
+    'Eye check',
+    [
+      ask('lens', 'Memakai lensa kontak?', 'Do you wear contact lenses?', {}),
+      ask('drops', 'Memakai obat tetes mata?', 'Do you use eye drops?', {}),
+      ask('surgery', 'Pernah operasi mata?', 'Have you had eye surgery?', {}),
+    ],
+    [own],
+  );
+  const v = await bookVisit(own, lashes.staffId, 'Ratna Mata', 30);
+  await page.goto(`/visit#${v.token}`);
+  await page.getByRole('button', { name: 'Fill in' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Send answers' }).click();
+  const list = sheet.getByRole('group', { name: 'Complete these parts first' });
+  await expect(list).toBeFocused();
+  await list.getByRole('button', { name: 'Have you had eye surgery?' }).click();
+  const surgery = sheet.getByRole('radiogroup', { name: 'Have you had eye surgery?' });
+  await expect(surgery.getByRole('radio', { name: 'Yes' })).toBeFocused();
+  await expect(surgery.getByRole('radio', { name: 'Yes' })).toBeInViewport({ ratio: 1 });
+  await surgery.getByRole('radio', { name: 'No' }).click();
+  await expect(list.getByRole('button', { name: 'Have you had eye surgery? complete' })).toBeAttached();
+  await checkScreen(page);
+});

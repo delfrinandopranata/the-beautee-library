@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useMistakes } from '@/components/mistakes';
 import { Button, Checkbox, Choices, Facts, Failed, Field, Input, Textarea } from '@/components/ui';
 import { ApiFailure, get, unanswered } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
@@ -36,13 +37,19 @@ export function Details({ held, outlet: b, catalog: c, plan, onLost }: { held: H
   }, [left, book.busy, unsure, onLost, problem]);
 
   const badPhone = !client && !/^\+?[\d\s-]{8,20}$/.test(phone.trim());
+  const mistakes = useMistakes([
+    ...(client
+      ? []
+      : [
+          { place: 'book-name', label: t('common.name'), wrong: !name.trim() },
+          { place: 'book-phone', label: t('common.phone'), wrong: badPhone },
+        ]),
+    { place: 'book-terms', label: t('site.terms'), wrong: !terms },
+  ]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!terms || (!client && (!name.trim() || badPhone))) {
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());
-      return;
-    }
+    if (mistakes.stop()) return;
     try {
       const r = await book.runAsync({
         path: '/v1/bookings',
@@ -86,6 +93,7 @@ export function Details({ held, outlet: b, catalog: c, plan, onLost }: { held: H
   });
   return (
     <form onSubmit={submit} noValidate className="grid gap-8">
+      {mistakes.list}
       <section className="grid gap-3">
         <Facts
           items={[
@@ -130,12 +138,16 @@ export function Details({ held, outlet: b, catalog: c, plan, onLost }: { held: H
                 {t('booking.sign_in')}
               </Link>
             </p>
-            <Field label={t('common.name')} error={tried && !name.trim() ? t('booking.need_name') : undefined}>
-              <Input autoComplete="name" maxLength={80} required value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <Field label={t('common.phone')} error={tried && badPhone ? t('booking.need_phone') : undefined}>
-              <Input type="tel" autoComplete="tel" maxLength={20} required value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </Field>
+            <div id="book-name">
+              <Field label={t('common.name')} error={tried && !name.trim() ? t('booking.need_name') : undefined}>
+                <Input autoComplete="name" maxLength={80} required value={name} onChange={(e) => setName(e.target.value)} />
+              </Field>
+            </div>
+            <div id="book-phone">
+              <Field label={t('common.phone')} error={tried && badPhone ? t('booking.need_phone') : undefined}>
+                <Input type="tel" autoComplete="tel" maxLength={20} required value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </Field>
+            </div>
             <Field label={t('common.email')} optional={by !== 'email'}>
               <Input type="email" autoComplete="email" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
@@ -163,13 +175,15 @@ export function Details({ held, outlet: b, catalog: c, plan, onLost }: { held: H
         <h2>{t('site.terms')}</h2>
         {policy && <p className="max-w-prose whitespace-pre-line rounded-lg bg-secondary px-4 py-3 text-secondary-foreground">{pick(policy.terms)}</p>}
         {held.quote.deposit > 0 && <p className="max-w-prose">{t('booking.deposit_hint', { amount: money(held.quote.deposit) })}</p>}
-        <Checkbox
-          aria-invalid={tried && !terms ? true : undefined}
-          label={t(estimate ? 'booking.accept_estimate' : 'booking.accept')}
-          {...(tried && !terms ? { hint: <span className="font-bold text-destructive">{t('booking.need_terms')}</span> } : {})}
-          checked={terms}
-          onCheckedChange={(v) => setTerms(v === true)}
-        />
+        <div id="book-terms">
+          <Checkbox
+            aria-invalid={tried && !terms ? true : undefined}
+            label={t(estimate ? 'booking.accept_estimate' : 'booking.accept')}
+            {...(tried && !terms ? { hint: <span className="font-bold text-destructive">{t('booking.need_terms')}</span> } : {})}
+            checked={terms}
+            onCheckedChange={(v) => setTerms(v === true)}
+          />
+        </div>
         <Checkbox label={t('booking.news')} hint={t('booking.news_hint')} checked={news} onCheckedChange={(v) => setNews(v === true)} />
       </section>
       {book.error && !(book.error instanceof ApiFailure && GONE.has(book.error.code)) && <Failed error={book.error} />}
