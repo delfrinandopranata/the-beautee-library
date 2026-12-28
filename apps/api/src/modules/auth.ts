@@ -697,7 +697,7 @@ export function authRoutes(app: App): void {
             ['id', 'user_id', 'role', 'branch_id', 'created_by'],
             body.grants.map((g) => [newId('grt'), params.id, g.role, g.branchId, actor.userId]),
           ),
-          guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`),
+          guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g CROSS JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`),
         ],
         audit: { action: 'access.grants', target: params.id, detail: { grants: body.grants } },
       };

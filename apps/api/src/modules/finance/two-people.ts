@@ -6,7 +6,7 @@ import { PERMISSIONS, type Permission } from '../../core/permissions.ts';
 /** Whether another active person holds the permission in this outlet. */
 export function colleague(ctx: Ctx, permission: Permission, branchId: string): Statement {
   const me = ctx.actor.kind === 'staff' ? ctx.actor.userId : '';
-  return sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE u.kind = 'staff' AND u.status = 'active' AND u.id <> ${me}
+  return sql`EXISTS (SELECT 1 FROM grants g CROSS JOIN users u ON u.id = g.user_id WHERE u.kind = 'staff' AND u.status = 'active' AND u.id <> ${me}
     AND (g.branch_id IS NULL OR g.branch_id = ${branchId}) AND g.role IN (SELECT value FROM json_each(${JSON.stringify(PERMISSIONS[permission])})))`;
 }
 

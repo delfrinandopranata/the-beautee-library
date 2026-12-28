@@ -49,7 +49,7 @@ function mayEnd(ctx: Ctx, grants: readonly Grant[], outlets: readonly string[]):
   if (outlets.some((o) => !permits(mine, 'staff.manage', o))) throw forbidden();
 }
 
-export const lastOwner = () => guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`);
+export const lastOwner = () => guard('last_owner', sql`EXISTS (SELECT 1 FROM grants g CROSS JOIN users u ON u.id = g.user_id WHERE g.role = 'owner' AND u.status = 'active')`);
 
 /** Close accounts now. Names, visits and everything they recorded stay as they are. */
 export function endAccounts(ctx: Ctx, userIds: readonly string[]): Statement[] {

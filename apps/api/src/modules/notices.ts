@@ -45,7 +45,7 @@ export async function tellManagers(
   except: string | null = null,
 ): Promise<Statement[]> {
   const people = await ctx.db.all<{ id: string }>(
-    sql`SELECT DISTINCT u.id FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active'
+    sql`SELECT DISTINCT u.id FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.status = 'active'
       WHERE ((g.branch_id = ${n.branchId} AND g.role = 'manager') OR g.role = 'owner') AND u.id IS NOT ${except} ORDER BY u.id LIMIT 8`,
   );
   return people.map((p) => notice(ctx, { audience: 'staff', userId: p.id }, { ...n, key: `${n.key}:${p.id}` }));
@@ -54,7 +54,7 @@ export async function tellManagers(
 /** Tell who keeps the stock of an outlet, or the owner where nobody there does. Whoever caused the news is left out. */
 export async function tellStockKeepers(ctx: Ctx, n: { kind: string; key: string; branchId: string; params?: Record<string, SqlValue> }): Promise<Statement[]> {
   const people = await ctx.db.all<{ id: string; owner: number }>(
-    sql`SELECT u.id, MIN(g.role = 'owner') AS owner FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active'
+    sql`SELECT u.id, MIN(g.role = 'owner') AS owner FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.status = 'active'
       WHERE (g.branch_id = ${n.branchId} AND g.role IN ('stock','manager')) OR g.role = 'owner' GROUP BY u.id ORDER BY owner, u.id LIMIT 8`,
   );
   const there = people.filter((p) => !p.owner);
@@ -74,7 +74,7 @@ export async function tellApprovers(
 ): Promise<Statement[]> {
   const me = ctx.actor.kind === 'staff' ? ctx.actor.userId : '';
   const people = await ctx.db.all<{ id: string }>(
-    sql`SELECT DISTINCT u.id FROM grants g JOIN users u ON u.id = g.user_id AND u.kind = 'staff' AND u.status = 'active'
+    sql`SELECT DISTINCT u.id FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.kind = 'staff' AND u.status = 'active'
       WHERE (g.branch_id IS NULL OR g.branch_id = ${n.branchId}) AND g.role IN (SELECT value FROM json_each(${JSON.stringify(PERMISSIONS[permission])})) AND u.id <> ${me} ORDER BY u.id LIMIT 8`,
   );
   return people.map((p) => notice(ctx, { audience: 'staff', userId: p.id }, { ...n, key: `${n.key}:${p.id}` }));

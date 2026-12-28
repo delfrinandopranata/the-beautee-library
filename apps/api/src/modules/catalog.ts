@@ -138,8 +138,8 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       sql`SELECT feature FROM branch_features WHERE branch_id = ${branch.id} AND enabled = 1`,
       {
         sql: `SELECT st.id, st.name, st.slug, st.title_id, st.title_en, st.bio_id, st.bio_en, st.languages, st.specialties,
-            (SELECT json_group_array(service_id) FROM staff_skills k WHERE k.staff_id = st.id AND k.branch_id = ? AND k.valid_from <= ? AND (k.valid_to IS NULL OR k.valid_to >= ?)) AS services,
-            (SELECT json_group_array(DISTINCT weekday) FROM roster_rules r WHERE r.staff_id = st.id AND r.branch_id = ? AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= ?)) AS days,
+            (SELECT json_group_array(service_id) FROM staff_skills k WHERE k.staff_id = st.id AND +k.branch_id = ? AND k.valid_from <= ? AND (k.valid_to IS NULL OR k.valid_to >= ?)) AS services,
+            (SELECT json_group_array(DISTINCT weekday) FROM roster_rules r WHERE r.staff_id = st.id AND +r.branch_id = ? AND r.kind = 'work' AND (r.valid_to IS NULL OR r.valid_to >= ?)) AS days,
             (SELECT json_group_array(json_object('id', id, 'altId', alt_id, 'altEn', alt_en)) FROM photos p WHERE p.staff_id = st.id AND ${SHOWN}) AS photos
           FROM staff st JOIN assignments a ON a.resource_id = st.id AND a.branch_id = ? AND a.active = 1
           WHERE st.status = 'active' AND st.profile_state = 'published' ORDER BY st.name`,

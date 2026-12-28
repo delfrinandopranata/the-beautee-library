@@ -8,9 +8,9 @@ import { readiness } from './readiness.ts';
 /** People who may accept a gap with a reason. An outlet without a manager falls back to the owners. */
 const supervisors = (ctx: Ctx, branchId: string) =>
   ctx.db.all<{ id: string }>(sql`
-    SELECT DISTINCT u.id FROM grants g JOIN users u ON u.id = g.user_id AND u.status = 'active'
+    SELECT DISTINCT u.id FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.status = 'active'
     WHERE (g.role = 'manager' AND g.branch_id = ${branchId})
-      OR (g.role = 'owner' AND NOT EXISTS (SELECT 1 FROM grants m JOIN users x ON x.id = m.user_id AND x.status = 'active' WHERE m.role = 'manager' AND m.branch_id = ${branchId}))
+      OR (g.role = 'owner' AND NOT EXISTS (SELECT 1 FROM grants m CROSS JOIN users x ON x.id = m.user_id AND x.status = 'active' WHERE m.role = 'manager' AND m.branch_id = ${branchId}))
     ORDER BY u.id LIMIT 12`);
 
 /**

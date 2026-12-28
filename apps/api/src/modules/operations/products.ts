@@ -114,7 +114,7 @@ export function productRoutes(app: App): void {
         sql`SELECT l.id, l.code, l.expires_on AS expiresOn, l.cost_per_1000 AS costPer1000, l.state, l.note, s.qty FROM stock_levels s JOIN lots l ON l.id = s.lot_id
             WHERE s.branch_id = ${params.branchId} AND s.product_id = ${params.id} ORDER BY s.qty = 0, l.expires_on IS NULL, l.expires_on LIMIT 100`,
         sql`SELECT m.rowid AS cursor, m.id, CASE WHEN m.source LIKE 'opening:%' THEN 'opening' ELSE m.kind END AS kind, m.qty, m.cost, m.reason, m.at, l.code AS lot, u.name AS actor
-            FROM stock_moves m JOIN lots l ON l.id = m.lot_id LEFT JOIN users u ON 'staff:' || u.id = m.actor
+            FROM stock_moves m JOIN lots l ON l.id = m.lot_id LEFT JOIN users u ON u.id = substr(m.actor, 7) AND m.actor = 'staff:' || u.id
             WHERE m.branch_id = ${params.branchId} AND m.product_id = ${params.id} AND m.rowid < ${before} ORDER BY m.rowid DESC LIMIT ${query.limit + 1}`,
         sql`SELECT b.name, SUM(s.qty) AS qty FROM stock_levels s JOIN lots l ON l.id = s.lot_id JOIN branches b ON b.id = s.branch_id
             WHERE s.product_id = ${params.id} AND s.branch_id <> ${params.branchId} AND l.state = 'ok' AND s.qty > 0 GROUP BY b.id ORDER BY b.name`,

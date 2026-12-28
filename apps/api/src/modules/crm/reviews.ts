@@ -169,8 +169,8 @@ export function reviewRoutes(app: App): void {
             (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff,
             (SELECT k.state FROM cases k WHERE k.visit_id = r.visit_id AND k.origin = 'review' LIMIT 1) AS caseState,
             (SELECT k.id FROM cases k WHERE k.visit_id = r.visit_id AND k.origin = 'review' LIMIT 1) AS caseId,
-            r.reply, r.replied_at AS repliedAt, (SELECT u.name FROM users u WHERE 'staff:' || u.id = r.replied_by) AS repliedBy,
-            (SELECT json_object('reason', d.reason, 'note', d.note, 'at', d.at, 'by', u.name) FROM review_decisions d LEFT JOIN users u ON 'staff:' || u.id = d.actor WHERE d.review_id = r.id ORDER BY d.at DESC, d.id DESC LIMIT 1) AS decision
+            r.reply, r.replied_at AS repliedAt, (SELECT u.name FROM users u WHERE u.id = substr(r.replied_by, 7) AND 'staff:' || u.id = r.replied_by) AS repliedBy,
+            (SELECT json_object('reason', d.reason, 'note', d.note, 'at', d.at, 'by', u.name) FROM review_decisions d LEFT JOIN users u ON u.id = substr(d.actor, 7) AND d.actor = 'staff:' || u.id WHERE d.review_id = r.id ORDER BY d.at DESC, d.id DESC LIMIT 1) AS decision
           FROM reviews r JOIN visits v ON v.id = r.visit_id JOIN clients c ON c.id = r.client_id WHERE ${where} AND `,
           sql`r.branch_id = ${params.branchId} ORDER BY r.created_at `,
           query.show === 'waiting' ? '' : 'DESC',

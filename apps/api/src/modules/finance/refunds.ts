@@ -86,7 +86,7 @@ export function refundRoutes(app: App): void {
           CASE WHEN r.state = 'pending' AND t.method = 'cash' THEN (SELECT COALESCE(SUM(x.amount), 0) FROM refunds x WHERE x.tender_id = t.id AND x.state = 'succeeded') ELSE 0 END AS before, u.name AS requestedBy, a.name AS approvedBy, v.code
         FROM refunds r JOIN tenders t ON t.id = r.tender_id LEFT JOIN invoices i ON i.id = COALESCE(r.invoice_id, t.invoice_id) LEFT JOIN clients c ON c.id = i.client_id
           LEFT JOIN visits v ON v.id = t.visit_id LEFT JOIN clients d ON d.id = v.client_id
-          LEFT JOIN users u ON r.created_by = 'staff:' || u.id LEFT JOIN users a ON r.approved_by = 'staff:' || a.id
+          LEFT JOIN users u ON u.id = substr(r.created_by, 7) AND r.created_by = 'staff:' || u.id LEFT JOIN users a ON a.id = substr(r.approved_by, 7) AND r.approved_by = 'staff:' || a.id
         WHERE r.branch_id = ${params.branchId} ORDER BY r.state = 'pending' DESC, r.created_at DESC LIMIT ${query.shown + 1}`);
       const { rows, more } = cut(found, query.shown);
       const waits = rows.some((r) => r.mine && !r.approved && r.state === 'pending') && can(ctx, 'refunds.approve', params.branchId);

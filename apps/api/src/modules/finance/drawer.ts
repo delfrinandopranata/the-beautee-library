@@ -66,9 +66,9 @@ export function drawerRoutes(app: App): void {
       need(ctx, 'drawer.operate', params.branchId);
       const [current, moves, closed, last] = await ctx.db.many([
         sql`SELECT d.id, d.state, d.opening, d.business_date AS date, d.opened_at AS openedAt, d.version, d.expected, d.counted, d.variance, d.note, d.counted_by = ${ctx.actor.id} AS mine, u.name AS openedBy, k.name AS countedBy
-          FROM drawers d LEFT JOIN users u ON d.opened_by = 'staff:' || u.id LEFT JOIN users k ON d.counted_by = 'staff:' || k.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed'`,
+          FROM drawers d LEFT JOIN users u ON u.id = substr(d.opened_by, 7) AND d.opened_by = 'staff:' || u.id LEFT JOIN users k ON k.id = substr(d.counted_by, 7) AND d.counted_by = 'staff:' || k.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed'`,
         sql`SELECT m.id, m.kind, m.amount, m.reason, m.account, a.name_id AS accountId, a.name_en AS accountEn, m.at, u.name AS actor FROM cash_moves m JOIN drawers d ON d.id = m.drawer_id JOIN accounts a ON a.code = m.account
-          LEFT JOIN users u ON m.actor = 'staff:' || u.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed' ORDER BY m.at, m.id LIMIT 200`,
+          LEFT JOIN users u ON u.id = substr(m.actor, 7) AND m.actor = 'staff:' || u.id WHERE d.branch_id = ${params.branchId} AND d.state <> 'closed' ORDER BY m.at, m.id LIMIT 200`,
         sql`SELECT id, business_date AS date, opened_at AS openedAt, closed_at AS closedAt, counted, variance, alone = 1 AS alone FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC LIMIT ${query.shown + 1}`,
         sql`SELECT counted FROM drawers WHERE branch_id = ${params.branchId} AND state = 'closed' ORDER BY closed_at DESC, opened_at DESC LIMIT 1`,
       ]);

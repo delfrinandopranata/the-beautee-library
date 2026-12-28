@@ -16,6 +16,8 @@ export async function pastWork(w: World): Promise<void> {
   const b = w.branch;
   const staff = `CASE n % 2 WHEN 0 THEN '${w.staff.rani}' ELSE '${w.staff.mira}' END`;
   for (const q of [
+    // Guests with an account share a table with the team, so it holds far more people than work here.
+    `INSERT INTO users (id, kind, handle, name, password_hash) ${seq} SELECT 'usr_h' || n, 'client', 'k' || n || '@example.test', 'Klien ' || n, 'x' FROM s WHERE n <= ${n / 4}`,
     `INSERT INTO clients (id, name, phone, email, created_at) ${seq} SELECT 'cli_h' || n, 'Klien ' || n, '+62812' || (10000000 + n), 'k' || n || '@example.test', ${start} FROM s WHERE n <= ${n / 4}`,
     `INSERT INTO visits (id, branch_id, code, client_id, source, state, starts, ends, hold_expires, holder, billed, quote_total, price_state, quote_max, created_by, created_at, confirmed_at, arrived_at, started_at, completed_at)
       ${seq} SELECT 'vis_h' || n, '${b}', 'H' || n, 'cli_h' || (n % ${n / 4} + 1), 'online', 'completed', ${start}, ${start} + 3600, 0, 'guest:h' || n, 1, 180000, 'agreed', 180000, 'x', ${start}, ${start}, ${start}, ${start}, ${start} + 3600 FROM s`,
