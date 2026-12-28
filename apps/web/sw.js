@@ -5,6 +5,8 @@ const VERSION = '__VERSION__';
 const FILES = __FILES__;
 const SHELL = `shell-${VERSION}`;
 const MENU = 'menu-1';
+// The words of an alert, left here by the page in the chosen language.
+const ALERTS = 'alerts-1';
 const PUBLIC_DATA = ['/v1/catalog', '/v1/reviews'];
 
 self.addEventListener('install', (event) => {
@@ -14,7 +16,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) if (name !== SHELL && name !== MENU) await caches.delete(name);
+      for (const name of await caches.keys()) if (![SHELL, MENU, ALERTS].includes(name)) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
@@ -49,6 +51,25 @@ async function publicData(request) {
     return (await cache.match(request.url)) ?? Response.error();
   }
 }
+
+// News while the app is closed. The message is empty: the alert says that there is news, and the app says what.
+// Every message has to be shown, or the browser takes the permission back.
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      const words = await (await caches.match('/alert.json', { cacheName: ALERTS }))?.json().catch(() => null);
+      const open = await self.clients.matchAll({ type: 'window' });
+      await self.registration.showNotification(words?.title ?? 'The Beautee Library', {
+        body: words?.body ?? '',
+        data: words?.path ?? '/',
+        tag: 'notice',
+        icon: '/brand/icon-192.png',
+        // Whoever is looking at the app sees the news there.
+        silent: open.some((w) => w.visibilityState === 'visible'),
+      });
+    })(),
+  );
+});
 
 // Pressing an alert returns to the app where the person left it, or opens the page of the notice.
 self.addEventListener('notificationclick', (event) => {

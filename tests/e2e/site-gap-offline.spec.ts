@@ -154,3 +154,26 @@ test('a new version waits for the person, keeps the page until then, and loads w
     site.server.close();
   }
 });
+
+test('the service worker shows an empty message from the server as an alert in the chosen words (TBL-019)', async ({ page, context }) => {
+  await installed(page);
+  await page.evaluate(async () => {
+    await (await caches.open('alerts-1')).put('/alert.json', Response.json({ title: 'The Beautee Library', body: 'There is something new for you.', path: '/account/notices' }));
+  });
+  // The headless browser draws no alerts, so the worker keeps what it would show.
+  const [worker] = context.serviceWorkers();
+  await worker?.evaluate(() => {
+    const scope = globalThis as unknown as { shown: object[]; registration: { showNotification: unknown } };
+    scope.shown = [];
+    scope.registration.showNotification = async (title: string, { body, data, tag }: { body: string; data: string; tag: string }) =>
+      void scope.shown.push({ title, body, data, tag });
+  });
+  const cdp = await context.newCDPSession(page);
+  const registration = new Promise<string>((found) =>
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations[0] && found(registrations[0].registrationId)),
+  );
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(page.url()).origin, registrationId: await registration, data: '' });
+  const shown = () => worker?.evaluate(() => (globalThis as unknown as { shown: object[] }).shown);
+  await expect.poll(shown).toEqual([{ title: 'The Beautee Library', body: 'There is something new for you.', data: '/account/notices', tag: 'notice' }]);
+});

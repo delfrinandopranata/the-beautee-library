@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell as BellIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { AlertChoice, useAlerts, useNoticeAlert } from '@/components/alerts';
+import { AlertChoice, useAlerts, useNoticeAlert, usePushed } from '@/components/alerts';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Button, Loaded, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -33,8 +33,9 @@ function Notices() {
   const text = useNoticeText();
   const [open, setOpen] = useState(false);
   const alerts = useAlerts();
+  const pushed = usePushed();
   const write = can('visits.write');
-  const inbox = useQuery({ queryKey: ['notices'], queryFn: () => get<Inbox>('/v1/me/notices?limit=30'), refetchInterval: 120_000, refetchIntervalInBackground: alerts });
+  const inbox = useQuery({ queryKey: ['notices'], queryFn: () => get<Inbox>('/v1/me/notices?limit=30'), refetchInterval: 120_000, refetchIntervalInBackground: alerts && !pushed });
   useNoticeAlert(inbox.data?.items, '/team');
   const desk = useQuery({
     queryKey: ['handoffs', b.id, 'count'],

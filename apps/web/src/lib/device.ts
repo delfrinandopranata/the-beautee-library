@@ -48,6 +48,10 @@ export const addToCalendar = (file: { name: string; ics: string }): boolean => s
 export type AlertState = NotificationPermission | 'unavailable';
 export const alertState = (): AlertState => (typeof Notification === 'undefined' ? 'unavailable' : Notification.permission);
 
+/** An iPhone or iPad in the browser. There, alerts only exist for an app on the Home Screen. An iPad calls itself a Mac. */
+export const appleTouch = (): boolean =>
+  (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && !matchMedia('(display-mode: standalone)').matches;
+
 /** Ask to show alerts. Call it only from a button that says so. */
 export async function askForAlerts(): Promise<AlertState> {
   if (alertState() !== 'default') return alertState();

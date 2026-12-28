@@ -11,7 +11,7 @@ import { ok, past, refusal, system, url } from './insight-helpers.ts';
 const ERASED = `birthday_consents.document care_grants.purpose care_notes.body care_notes.reason case_notes.body cases.summary cases.outcome client_merges.reason
   client_notes.body client_preferences.value client_tags.tag clients.name clients.phone clients.email clients.source day_logs.exceptions day_logs.handover deposit_reviews.reason
   guest_links.target_id idempotency.response intakes.answers intakes.flagged intakes.review_note interventions.note invites.handle invites.name invoices.cart invoices.void_reason journals.memo
-  legal_holds.note notifications.params parties.name photos.alt_id photos.alt_en privacy_requests.detail queue_tickets.name queue_tickets.phone refunds.reason
+  legal_holds.note notifications.params parties.name photos.alt_id photos.alt_en privacy_requests.detail push_devices.endpoint queue_tickets.name queue_tickets.phone refunds.reason
   review_decisions.note reviews.body reviews.display_name reviews.reply sessions.device stage_handoffs.note start_overrides.reason stock_moves.reason tenders.note usage_sheets.waste
   users.handle users.name users.password_hash users.totp_secret visit_changes.selection visit_events.detail visit_stages.handover visits.request_note visits.home_note`;
 /** Belongs to one client and stays, because the books or the proof of a choice would be wrong without it. */
@@ -28,7 +28,7 @@ const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail
   invoice_lines.staff invoice_lines.title_en invoice_lines.title_id invoices.business_date invoices.number journals.date journals.source_id journals.source_type leave_requests.date_from
   leave_requests.date_to lots.expires_on notifications.branch_id notifications.client_id notifications.event_id notifications.visit_id outbox.branch_id outbox.dedupe outbox.delivery_id
   outbox.last_error outbox.payload outbox.request_id outbox.topic outreach.dedupe outreach.reason payout_periods.date_from payout_periods.date_to payout_statements.detail period_balances.month
-  periods.month photos.rights photos.storage_key points.policy points.source privacy_requests.verified_how purchase_orders.expected_on purchase_orders.lines purchase_orders.number queue_tickets.date
+  periods.month photos.rights photos.storage_key points.policy points.source privacy_requests.verified_how push_key.origin push_key.passes push_key.private_key push_key.public_key purchase_orders.expected_on purchase_orders.lines purchase_orders.number queue_tickets.date
   queue_tickets.selections rate_limits.bucket receipts.invoice_reference receipts.lines recovery_codes.code_hash recovery_drills.checks recovery_drills.source_release referrals.reason
   refunds.business_date refunds.lines refunds.number refunds.restock resets.tasks roster_exceptions.date sessions.csrf sessions.prev_hash sessions.token_hash settlement_lines.issue settlements.date
   settlements.provider settlements.statement_id start_overrides.covers stock_counts.lines stock_moves.on_date stock_moves.origin stock_moves.source tenders.credit_account_id timesheets.date_from
@@ -167,6 +167,7 @@ describe('the records of one client', () => {
     await sql("UPDATE clients SET phone = '0813 5550 0123', source = ? WHERE id = ?", m('clients.source'), client_id);
     await sql('UPDATE users SET totp_secret = ? WHERE id = ?', m('users.totp_secret'), user_id);
     await sql('UPDATE sessions SET device = ? WHERE user_id = ?', m('sessions.device'), user_id);
+    await row('push_devices', { session_id: (await sql('SELECT id FROM sessions WHERE user_id = ?', user_id))[0].id, endpoint: m('push_devices.endpoint') });
     await row('invites', { kind: 'reset', user_id, handle: m('invites.handle'), name: m('invites.name'), roles: '[]', expires_at: now() + 999 });
     await row('visit_events', { id: 900001, visit_id, kind: 'moved', detail: JSON.stringify({ note: m('visit_events.detail'), reason: m('visit_events.detail') }) });
     await row('visit_changes', { visit_id, item_id: item.id, kind: 'price', state: 'declined', selection: JSON.stringify({ type: 'price', note: m('visit_changes.selection') }) });

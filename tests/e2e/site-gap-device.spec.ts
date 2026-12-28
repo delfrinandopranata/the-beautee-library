@@ -127,6 +127,67 @@ test.describe('alerts', () => {
     await expect(page.getByText('No messages yet')).toBeVisible();
   });
 
+  /** The push service of the browser, which tests cannot reach. It keeps the address between pages, as a browser does. */
+  const withPush = (page: Page, address: string) =>
+    page.addInitScript((address) => {
+      // The permission lasts as long as the address does.
+      if (localStorage.getItem('test.push')) Object.defineProperty(Notification, 'permission', { value: 'granted' });
+      const kept = () => JSON.parse(localStorage.getItem('test.push') ?? 'null') as { endpoint: string; key: number[] } | null;
+      const device = () => {
+        const d = kept();
+        return d && { endpoint: d.endpoint, options: { applicationServerKey: new Uint8Array(d.key).buffer }, unsubscribe: async () => localStorage.removeItem('test.push') };
+      };
+      const pushManager = {
+        getSubscription: async () => device(),
+        subscribe: async (o: { applicationServerKey: Uint8Array }) => {
+          localStorage.setItem('test.push', JSON.stringify({ endpoint: address, key: [...o.applicationServerKey] }));
+          return device();
+        },
+      };
+      navigator.serviceWorker.getRegistration = async () => ({ active: {}, showNotification: async () => undefined, pushManager }) as unknown as ServiceWorkerRegistration;
+    }, address);
+
+  test('after a yes the server knows the device, also on the next visit, and forgets it after a no (TBL-019)', async ({ page }) => {
+    await browserThat(page, 'granted');
+    await withPush(page, `https://updates.push.services.mozilla.com/wpush/v2/${Date.now()}`);
+    const sent: string[] = [];
+    page.on('request', (r) => {
+      if (/\/v1\/me\/alerts/.test(r.url())) sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+    });
+    await inbox(page);
+    expect(sent).toEqual([]);
+    await page.getByRole('button', { name: 'Turn on alerts' }).click();
+    await expect(page.getByText('also when the app is closed')).toBeVisible();
+    expect(sent).toEqual(['GET /v1/me/alerts', 'PUT /v1/me/alerts']);
+    await checkPage(page);
+    // The words of an alert wait in the language of the page.
+    expect(await page.evaluate(async () => (await (await caches.open('alerts-1')).match('/alert.json'))?.json())).toEqual({
+      title: 'The Beautee Library',
+      body: 'There is something new for you.',
+      path: '/account/notices',
+    });
+    sent.length = 0;
+    await page.reload();
+    await expect(page.getByText('also when the app is closed')).toBeVisible();
+    expect(sent).toEqual(['GET /v1/me/alerts']);
+    await page.getByRole('button', { name: 'Turn off alerts' }).click();
+    await expect(page.getByRole('button', { name: 'Turn on alerts' })).toBeVisible();
+    await expect.poll(() => sent.at(-1)).toBe('POST /v1/me/alerts/off');
+    expect(await page.evaluate(() => localStorage.getItem('test.push'))).toBeNull();
+  });
+
+  test('an iPhone in the browser says that alerts need the app on the Home Screen (TBL-019)', async ({ page }) => {
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, 'Notification');
+      Object.defineProperty(navigator, 'userAgent', {
+        value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1',
+      });
+    });
+    await inbox(page);
+    await expect(page.getByText('On an iPhone or iPad, alerts only work from the app on the Home Screen.')).toBeVisible();
+    await checkPage(page);
+  });
+
   for (const installed of [false, true])
     test(`an allowed alert from the ${installed ? 'installed app' : 'browser'} comes once, only out of sight and without private details (TBL-019)`, async ({ page }) => {
       await browserThat(page, 'granted', installed);
