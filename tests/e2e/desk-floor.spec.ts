@@ -26,6 +26,23 @@ test('reception books a new client at the desk (TBL-036)', async ({ page }) => {
   await checkPage(page);
 });
 
+test('TBL-016 a new visit, a group and a walk-in lead to what is still missing', async ({ page }) => {
+  await page.goto(`/team/calendar/new?date=${day(15)}`);
+  await page.getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Client', exact: true })).toBeFocused();
+  await page.goto(`/team/calendar/group?date=${day(15)}`);
+  await expect(page.getByText('Give the group a name.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Check everyone’s time' }).click();
+  await expect(page.getByRole('heading', { name: 'The group' })).toBeFocused();
+  await page.goto('/team/arrivals');
+  await page.getByRole('button', { name: 'Add a walk-in' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Add a walk-in' });
+  await sheet.getByRole('button', { name: 'Give a number' }).click();
+  await expect(sheet.getByLabel('Name')).toBeFocused();
+  await expect(sheet.getByLabel('Name')).toHaveAccessibleDescription('Fill this in.');
+  await checkPage(page);
+});
+
 test('TBL-036 on a phone the bar at the bottom leads through a new visit and books it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/team/calendar/new?date=${day(16)}`);
@@ -160,8 +177,11 @@ test('a repeating visit goes on after its last date (TBL-039)', async ({ page })
   await sheet.getByLabel('How many more').selectOption({ label: '2 visits' });
   await expect(sheet.getByRole('checkbox', { name: /^Include/ })).toHaveCount(2);
   await expect(sheet.getByText(/^Rp.* each$/)).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Book 2 visits' })).toBeDisabled();
-  await sheet.getByLabel('Price and cancellation terms were explained and accepted').click();
+  await sheet.getByRole('button', { name: 'Book 2 visits' }).click();
+  const terms = sheet.getByLabel('Price and cancellation terms were explained and accepted');
+  await expect(terms).toBeFocused();
+  await expect(terms).toHaveAccessibleDescription('Explain the price and terms first.');
+  await terms.click();
   await checkPage(page);
   await sheet.getByRole('button', { name: 'Book 2 visits' }).click();
   await expect(page.getByText('Visits added.')).toBeVisible();

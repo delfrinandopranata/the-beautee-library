@@ -267,7 +267,7 @@ function Book({ from }: { from: Start }) {
           </Button>
         }
       />
-      <form className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]" onSubmit={onSubmit(submit)}>
+      <form className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]" onSubmit={onSubmit(() => (missing ? goTo(PLACE[missing]) : submit()))}>
         <div className="grid gap-8">
           {copied && (
             <Note>
@@ -392,7 +392,7 @@ function Book({ from }: { from: Start }) {
             <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
           </div>
           {missing && <p className="hidden text-sm text-muted-foreground lg:block">{t(missing)}</p>}
-          <Button type="submit" size="lg" className="hidden lg:inline-flex" busy={save.busy} disabled={missing !== null}>
+          <Button type="submit" size="lg" className="hidden lg:inline-flex" busy={save.busy}>
             {book}
           </Button>
         </aside>

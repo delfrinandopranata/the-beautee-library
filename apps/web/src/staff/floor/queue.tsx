@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { FormSheet } from '@/components/form-sheet';
 import { NewTab } from '@/components/new-tab';
-import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
+import { Badge, Button, Checkbox, Choices, Empty, Field, Group, Input, Loaded, Menu, MenuItem, Note } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
@@ -14,7 +14,7 @@ import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { type DeskReadiness, type Selection, selectionReady, useDeskCatalog, useToday, visitLists } from './data.ts';
 import { KnownGuest } from './known-guest.tsx';
-import { onSubmit, type Person, PersonPicker, useByPhone } from './lookup.tsx';
+import { type Person, PersonPicker, useByPhone } from './lookup.tsx';
 import { ServicePicker } from './services.tsx';
 import { FormsLine, LinkBox, useCheckIn } from './visit-actions.tsx';
 import { VisitDrawer } from './visit-drawer.tsx';
@@ -331,22 +331,17 @@ function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
     if (p.client.phone) setPhone(p.client.phone);
     setLinking(false);
   };
-  const ok = name.trim() && (!selections.length || selectionReady(selections, catalog.data?.services ?? []));
+  const unready = selections.length > 0 && !selectionReady(selections, catalog.data?.services ?? []);
+  if (!open) return null;
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       title={t('desk.queue_add')}
       description={t('desk.queue_add_hint')}
-      footer={
-        number === null ? (
-          <Button type="submit" form="queue-form" busy={add.busy} disabled={!ok}>
-            {t('desk.queue_give')}
-          </Button>
-        ) : (
-          <Button onClick={onClose}>{t('common.close')}</Button>
-        )
-      }
+      action={number === null ? t('desk.queue_give') : null}
+      extra={number !== null && <Button onClick={onClose}>{t('common.close')}</Button>}
+      busy={add.busy}
+      onClose={onClose}
+      onSave={() => add.run({ path: `/v1/branches/${b.id}/queue`, body: { name: name.trim(), phone: phone.trim(), selections } })}
     >
       {number !== null ? (
         <div role="status" className="grid gap-2">
@@ -355,14 +350,12 @@ function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
           <p className="text-muted-foreground">{t('desk.queue_number_hint')}</p>
         </div>
       ) : (
-        <form
-          id="queue-form"
-          className="grid gap-5"
-          onSubmit={onSubmit(() => add.run({ path: `/v1/branches/${b.id}/queue`, body: { name: name.trim(), phone: phone.trim(), selections } }))}
-        >
+        <>
           {linking ? (
             <div className="grid gap-2">
-              <PersonPicker knownOnly value={person} onValue={know} first={name.trim()} />
+              <Group label={t('desk.start_known')} needed={!name.trim() && t('desk.need_client')}>
+                <PersonPicker knownOnly value={person} onValue={know} first={name.trim()} />
+              </Group>
               <div>
                 <Button variant="link" onClick={() => setLinking(false)}>
                   {t('desk.guest_new')}
@@ -373,7 +366,7 @@ function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
             <>
               {!person && (
                 <>
-                  <Field label={t('common.name')}>
+                  <Field label={t('common.name')} needed={!name.trim() && t('common.wrong.missing')}>
                     <Input required maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
                   </Field>
                   <Field label={t('common.phone')} optional>
@@ -391,10 +384,12 @@ function AddGuest({ open, onClose }: { open: boolean; onClose(): void }) {
               )}
             </>
           )}
-          <ServicePicker value={selections} onValue={setSelections} />
-        </form>
+          <Group label={t('desk.services')} needed={unready && t('desk.need_service')}>
+            <ServicePicker value={selections} onValue={setSelections} />
+          </Group>
+        </>
       )}
-    </Sheet>
+    </FormSheet>
   );
 }
 
@@ -426,13 +421,12 @@ function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(
   });
   const noRoom = start.error instanceof ApiFailure && ['slot_unavailable', 'resource_conflict'].includes(start.error.code);
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       title={t('desk.start_title', { name: x.name })}
       description={done ? undefined : t('desk.start_hint')}
-      footer={
-        done ? (
+      action={done ? null : t('desk.queue_start')}
+      extra={
+        done && (
           <Button
             onClick={() => {
               onClose();
@@ -441,11 +435,15 @@ function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(
           >
             {t('desk.open_visit')}
           </Button>
-        ) : (
-          <Button type="submit" form="start-form" busy={start.busy} disabled={!explained || !selectionReady(selections, catalog.data?.services ?? [])}>
-            {t('desk.queue_start')}
-          </Button>
         )
+      }
+      busy={start.busy}
+      onClose={onClose}
+      onSave={() =>
+        start.run({
+          path: `/v1/branches/${b.id}/queue/${x.id}/start`,
+          body: { selections, clientId: person?.kind === 'known' ? person.client.id : null, phone: '', termsExplained: true },
+        })
       }
     >
       {done ? (
@@ -456,16 +454,7 @@ function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(
           <LinkBox path={`/visit#${done.token}`} label={t('desk.link_for', { name: x.name })} />
         </div>
       ) : (
-        <form
-          id="start-form"
-          className="grid gap-5"
-          onSubmit={onSubmit(() =>
-            start.run({
-              path: `/v1/branches/${b.id}/queue/${x.id}/start`,
-              body: { selections, clientId: person?.kind === 'known' ? person.client.id : null, phone: '', termsExplained: true },
-            }),
-          )}
-        >
+        <>
           {start.error && (
             <Note tone="attention" live title={noRoom ? t('desk.start_no_room') : undefined}>
               {noRoom ? (
@@ -495,10 +484,18 @@ function StartDialog({ ticket: x, onClose, onVisit }: { ticket: Ticket; onClose(
               </Button>
             </div>
           )}
-          <ServicePicker value={selections} onValue={setSelections} />
-          <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(v) => setExplained(v === true)} />
-        </form>
+          <Group label={t('desk.services')} needed={!selectionReady(selections, catalog.data?.services ?? []) && t('desk.need_service')}>
+            <ServicePicker value={selections} onValue={setSelections} />
+          </Group>
+          <Checkbox
+            label={t('desk.terms_explained')}
+            hint={t('desk.terms_explained_hint')}
+            needed={!explained && t('desk.need_terms')}
+            checked={explained}
+            onCheckedChange={(v) => setExplained(v === true)}
+          />
+        </>
       )}
-    </Sheet>
+    </FormSheet>
   );
 }

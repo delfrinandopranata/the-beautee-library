@@ -113,7 +113,6 @@ function Group({ party, room = MAX_PARTY }: { party?: Party; room?: number }) {
   const set = (key: number, x: Partial<Guest>) => change(guests.map((g) => (g.key === key ? { ...g, ...x } : g)));
   const members = guests.map((g) => ({ selections: g.selections, start: date && g.time ? toInstant(date, minutes(g.time), b.timeZone) : 0 }));
   const ready = Boolean(date) && guests.every((g) => g.time && selectionReady(g.selections, catalog.data?.services ?? []));
-  const known = guests.every((g) => personReady(g.person));
   const check = async () => {
     asked.current += 1;
     const mine = asked.current;
@@ -218,7 +217,7 @@ function Group({ party, room = MAX_PARTY }: { party?: Party; room?: number }) {
         description={first ? day(first, b.timeZone) : t('desk.group_hint')}
         back={<BackToCalendar date={date} />}
       />
-      <form className="grid max-w-3xl gap-8" onSubmit={onSubmit(submit)}>
+      <form className="grid max-w-3xl gap-8" onSubmit={onSubmit(() => (need ? goTo(need.place) : submit()))}>
         {party && (
           <Section title={t('desk.group_already')}>
             <ul className="border-t border-border">
@@ -329,18 +328,16 @@ function Group({ party, room = MAX_PARTY }: { party?: Party; room?: number }) {
             <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
           </div>
           <div className="hidden flex-wrap gap-2 lg:flex">
-            <Button variant={plan ? 'outline' : 'default'} busy={checking} disabled={!ready} onClick={check}>
+            <Button variant={plan ? 'outline' : 'default'} busy={checking} onClick={() => (need && !ready ? goTo(need.place) : check())}>
               {t('desk.group_check')}
             </Button>
             {plan && fits > 0 && (
-              <Button type="submit" busy={save.busy} disabled={!known || !explained || (!allFit && !partial)}>
+              <Button type="submit" busy={save.busy}>
                 {t('desk.group_book', { count: fits })}
               </Button>
             )}
           </div>
-          {(!ready || !known || (plan && !explained)) && (
-            <p className="hidden text-sm text-muted-foreground lg:block">{t(ready && known ? 'desk.need_terms' : 'desk.group_missing')}</p>
-          )}
+          {need && <p className="hidden text-sm text-muted-foreground lg:block">{need.text}</p>}
         </Section>
         <ActionBar price={allFit ? total : null} text={need?.text ?? (plan ? null : t('desk.group_check_hint'))}>
           {need ? (
