@@ -1,4 +1,4 @@
-import { camera } from './camera.ts';
+import { camera, printed, qr } from './camera.ts';
 import { as, BASE, salon } from './env.ts';
 import { bill, type Colleague, colleague, doneVisit, enter, findClient, gift, outlet, pay, person, plan, product, retail, storedValue, today } from './finance-scene.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -599,6 +599,13 @@ test.describe('till settings', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { live(): number }).live())).toBe(0);
     await checkPage(page);
+  });
+  test('TBL-063: a phone whose browser reads no QR codes scans the sticker all the same', async ({ page }) => {
+    const sticker = '00020101021126180014ID.CO.QRIS.WWW53033605802ID5912SALON KEMANG6304ABCD';
+    await printed(page, qr(sticker));
+    await page.goto('/team/till-settings');
+    await page.getByRole('button', { name: 'Scan with the camera' }).click();
+    await expect(page.getByLabel('Text of the salon’s static QRIS code')).toHaveValue(sticker);
   });
   test('TBL-063: without permission for the camera the page says what to do instead', async ({ page }) => {
     await camera(page, null);

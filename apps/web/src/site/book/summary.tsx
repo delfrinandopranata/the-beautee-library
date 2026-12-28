@@ -58,8 +58,11 @@ export function Summary({ catalog: c, plan, quote, held, action }: { catalog: Ca
           <div className="grid">{action}</div>
         </div>
       </aside>
-      <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-5 pt-3 pb-safe lg:hidden">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3">
+      <div
+        data-dock
+        className="@container fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-5 pt-3 pb-safe sm:short:pt-1.5 sm:short:pb-[max(env(safe-area-inset-bottom),0.375rem)] lg:hidden"
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           {/* With large text the button moves below, so the price is never broken into letters. The second line, which the page repeats, makes room. */}
           <div className="min-w-0 flex-1 basis-16">
             {lines.length ? (
