@@ -1,11 +1,12 @@
 import { addDays, weekday } from '@tbl/domain';
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Field, Input, Note } from '@/components/ui';
 import { copyText } from '@/lib/device';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
+import { useToday } from '../stock/parts.tsx';
 
 export const ROLES = ['owner', 'manager', 'reception', 'practitioner', 'stock', 'finance'] as const;
 export type Role = (typeof ROLES)[number];
@@ -134,6 +135,32 @@ export const clockText = (m: number) => `${String(Math.floor(m / 60) % 24).padSt
 export const monday = (date: string) => addDays(date, -((weekday(date) + 6) % 7));
 /** Monday first, as the roster is read. */
 export const WEEK = [1, 2, 3, 4, 5, 6, 0] as const;
+
+/** The week that is shown, with the ones before and after it. */
+export function WeekNav({ from, onFrom, as: Title = 'h2' }: { from: string; onFrom(week: string): void; as?: 'h2' | 'h3' }) {
+  const { t, localDate } = useI18n();
+  const today = useToday();
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="flex w-full items-center gap-2 max-[20rem]:flex-wrap sm:w-auto">
+        <Button variant="outline" size="icon" aria-label={t('people.week_before')} onClick={() => onFrom(addDays(from, -7))}>
+          <ChevronLeft aria-hidden />
+        </Button>
+        <Title className="min-w-0 flex-1 text-center max-[20rem]:order-first max-[20rem]:basis-full max-[20rem]:text-left sm:min-w-44 sm:flex-none" aria-live="polite">
+          {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'short') })}
+        </Title>
+        <Button variant="outline" size="icon" aria-label={t('people.week_after')} onClick={() => onFrom(addDays(from, 7))}>
+          <ChevronRight aria-hidden />
+        </Button>
+      </div>
+      {from !== monday(today) && (
+        <Button variant="ghost" onClick={() => onFrom(monday(today))}>
+          {t('people.this_week')}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function useHours() {
   const { t } = useI18n();
