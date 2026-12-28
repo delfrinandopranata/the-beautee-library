@@ -273,3 +273,6 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Last booking step on a phone | The review names each service with its extras and the person, as the summary beside the page does on a desktop | Phones showed only the time, outlet and total | None | TBL-041 |
 | A phone turned sideways | Pages, bars and side panels stay clear of the camera cut-out. Bars keep their colour up to both edges | On an iPhone the cut-out covered the start of titles and the first day | None | TBL-019 |
 | Client list on a phone | Shorter buttons in one row, and an explanation only for a chosen filter | The list started below the middle of the screen | None | TBL-081 |
+| Long service names in the menu | The name takes a second line and the price stays at the edge of its last line | The price moved to a line of its own, away from the dots that lead to it | None | TBL-021 |
+| Staff bar on a phone turned sideways | Each name stands beside its icon, so the bar is 45 px high | The bar was 57 px high, on a screen that is only about 330 px high | None | TBL-013 |
+| Finished today at the till | Bills that got a number. A bill thrown away before that is only in the change history | It was listed as Voided, without a number and with the time 07:00 | None | TBL-061 |

@@ -92,6 +92,9 @@ export default function StaffApp() {
   );
 }
 
+/** A phone held sideways is low, so the bar puts each name beside its icon. */
+const SIDEWAYS = 'sm:short:min-h-11 sm:short:flex-row sm:short:justify-center sm:short:gap-1.5';
+
 function Groups({ nav, onPick }: { nav: NavRoute[]; onPick?: () => void }) {
   const { t } = useI18n();
   return (
@@ -251,13 +254,14 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
                       className={({ isActive }) =>
                         cn(
                           'flex min-h-14 min-w-[44px] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                          SIDEWAYS,
                           isActive && 'font-bold text-foreground',
                         )
                       }
                     >
                       {({ isActive }) => (
                         <>
-                          <span className={cn('rounded-full px-[12px] py-0.5', isActive && 'bg-secondary')}>
+                          <span className={cn('rounded-full px-[12px] py-0.5 sm:short:px-2', isActive && 'bg-secondary')}>
                             <Icon className="size-5" aria-hidden />
                           </span>
                           {/* The bold copy keeps its room, so nothing shifts when a page opens. */}
@@ -280,10 +284,11 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
                 style={{ '--places': bar.length + 1 } as CSSProperties}
                 className={cn(
                   'flex min-h-14 min-w-[52px] shrink-0 sm:w-[calc(100%/var(--places))] flex-col items-center gap-0.5 px-0.5 py-1.5 text-center text-[min(0.8125rem,15px)] leading-tight text-muted-foreground',
+                  SIDEWAYS,
                   inMenu && 'text-foreground min-[15rem]:font-bold',
                 )}
               >
-                <span className={cn('rounded-full px-[12px] py-0.5', inMenu && 'bg-secondary')}>
+                <span className={cn('rounded-full px-[12px] py-0.5 sm:short:px-2', inMenu && 'bg-secondary')}>
                   <MenuIcon className="size-5" aria-hidden />
                 </span>
                 {t('common.menu')}

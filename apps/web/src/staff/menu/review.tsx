@@ -4,7 +4,7 @@ import { Button, Choices, Field, Input, Note, Sheet } from '@/components/ui';
 import { type T, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { duration, usePrice } from '@/site/public/catalog.ts';
-import { Story } from '@/site/public/parts.tsx';
+import { Leader, Story } from '@/site/public/parts.tsx';
 import { useToday } from '../stock/parts.tsx';
 import type { Content, Version } from './data.ts';
 import { useDifference } from './options.tsx';
@@ -18,10 +18,8 @@ export function Preview({ content: c }: { content: Content }) {
   return (
     <div className="grid gap-5 rounded-xl border border-border bg-background p-5 text-foreground">
       <div>
-        <p className="flex flex-wrap items-baseline gap-x-2">
-          <span className="max-w-full break-words font-serif text-2xl font-bold">{text('name') || t('menu.no_name')}</span>
-          <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
-          <span className="tabular ml-auto font-bold">{price(c)}</span>
+        <p>
+          <Leader name={text('name') || t('menu.no_name')} price={price(c)} className="break-words font-serif text-2xl" priceClass="font-bold" />
         </p>
         <p className="mt-1 text-muted-foreground">
           {duration(t, clientMinutes(c.stages))}

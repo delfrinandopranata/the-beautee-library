@@ -82,6 +82,8 @@ jobs:
             echo "::warning::Installing the browsers failed or hung (try $try of 3)."
             sudo pkill -x 'apt-get|apt|dpkg' && sleep 5
             sudo dpkg --configure -a || true
+            # GitHub's machines ask Microsoft's copy of Ubuntu first. When it is slow but still answers, no time limit moves on to the next one.
+            if grep -qsv azure /etc/apt/apt-mirrors.txt; then sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt; fi
           done
           exit 1
       - run: pnpm e2e

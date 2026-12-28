@@ -535,8 +535,48 @@ test('TBL-021 the bar under a service keeps its price whole and never covers the
   }).toPass({ timeout: 5000 });
 });
 
+test('TBL-021 a long service name takes a second line and leaves its price at the edge', async ({ page }) => {
+  const long = 'Keratin Smoothing Treatment';
+  await page.route('**/v1/**', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replaceAll('"Gel manicure"', `"${long}"`) });
+  });
+  await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const path of ['/', '/book']) {
+      await page.goto(path);
+      const line = page.getByRole('listitem').filter({ hasText: long }).first();
+      const [name, price] = [await line.getByText(long, { exact: true }).boundingBox(), await line.locator('.tabular').first().boundingBox()];
+      expect(name && price, `${path} at ${width} px`).toBeTruthy();
+      // The price stands on the last line of the name, not below it.
+      expect(Math.abs((name?.y ?? 0) + (name?.height ?? 0) - (price?.y ?? 0) - (price?.height ?? 0)), `${path} at ${width} px`).toBeLessThan(6);
+      expect((price?.x ?? 0) + (price?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
 test.describe('stock keeper on a small phone', () => {
   test.use(as('stock'));
+  test('TBL-013 on a phone turned sideways the bar is low and still names every page', async ({ page }) => {
+    await inIndonesian(page);
+    for (const [width, height] of [
+      [667, 331],
+      [874, 340],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/team/stock');
+      const bar = page.getByRole('navigation', { name: 'Menu utama' });
+      const menu = bar.getByRole('button', { name: 'Menu', exact: true });
+      await expect(menu).toBeVisible();
+      expect((await bar.boundingBox())?.height, `${width} px`).toBeLessThanOrEqual(46);
+      for (const item of [...(await bar.getByRole('link').all()), menu]) {
+        const box = await item.boundingBox();
+        expect(box?.height, `${width} px`).toBeGreaterThanOrEqual(44);
+        expect(await item.evaluate((e) => e.scrollWidth - e.clientWidth), `${width} px`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
   test('TBL-013 Menu stays in reach when the names in the bar are too long for the phone', async ({ page }) => {
     await inIndonesian(page);
     for (const width of [213, 320, 390]) {
