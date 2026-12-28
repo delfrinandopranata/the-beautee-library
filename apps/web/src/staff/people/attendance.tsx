@@ -11,6 +11,7 @@ import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { useRange } from '../range.ts';
 import { List, NumberInput, Row, Section, useToday } from '../stock/parts.tsx';
+import { RecordAbsence } from './absence.tsx';
 import { type Affected, AffectedVisits, monday, useHours } from './parts.tsx';
 import { type ClockEntry, type ClockKind, CorrectionForm, DecisionBadge, EntryText, type LeaveKind, type LeaveState } from './time-parts.tsx';
 
@@ -68,6 +69,7 @@ export default function AttendancePage() {
   };
   const [person, setPerson] = useState<string | null>(null);
   const [leave, setLeave] = useState<LeaveRequest | null>(null);
+  const [absent, setAbsent] = useState(false);
   const [affected, setAffected] = useState<Affected[]>([]);
   const query = useQuery({
     queryKey: ['attendance', branch.id, from, to],
@@ -76,10 +78,21 @@ export default function AttendancePage() {
     placeholderData: (d, before) => (before?.queryKey[1] === branch.id ? d : undefined),
   });
   const decide = useAction({ refresh: [['attendance']] });
+  const others = (query.data?.people ?? []).filter((p) => !p.self);
   const answer = (r: ClockRequest, approve: boolean) => decide.run({ path: `/v1/branches/${branch.id}/clock/requests/${r.id}/decide`, body: { approve } });
   return (
     <>
-      <PageHeader title={t('people.attendance')} description={t('people.attendance_hint')} />
+      <PageHeader
+        title={t('people.attendance')}
+        description={t('people.attendance_hint')}
+        actions={
+          others.length > 0 && (
+            <Button variant="outline" onClick={() => setAbsent(true)}>
+              {t('people.record_absence')}
+            </Button>
+          )
+        }
+      />
       <AffectedVisits visits={affected} onClose={() => setAffected([])} />
       <Loaded query={query}>
         {(d) => {
@@ -229,6 +242,16 @@ export default function AttendancePage() {
           );
         }}
       </Loaded>
+      {absent && (
+        <RecordAbsence
+          people={others}
+          onClose={() => setAbsent(false)}
+          onDone={(v) => {
+            setAbsent(false);
+            setAffected(v);
+          }}
+        />
+      )}
       {leave && (
         <AnswerLeave
           l={leave}

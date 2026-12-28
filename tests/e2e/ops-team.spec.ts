@@ -206,6 +206,68 @@ test.describe('as manager', () => {
     await expect(page.getByRole('button', { name: /Change Citra Jadwal/ }).nth(weekday)).toContainText('this day only');
   });
 
+  test('someone calls in sick, and their visits of the day are handed over together on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const sick = await colleague('Tari Demam');
+    const other = await colleague('Yuni Siaga');
+    await book(at(37, '10:00'), 'cut', sick.staffId, 'Ayu Lestari');
+    await book(at(37, '10:00'), 'cut', other.staffId, 'Bella Anggun');
+    await book(at(37, '14:00'), 'cut', sick.staffId, 'Citra Melati');
+    await book(at(37, '16:00'), 'cut', sick.staffId, 'Dinda Puspita');
+    await page.goto('/team/attendance');
+    await page.getByRole('button', { name: 'Record an absence' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Who is away?').selectOption({ label: 'Tari Demam' });
+    await expect(form.getByLabel('Type of leave')).toHaveValue('sick');
+    await expect(form.getByLabel('First day')).toHaveValue(day(0));
+    await form.getByLabel('First day').fill(day(37));
+    await checkPage(page);
+    await form.getByRole('button', { name: 'Record an absence' }).click();
+    await expect(page.getByText('3 visits need a decision')).toBeVisible();
+    await page.getByRole('link', { name: 'Find someone else' }).click();
+
+    await page.getByRole('button', { name: 'Hand over the visits of Tari Demam' }).click();
+    const sheet = page.getByRole('dialog');
+    const visit = (client: string) => sheet.getByRole('combobox', { name: client });
+    // Someone is proposed for every visit, but nobody who is busy then.
+    for (const client of ['Ayu Lestari', 'Citra Melati', 'Dinda Puspita']) await expect(visit(client)).not.toHaveValue('');
+    await expect(visit('Ayu Lestari').getByRole('option', { name: 'Yuni Siaga' })).toHaveCount(0);
+    await visit('Citra Melati').selectOption({ label: 'Yuni Siaga' });
+    await visit('Dinda Puspita').selectOption({ label: 'Decide later' });
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Hand over 2 visits' }).click();
+    await expect(sheet).toHaveCount(0);
+    const left = page.getByRole('listitem').filter({ hasText: 'With Tari Demam' });
+    await expect(left).toHaveCount(1);
+    await expect(left).toContainText('Dinda Puspita');
+    await checkPage(page);
+    await heard(sick, 'leave_recorded');
+  });
+
+  test('a visit that cannot be handed over stays open with the reason', async ({ page }) => {
+    const sick = await colleague('Nanda Pilek');
+    const other = await colleague('Oki Pengganti');
+    await book(at(38, '10:00'), 'cut', sick.staffId, 'Fitri Handayani');
+    await book(at(38, '14:00'), 'cut', sick.staffId, 'Gita Savitri');
+    await page.goto(`/team/people/${sick.staffId}`);
+    await page.getByRole('button', { name: 'Record an absence' }).click();
+    await page.getByRole('dialog').getByLabel('First day').fill(day(38));
+    await page.getByRole('dialog').getByRole('button', { name: 'Record an absence' }).click();
+    await page.getByRole('link', { name: 'Find someone else' }).click();
+    await page.getByRole('button', { name: 'Hand over the visits of Nanda Pilek' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('combobox', { name: 'Fitri Handayani' }).selectOption({ label: 'Oki Pengganti' });
+    await sheet.getByRole('combobox', { name: 'Gita Savitri' }).selectOption({ label: 'Oki Pengganti' });
+    // Meanwhile the desk books that person for the second hour.
+    await book(at(38, '14:00'), 'cut', other.staffId, 'Hesti Utami');
+    await sheet.getByRole('button', { name: 'Hand over 2 visits' }).click();
+    await expect(sheet.getByRole('combobox', { name: 'Fitri Handayani' })).toHaveCount(0);
+    await expect(sheet.getByRole('combobox', { name: 'Gita Savitri' })).toHaveAccessibleDescription(/This person was just booked for something else/);
+    await expect(sheet.getByRole('combobox', { name: 'Gita Savitri' })).toHaveValue('');
+    await expect(sheet.getByRole('button', { name: /^Hand over/ })).toBeDisabled();
+    await checkPage(page);
+  });
+
   test('a last day moves later visits to the list and ends access', async ({ page }) => {
     const who = await colleague('Putri Pamit');
     await book(at(23, '10:00'), 'cut', who.staffId, 'Intan Permata');

@@ -188,6 +188,50 @@ describe('who hears about leave', () => {
     await drain(now() + 5);
     expect(await sql("SELECT user_id AS userId FROM notifications WHERE visit_id = ? AND kind = 'team_visit_new'", visitId)).toEqual([{ userId: w.mira.userId }]);
   });
+
+  it('a manager records who called in sick, and their visits of that day are handed over together', async () => {
+    const book = async (time: string) => (await bookDesk(w, at(29, time), [pick(w.service.cut, w.staff.rani)])).body;
+    const ids = [(await book('10:00')).visitId, (await book('14:00')).visitId];
+    const record = { staffId: w.staff.rani, kind: 'sick', from: day(29), to: day(29) };
+    expect((await w.desk.post(b('absences'), record)).status).toBe(403);
+    expect((await w.rani.post(b('absences'), record)).status).toBe(403);
+    expect((await w.manager.post(b('absences'), { ...record, staffId: 'stf_none' })).status).toBe(404);
+    expect((await w.manager.post(b('absences'), { ...record, to: day(28) })).body.code).toBe('date_order');
+    expect((await w.manager.post(b('absences'), { ...record, kind: 'annual', from: day(-2) })).body.code).toBe('date_past');
+    const r = await w.manager.post(b('absences'), record);
+    expect(r.status).toBe(201);
+    expect(r.body.affected.map((v: any) => v.id)).toEqual(ids);
+    expect((await w.manager.post(b('absences'), record)).body.code).toBe('leave_overlap');
+    expect(await sql('SELECT state, kind, decided_by FROM leave_requests WHERE id = ?', r.body.id)).toEqual([{ state: 'approved', kind: 'sick', decided_by: w.manager.userId }]);
+    expect((await told(r.body.id)).map((n) => [n.kind, n.userId])).toEqual([['leave_recorded', w.rani.userId]]);
+    // The calendar is closed for that day.
+    expect((await bookDesk(w, at(29, '16:00'), [pick(w.service.cut, w.staff.rani)])).status).toBe(409);
+
+    const path = b(`reassign-day/${w.staff.rani}?date=${day(29)}`);
+    expect((await w.rani.get(path)).status).toBe(403);
+    const plan = (await w.desk.get(path)).body;
+    expect(plan.more).toBe(false);
+    expect(plan.visits.map((v: any) => [v.id, v.proposal, v.people.map((p: any) => p.id)])).toEqual(ids.map((id) => [id, w.staff.mira, [w.staff.mira]]));
+    for (const v of plan.visits) expect((await w.desk.post(b(`reassign/${v.id}/${w.staff.rani}`), { toStaffId: v.proposal, version: v.version })).status).toBe(200);
+    expect((await w.desk.get(path)).body.visits).toEqual([]);
+    // Taking it back opens the day again.
+    expect((await w.manager.post(b(`leave/${r.body.id}/cancel`))).status).toBe(200);
+    expect((await bookDesk(w, at(29, '16:00'), [pick(w.service.cut, w.staff.rani)])).status).toBe(201);
+  });
+
+  it('visits at the same time are not proposed to one person', async () => {
+    const lina = await member('lina', [{ role: 'practitioner', branchId: w.branch }]);
+    const linaId = (await w.manager.post(b(`team-accounts/${lina.userId}`))).body.id;
+    // Someone away whose two visits overlap after a manager moved one of them by hand.
+    const one = (await bookDesk(w, at(30, '10:00'), [pick(w.service.cut, w.staff.rani)])).body.visitId;
+    const two = (await bookDesk(w, at(30, '14:00'), [pick(w.service.cut, w.staff.rani)])).body.visitId;
+    expect((await w.manager.post(b('absences'), { staffId: w.staff.rani, kind: 'sick', from: day(30), to: day(30) })).status).toBe(201);
+    await sql('UPDATE visits SET starts = (SELECT starts FROM visits WHERE id = ?), ends = (SELECT ends FROM visits WHERE id = ?) WHERE id = ?', one, one, two);
+    const plan = (await w.manager.get(b(`reassign-day/${w.staff.rani}?date=${day(30)}`))).body.visits;
+    expect(plan.map((v: any) => v.proposal).filter((x: any) => x === w.staff.mira)).toHaveLength(1);
+    expect(plan.flatMap((v: any) => v.people.map((p: any) => p.id))).not.toContain(linaId);
+    expect(plan.filter((v: any) => v.proposal === null)).toHaveLength(1);
+  });
 });
 
 describe('opening and closing', () => {

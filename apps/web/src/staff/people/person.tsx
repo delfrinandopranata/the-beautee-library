@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { BackLink, List, Row, Section, useToday } from '../stock/parts.tsx';
+import { RecordAbsence } from './absence.tsx';
 import { InviteForm } from './invite-form.tsx';
 import { type Affected, AffectedVisits, type Person, type Rule, type Skill, type Team, useHours, WEEK } from './parts.tsx';
 import { PortfolioSection } from './portfolio.tsx';
@@ -38,7 +39,7 @@ export default function PersonPage() {
   );
 }
 
-type Open = 'profile' | 'invite' | 'skills' | 'week' | 'leaving' | 'staying' | 'outlets' | null;
+type Open = 'profile' | 'invite' | 'skills' | 'week' | 'leaving' | 'staying' | 'outlets' | 'absence' | null;
 
 function View({ p, team }: { p: Person; team: Team }) {
   const { t, pick, localDate } = useI18n();
@@ -56,6 +57,7 @@ function View({ p, team }: { p: Person; team: Team }) {
   const mine = team.skills.filter((s) => s.staffId === p.id);
   const outlets = (session?.branches ?? []).filter((b) => p.outlets.includes(b.id)).map((b) => b.name);
   const ended = p.status === 'ended';
+  const me = session?.user?.kind === 'staff' && session.user.staffId === p.id;
   return (
     <>
       <PageHeader
@@ -107,11 +109,19 @@ function View({ p, team }: { p: Person; team: Team }) {
           title={t('people.week')}
           hint={t('people.week_hint')}
           action={
-            can('roster.manage') &&
             !ended && (
-              <Button variant="outline" onClick={() => setOpen('week')}>
-                {t('people.edit_week')}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {can('time.manage') && !me && (
+                  <Button variant="outline" onClick={() => setOpen('absence')}>
+                    {t('people.record_absence')}
+                  </Button>
+                )}
+                {can('roster.manage') && (
+                  <Button variant="outline" onClick={() => setOpen('week')}>
+                    {t('people.edit_week')}
+                  </Button>
+                )}
+              </div>
             )
           }
         >
@@ -154,6 +164,7 @@ function View({ p, team }: { p: Person; team: Team }) {
       {open === 'invite' && <InviteForm person={p} start={{ role: 'practitioner', branchId: branch.id }} onClose={close} />}
       {open === 'skills' && <SkillsForm person={p} team={team} onClose={close} />}
       {open === 'week' && <WeekForm person={p} rules={team.rules.filter((r) => r.staffId === p.id)} onClose={close} onDone={done} />}
+      {open === 'absence' && <RecordAbsence people={[p]} onClose={close} onDone={done} />}
       {open === 'leaving' && <Leaving p={p} onClose={close} onDone={done} />}
       {open === 'outlets' && <Outlets p={p} onClose={close} onAffected={setAffected} />}
       <Confirm
