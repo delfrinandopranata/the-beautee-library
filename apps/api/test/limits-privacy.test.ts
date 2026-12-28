@@ -19,10 +19,10 @@ const KEPT = `consents.document invoices.snapshot memberships.terms packages.ter
   tenders.reference tenders.merchant`;
 /** Typed by the team about their own work, with nothing that says which client is meant. */
 const UNLINKED = `access_reviews.note launch_confirmations.who blocks.reason book_requests.note cash_moves.reason clock_events.reason clock_requests.reason drawers.note earnings.note equipment_logs.note expenses.description expenses.reason
-  lots.note purchase_orders.note receipts.discrepancy roster_exceptions.note saved_reports.name saved_reports.definition stock_counts.reason transfers.note expenses.supplier`;
+  lots.note purchase_orders.note receipts.discrepancy roster_exceptions.note saved_reports.name saved_reports.definition bill_payments.reference stock_counts.reason transfers.note expenses.supplier`;
 /** Written by the program from fixed words, ids, dates and codes. Nobody can type here. */
 const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail audit.request_id audit.target blocks.source book_requests.date book_requests.entries campaign_sends.reason care_notes.author care_notes.thread_id
-  case_notes.author cases.credit_account_id cases.due_on cash_moves.account client_merges.moved client_notes.author consents.locale counters.name credit_accounts.code_hash credit_accounts.code_hint
+  case_notes.author cases.credit_account_id cases.due_on cash_moves.account bill_payments.date bill_payments.source_id client_merges.moved client_notes.author consents.locale counters.name credit_accounts.code_hash credit_accounts.code_hint
   credit_entries.source day_logs.checks day_logs.date drawers.business_date earnings.date earnings.source equipment_logs.next_due equipment_logs.reading expenses.date expenses.invoice_reference
   guest_links.token_hash idempotency.fingerprint idempotency.key interventions.source invites.roles invites.staff_id invites.token_hash invoice_lines.package_use_id invoice_lines.ref_id
   invoice_lines.staff invoice_lines.title_en invoice_lines.title_id invoices.business_date invoices.number journals.date journals.source_id journals.source_type leave_requests.date_from

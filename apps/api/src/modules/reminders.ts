@@ -6,6 +6,7 @@ import { insertMany, type SqlValue, type Statement, sql } from '../core/db.ts';
 import { type Delivery, every, type OutboxEvent, onEvent } from '../core/jobs.ts';
 import { type App, id, read } from '../core/router.ts';
 import { getBranch } from './branches.ts';
+import { formsToFill, readiness } from './care/readiness.ts';
 import { notice } from './notices.ts';
 import { clientVisit, freedHolds, type VisitRow } from './visits.ts';
 
@@ -129,7 +130,14 @@ onEvent('visit.confirmed', async (ctx, event) => {
   const byHand = (v.source === 'reception' && !v.series_index) || (['online', 'waitlist'].includes(v.source) && !c?.user_id);
   return {
     write: [
-      ...(await tellClient(ctx, v.client_id, { kind: 'visit_confirmed', key: event.id, branchId: v.branch_id, visitId: v.id, params: { starts: v.starts }, byHand })),
+      ...(await tellClient(ctx, v.client_id, {
+        kind: 'visit_confirmed',
+        key: event.id,
+        branchId: v.branch_id,
+        visitId: v.id,
+        params: { starts: v.starts, forms: formsToFill(await readiness(ctx, v)) },
+        byHand,
+      })),
       ...(await tellTeam(ctx, event, v, 'team_visit_new')),
       ...planReminders(ctx, event, v),
     ],
@@ -222,7 +230,7 @@ onEvent('visit.reminder', async (ctx, event) => {
     key: `reminder:${v.id}:${v.starts}:${event.id}`,
     branchId: v.branch_id,
     visitId: v.id,
-    params: { starts: v.starts },
+    params: { starts: v.starts, ...(day ? { forms: formsToFill(await readiness(ctx, v)) } : {}) },
     byHand: day,
   });
   return write.length ? { write } : { suppress: 'no_channel' };

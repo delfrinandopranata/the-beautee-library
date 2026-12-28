@@ -111,6 +111,9 @@ export async function readinessFor(ctx: Ctx, visits: readonly Subject[]): Promis
   return out;
 }
 
+/** How many forms the client can still fill in before coming. */
+export const formsToFill = (r: Readiness) => r.checks.filter((c) => c.audience === 'client' && ['missing', 'outdated', 'expired'].includes(c.status)).length;
+
 export type DeskReadiness = 'none' | 'missing' | 'review' | 'deferred' | 'ready';
 /** The same outcome in one word for the desk, without saying which form or why. */
 export function deskReadiness(r: Readiness | undefined): DeskReadiness {

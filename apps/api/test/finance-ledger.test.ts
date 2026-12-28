@@ -223,6 +223,86 @@ describe('TBL-079 expenses', () => {
   });
 });
 
+describe('TBL-079 bills to pay', () => {
+  const owed = async () => ok(await w.finance.get(url(w, 'bills')));
+  const pay = (kind: string, id: string, body: object) => w.finance.post(url(w, `bills/${kind}/${id}/pay`), { date: day(0), reference: '', ...body });
+
+  it('keeps an expense that was not paid yet on the list until all of it left the bank', async () => {
+    const id = ok(
+      await w.manager.post(url(w, 'expenses'), {
+        date: day(0),
+        account: '6000',
+        supplier: 'Pemilik ruko',
+        description: 'Sewa',
+        amount: 900_000,
+        paidFrom: '2000',
+        reference: 'SEWA-9',
+      }),
+    ).id;
+    const mine = async () => (await owed()).items.find((b: any) => b.id === id);
+    expect(await mine()).toBeUndefined();
+    ok(await w.owner.post(url(w, `expenses/${id}/decide`), { approve: true, version: 1 }));
+    const before = (await owed()).owed;
+    expect(await mine()).toMatchObject({ kind: 'expense', supplier: 'Pemilik ruko', reference: 'SEWA-9', total: 900_000, paid: 0, owed: 900_000 });
+    expect((await w.manager.get(url(w, 'bills'))).status).toBe(403);
+    expect((await w.manager.post(url(w, `bills/expense/${id}/pay`), { amount: 1, owed: 900_000, date: day(0), reference: '' })).status).toBe(403);
+    expect((await pay('receipt', id, { amount: 1, owed: 900_000 })).body.code).toBe('bill_not_open');
+    expect((await pay('expense', id, { amount: 900_001, owed: 900_000 })).body.code).toBe('bill_too_much');
+    expect((await pay('expense', id, { amount: 1, owed: 900_000, date: day(1) })).body.code).toBe('date_future');
+
+    const [bank, payable] = [await balance(w, '1010'), await balance(w, '2000')];
+    // Two people record the same half at once.
+    const both = await Promise.all([1, 2].map(() => pay('expense', id, { amount: 400_000, owed: 900_000, reference: 'TRF 1' })));
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await mine()).toMatchObject({ paid: 400_000, owed: 500_000 });
+    expect((await owed()).owed).toBe(before - 400_000);
+    ok(await pay('expense', id, { amount: 500_000, owed: 500_000 }));
+    expect(await mine()).toBeUndefined();
+    expect([(await balance(w, '1010')) - bank, (await balance(w, '2000')) - payable]).toEqual([-900_000, 900_000]);
+    const row = async () => ok(await w.manager.get(url(w, `expenses?from=${day(0)}&to=${day(0)}`))).expenses.find((e: any) => e.id === id);
+    expect((await row()).paidOn).toBe(day(0));
+    await expect(sql('UPDATE bill_payments SET amount = 1')).rejects.toThrow('invoice_immutable');
+
+    // Undone in the books, a payment is owed again. The expense itself can only be undone without payments.
+    const journals = async (type: string) =>
+      ok(await w.finance.get(url(w, `ledger?from=${day(0)}&to=${day(0)}`))).journals.filter((j: any) => j.sourceType === type && !j.reversed);
+    const [{ id: expense }] = await sql("SELECT id FROM journals WHERE source_type = 'expense' AND source_id = ?", id);
+    const undo = (journalId: string) => w.finance.post(url(w, `journals/${journalId}/reverse`), { reason: 'Salah catat' });
+    expect((await undo(expense)).body.code).toBe('bill_paid');
+    const parts = await journals('bill_payment');
+    expect(parts).toHaveLength(2);
+    ok(await undo(parts[0].id));
+    expect((await mine()).owed + (await mine()).paid).toBe(900_000);
+    expect((await row()).paidOn).toBeNull();
+    ok(await undo(parts[1].id));
+    ok(await undo(expense));
+    expect(await mine()).toBeUndefined();
+    expect(await booksBalance()).toBe(true);
+  });
+
+  it('lists a delivery for what was kept of it', async () => {
+    const supplier = ok(await w.stock.post('/v1/stock/suppliers', { name: 'Toko Warna' })).id;
+    const order = ok(await w.stock.post(url(w, 'stock/orders'), { supplierId: supplier, lines: [{ productId: serum, qty: 10, cost: 200_000 }] })).id;
+    ok(await w.owner.post(url(w, `stock/orders/${order}/approve`), { version: 1 }));
+    const receipt = ok(
+      await w.stock.post(url(w, `stock/orders/${order}/receive`), {
+        reference: 'SJ-77',
+        invoiceReference: 'FAK-77',
+        version: 2,
+        lines: [{ productId: serum, qty: 10, cost: 200_000, lotCode: 'BILL', expiresOn: day(300) }],
+      }),
+    ).id;
+    const mine = async () => (await owed()).items.find((b: any) => b.id === receipt);
+    expect(await mine()).toMatchObject({ kind: 'receipt', supplier: 'Toko Warna', reference: 'FAK-77', date: day(0), total: 200_000, owed: 200_000 });
+    const [lot] = await sql("SELECT id FROM lots WHERE code = 'BILL'");
+    ok(await w.stock.post(url(w, `stock/lots/${lot.id}/remove`), { kind: 'supplier_return', qty: 4, reason: 'Kemasan rusak' }));
+    expect(await mine()).toMatchObject({ total: 120_000, owed: 120_000 });
+    ok(await pay('receipt', receipt, { amount: 120_000, owed: 120_000 }));
+    expect(await mine()).toBeUndefined();
+    expect(await booksBalance()).toBe(true);
+  });
+});
+
 describe('TBL-067 and TBL-078 payouts', () => {
   it('locks statements, shows each person only their own, and moves later refunds to the next period', async () => {
     const from = day(0);

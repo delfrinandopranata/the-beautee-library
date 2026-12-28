@@ -3,6 +3,7 @@ import { define } from '../define.ts';
 export const notices = define({
   id: {
     'notice.new': 'Baru',
+    'notice.form_first': 'Ada pertanyaan singkat yang perlu dijawab sebelum Anda datang. Isi di halaman kunjungan.',
     'notice.someone': 'Seorang klien',
     'notice.other': 'Ada kabar baru untuk Anda.',
     'notice.refund_approved': 'Pengembalian dana {amount} yang Anda ajukan disetujui.',
@@ -34,11 +35,11 @@ export const notices = define({
     'alerts.unavailable': 'Browser ini tidak bisa menampilkan pemberitahuan. Semua kabar tetap ada di sini.',
     'alerts.on': 'Nyalakan pemberitahuan',
     'alerts.off': 'Matikan pemberitahuan',
-    'notice.visit_confirmed': '{service} pada {when} di {branch} sudah dikonfirmasi.',
+    'notice.visit_confirmed': '{service} pada {when} di {branch} sudah dikonfirmasi.{form}',
     'notice.visit_awaiting_deposit': '{service} pada {when} menunggu deposit {amount}.',
     'notice.visit_moved': '{service} dipindahkan ke {when} di {branch}.',
     'notice.visit_cancelled': '{service} pada {when} di {branch} dibatalkan.',
-    'notice.reminder_day': 'Pengingat: {service} pada {when} di {branch}.',
+    'notice.reminder_day': 'Pengingat: {service} pada {when} di {branch}.{form}',
     'notice.reminder_soon': 'Sebentar lagi: {service} pada {when} di {branch}.',
     'notice.waitlist_offer': 'Ada jam kosong pada {when} di {branch}. Jawab sebelum {expires}.',
     'notice.visit_feedback': 'Bagaimana {service} Anda pada {when} di {branch}? Tulis ulasan, untuk salon saja atau untuk semua orang.',
@@ -48,7 +49,7 @@ export const notices = define({
     'notice.team_visit_cancelled': 'Kunjungan {client} untuk {service} pada {when} dibatalkan.',
     'notice.team_visit_arrived': '{client} sudah datang untuk {service}.',
     'message.visit_confirmed':
-      'Halo {client}, kunjungan Anda di The Beautee Library {branch} sudah kami catat: {service}, {when}. Kode pemesanan {code}. Lihat atau ganti jadwal lewat tautan pribadi ini:',
+      'Halo {client}, kunjungan Anda di The Beautee Library {branch} sudah kami catat: {service}, {when}. Kode pemesanan {code}.{form} Lihat atau ganti jadwal lewat tautan pribadi ini:',
     'message.visit_awaiting_deposit':
       'Halo {client}, jadwal Anda di The Beautee Library {branch} kami simpan: {service}, {when}. Kode pemesanan {code}. Kunjungan dikonfirmasi setelah deposit {amount} kami terima. Bayar sebelum {expires}. Cara membayar ada di tautan pribadi ini:',
     'message.visit_moved':
@@ -56,7 +57,7 @@ export const notices = define({
     'message.visit_cancelled':
       'Halo {client}, kami mohon maaf. Kunjungan Anda di The Beautee Library {branch} untuk {service} pada {when} terpaksa kami batalkan. Anda tidak dikenai biaya. Balas pesan ini jika ingin mencari jadwal baru.',
     'message.reminder_day':
-      'Halo {client}, kami menunggu Anda di The Beautee Library {branch}: {service}, {when}. Kode pemesanan {code}. Jika perlu mengganti jadwal, pakai tautan pribadi ini:',
+      'Halo {client}, kami menunggu Anda di The Beautee Library {branch}: {service}, {when}. Kode pemesanan {code}.{form} Jika perlu mengganti jadwal, pakai tautan pribadi ini:',
     'message.waitlist_offer':
       'Halo {client}, ada jam kosong di The Beautee Library {branch}: {when}. Jam ini belum dipesan sampai Anda mengambilnya. Jawab sebelum {expires} lewat tautan pribadi ini:',
     'message.visit_feedback':
@@ -121,6 +122,7 @@ export const notices = define({
   },
   en: {
     'notice.new': 'New',
+    'notice.form_first': 'There are a few questions to answer before you come. You find them on the page of your visit.',
     'notice.someone': 'A client',
     'notice.other': 'There is something new for you.',
     'notice.refund_approved': 'The refund of {amount} you asked for was approved.',
@@ -152,11 +154,11 @@ export const notices = define({
     'alerts.unavailable': 'This browser cannot show alerts. All your news stays here.',
     'alerts.on': 'Turn on alerts',
     'alerts.off': 'Turn off alerts',
-    'notice.visit_confirmed': 'Your {service} on {when} at {branch} is confirmed.',
+    'notice.visit_confirmed': 'Your {service} on {when} at {branch} is confirmed.{form}',
     'notice.visit_awaiting_deposit': 'Your {service} on {when} is waiting for a deposit of {amount}.',
     'notice.visit_moved': 'Your {service} was moved to {when} at {branch}.',
     'notice.visit_cancelled': 'Your {service} on {when} at {branch} was cancelled.',
-    'notice.reminder_day': 'Reminder: {service} on {when} at {branch}.',
+    'notice.reminder_day': 'Reminder: {service} on {when} at {branch}.{form}',
     'notice.reminder_soon': 'Coming up soon: {service} on {when} at {branch}.',
     'notice.waitlist_offer': 'A time is free on {when} at {branch}. Answer before {expires}.',
     'notice.visit_feedback': 'How was your {service} on {when} at {branch}? Write a review, for the salon only or for everyone.',
@@ -166,7 +168,7 @@ export const notices = define({
     'notice.team_visit_cancelled': '{client}’s {service} on {when} was cancelled.',
     'notice.team_visit_arrived': '{client} has arrived for {service}.',
     'message.visit_confirmed':
-      'Hello {client}, your visit to The Beautee Library {branch} is booked: {service}, {when}. Booking code {code}. See or change it with this private link:',
+      'Hello {client}, your visit to The Beautee Library {branch} is booked: {service}, {when}. Booking code {code}.{form} See or change it with this private link:',
     'message.visit_awaiting_deposit':
       'Hello {client}, we are holding your time at The Beautee Library {branch}: {service}, {when}. Booking code {code}. Your visit is confirmed once we receive the deposit of {amount}. Please pay before {expires}. This private link shows how to pay:',
     'message.visit_moved':
@@ -174,7 +176,7 @@ export const notices = define({
     'message.visit_cancelled':
       'Hello {client}, we are sorry. We had to cancel your visit to The Beautee Library {branch} for {service} on {when}. You pay nothing. Reply to this message if you would like another time.',
     'message.reminder_day':
-      'Hello {client}, we look forward to seeing you at The Beautee Library {branch}: {service}, {when}. Booking code {code}. If you need to change the time, use this private link:',
+      'Hello {client}, we look forward to seeing you at The Beautee Library {branch}: {service}, {when}. Booking code {code}.{form} If you need to change the time, use this private link:',
     'message.waitlist_offer':
       'Hello {client}, a time is free at The Beautee Library {branch}: {when}. It is not booked until you take it. Answer before {expires} with this private link:',
     'message.visit_feedback':

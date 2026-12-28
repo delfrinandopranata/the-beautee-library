@@ -47,11 +47,16 @@ export function QuestionForm({
     e.preventDefault();
     setTried(true);
     const first = open[0];
-    if (first) return document.getElementById(`q-${first.id}`)?.scrollIntoView({ block: 'center' });
+    if (first) {
+      const place = document.getElementById(`q-${first.id}`);
+      place?.scrollIntoView({ block: 'center' });
+      place?.querySelector<HTMLElement>('textarea, button:not([disabled]), input')?.focus({ preventScroll: true });
+      return;
+    }
     onSend(Object.fromEntries(shown.filter((q) => !blank(answers[q.id])).map((q) => [q.id, answers[q.id] ?? ''])));
   };
   return (
-    <form onSubmit={submit} noValidate className="grid gap-6">
+    <form onSubmit={submit} noValidate data-written={!preview && Object.values(answers).some((a) => !blank(a)) ? '' : undefined} className="grid gap-6">
       {shown.map((q) => {
         const label = pick(q.label);
         const error = tried && q.required && blank(answers[q.id]) ? t('care.form.answer_needed') : undefined;

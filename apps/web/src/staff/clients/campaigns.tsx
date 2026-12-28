@@ -20,7 +20,7 @@ export interface Segment {
   tag: string;
 }
 export type StopReason =
-  'client_removed' | 'opted_out' | 'marketing_off' | 'switched_off' | 'open_complaint' | 'booked_again' | 'recent_message' | 'no_channel' | 'skipped' | 'erased';
+  'client_removed' | 'opted_out' | 'marketing_off' | 'switched_off' | 'open_complaint' | 'booked_again' | 'recent_message' | 'no_channel' | 'code_ended' | 'skipped' | 'erased';
 export interface Campaign {
   id: string;
   kind: CampaignKind;
@@ -65,7 +65,7 @@ export function Campaigns() {
   const { t } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
-  const [form, setForm] = useState<Campaign | 'new' | null>(null);
+  const [form, setForm] = useState<{ from: Campaign | null; copy?: boolean } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const shown = useShown();
   const q = useQuery({
@@ -77,7 +77,7 @@ export function Campaigns() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-muted-foreground">{t('crm.campaigns_hint')}</p>
-        <Button onClick={() => setForm('new')}>{t('crm.campaign_new')}</Button>
+        <Button onClick={() => setForm({ from: null })}>{t('crm.campaign_new')}</Button>
       </div>
       <Loaded query={q}>
         {({ items }) =>
@@ -113,13 +113,24 @@ export function Campaigns() {
         }
       </Loaded>
       {q.data && <More more={q.data.more} shown={shown} busy={q.isPlaceholderData} />}
-      {form && <CampaignForm campaign={form === 'new' ? null : form} onClose={() => setForm(null)} />}
-      {chosen && !form && <CampaignSheet c={chosen} days={q.data?.attributionDays ?? 14} onClose={() => setOpen(null)} onEdit={() => setForm(chosen)} />}
+      {form && <CampaignForm campaign={form.from} copy={form.copy} onClose={() => setForm(null)} />}
+      {chosen && !form && (
+        <CampaignSheet
+          c={chosen}
+          days={q.data?.attributionDays ?? 14}
+          onClose={() => setOpen(null)}
+          onEdit={() => setForm({ from: chosen })}
+          onCopy={() => {
+            setOpen(null);
+            setForm({ from: chosen, copy: true });
+          }}
+        />
+      )}
     </>
   );
 }
 
-function CampaignSheet({ c, days, onClose, onEdit }: { c: Campaign; days: number; onClose(): void; onEdit(): void }) {
+function CampaignSheet({ c, days, onClose, onEdit, onCopy }: { c: Campaign; days: number; onClose(): void; onEdit(): void; onCopy(): void }) {
   const { t, time, pick } = useI18n();
   const { branch, at } = useOutlet();
   const day = useDay();
@@ -161,7 +172,11 @@ function CampaignSheet({ c, days, onClose, onEdit }: { c: Campaign; days: number
           <Button variant="destructive" onClick={() => setStopping(true)}>
             {t('crm.campaign_stop')}
           </Button>
-        ) : undefined
+        ) : (
+          <Button variant="outline" onClick={onCopy}>
+            {t('crm.campaign_copy')}
+          </Button>
+        )
       }
     >
       <div className="grid gap-6">

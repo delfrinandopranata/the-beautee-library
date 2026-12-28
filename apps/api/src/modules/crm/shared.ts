@@ -72,6 +72,8 @@ export function live(c: ClientRow): ClientRow {
 }
 
 export const DAY = 86_400;
+/** A visit booked within this time after a message counts as following it. It does not prove the cause. */
+export const ATTRIBUTION_DAYS = 14;
 
 /**
  * When a client adds earlier visits to an account, the points, rewards and follow-ups of those visits

@@ -187,6 +187,36 @@ describe('TBL-084 campaigns', () => {
     const list = ok(await c.get('/v1/me/notices')).items.filter((n: any) => n.kind === 'outreach');
     expect(list).toHaveLength(1);
     expect(list[0].params.message).toContain('Ada penawaran');
+    expect(list[0].params.book).toMatch(/^\/book\?branch=[\w-]+$/);
+  });
+
+  it('names the last day of a code, gives a link to book, and holds the message back once the code is gone', async () => {
+    const v = await past(w, 30, { name: 'Kode' });
+    await agree(v.clientId);
+    const ends = at(20, '00:00');
+    const promotionId = await publish('SAMPAI', { endsAt: ends, maxUses: 1 });
+    const late = await w.manager.post(url(w, 'campaigns'), campaign({ promotionId, sendAt: ends + 60 }));
+    expect(late.body.code).toBe('promo_ends_first');
+    const c = await start({ promotionId });
+    ok(await c.approve());
+    await tick();
+    await tick();
+    const mine = async () => ok(await w.desk.get(url(w, 'outreach/by-hand'))).items.find((i: any) => i.clientId === v.clientId);
+    const last = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date((ends - 1) * 1000));
+    const { text } = await mine();
+    expect(text).toContain(`Kode: SAMPAI, sampai ${last}`);
+    expect(text).toMatch(/Pilih jadwal: https?:\/\/[^/]+\/book\?branch=/);
+    // The only use is taken while the message still waits at the desk, and before the next campaign leaves.
+    const next = await start({ promotionId, sendAt: now() + 3600 });
+    const sale = await doneVisit(w, at(4, '16:00'));
+    const d = await draft(w, { promo: 'SAMPAI' }, sale.id);
+    ok(await w.desk.post(url(w, `sales/${d.id}/issue`), { version: d.version, total: d.totals.total }));
+    expect(await mine()).toBeUndefined();
+    await sql("UPDATE outreach SET state = 'stopped', ready_at = NULL WHERE campaign_id = ?", c.id);
+    ok(await next.approve());
+    await tick(now() + 3700);
+    await tick(now() + 3800);
+    expect((await states(next.id)).find((x) => x.client_id === v.clientId)).toMatchObject({ state: 'stopped', reason: 'code_ended' });
   });
 });
 
@@ -218,6 +248,39 @@ describe('TBL-084 automatic follow-up', () => {
     const [{ completed_at }] = await sql('SELECT completed_at FROM visits WHERE id = ?', v.id);
     expect(f.checkin).toMatchObject({ state: 'waiting', due_at: completed_at + 86_400 });
     expect(f.rebooking).toMatchObject({ state: 'waiting', due_at: completed_at + 35 * 86_400 });
+  });
+
+  it('leads from the message to the page to book with the same service, or to the visit, and counts what came of it', async () => {
+    await settings([rule('checkin', 1), rule('rebooking')]);
+    const c = await account('Melati');
+    const v = await past(w, 0, { clientId: c.clientId });
+    await agree(c.clientId);
+    const event = (n: number) =>
+      sql(
+        "INSERT INTO outbox (id, topic, branch_id, payload, dedupe, due_at, request_id) VALUES (?, 'visit.completed', ?, ?, ?, 0, 'r')",
+        `evt_${n}_${v.id}`,
+        w.branch,
+        JSON.stringify({ visitId: v.id, version: 9 }),
+        `t${n}:${v.id}`,
+      );
+    await event(1);
+    await tick();
+    await sendDue(system(now() + 2 * 86_400));
+    const told = async () => ok(await c.get('/v1/me/notices')).items.filter((n: any) => n.kind === 'outreach');
+    const [checkin] = await told();
+    expect(checkin).toMatchObject({ visitId: v.id, params: { message: 'Pesan checkin' } });
+    expect(checkin.params.book).toBeUndefined();
+    await sendDue(system(now() + 36 * 86_400));
+    const rebooking = (await told()).find((n: any) => n.params.message === 'Pesan rebooking');
+    expect(rebooking.visitId).toBeNull();
+    expect(rebooking.params.book).toMatch(new RegExp(`^/book\\?branch=[\\w-]+&pick=${w.service.cut}\\.${w.staff.rani}$`));
+    // As if the message had gone out a day ago, with a booking since then.
+    await sql("UPDATE outreach SET sent_at = ? WHERE client_id = ? AND kind = 'rebooking'", now() - 86_400, c.clientId);
+    const next = ok(await bookDesk(w, at(41, '14:00'), [pick(w.service.cut, w.staff.mira)], { clientId: c.clientId, contact: undefined }));
+    // The database stamps a visit with the real clock, which this file does not follow.
+    await sql('UPDATE visits SET created_at = ? WHERE id = ?', now(), next.visitId);
+    const s = ok(await w.manager.get(url(w, 'outreach/settings')));
+    expect(s.results.find((x: any) => x.kind === 'rebooking')).toEqual({ kind: 'rebooking', sent: 1, booked: 1 });
   });
 
   it('stops after a new booking, an open complaint or an opt-out', async () => {

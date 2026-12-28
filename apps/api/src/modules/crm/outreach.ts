@@ -9,7 +9,7 @@ import { betweenTurns, every, onEvent } from '../../core/jobs.ts';
 import { type App, cut, id, lazy, minuteOfDay, money, obj, read, required, shown, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
 import { getBranch } from '../branches.ts';
-import { compose, DAY, marketingOk } from './shared.ts';
+import { ATTRIBUTION_DAYS, compose, DAY, marketingOk } from './shared.ts';
 
 export const KINDS = ['checkin', 'rebooking', 'missed_visit', 'birthday'] as const;
 type Kind = (typeof KINDS)[number];
@@ -61,19 +61,49 @@ export async function optOutLink(ctx: Ctx, clientId: string): Promise<string> {
 /** Things that hold a message back whoever sends it. They expect the message as `o` and its campaign as `p`. */
 const openCase = "EXISTS (SELECT 1 FROM cases k WHERE k.client_id = o.client_id AND k.state <> 'resolved')";
 const marketingOn = "EXISTS (SELECT 1 FROM branch_features f WHERE f.branch_id = o.branch_id AND f.feature = 'marketing' AND f.enabled = 1)";
+const codeGone = (now: number): Statement =>
+  sql`(m.id IS NOT NULL AND (m.state <> 'active' OR m.ends_at <= ${now}
+    OR (m.max_uses IS NOT NULL AND (SELECT COUNT(*) FROM promo_uses u WHERE u.promotion_id = m.id AND u.released_at IS NULL) >= m.max_uses)))`;
 const bookedAgain = (now: number): Statement =>
   sql`(COALESCE(p.kind, o.kind) IN ('checkin','rebooking','missed_visit') AND EXISTS (SELECT 1 FROM visits v WHERE v.client_id = o.client_id AND v.starts > ${now} AND v.state = 'confirmed'))`;
 
 /** Messages someone at the desk can still pass on. Days can pass after the queue, so the reasons to hold back are checked again. */
 export const byHand = (branchId: string, now: number): Statement =>
   compose(
-    sql`FROM outreach o JOIN clients c ON c.id = o.client_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
+    sql`FROM outreach o JOIN clients c ON c.id = o.client_id JOIN branches b ON b.id = o.branch_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
         LEFT JOIN followup_rules r ON r.branch_id = o.branch_id AND r.kind = o.kind
       WHERE o.branch_id = ${branchId} AND o.state = 'ready' AND c.anonymized_at IS NULL AND c.contact NOT IN ('none','inbox') AND `,
     marketingOk('o.client_id'),
     ` AND ${marketingOn} AND (o.campaign_id IS NOT NULL OR r.enabled = 1) AND NOT ${openCase} AND NOT `,
     bookedAgain(now),
+    ' AND NOT ',
+    codeGone(now),
   );
+
+/** What the message is about. A campaign has its own purpose, a follow-up is named after its rule. */
+const ABOUT = 'COALESCE(p.kind, o.kind)';
+/** What the client had at the visit that a follow-up is about, written the way the booking page reads its address. */
+const PICKS = `(SELECT group_concat('&pick=' || i.service_id || '.' || COALESCE(i.preferred_staff_id, '') || COALESCE((SELECT group_concat('.' || j.value, '') FROM json_each(i.options) j), ''), '')
+  FROM (SELECT * FROM visit_items WHERE visit_id = o.visit_id ORDER BY seq LIMIT 5) i)`;
+/** Everything below the greeting that depends on the code and the outlet. */
+const EXTRAS = `${ABOUT} AS about, ${PICKS} AS picks, b.slug, b.time_zone, m.code, m.ends_at AS code_ends`;
+interface Extras {
+  about: string;
+  picks: string | null;
+  slug: string;
+  time_zone: string;
+  code: string | null;
+  code_ends: number | null;
+}
+/** The booking page with the outlet and, after a visit, the same services filled in. A check-in asks for no booking. */
+const bookPath = (e: Extras): string | null => (e.about === 'checkin' ? null : `/book?branch=${encodeURIComponent(e.slug)}${e.picks ?? ''}`);
+function codeLine(locale: 'id' | 'en', e: Extras): string {
+  if (!e.code) return '';
+  const until = new Intl.DateTimeFormat(locale === 'en' ? 'en-ID' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: e.time_zone }).format(
+    new Date(((e.code_ends ?? 0) - 1) * 1000),
+  );
+  return locale === 'en' ? `Code: ${e.code}, until ${until}` : `Kode: ${e.code}, sampai ${until}`;
+}
 
 export const stopWaiting = (clientId: string, reason: string): Statement =>
   sql`UPDATE outreach SET state = 'stopped', reason = ${reason} WHERE client_id = ${clientId} AND state IN ('waiting','ready')`;
@@ -93,6 +123,8 @@ async function optOutClient(ctx: Ctx, token: string): Promise<{ id: string; gran
   return row;
 }
 
+/** How far back the settings page counts what the rules brought. */
+const RESULT_DAYS = 90;
 const at = lazy(() => z.object({ branchId: id }));
 const token = lazy(() => z.string().min(20).max(400));
 
@@ -134,12 +166,16 @@ export function outreachRoutes(app: App): void {
     params: at,
     handler: async (ctx, { params }) => {
       need(ctx, 'marketing.manage', params.branchId);
-      const [s, rules, feature] = await Promise.all([
+      const [s, rules, feature, results] = await Promise.all([
         outreachSettings(ctx, params.branchId),
         ctx.db.all<{ kind: Kind; enabled: number; days: number; message_id: string; message_en: string }>(
           sql`SELECT kind, enabled, days, message_id, message_en FROM followup_rules WHERE branch_id = ${params.branchId}`,
         ),
         ctx.db.all<{ feature: string }>(sql`SELECT feature FROM branch_features WHERE branch_id = ${params.branchId} AND enabled = 1 AND feature IN ('marketing','stored_value')`),
+        ctx.db.all<{ kind: string; sent: number; booked: number }>(sql`
+          SELECT o.kind, COUNT(*) AS sent, SUM(EXISTS (SELECT 1 FROM visits v WHERE v.client_id = o.client_id AND v.branch_id = o.branch_id AND v.created_at > o.sent_at
+              AND v.created_at <= o.sent_at + ${ATTRIBUTION_DAYS * DAY} AND v.state IN ('confirmed','arrived','in_service','completed'))) AS booked
+          FROM outreach o WHERE o.branch_id = ${params.branchId} AND o.state = 'sent' AND o.campaign_id IS NULL AND o.sent_at > ${ctx.now - RESULT_DAYS * DAY} GROUP BY o.kind`),
       ]);
       return {
         version: s.version,
@@ -149,10 +185,19 @@ export function outreachRoutes(app: App): void {
         referral: { reward: s.referral_reward, minSale: s.referral_min_sale, perYear: s.referral_per_year },
         marketingOn: feature.some((f) => f.feature === 'marketing'),
         storedValueOn: feature.some((f) => f.feature === 'stored_value'),
+        results,
+        resultDays: RESULT_DAYS,
+        attributionDays: ATTRIBUTION_DAYS,
         rules: KINDS.map((kind) => {
           const r = rules.find((x) => x.kind === kind);
           const d = SUGGESTED[kind];
-          return { kind, enabled: r?.enabled === 1, days: r?.days ?? d.days, messageId: r?.message_id ?? d.id, messageEn: r?.message_en ?? d.en };
+          return {
+            kind,
+            enabled: r?.enabled === 1,
+            days: r?.days ?? d.days,
+            messageId: r?.message_id ?? d.id,
+            messageEn: r?.message_en ?? d.en,
+          };
         }),
       };
     },
@@ -208,24 +253,25 @@ export function outreachRoutes(app: App): void {
     query: () => z.object({ shown: shown(50) }),
     handler: async (ctx, { params, query }) => {
       need(ctx, 'clients.write', params.branchId);
-      const found = await ctx.db.all<{
-        id: string;
-        kind: string;
-        clientId: string;
-        name: string;
-        phone: string;
-        email: string;
-        contact: string;
-        locale: 'id' | 'en';
-        readyAt: number;
-        message_id: string | null;
-        message_en: string | null;
-        code: string | null;
-      }>(
+      const found = await ctx.db.all<
+        Extras & {
+          id: string;
+          kind: string;
+          clientId: string;
+          name: string;
+          phone: string;
+          email: string;
+          contact: string;
+          locale: 'id' | 'en';
+          readyAt: number;
+          message_id: string | null;
+          message_en: string | null;
+        }
+      >(
         compose(
           sql`SELECT o.id, o.kind, c.id AS clientId, c.name, c.phone, c.email, c.contact, c.locale, o.ready_at AS readyAt,
-              COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, m.code
-            `,
+              COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, `,
+          `${EXTRAS} `,
           byHand(params.branchId, ctx.now),
           sql` ORDER BY o.ready_at, o.id LIMIT ${query.shown + 1}`,
         ),
@@ -247,7 +293,7 @@ export function outreachRoutes(app: App): void {
             email: r.email,
             contact: r.contact,
             readyAt: r.readyAt,
-            text: handText(r.locale, r.name, (r.locale === 'en' ? r.message_en : r.message_id) ?? '', r.code, await optOutLink(ctx, r.clientId)),
+            text: handText(r.locale, r.name, (r.locale === 'en' ? r.message_en : r.message_id) ?? '', r, new URL(ctx.req.url).origin, await optOutLink(ctx, r.clientId)),
           })),
         ),
       };
@@ -280,11 +326,13 @@ export function outreachRoutes(app: App): void {
   });
 }
 
-function handText(locale: 'id' | 'en', name: string, message: string, code: string | null, link: string): string {
+function handText(locale: 'id' | 'en', name: string, message: string, e: Extras, origin: string, link: string): string {
   const hello = locale === 'en' ? `Hello ${name},` : `Halo ${name},`;
-  const promo = code ? (locale === 'en' ? `\nCode: ${code}` : `\nKode: ${code}`) : '';
+  const code = codeLine(locale, e);
+  const path = bookPath(e);
+  const book = path && `${locale === 'en' ? 'Choose a time' : 'Pilih jadwal'}: ${origin}${path}`;
   const stop = locale === 'en' ? `To stop messages like this: ${link}` : `Untuk berhenti menerima pesan seperti ini: ${link}`;
-  return `${hello}\n${message}${promo}\n\n${stop}`;
+  return `${[hello, message, code, book].filter(Boolean).join('\n')}\n\n${stop}`;
 }
 
 // ---- Follow-up after visits ----
@@ -354,13 +402,12 @@ every('birthdays', false, async (ctx) => {
 });
 
 // ---- Dispatch ----
-interface Due {
+interface Due extends Extras {
   id: string;
   branch_id: string;
   client_id: string;
-  kind: string;
+  visit_id: string | null;
   campaign_id: string | null;
-  time_zone: string;
   quiet_from: number | null;
   quiet_to: number | null;
   gap: number;
@@ -378,7 +425,7 @@ interface Due {
   rule_on: number | null;
   message_id: string | null;
   message_en: string | null;
-  code: string | null;
+  code_gone: number;
 }
 
 /** Why a message must not leave, or null when it may. Checked at the moment it would go out. */
@@ -389,6 +436,7 @@ function blocked(d: Due, now: number): string | null {
   if (d.campaign_id ? !['sending', 'scheduled'].includes(d.campaign_state ?? '') : !d.rule_on) return 'switched_off';
   if (d.open_case) return 'open_complaint';
   if (d.booked) return 'booked_again';
+  if (d.code_gone) return 'code_ended';
   if (d.last !== null && d.last > now - d.gap * DAY) return 'recent_message';
   if (!d.user_id && (!d.reachable || ['none', 'inbox'].includes(d.contact))) return 'no_channel';
   return null;
@@ -400,7 +448,7 @@ const BATCH = 40;
 export async function sendDue(ctx: Ctx): Promise<void> {
   const rows = await ctx.db.all<Due>(
     compose(
-      sql`SELECT o.id, o.branch_id, o.client_id, o.kind, o.campaign_id, b.time_zone, s.quiet_from, s.quiet_to,
+      sql`SELECT o.id, o.branch_id, o.client_id, o.visit_id, o.campaign_id, s.quiet_from, s.quiet_to,
         MAX(COALESCE(s.gap_days, ${DEFAULTS.gap_days}), COALESCE(p.min_gap_days, 0)) AS gap,
         `,
       `${marketingOn} AS marketing_on, `,
@@ -408,9 +456,11 @@ export async function sendDue(ctx: Ctx): Promise<void> {
       sql` AS consent, (c.anonymized_at IS NOT NULL OR c.merged_into IS NOT NULL) AS gone, c.user_id, c.contact, (c.phone <> '' OR c.email <> '') AS reachable, c.locale, `,
       `${openCase} AS open_case, `,
       bookedAgain(ctx.now),
-      sql` AS booked,
-        (SELECT MAX(COALESCE(x.sent_at, x.ready_at)) FROM outreach x WHERE x.client_id = o.client_id AND x.state IN ('sent','ready')) AS last,
-        p.state AS campaign_state, r.enabled AS rule_on, COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en, m.code
+      ' AS booked, ',
+      codeGone(ctx.now),
+      ` AS code_gone, ${EXTRAS}, `,
+      sql`        (SELECT MAX(COALESCE(x.sent_at, x.ready_at)) FROM outreach x WHERE x.client_id = o.client_id AND x.state IN ('sent','ready')) AS last,
+        p.state AS campaign_state, r.enabled AS rule_on, COALESCE(p.message_id, r.message_id) AS message_id, COALESCE(p.message_en, r.message_en) AS message_en
       FROM outreach o JOIN branches b ON b.id = o.branch_id JOIN clients c ON c.id = o.client_id
         LEFT JOIN outreach_settings s ON s.branch_id = o.branch_id LEFT JOIN campaigns p ON p.id = o.campaign_id LEFT JOIN promotions m ON m.id = p.promotion_id
         LEFT JOIN followup_rules r ON r.branch_id = o.branch_id AND r.kind = o.kind
@@ -434,11 +484,14 @@ export async function sendDue(ctx: Ctx): Promise<void> {
     served.add(d.client_id);
     if (d.user_id) {
       const text = (d.locale === 'en' ? d.message_en : d.message_id) ?? '';
-      const message = d.code ? `${text} ${d.locale === 'en' ? 'Code' : 'Kode'}: ${d.code}` : text;
+      const message = [text, codeLine(d.locale, d)].filter(Boolean).join('\n');
+      const book = bookPath(d);
+      // A check-in opens the visit it asks about, where the client can answer.
+      const visit = d.about === 'checkin' ? d.visit_id : null;
       parts.push(
         compose(sql`UPDATE outreach SET state = 'sent', sent_at = ${ctx.now}, sent_by = 'system' WHERE id = ${d.id} AND state = 'waiting' AND `, marketingOk('outreach.client_id')),
-        sql`INSERT INTO notifications (id, event_id, audience, client_id, branch_id, kind, params, created_at)
-            SELECT ${newId('ntc')}, ${`outreach:${d.id}`}, 'client', ${d.client_id}, ${d.branch_id}, 'outreach', ${JSON.stringify({ message })}, ${ctx.now}
+        sql`INSERT INTO notifications (id, event_id, audience, client_id, branch_id, visit_id, kind, params, created_at)
+            SELECT ${newId('ntc')}, ${`outreach:${d.id}`}, 'client', ${d.client_id}, ${d.branch_id}, ${visit}, 'outreach', ${JSON.stringify({ message, ...(book ? { book } : {}) })}, ${ctx.now}
             WHERE EXISTS (SELECT 1 FROM outreach WHERE id = ${d.id} AND state = 'sent') AND NOT EXISTS (SELECT 1 FROM notifications WHERE event_id = ${`outreach:${d.id}`})`,
       );
     } else {

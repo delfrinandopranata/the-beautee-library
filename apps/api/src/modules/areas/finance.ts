@@ -1,4 +1,5 @@
 import type { App } from '../../core/router.ts';
+import { billRoutes } from '../finance/bills.ts';
 import { bookRoutes } from '../finance/books.ts';
 import { closingRoutes } from '../finance/closing.ts';
 import { depositRoutes } from '../finance/deposits.ts';
@@ -37,6 +38,7 @@ export function financeArea(app: App): void {
   planRoutes(app);
   prepaidRoutes(app);
   expenseRoutes(app);
+  billRoutes(app);
   financeSettingRoutes(app);
   financeEvents();
 }

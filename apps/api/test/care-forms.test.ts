@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ALLERGY, arrive, type Booked, begin, booked, ok, openDay, pass, publishForm, question, requireForms, work } from './care-helpers.ts';
-import { at, guest, key, member, pick, sql, type World, world } from './helpers.ts';
+import { drain } from './desk-helpers.ts';
+import { at, guest, key, member, now, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -74,6 +75,38 @@ describe('forms and versions', () => {
     const own = ok(await v.client.get(v.own));
     expect(own.forms[0].status).toBe('sent');
     expect(JSON.stringify(own)).not.toMatch(/flag|restricted/);
+  });
+
+  it('TBL-049 asks for the answers in the message about the visit, and tells the practitioner when awaited ones come in', async () => {
+    const t = await publishForm(w, 'before-visit');
+    const plain = await booked(w, at(4, '10:00'), [pick(w.service.cut, w.staff.rani)]);
+    await requireForms(w, w.service.cut, [{ formKey: 'before-visit', validDays: 0 }]);
+    const v = await booked(w, at(4, '13:00'), [pick(w.service.cut, w.staff.rani)]);
+    await requireForms(w, w.service.cut, []);
+    // What counts is what is needed when the message is written.
+    await requireForms(w, w.service.cut, [{ formKey: 'before-visit', validDays: 0 }]);
+    await drain(now() + 5);
+    const asked = async (visit: string, kind: string) =>
+      (await sql("SELECT DISTINCT json_extract(params, '$.forms') AS n FROM notifications WHERE visit_id = ? AND kind = ? AND audience = 'desk'", visit, kind)).map((r) => r.n);
+    expect(await asked(v.id, 'visit_confirmed')).toEqual([1]);
+    const remind = async (id: string) => {
+      await sql("UPDATE outbox SET due_at = unixepoch() - 1 WHERE topic = 'visit.reminder' AND payload LIKE ? AND payload LIKE '%\"day\"%'", `%${id}%`);
+      await drain(now() + 5);
+    };
+    await remind(plain.id);
+    expect(await asked(plain.id, 'reminder_day')).toEqual([1]);
+
+    const news = () => sql("SELECT kind FROM notifications WHERE visit_id = ? AND user_id = ? AND kind LIKE 'intake%' ORDER BY rowid", v.id, w.rani.userId);
+    const send = async (answers: object) => ok(await v.client.post(`${v.own}/forms`, { templateId: t, answers }));
+    await send({ allergy: 'no' });
+    expect(await news()).toEqual([]);
+    ok(await review(v, 'deferred', 'Tunggu hasil uji'));
+    await send({ allergy: 'no' });
+    expect(await news()).toEqual([{ kind: 'intake_sent' }]);
+    // Once they are in, the reminder asks for nothing.
+    await remind(v.id);
+    expect(await asked(v.id, 'reminder_day')).toEqual([0]);
+    await requireForms(w, w.service.cut, []);
   });
 
   it('refuses forms that make no sense, and roles that do not manage forms', async () => {

@@ -53,6 +53,7 @@ const SOURCES = [
   'reversal',
   'manual',
   'expense',
+  'bill_payment',
   'settlement',
   'bank_receipt',
   'drawer_float',
@@ -363,7 +364,7 @@ function Journals({ first, range, account }: { first: Ledger; range: Range; acco
                     {j.reversed ? (
                       <Badge>{t('fin.reversed')}</Badge>
                     ) : (
-                      ['manual', 'expense'].includes(j.sourceType) &&
+                      ['manual', 'expense', 'bill_payment'].includes(j.sourceType) &&
                       can('ledger.manage') && (
                         <Button variant="link" onClick={() => setReverse(j)}>
                           {t('fin.reverse')}
