@@ -1,22 +1,34 @@
 // Start the whole app locally: apply migrations, build or serve the web app, run the Worker.
-//   pnpm dev                                  Worker on 8787 and Vite with live reload on 5173
-//   pnpm dev --port 8801 --state /tmp/a       Worker only, serving the built web app, with its own database
-//   add --fresh to start from an empty database
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cli, WRONG_USE } from './cli.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const api = resolve(root, 'apps/api');
-const arg = (name) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i < 0 ? undefined : process.argv[i + 1];
+const { values } = cli({
+  command: 'pnpm dev',
+  about: 'Start the whole app on this computer, with its own database. Ctrl-C stops it.',
+  options: {
+    port: { type: 'string', value: 'number', about: 'Run only the Worker on this port, serving the built web app' },
+    state: { type: 'string', value: 'folder', about: 'Keep the database in this folder (default apps/api/.wrangler/state)' },
+    fresh: { type: 'boolean', about: 'Empty that database first' },
+  },
+  examples: ['pnpm dev   # http://localhost:5173, with live reload', 'pnpm dev --port 8801 --state /tmp/salon --fresh'],
+  docs: 'docs/engineering/CODE-MAP.md',
+});
+const wrong = (message) => {
+  console.error(`${message}\nSee pnpm dev --help`);
+  process.exit(WRONG_USE);
 };
-const port = arg('port') ?? '8787';
-const state = resolve(root, arg('state') ?? 'apps/api/.wrangler/state');
-const alone = arg('port') !== undefined;
+const port = values.port ?? '8787';
+if (!/^\d{4,5}$/.test(port) || Number(port) > 65535) wrong(`"${port}" is not a port between 1000 and 65535.`);
+const state = resolve(root, values.state ?? 'apps/api/.wrangler/state');
+const alone = values.port !== undefined;
+// The folder is deleted whole, so it may hold nothing but a local database.
+if (values.fresh && existsSync(state) && readdirSync(state).some((f) => f !== 'v3')) wrong(`${state} holds other files, so --fresh does not empty it. Choose an empty folder.`);
 
 const vars = resolve(api, '.dev.vars');
 if (!existsSync(vars)) {
@@ -24,7 +36,7 @@ if (!existsSync(vars)) {
   writeFileSync(vars, `SESSION_PEPPER=${secret()}\nSETUP_TOKEN=${secret()}\n`, { mode: 0o600 });
   console.log('Created apps/api/.dev.vars with random local secrets. SETUP_TOKEN opens /setup.');
 }
-if (process.argv.includes('--fresh')) rmSync(state, { recursive: true, force: true });
+if (values.fresh) rmSync(state, { recursive: true, force: true });
 
 const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
 const once = (command, args, cwd) => {

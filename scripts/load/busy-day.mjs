@@ -1,11 +1,10 @@
 // Replays a busy day against a Worker on this computer and compares the app's own counters with the free allowance.
-//   node scripts/load/busy-day.mjs [--port 8792] [--out docs/delivery/evidence/busy-day.json]
 // The calls per screen were recorded from the real pages in a browser. The size of the day is an assumption, see DAY.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { openState, options, root, serve } from '../local/server.mjs';
+import { cli, isMain } from '../cli.mjs';
+import { LOCAL_ONLY, localPort, openState, root, serve } from '../local/server.mjs';
 
 /** One outlet, ten open hours. Change these figures once a real day has been measured. */
 export const DAY = {
@@ -255,9 +254,21 @@ export async function replay({ port = '8792' }) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
+  const { values } = cli({
+    command: 'node scripts/load/busy-day.mjs',
+    about: "Replay a busy day on this computer and compare the app's own counters with Cloudflare's free allowance.",
+    options: {
+      port: { type: 'string', value: 'number', about: 'Port for the Worker' },
+      out: { type: 'string', value: 'file', about: 'Where the result goes (default docs/delivery/evidence/busy-day.json)' },
+    },
+    examples: ['node scripts/load/busy-day.mjs --out /tmp/busy-day.json'],
+    docs: 'docs/operations/CAPACITY.md',
+    refusal: LOCAL_ONLY,
+  });
   try {
-    const { port, out = 'docs/delivery/evidence/busy-day.json' } = options(process.argv.slice(2), ['port', 'out']);
+    const { out = 'docs/delivery/evidence/busy-day.json' } = values;
+    const port = localPort(values.port);
     // Every visit has to start before midnight at the outlet, because a client can only arrive on the day itself.
     const hour = new Date(Date.now() + 7 * 3600_000).getUTCHours();
     if (hour >= 20) throw new Error('Run this before 20:00 Jakarta time, so that all visits fit into the same day.');

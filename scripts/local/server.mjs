@@ -9,18 +9,12 @@ import { parseJsonc } from '../guard-env.mjs';
 export const root = fileURLToPath(new URL('../..', import.meta.url));
 export const api = resolve(root, 'apps/api');
 
-/** Reads `--name value` options and stops on anything that is not listed, so a remote target cannot slip in. */
-export function options(argv, allowed) {
-  const found = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    const name = argv[i].replace(/^--/, '');
-    if (!argv[i].startsWith('--') || !allowed.includes(name))
-      throw new Error(`Refused: ${argv[i]} is not allowed. This script only works on a database on this computer. Allowed: ${allowed.map((a) => `--${a}`).join(', ')}.`);
-    if (argv[i + 1] === undefined) throw new Error(`${argv[i]} needs a value.`);
-    found[name] = argv[i + 1];
-  }
-  if (found.port && !/^\d{4,5}$/.test(found.port)) throw new Error('Refused: --port must be a port on this computer.');
-  return found;
+export const LOCAL_ONLY = 'Refused: this only works on a database on this computer.';
+
+/** A number only, so that no other computer can slip in. */
+export function localPort(port) {
+  if (port !== undefined && !/^\d{4,5}$/.test(port)) throw new Error('Refused: --port must be a port on this computer.');
+  return port;
 }
 
 /** Without account variables a child process cannot reach Cloudflare, even by mistake. */

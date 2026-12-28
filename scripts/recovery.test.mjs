@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { localDatabase, localEnv, options, root, wrangler } from './local/server.mjs';
+import { localDatabase, localEnv, localPort, root, wrangler } from './local/server.mjs';
 import { newOwner, open, seal } from './recovery/lib.mjs';
 import { contradictions, verify } from './recovery/verify.mjs';
 
@@ -38,13 +38,13 @@ test('the drill and the load replay refuse every remote target', () => {
   for (const file of ['recovery/drill.mjs', 'load/busy-day.mjs'])
     for (const args of [['--remote'], ['--env', 'production'], ['--url', 'https://example.test'], ['--port', 'example.test:443']]) {
       const r = script(file, ...args);
-      assert.equal(r.status, 1, `${file} ${args}`);
+      assert.notEqual(r.status, 0, `${file} ${args}`);
       assert.match(r.stderr, /Refused/);
     }
   assert.throws(() => wrangler(['d1', 'export', 'DB']), /Refused/);
   assert.throws(() => wrangler(['d1', 'export', 'DB', '--local', '--remote']), /Refused/);
   assert.throws(() => wrangler(['d1', 'export', 'DB', '--local', '--env=preview']), /Refused/);
-  assert.deepEqual(options(['--port', '8791'], ['port']), { port: '8791' });
+  assert.equal(localPort('8791'), '8791');
 });
 test('child processes get no Cloudflare credentials, and the local database is the placeholder', () => {
   const env = localEnv({ CLOUDFLARE_API_TOKEN: 'x', CF_API_TOKEN: 'x', CLOUDFLARE_ACCOUNT_ID: 'x', PATH: '/bin' });

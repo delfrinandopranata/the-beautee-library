@@ -1,6 +1,4 @@
 // Approve new baseline pictures of the component gallery.
-//   pnpm visual:update                      check the layout, then write the pictures that changed
-//   node scripts/visual-update.mjs --check  check the layout, then compare the pictures without writing
 //
 // The pictures depend on the layout suite in tests/visual/playwright.config.ts: while a checkout button is
 // covered, too small or off the screen, the picture tests never start and no baseline changes.
@@ -9,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cli, isMain } from './cli.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const BASELINE = resolve(root, 'tests/visual/baseline');
@@ -40,10 +39,17 @@ export function update({ check = false, dir = BASELINE, run }) {
   return { code: 0, message: changed.length ? `Updated ${changed.length}: ${changed.join(', ')}. Look at each one before you commit it.` : 'Nothing changed.' };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
+  const { values } = cli({
+    command: 'pnpm visual:update',
+    about: 'Check the layout, then write the pictures of the component gallery that changed.',
+    options: { check: { type: 'boolean', about: 'Only compare the pictures, write nothing' } },
+    environment: [['E2E_PORT', 'Port of the app during the check (default 8883)']],
+    examples: ['pnpm visual:update --check'],
+  });
   const env = { ...process.env, E2E_PORT: process.env.E2E_PORT ?? '8883' };
   const result = update({
-    check: process.argv.includes('--check'),
+    check: values.check,
     run: (args) => spawnSync('pnpm', ['exec', ...args], { cwd: root, stdio: 'inherit', env }).status ?? 1,
   });
   console.log(result.message);

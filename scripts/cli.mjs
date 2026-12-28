@@ -90,7 +90,7 @@ export function cli(spec, argv = process.argv.slice(2)) {
     process.exit(0);
   }
   if (found.problem) {
-    console.error(`${found.problem}\nSee ${spec.command} --help`);
+    console.error([found.problem, spec.refusal, `See ${spec.command} --help`].filter(Boolean).join('\n'));
     process.exit(WRONG_USE);
   }
   return found;

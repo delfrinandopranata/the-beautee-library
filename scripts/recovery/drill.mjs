@@ -1,15 +1,13 @@
 // Recovery drill on this computer: build a salon through the API, export its database, restore the export into
 // a new database and prove that nothing is missing. It cannot reach Cloudflare.
-//   node scripts/recovery/drill.mjs [--port 8791] [--out docs/delivery/evidence/recovery-drill.json]
-// Or restore a backup that backup.mjs made, also only on this computer:
-//   BACKUP_PASSPHRASE=… node scripts/recovery/drill.mjs --file private-exports/<file>.backup
+// Or restore a backup that backup.mjs made, also only on this computer.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
-import { localDatabase, openState, options, root, serve, wrangler } from '../local/server.mjs';
-import { open, passphrase } from './lib.mjs';
+import { cli, isMain } from '../cli.mjs';
+import { LOCAL_ONLY, localDatabase, localPort, openState, root, serve, wrangler } from '../local/server.mjs';
+import { open, PASSPHRASE, passphrase } from './lib.mjs';
 import { verify } from './verify.mjs';
 
 const seconds = (from) => Math.round((performance.now() - from) / 100) / 10;
@@ -92,12 +90,12 @@ function scratchCopy(state, work) {
 }
 
 /** Opens an encrypted backup, restores it as D1 would and compares the result with the file itself. */
-export function drillFile(file) {
+export function drillFile(file, secretFile) {
   const work = mkdtempSync(resolve(tmpdir(), 'tbl-drill-'));
   const startedAt = new Date();
   const t = performance.now();
   try {
-    const { header, plain } = open(readFileSync(file), passphrase());
+    const { header, plain } = open(readFileSync(file), passphrase(secretFile));
     const dump = resolve(work, 'restore.sql');
     writeFileSync(dump, plain, { mode: 0o600 });
     const state = resolve(work, 'restored');
@@ -186,10 +184,25 @@ export async function drill({ port = '8791', out }) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
+  const { values } = cli({
+    command: 'node scripts/recovery/drill.mjs',
+    about: 'Prove on this computer that a backup can be restored, without touching anything online.',
+    options: {
+      file: { type: 'string', value: 'backup', about: 'Restore this backup. Without it, a made-up salon is saved and restored' },
+      ...PASSPHRASE.options,
+      port: { type: 'string', value: 'number', about: 'Port for the made-up salon' },
+      out: { type: 'string', value: 'file', about: 'Where the result of the made-up salon goes (default docs/delivery/evidence/recovery-drill.json)' },
+    },
+    environment: PASSPHRASE.environment,
+    examples: ['node scripts/recovery/drill.mjs', 'node scripts/recovery/drill.mjs --file private-exports/beautee.backup --passphrase-file ~/beautee-passphrase'],
+    docs: 'docs/operations/RECOVERY.md',
+    refusal: LOCAL_ONLY,
+  });
   try {
-    const { port, file, out = 'docs/delivery/evidence/recovery-drill.json' } = options(process.argv.slice(2), ['port', 'out', 'file']);
-    const e = file ? drillFile(resolve(file)) : await drill({ port, out: resolve(root, out) });
+    const { file, out = 'docs/delivery/evidence/recovery-drill.json' } = values;
+    const port = localPort(values.port);
+    const e = file ? drillFile(resolve(file), values['passphrase-file']) : await drill({ port, out: resolve(root, out) });
     for (const [name, ok] of Object.entries({ ...e.checks, ...e.app })) console.log(`${ok ? 'ok    ' : 'FAILED'} ${name}`);
     for (const [name, found] of Object.entries(e.wrong)) if (found.length) console.log(`       ${name}: ${found.length} contradictions, first ${found.slice(0, 5).join(', ')}`);
     if (e.different.length) console.log(`       tables that differ: ${e.different.join(', ')}`);

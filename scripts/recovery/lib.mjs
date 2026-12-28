@@ -1,5 +1,6 @@
 // Encryption of backups, and the way back in when the pepper is lost. No network.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const MAGIC = Buffer.from('TBLBAK1\n');
 const COST = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
@@ -7,9 +8,17 @@ const TAG = 16;
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-export function passphrase() {
-  const value = process.env.BACKUP_PASSPHRASE ?? '';
-  if (value.length < 20) throw new Error('Set BACKUP_PASSPHRASE to at least 20 characters. Without it nobody can open the backup, so keep it apart from the file.');
+export const PASSPHRASE = {
+  options: { 'passphrase-file': { type: 'string', value: 'file', about: 'Read the passphrase from this file, or - for standard input' } },
+  environment: [['BACKUP_PASSPHRASE', 'The passphrase, when no file is given']],
+};
+
+export function passphrase(file) {
+  const value = file ? readFileSync(file === '-' ? 0 : file, 'utf8').replace(/\r?\n$/, '') : (process.env.BACKUP_PASSPHRASE ?? '');
+  if (value.length < 20)
+    throw new Error(
+      'Give a passphrase of at least 20 characters with --passphrase-file or BACKUP_PASSPHRASE. Without it nobody can open the backup, so keep it apart from the file.',
+    );
   return value;
 }
 

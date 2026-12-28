@@ -299,3 +299,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Commit messages | Conventional Commits 1.0.0, checked by a Git hook that each computer turns on | Free sentences | None | TBL-097 |
 | Version of the app | One semantic version for all packages, 0.2.0 now, 1.0.0 once every requirement counts as verified; shown on the System page and at `/v1/health` | 0.1.0 since the start, shown nowhere | None | TBL-097 |
 | Behaviour in the repository | Contributor Covenant 3.0, with reports through the owner's GitHub page | None | None | TBL-097 |
+| Commands of the repository | The Command Line Interface Guidelines: `--help`, a named mistake with exit code 2, passphrase from a file, a question before a production deploy at a terminal, and `pnpm dev --fresh` empties only a folder with a local database | Each read its arguments in its own way, and `--fresh` deleted whatever folder it was given | None | TBL-097 |
