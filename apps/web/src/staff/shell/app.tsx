@@ -198,8 +198,9 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
       <div className="flex min-w-0 flex-col">
         <StatusStrip />
         <header className="no-print sticky top-0 z-20 border-b border-border bg-background pt-safe short:static">
-          <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 px-4 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 px-4 py-2.5 lg:px-8">
+            {/* Gives way until a short name just fits. Only then do the buttons take a line of their own. */}
+            <div className="flex min-w-0 flex-1 basis-28 items-center gap-3">
               <OutletPicker />
               {session && session.environment !== 'production' && (
                 <Badge tone="attention" className="max-[23rem]:hidden">

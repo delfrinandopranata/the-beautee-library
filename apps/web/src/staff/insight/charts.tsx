@@ -14,6 +14,26 @@ export interface BarRow {
   missing?: string;
 }
 
+/** A list this long is shown whole. A longer one starts with its first rows. */
+const WHOLE = 12;
+const FIRST = 10;
+
+/** The first rows of a long list, and the button that shows the rest. The caller puts the rows that matter most first. */
+export function useFirst<T>(rows: T[], what: string) {
+  const { t } = useI18n();
+  const [all, setAll] = useState(false);
+  const long = rows.length > WHOLE;
+  return {
+    shown: long && !all ? rows.slice(0, FIRST) : rows,
+    toggle: long && (
+      <Button variant="outline" className="no-print mt-3" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+        {all ? t('insight.show_first', { n: FIRST }) : t('insight.show_all', { n: rows.length })}
+        <span className="sr-only">: {what}</span>
+      </Button>
+    ),
+  };
+}
+
 /**
  * Horizontal bars drawn by hand, one hue, every value written beside its bar. When two figures are
  * compared, one is filled and the other is an open outline, so the difference never rests on colour.
@@ -39,6 +59,7 @@ export function Bars({
   const { t } = useI18n();
   const [table, setTable] = useState(false);
   const id = useId();
+  const { shown, toggle } = useFirst(rows, title);
   const top = max ?? Math.max(1, ...rows.flatMap((r) => [r.value ?? 0, r.against ?? 0]));
   const width = (n: number) => `${Math.max(0, Math.min(100, (n / top) * 100))}%`;
   return (
@@ -88,7 +109,7 @@ export function Bars({
             </p>
           )}
           <ul className="grid gap-3">
-            {rows.map((r) => (
+            {shown.map((r) => (
               <li key={r.key} className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:items-center">
                 <span className="flex flex-wrap justify-between gap-x-3 sm:block">
                   <span className="min-w-0 flex-1 basis-24 break-words font-bold">{r.label}</span>
@@ -105,6 +126,7 @@ export function Bars({
               </li>
             ))}
           </ul>
+          {toggle}
         </>
       )}
     </figure>

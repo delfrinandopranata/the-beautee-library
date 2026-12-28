@@ -77,3 +77,11 @@ test('the filter of the calendar stays beside the views on a small phone (TBL-03
   }
   await checkPage(page);
 });
+
+test('the top bar keeps to one line on a small phone, also with several outlets (TBL-015)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/team/reports/capacity');
+  const top = page.getByRole('banner');
+  await expect(top.getByLabel('Outlet')).toBeVisible();
+  expect((await top.boundingBox())?.height).toBeLessThan(80);
+});
