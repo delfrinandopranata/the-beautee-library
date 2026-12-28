@@ -4,8 +4,9 @@ import { Ellipsis, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { Missing, useMistakes } from '@/components/mistakes';
-import { Badge, Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Input, Loaded, Loading, Menu, MenuItem, Note, Sheet } from '@/components/ui';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Failed, Field, Group, Input, Loaded, Loading, Menu, MenuItem, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { WishFields, WishText, type WishValue, wishParts } from '@/components/wish';
 import { ApiFailure, get } from '@/lib/api';
@@ -192,50 +193,54 @@ function OfferDialog({ entry: e, onClose }: { entry: Entry; onClose(): void }) {
       else void times.refetch();
     });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t('desk.offer_title', { name: e.client })}
       description={t('desk.offer_hint')}
-      footer={
-        <Button busy={save.busy} disabled={start === null || (behind && !skip)} onClick={submit}>
-          {t('desk.offer_save')}
-        </Button>
-      }
+      action={t('desk.offer_save')}
+      busy={save.busy}
+      disabled={!times.data?.slots.length}
+      onClose={onClose}
+      onSave={submit}
     >
-      <div className="grid gap-5">
-        <Field label={t('common.date')} className="max-w-56">
-          <Input
-            type="date"
-            min={later(e.dateFrom, today)}
-            max={e.dateTo}
-            value={date}
-            onChange={(x) => {
-              setDate(x.target.value);
-              setStart(null);
-            }}
-          />
-        </Field>
-        {times.isPending ? (
-          <Loading rows={1} />
-        ) : times.error ? (
-          <Failed error={times.error} onRetry={() => times.refetch()} />
-        ) : times.data?.slots.length ? (
+      <Field label={t('common.date')} className="max-w-56">
+        <Input
+          type="date"
+          min={later(e.dateFrom, today)}
+          max={e.dateTo}
+          value={date}
+          onChange={(x) => {
+            setDate(x.target.value);
+            setStart(null);
+          }}
+        />
+      </Field>
+      {times.isPending ? (
+        <Loading rows={1} />
+      ) : times.error ? (
+        <Failed error={times.error} onRetry={() => times.refetch()} />
+      ) : times.data?.slots.length ? (
+        <Group label={t('desk.free_times')} needed={start === null && t('desk.need_time')}>
           <TimeChoices label={t('desk.free_times')} starts={times.data.slots.map((s) => s.start)} zone={b.timeZone} value={start} onValue={setStart} />
-        ) : (
-          <Note live>{t('desk.offer_no_times')}</Note>
-        )}
-        {behind && (
-          <div className="grid gap-2">
-            <Note tone="attention" live>
-              {t('desk.offer_behind')}
-            </Note>
-            <Choices<(typeof SKIP)[number]> label={t('common.reason')} value={skip} onValue={setSkip} options={SKIP.map((s) => ({ value: s, label: t(`desk.offer_skip.${s}`) }))} />
-          </div>
-        )}
-      </div>
-    </Sheet>
+        </Group>
+      ) : (
+        <Note live>{t('desk.offer_no_times')}</Note>
+      )}
+      {behind && (
+        <div className="grid gap-2">
+          <Note tone="attention" live>
+            {t('desk.offer_behind')}
+          </Note>
+          <Choices<(typeof SKIP)[number]>
+            label={t('common.reason')}
+            value={skip}
+            onValue={setSkip}
+            needed={!skip && t('common.wrong.choose')}
+            options={SKIP.map((s) => ({ value: s, label: t(`desk.offer_skip.${s}`) }))}
+          />
+        </div>
+      )}
+    </FormSheet>
   );
 }
 

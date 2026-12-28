@@ -23,6 +23,11 @@ test('a visit is moved with the keyboard alone, and a taken time loses nothing (
   const dialog = page.getByRole('dialog', { name: 'Move' });
   await expect(dialog.getByRole('radio', { name: '09:00' })).toBeChecked();
   await checkPage(page);
+  // Nothing has changed yet, so there is nothing to move, and the reason is still empty.
+  await dialog.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(dialog.getByRole('group', { name: 'Free times' })).toHaveAccessibleDescription('Choose another time, person or place.');
+  await expect(dialog.getByLabel('Reason')).toHaveAccessibleDescription(/Fill this in\.$/);
+  await checkPage(page);
   await dialog.getByRole('radio', { name: '09:00' }).focus();
   for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight', { delay: 40 });
   await expect(dialog.getByRole('radio', { name: '11:00' })).toBeChecked();

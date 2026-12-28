@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { addDays, toLocal } from '@tbl/domain';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
-import { Badge, Button, Checkbox, Choices, Field, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Checkbox, Choices, Field, Group, Input, Loaded, Note, Select, Sheet } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { ask, get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { type Ending, later, type Selection, sameAgain, selectionReady, useDeskCatalog, useToday, type VisitDetail, visitLists } from './data.ts';
-import { onSubmit } from './lookup.tsx';
 
 export interface Occurrence {
   index: number;
@@ -241,40 +241,44 @@ function MoreDates({ seriesId, series: s, selections, onClose, onReload }: { ser
         dates.query.refetch();
       });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       wide
       title={t('desk.series_more')}
       description={t('desk.series_more_hint')}
-      footer={
-        <Button busy={save.busy} disabled={!dates.agreed.length || !explained} onClick={add}>
-          {t('desk.book_series', { count: dates.agreed.length })}
-        </Button>
-      }
+      action={t('desk.book_series', { count: dates.agreed.length })}
+      busy={save.busy}
+      disabled={!dates.query.data}
+      onClose={onClose}
+      onSave={add}
     >
-      <div className="grid gap-5">
-        <Field label={t('desk.series_more_count')}>
-          <Select value={times} onChange={(e) => setTimes(e.target.value)}>
-            {Array.from({ length: s.room }, (_, n) => n + 1).map((n) => (
-              <option key={n} value={n}>
-                {t('desk.visits_count', { count: n })}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Loaded query={dates.query} rows={3}>
-          {(p) => (
-            <>
+      <Field label={t('desk.series_more_count')}>
+        <Select value={times} onChange={(e) => setTimes(e.target.value)}>
+          {Array.from({ length: s.room }, (_, n) => n + 1).map((n) => (
+            <option key={n} value={n}>
+              {t('desk.visits_count', { count: n })}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Loaded query={dates.query} rows={3}>
+        {(p) => (
+          <>
+            <Group label={t('desk.series_dates')} needed={!dates.agreed.length && t('desk.need_one_date')}>
               <OccurrenceList list={p.occurrences} chosen={dates.chosen} onChosen={dates.choose} skipLabel={t('desk.series_skip')} />
-              <p className="font-bold">{t('desk.each', { price: priceRange(p.each.total, p.each.totalMax) })}</p>
-            </>
-          )}
-        </Loaded>
-        <Checkbox label={t('desk.terms_explained')} hint={t('desk.terms_explained_hint')} checked={explained} onCheckedChange={(x) => setExplained(x === true)} />
-      </div>
-    </Sheet>
+            </Group>
+            <p className="font-bold">{t('desk.each', { price: priceRange(p.each.total, p.each.totalMax) })}</p>
+          </>
+        )}
+      </Loaded>
+      <Checkbox
+        label={t('desk.terms_explained')}
+        hint={t('desk.terms_explained_hint')}
+        needed={!explained && t('desk.need_terms')}
+        checked={explained}
+        onCheckedChange={(x) => setExplained(x === true)}
+      />
+    </FormSheet>
   );
 }
 
@@ -289,48 +293,44 @@ function SeriesMove({ seriesId, from, start, onClose }: { seriesId: string; from
   const { agreed } = dates;
   const save = useAction({ refresh: visitLists(b.id), success: 'desk.series_moved', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       wide
       title={t('desk.series_move')}
       description={t('desk.series_move_hint')}
-      footer={
-        <Button type="submit" form="series-move" busy={save.busy} disabled={!agreed.length}>
-          {t('desk.series_move_save', { count: agreed.length })}
-        </Button>
+      action={t('desk.series_move_save', { count: agreed.length })}
+      busy={save.busy}
+      disabled={!dates.query.data}
+      onClose={onClose}
+      onSave={() =>
+        save.runAsync({ path: `/v1/branches/${b.id}/series/${seriesId}/move`, body: { from, occurrences: agreed, reason: reason.trim() } }).catch(() => dates.query.refetch())
       }
     >
-      <form
-        id="series-move"
-        className="grid gap-5"
-        onSubmit={onSubmit(() =>
-          save.runAsync({ path: `/v1/branches/${b.id}/series/${seriesId}/move`, body: { from, occurrences: agreed, reason: reason.trim() } }).catch(() => dates.query.refetch()),
-        )}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('desk.series_time')}>
-            <Input type="time" required step={900} value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
-          </Field>
-          <Field label={t('desk.series_shift')}>
-            <Select value={days} onChange={(e) => setDays(e.target.value)}>
-              {[-7, -3, -2, -1, 0, 1, 2, 3, 7].map((d) => (
-                <option key={d} value={d}>
-                  {d === 0 ? t('desk.series_same_day') : t(d < 0 ? 'desk.series_earlier' : 'desk.series_later', { count: Math.abs(d) })}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <Loaded query={dates.query} rows={3}>
-          {(p) => <OccurrenceList list={p.occurrences} chosen={dates.chosen} onChosen={dates.choose} skipLabel={t('desk.series_keep')} />}
-        </Loaded>
-        <Field label={t('common.reason')} hint={t('desk.move_reason_hint')}>
-          <Input required maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('desk.series_time')}>
+          <Input type="time" required step={900} value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
         </Field>
-      </form>
-    </Sheet>
+        <Field label={t('desk.series_shift')}>
+          <Select value={days} onChange={(e) => setDays(e.target.value)}>
+            {[-7, -3, -2, -1, 0, 1, 2, 3, 7].map((d) => (
+              <option key={d} value={d}>
+                {d === 0 ? t('desk.series_same_day') : t(d < 0 ? 'desk.series_earlier' : 'desk.series_later', { count: Math.abs(d) })}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Loaded query={dates.query} rows={3}>
+        {(p) => (
+          <Group label={t('desk.series_dates')} needed={!dates.agreed.length && t('desk.need_one_date')}>
+            <OccurrenceList list={p.occurrences} chosen={dates.chosen} onChosen={dates.choose} skipLabel={t('desk.series_keep')} />
+          </Group>
+        )}
+      </Loaded>
+      <Field label={t('common.reason')} hint={t('desk.move_reason_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
+        <Input required maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 

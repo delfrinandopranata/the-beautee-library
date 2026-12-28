@@ -108,7 +108,9 @@ test('merges a reviewed duplicate, says what moved, and leaves relatives on one 
   await sheet.getByText(names[0] ?? '', { exact: true }).click();
   await expect(sheet.getByText('1 visit, 1 consent record')).toBeVisible();
   await checkQuiet(page);
-  await expect(sheet.getByRole('button', { name: /^Merge into/ })).toBeDisabled();
+  await sheet.getByRole('button', { name: /^Merge into/ }).click();
+  await expect(sheet.getByLabel('Why is this the same person?')).toBeFocused();
+  await expect(sheet.getByLabel('Why is this the same person?')).toHaveAccessibleDescription(/Fill this in\.$/);
   await sheet.getByLabel('Why is this the same person?').fill('Klien memastikan sendiri di meja resepsionis');
   await sheet.getByRole('button', { name: `Merge into ${names[0]}` }).click();
   await expect(pair(names[0] ?? '', names[1] ?? '')).toHaveCount(0);

@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { toInstant, toLocal } from '@tbl/domain';
 import { useEffect, useMemo, useState } from 'react';
 import { DayPicker } from '@/components/day-picker';
-import { Button, Failed, Field, Input, Loading, Note, PartFailed, Select, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Failed, Field, Group, Input, Loading, Note, PartFailed, Select } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { isPlace, type Slot, type useCalendar, useDeskCatalog, useToday, type VisitDetail, visitLists } from './data.ts';
-import { onSubmit } from './lookup.tsx';
 import type { Wish } from './visit-drawer.tsx';
 
 const TAKEN = ['slot_unavailable', 'resource_conflict', 'resource_blocked', 'date_past'];
@@ -112,57 +112,56 @@ export function MoveDialog({
   const other = save.error && !trouble ? save.error : null;
   const lanes = calendar.data?.lanes ?? [];
   const places = lanes.filter(isPlace);
+  if (!open) return null;
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       wide
       title={t('desk.move')}
       description={t('desk.move_now', { name: v.client?.name ?? v.code, date: day(v.starts, b.timeZone), time: time(v.starts, b.timeZone) })}
-      footer={
-        <Button type="submit" form="move-form" busy={save.busy || reloading} disabled={!free || same}>
-          {start !== null && free && !same ? t('desk.move_save', { date: day(start, b.timeZone, 'short'), time: time(start, b.timeZone) }) : t('desk.move')}
-        </Button>
-      }
+      action={start !== null && free && !same ? t('desk.move_save', { date: day(start, b.timeZone, 'short'), time: time(start, b.timeZone) }) : t('desk.move')}
+      busy={save.busy || reloading}
+      // Without free times the sheet says so and leads to another day.
+      disabled={!slots.length}
+      onClose={onClose}
+      onSave={submit}
     >
-      <form id="move-form" className="grid gap-5" onSubmit={onSubmit(submit)}>
-        {trouble && (
-          <Note tone="attention" live title={t(trouble === 'taken' ? 'desk.move_taken' : 'desk.move_stale')}>
-            {t(trouble === 'taken' ? 'desk.move_taken_hint' : 'desk.move_stale_hint')}
-          </Note>
-        )}
-        {other && <Failed error={other} />}
-        <DayPicker required min={today} value={date} onValue={pickDate} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('desk.place')}>
-            <Select value={unit} onChange={(e) => setUnit(e.target.value)}>
-              <option value="">{t('desk.any_place')}</option>
-              {places.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
+      {trouble && (
+        <Note tone="attention" live title={t(trouble === 'taken' ? 'desk.move_taken' : 'desk.move_stale')}>
+          {t(trouble === 'taken' ? 'desk.move_taken_hint' : 'desk.move_stale_hint')}
+        </Note>
+      )}
+      {other && <Failed error={other} />}
+      <DayPicker required min={today} value={date} onValue={pickDate} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('desk.place')}>
+          <Select value={unit} onChange={(e) => setUnit(e.target.value)}>
+            <option value="">{t('desk.any_place')}</option>
+            {places.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {v.items.map((i, n) => (
+          <Field key={i.id} label={v.items.length > 1 ? t('desk.practitioner_for', { service: pick(i.title) }) : t('desk.practitioner')}>
+            <Select value={staff[n] ?? ''} onChange={(e) => setStaff(staff.map((s, x) => (x === n ? e.target.value : s)))}>
+              <option value="">{t('desk.anyone')}</option>
+              {lanes
+                .filter((l) => l.kind === 'person' && (l.id === staff[n] || !catalog.data || catalog.data.people.some((p) => p.id === l.id && p.services.includes(i.serviceId))))
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
             </Select>
           </Field>
-          {v.items.map((i, n) => (
-            <Field key={i.id} label={v.items.length > 1 ? t('desk.practitioner_for', { service: pick(i.title) }) : t('desk.practitioner')}>
-              <Select value={staff[n] ?? ''} onChange={(e) => setStaff(staff.map((s, x) => (x === n ? e.target.value : s)))}>
-                <option value="">{t('desk.anyone')}</option>
-                {lanes
-                  .filter((l) => l.kind === 'person' && (l.id === staff[n] || !catalog.data || catalog.data.people.some((p) => p.id === l.id && p.services.includes(i.serviceId))))
-                  .map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
-          ))}
-        </div>
-        <PartFailed query={calendar} part={t('desk.people_places')} />
+        ))}
+      </div>
+      <PartFailed query={calendar} part={t('desk.people_places')} />
+      <Group label={t('desk.free_times')} needed={slots.length > 0 && (!free ? t('desk.need_time') : same && t('desk.move_same'))}>
         <div className="grid gap-3">
-          <p className="font-bold">{t('desk.free_times')}</p>
           {times.isPending ? (
             <Loading rows={1} />
           ) : times.error ? (
@@ -197,10 +196,10 @@ export function MoveDialog({
             </>
           )}
         </div>
-        <Field label={t('common.reason')} hint={t('desk.move_reason_hint')}>
-          <Input required maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </form>
-    </Sheet>
+      </Group>
+      <Field label={t('common.reason')} hint={t('desk.move_reason_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
+        <Input required maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }

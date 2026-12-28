@@ -1,6 +1,7 @@
 import { Copy, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { FormSheet } from '@/components/form-sheet';
 import { Button, Checkbox, Choices, Field, Input, Note, Sheet, Textarea } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -9,7 +10,6 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { type DeskReadiness, type Outcome, type VisitDetail, visitLists } from './data.ts';
-import { onSubmit } from './lookup.tsx';
 
 const VERIFIED = ['code', 'phone', 'id_card', 'known'] as const;
 export type Verified = (typeof VERIFIED)[number];
@@ -127,62 +127,60 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
       }
     }
   };
+  if (initial === null) return null;
   return (
-    <Sheet
-      open={initial !== null}
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t(reason === 'no_show' ? 'desk.no_show' : 'desk.cancel')}
       description={v.client?.name ?? v.code}
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            {t('desk.keep_visit')}
-          </Button>
-          <Button variant="destructive" type="submit" form="close-form" busy={save.busy || reloading} disabled={tooEarly || (exempt && !note.trim())}>
-            {t(reason === 'no_show' ? 'desk.no_show_save' : 'desk.cancel_save')}
-          </Button>
-        </>
+      extra={
+        <Button variant="outline" onClick={onClose}>
+          {t('desk.keep_visit')}
+        </Button>
       }
+      action={t(reason === 'no_show' ? 'desk.no_show_save' : 'desk.cancel_save')}
+      destructive
+      busy={save.busy || reloading}
+      disabled={tooEarly}
+      onClose={onClose}
+      onSave={submit}
     >
-      <form id="close-form" className="grid gap-5" onSubmit={onSubmit(submit)}>
-        {reason !== 'no_show' && (
-          <div className="grid gap-2">
-            <p className="font-bold">{t('desk.cancel_who')}</p>
-            <Choices<Reason>
-              label={t('desk.cancel_who')}
-              value={reason}
-              onValue={setReason}
-              options={[
-                {
-                  value: 'client',
-                  label: t('desk.cancel_client'),
-                  hint: t(v.clientWaits > 0 ? 'desk.cancel_client_moved' : v.outcomes.client.late ? 'desk.cancel_client_late' : 'desk.cancel_client_hint'),
-                },
-                { value: 'salon', label: t('desk.cancel_salon'), hint: t(v.salonWaits > 0 ? 'desk.cancel_salon_waits' : 'desk.cancel_salon_hint') },
-              ]}
-            />
-          </div>
-        )}
-        {tooEarly ? (
-          <Note tone="attention">{t('desk.no_show_from', { time: time(v.noShowFrom, v.branch.timeZone) })}</Note>
-        ) : waits > 0 ? (
-          <Note tone="attention" live title={changed ? t('desk.fee_changed') : undefined}>
-            {t('desk.salon_waits', { amount: money(waits) })}
-          </Note>
-        ) : (
-          <Note tone={(exempt ? 0 : outcome.fee) > 0 ? 'attention' : 'info'} live title={changed ? t('desk.fee_changed') : undefined}>
-            <OutcomeText outcome={outcome} exempt={exempt} />
-          </Note>
-        )}
-        {can('visits.override') && outcome.fee > 0 && (
-          <Checkbox label={t('desk.waive')} hint={t('desk.waive_hint')} checked={exempt} onCheckedChange={(x) => setExempt(x === true)} />
-        )}
-        <Field label={t('common.note')} optional={!exempt} hint={t('desk.close_note_hint')}>
-          <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      </form>
-    </Sheet>
+      {reason !== 'no_show' && (
+        <div className="grid gap-2">
+          <p className="font-bold">{t('desk.cancel_who')}</p>
+          <Choices<Reason>
+            label={t('desk.cancel_who')}
+            value={reason}
+            onValue={setReason}
+            options={[
+              {
+                value: 'client',
+                label: t('desk.cancel_client'),
+                hint: t(v.clientWaits > 0 ? 'desk.cancel_client_moved' : v.outcomes.client.late ? 'desk.cancel_client_late' : 'desk.cancel_client_hint'),
+              },
+              { value: 'salon', label: t('desk.cancel_salon'), hint: t(v.salonWaits > 0 ? 'desk.cancel_salon_waits' : 'desk.cancel_salon_hint') },
+            ]}
+          />
+        </div>
+      )}
+      {tooEarly ? (
+        <Note tone="attention">{t('desk.no_show_from', { time: time(v.noShowFrom, v.branch.timeZone) })}</Note>
+      ) : waits > 0 ? (
+        <Note tone="attention" live title={changed ? t('desk.fee_changed') : undefined}>
+          {t('desk.salon_waits', { amount: money(waits) })}
+        </Note>
+      ) : (
+        <Note tone={(exempt ? 0 : outcome.fee) > 0 ? 'attention' : 'info'} live title={changed ? t('desk.fee_changed') : undefined}>
+          <OutcomeText outcome={outcome} exempt={exempt} />
+        </Note>
+      )}
+      {can('visits.override') && outcome.fee > 0 && (
+        <Checkbox label={t('desk.waive')} hint={t('desk.waive_hint')} checked={exempt} onCheckedChange={(x) => setExempt(x === true)} />
+      )}
+      <Field label={t('common.note')} optional={!exempt} hint={t('desk.close_note_hint')} needed={exempt && !note.trim() && t('common.wrong.missing')}>
+        <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 
@@ -265,20 +263,16 @@ export function CodeDialog({ client, open, onClose }: { client: NonNullable<Visi
     setChecked(false);
     setMade(null);
   }, [open]);
+  if (!open) return null;
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       side="center"
       title={t(`desk.code_${kind}`)}
       description={t(`desk.code_${kind}_hint`)}
-      footer={
-        !made && (
-          <Button disabled={!checked} busy={make.busy} onClick={() => make.run({ path: `/v1/branches/${b.id}/clients/${client.id}/${kind}-code`, body: { verified: true } })}>
-            {t('desk.code_make')}
-          </Button>
-        )
-      }
+      action={made ? null : t('desk.code_make')}
+      busy={make.busy}
+      onClose={onClose}
+      onSave={() => make.run({ path: `/v1/branches/${b.id}/clients/${client.id}/${kind}-code`, body: { verified: true } })}
     >
       {made ? (
         <div role="status" className="grid gap-2">
@@ -287,8 +281,14 @@ export function CodeDialog({ client, open, onClose }: { client: NonNullable<Visi
           <p className="text-muted-foreground">{t('desk.code_until', { time: time(made.expiresAt, b.timeZone) })}</p>
         </div>
       ) : (
-        <Checkbox label={t('desk.code_checked', { name: client.name })} hint={t('desk.code_checked_hint')} checked={checked} onCheckedChange={(x) => setChecked(x === true)} />
+        <Checkbox
+          label={t('desk.code_checked', { name: client.name })}
+          hint={t('desk.code_checked_hint')}
+          needed={!checked && t('booking.need_terms')}
+          checked={checked}
+          onCheckedChange={(x) => setChecked(x === true)}
+        />
       )}
-    </Sheet>
+    </FormSheet>
   );
 }

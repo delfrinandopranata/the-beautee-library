@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Choices, Empty, Field, Input, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
@@ -127,56 +128,47 @@ function Merge({ pair, onClose }: { pair: Pair; onClose(): void }) {
   });
   const p = q.data;
   return (
-    <Sheet
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <FormSheet
       title={t('crm.merge_title')}
       description={t('crm.merge_hint')}
-      footer={
-        <Button
-          variant="destructive"
-          disabled={!p || p.blocked.length > 0 || !reason.trim()}
-          busy={save.busy}
-          onClick={() =>
-            save.run({ path: at('merges'), body: { from: from.id, into: into.id, fromVersion: p?.from.version, intoVersion: p?.into.version, reason: reason.trim() } })
-          }
-        >
-          {t('crm.merge_do', { name: into.name })}
-        </Button>
-      }
+      action={t('crm.merge_do', { name: into.name })}
+      destructive
+      // What stands in the way is written on the sheet.
+      disabled={!p || p.blocked.length > 0}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path: at('merges'), body: { from: from.id, into: into.id, fromVersion: p?.from.version, intoVersion: p?.into.version, reason: reason.trim() } })}
     >
-      <div className="grid gap-5">
-        <fieldset>
-          <legend className="mb-2 font-bold">{t('crm.merge_keep')}</legend>
-          <Choices
-            label={t('crm.merge_keep')}
-            value={keep}
-            onValue={setKeep}
-            options={[pair.a, pair.b].map((x) => ({ value: x.id, label: x.name, hint: [x.phone, x.email, t('crm.bookings', { n: x.visits })].filter(Boolean).join(', ') }))}
-          />
-        </fieldset>
-        <Loaded query={q} rows={1}>
-          {(d) => (
-            <>
-              <section>
-                <h3 className="mb-1">{t('crm.merge_moves', { name: from.name })}</h3>
-                <Moved moved={d.moves} />
-                <p className="mt-2 text-muted-foreground">{t('crm.merge_money')}</p>
-              </section>
-              {d.marketingRefused && <Note>{t('crm.merge_refused')}</Note>}
-              {d.blocked.map((b) => (
-                <Note key={b} tone="destructive">
-                  {t(`error.${b}`)}
-                </Note>
-              ))}
-            </>
-          )}
-        </Loaded>
-        <Field label={t('crm.merge_why')} hint={t('crm.merge_why_hint')}>
-          <Input required maxLength={200} autoComplete="off" value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-        <Note tone="attention">{t('crm.merge_final')}</Note>
-      </div>
-    </Sheet>
+      <fieldset>
+        <legend className="mb-2 font-bold">{t('crm.merge_keep')}</legend>
+        <Choices
+          label={t('crm.merge_keep')}
+          value={keep}
+          onValue={setKeep}
+          options={[pair.a, pair.b].map((x) => ({ value: x.id, label: x.name, hint: [x.phone, x.email, t('crm.bookings', { n: x.visits })].filter(Boolean).join(', ') }))}
+        />
+      </fieldset>
+      <Loaded query={q} rows={1}>
+        {(d) => (
+          <>
+            <section>
+              <h3 className="mb-1">{t('crm.merge_moves', { name: from.name })}</h3>
+              <Moved moved={d.moves} />
+              <p className="mt-2 text-muted-foreground">{t('crm.merge_money')}</p>
+            </section>
+            {d.marketingRefused && <Note>{t('crm.merge_refused')}</Note>}
+            {d.blocked.map((b) => (
+              <Note key={b} tone="destructive">
+                {t(`error.${b}`)}
+              </Note>
+            ))}
+          </>
+        )}
+      </Loaded>
+      <Field label={t('crm.merge_why')} hint={t('crm.merge_why_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
+        <Input required maxLength={200} autoComplete="off" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+      <Note tone="attention">{t('crm.merge_final')}</Note>
+    </FormSheet>
   );
 }
