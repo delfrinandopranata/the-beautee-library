@@ -72,6 +72,49 @@ describe('TBL-022 service library', () => {
     expect(await names()).toEqual(['Hair', 'Nail care']);
   });
 
+  it('gives many services new prices in one step, and booked visits keep theirs', async () => {
+    const wash = { key: 'wash', nameId: 'Keramas', nameEn: 'Wash', priceDelta: 20_000, minutesDelta: 0 };
+    const long = { key: 'long', nameId: 'Panjang', nameEn: 'Long', priceDelta: 50_000, minutesDelta: 0, excludes: ['wash'] };
+    const a = (await add('harga-a', { ...CUT, nameEn: 'Price A', priceMin: 100_000, priceMax: 100_000, options: [wash, long] }, { publishAt: 0 })).body.id;
+    const b = (await add('harga-b', { ...COLOUR, nameEn: 'Price B', priceType: 'range', priceMin: 200_000, priceMax: 300_000, options: [] }, { publishAt: 0 })).body.id;
+    const [one, two] = [await inMenu(a), await inMenu(b)];
+    const extra = (s: any, name: string) => s.versions[0].optionRules.find((o: any) => o.nameEn === name);
+    const change = (services: object[], more: object = {}, c = w.manager) => c.post('/v1/services/prices', { services, ...more });
+    const up = [
+      { id: a, version: one.version, priceMin: 110_000, priceMax: 110_000, options: [{ id: extra(one, 'Wash').id, priceDelta: 25_000 }] },
+      { id: b, version: two.version, priceMin: 220_000, priceMax: 330_000 },
+    ];
+    for (const c of [w.desk, w.rani, w.finance]) expect((await change(up, {}, c)).status).toBe(403);
+    expect((await change([up[0] as object, { ...up[1], priceMin: 400_000 }])).body.code).toBe('price_order');
+    expect((await change([{ ...up[0], priceMax: 120_000 }])).body.code).toBe('price_order');
+    expect((await change([{ ...up[0], options: [{ id: extra(one, 'Wash').id, priceDelta: -200_000 }] }])).body.code).toBe('option_price_below_zero');
+    // One service that changed meanwhile stops the whole step.
+    expect((await change([up[0] as object, { ...up[1], version: two.version + 1 }])).body.code).toBe('stale_version');
+    expect((await onSite(a)).priceMin).toBe(100_000);
+
+    expect((await change(up)).body).toMatchObject({ changed: 2 });
+    expect(await onSite(a)).toMatchObject({ priceMin: 110_000, priceMax: 110_000, name: { en: 'Price A' } });
+    expect(await onSite(b)).toMatchObject({ priceMin: 220_000, priceMax: 330_000 });
+    const after = await inMenu(a);
+    expect(after.versions).toHaveLength(2);
+    expect(after.versions[0].stages).toEqual(one.versions[0].stages);
+    expect([extra(after, 'Wash').priceDelta, extra(after, 'Long').priceDelta]).toEqual([25_000, 50_000]);
+    // What cannot go together still cannot, under the new names of the options.
+    expect(extra(after, 'Long').excludes).toEqual([extra(after, 'Wash').id]);
+    expect((await sql("SELECT COUNT(*) AS n FROM audit WHERE action = 'service.reprice' AND target IN (?, ?)", a, b))[0].n).toBe(2);
+
+    // From a later day on. Until then the old price holds, and the service takes no second change.
+    const later = now() + 86_400;
+    const next = { id: a, version: after.version, priceMin: 120_000, priceMax: 120_000 };
+    expect((await change([next], { publishAt: later })).body.effectiveAt).toBe(later);
+    expect((await onSite(a)).priceMin).toBe(110_000);
+    expect((await change([{ ...next, version: after.version + 1 }])).body.code).toBe('changes_waiting');
+    // Someone who manages one outlet cannot change what another one sells too.
+    await w.owner.patch(`/v1/services/${b}`, { branchIds: [w.branch, w.other] });
+    expect((await change([{ ...up[1], version: (await inMenu(b)).version }])).status).toBe(403);
+    for (const id of [a, b]) await w.owner.patch(`/v1/services/${id}`, { status: 'retired' });
+  });
+
   it('is only for managers and owners', async () => {
     for (const c of [w.desk, w.rani, w.finance, w.stock]) {
       expect((await c.get('/v1/catalog/manage')).status).toBe(403);

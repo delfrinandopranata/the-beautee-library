@@ -305,6 +305,31 @@ test.describe('the owner', () => {
     await expect(page.getByText('On the menu')).toBeVisible();
   });
 
+  test('TBL-022 prices go up together, with the new price shown first', async ({ page }) => {
+    const s = await service(page, 'Harga naik', 80_000);
+    await page.goto('/team/services');
+    await page.getByRole('button', { name: 'Change prices' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Change prices' }).click();
+    await expect(sheet.getByText('Enter a number from 1 to 90.')).toBeVisible();
+    await sheet.getByLabel('How much').fill('12');
+    // Other tests sell the rest of the menu at its price.
+    for (const all of await sheet.getByRole('checkbox', { name: /^Everything in/ }).all()) if (await all.isChecked()) await all.click();
+    await sheet.getByRole('button', { name: 'Change prices' }).click();
+    await expect(sheet.getByText('Choose services whose price changes.')).toBeVisible();
+    await sheet.getByRole('checkbox', { name: 'Harga naik' }).click();
+    await expect(sheet.getByText('Rp80.000 becomes Rp90.000')).toBeVisible();
+    await sheet.getByLabel('Round to the nearest').selectOption('Rp5.000');
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Change 1 price' }).click();
+    await expect(page.getByText('1 price changed')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Harga naik/ })).toContainText('Rp90.000');
+    await page.goto(`/team/services/${s.id}`);
+    await page.getByRole('button', { name: 'Stop selling' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Stop selling' }).click();
+    await expect(page.getByText('This service is no longer sold.', { exact: false })).toBeVisible();
+  });
+
   test('TBL-022 categories are added, renamed and put in order', async ({ page }) => {
     await page.goto('/team/services');
     await page.getByRole('button', { name: 'Categories' }).click();

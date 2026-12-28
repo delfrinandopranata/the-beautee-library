@@ -4,6 +4,7 @@ export * from './currency.ts';
 export * from './money.ts';
 export * from './opening.ts';
 export * from './policy.ts';
+export * from './reprice.ts';
 export * from './service.ts';
 export * from './states.ts';
 export * from './time.ts';
