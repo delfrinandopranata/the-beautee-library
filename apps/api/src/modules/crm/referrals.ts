@@ -9,7 +9,7 @@ import { type Delivery, onEvent } from '../../core/jobs.ts';
 import { type App, cut, id, lazy, obj, read, shown, write } from '../../core/router.ts';
 import { featureOn, getBranch } from '../branches.ts';
 import { clientVisit, type VisitRow } from '../visits.ts';
-import { creditWrites, takeBack } from './credit.ts';
+import { creditWrites, takeBack, tellCredit } from './credit.ts';
 import { outreachSettings } from './outreach.ts';
 import { compose, DAY, phoneKey } from './shared.ts';
 
@@ -148,6 +148,7 @@ export function referralRoutes(app: App): void {
 interface Pending {
   id: string;
   referrer_id: string;
+  user_id: string | null;
   branch_id: string;
   same: number;
   gone: number;
@@ -160,7 +161,7 @@ interface Pending {
 async function settle(ctx: Ctx, clientId: string): Promise<Delivery> {
   const r = await ctx.db.one<Pending>(
     compose(
-      `SELECT r.id, r.referrer_id, r.branch_id, ${samePerson('a', 'b')} AS same, a.anonymized_at IS NOT NULL AS gone, `,
+      `SELECT r.id, r.referrer_id, a.user_id, r.branch_id, ${samePerson('a', 'b')} AS same, a.anonymized_at IS NOT NULL AS gone, `,
       sql`(SELECT COUNT(*) FROM referrals x WHERE x.referrer_id = r.referrer_id AND x.state = 'rewarded' AND x.decided_at > ${ctx.now - 365 * DAY}) AS rewarded,
         i.id AS invoice_id, COALESCE(i.earned - (SELECT COALESCE(SUM(earned),0) FROM refunds f WHERE f.invoice_id = i.id AND f.state <> 'failed'),0) AS earned
       FROM referrals r JOIN clients a ON a.id = r.referrer_id JOIN clients b ON b.id = r.referred_id
@@ -178,6 +179,7 @@ async function settle(ctx: Ctx, clientId: string): Promise<Delivery> {
   if (!on || s.referral_reward <= 0) return { suppress: 'referral_off' };
   if (!r.invoice_id || r.earned <= 0 || r.earned < s.referral_min_sale) return { suppress: 'not_eligible_yet' };
   if (r.rewarded >= s.referral_per_year) return reject('yearly_limit');
+  const expiresAt = ctx.now + 365 * DAY;
   const credit = creditWrites(ctx, {
     branchId: b.id,
     clientId: r.referrer_id,
@@ -186,12 +188,13 @@ async function settle(ctx: Ctx, clientId: string): Promise<Delivery> {
     source: `referral:${r.id}`,
     date: toLocal(ctx.now, b.time_zone).date,
     memo: 'referral reward',
-    expiresAt: ctx.now + 365 * DAY,
+    expiresAt,
   });
   return {
     write: [
       guard('already_done', sql`(SELECT state FROM referrals WHERE id = ${r.id}) = 'pending'`),
       ...credit.write,
+      ...(await tellCredit(ctx, r.referrer_id, { accountId: credit.accountId, branchId: b.id, amount: s.referral_reward, expiresAt, byHand: !r.user_id })),
       sql`UPDATE referrals SET state = 'rewarded', decided_at = ${ctx.now}, credit_account_id = ${credit.accountId}, invoice_id = ${r.invoice_id} WHERE id = ${r.id}`,
     ],
   };

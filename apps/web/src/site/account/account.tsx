@@ -65,6 +65,11 @@ function Door() {
             <Register next={next} />
           </TabPanel>
         </Tabs>
+        <p className="mt-8 border-t border-border pt-4">
+          <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/gift">
+            {t('fin.gift_title')}
+          </Link>
+        </p>
       </div>
     </Page>
   );

@@ -133,6 +133,8 @@ describe('TBL-085 referrals', () => {
     expect(await credit(giverId)).toEqual([{ n: 0 }]);
     const saleId = await settle(friend);
     expect(await credit(giverId)).toEqual([{ n: 25_000 }]);
+    const news = () => sql("SELECT kind, json_extract(params, '$.amount') AS amount FROM notifications WHERE client_id = ? AND kind LIKE 'credit%'", giverId);
+    expect(await news()).toEqual([{ kind: 'credit_given_until', amount: 25_000 }]);
     await sql("UPDATE outbox SET state = 'pending', due_at = 0, attempts = 0 WHERE topic IN ('invoice.paid','visit.completed')");
     await drain();
     expect(await credit(giverId)).toEqual([{ n: 25_000 }]);

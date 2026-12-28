@@ -2,6 +2,17 @@ import type { Ctx } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { insert, type Statement, sql } from '../../core/db.ts';
 import { ACCOUNT, journalWrites } from '../finance/ledger.ts';
+import { tellClient } from '../reminders.ts';
+
+/** Tell a client about credit they did not ask for: how much, where it works and until when. */
+export const tellCredit = (ctx: Ctx, clientId: string, c: { accountId: string; branchId: string; amount: number; expiresAt: number | null; byHand: boolean }) =>
+  tellClient(ctx, clientId, {
+    kind: c.expiresAt ? 'credit_given_until' : 'credit_given',
+    key: `credit_given:${c.accountId}`,
+    branchId: c.branchId,
+    params: { accountId: c.accountId, amount: c.amount, ...(c.expiresAt ? { expires: c.expiresAt } : {}) },
+    byHand: c.byHand,
+  });
 
 /** Rewards are a marketing cost. What is owed to clients sits with gift and store credit. */
 const COST = '6300';
