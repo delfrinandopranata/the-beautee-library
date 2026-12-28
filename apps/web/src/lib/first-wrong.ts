@@ -5,7 +5,7 @@
 export function firstWrong(form: Element): void {
   requestAnimationFrame(() => {
     const place = form.querySelector<HTMLElement>('[data-needed], [aria-invalid=true]');
-    const field = place?.hasAttribute('data-needed') ? place.querySelector<HTMLElement>('input, textarea, select, button:not([disabled])') : place;
+    const field = place?.hasAttribute('data-needed') ? place.querySelector<HTMLElement>('input:not([tabindex="-1"]), textarea, select, button:not([disabled])') : place;
     field?.focus();
   });
 }

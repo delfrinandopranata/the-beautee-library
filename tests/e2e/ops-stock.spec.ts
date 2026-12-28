@@ -456,6 +456,9 @@ test('the other outlet hears that stock is coming, and the sender takes a mistak
   await there.api.put(`/v1/branches/${salon().second}/stock/products/${id}/reorder`, { qty: 1000 });
   await sender.getByRole('button', { name: 'Send stock' }).first().click();
   const form = sender.getByRole('dialog', { name: 'Send stock' });
+  await form.getByRole('button', { name: 'Send stock' }).click();
+  await expect(form.getByLabel('Send to')).toBeFocused();
+  await expect(form.getByText('Add at least one product.')).toBeVisible();
   await form.getByLabel('Send to').selectOption(salon().second);
   await form.getByRole('button', { name: 'Add Serum pindah' }).click();
   await expect(form.getByRole('button', { name: 'Add Serum pindah' })).toHaveCount(0);

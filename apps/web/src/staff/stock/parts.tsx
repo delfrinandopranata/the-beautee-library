@@ -1,7 +1,8 @@
 import { toLocal } from '@tbl/domain';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useContext, useId, useState } from 'react';
 import { Link } from 'react-router';
-import { Field, Input } from '@/components/ui';
+import { Missing } from '@/components/mistakes';
+import { Field, Input, Refused } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -200,6 +201,7 @@ export function AmountInput({
   unit,
   packSize,
   hint,
+  needed,
 }: {
   label: string;
   value: number | null;
@@ -207,8 +209,11 @@ export function AmountInput({
   unit: Unit;
   packSize: number;
   hint?: ReactNode;
+  /** What to say when the form is sent without an amount. */
+  needed?: string | false;
 }) {
   const { t } = useI18n();
+  const said = useContext(Refused) && needed;
   const { amount } = useAmount();
   const id = useId();
   const [parts, setParts] = useState(() => (value === null ? { full: null, loose: null } : { full: Math.floor(value / packSize), loose: value % packSize || null }) as Parts);
@@ -218,13 +223,14 @@ export function AmountInput({
   };
   if (packSize === 1)
     return (
-      <Field label={label} hint={hint}>
+      <Field label={label} hint={hint} needed={needed}>
         <NumberInput value={value} onValue={onValue} unit={t(`stock.unit.${unit}`)} />
       </Field>
     );
   return (
-    <fieldset className="grid gap-1.5" aria-describedby={hint ? id : undefined}>
+    <fieldset className="grid gap-1.5" aria-describedby={[hint && id, said && `${id}-error`].filter(Boolean).join(' ') || undefined} data-needed={needed ? '' : undefined}>
       <legend className="mb-1.5 font-bold">{label}</legend>
+      {said && <Missing id={`${id}-error`}>{said}</Missing>}
       {hint && (
         <p id={id} className="text-sm text-muted-foreground">
           {hint}

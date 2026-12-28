@@ -3,7 +3,8 @@ import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Button, Empty, Field, Loaded, Note, Select, Sheet, TabPanel, Tabs } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Empty, Field, Loaded, Note, Select, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -184,103 +185,94 @@ function RecipeForm({ service, others, costs, products, onClose }: FormProps) {
   });
   const total = priced.some((c) => c === null) ? null : priced.reduce<number>((a, c) => a + (c ?? 0), 0);
   return (
-    <Sheet
-      open
+    <FormSheet
       wide
-      onOpenChange={onClose}
       title={t('stock.recipe_for', { name: pick(service.name) })}
       description={t('stock.recipe_form_hint')}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={lines.some((l) => !l.qty)}
-          onClick={() =>
-            save.run({
-              path: `/v1/services/${service.id}/recipes`,
-              body: {
-                basedOn: service.recipe?.number ?? 0,
-                lines: lines.map(({ productId, qty, stageKind, optionId }) => ({ productId, qty, stageKind, optionId: optionId || null })),
-              },
-            })
-          }
-        >
-          {t('stock.save_recipe')}
-        </Button>
+      action={t('stock.save_recipe')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() =>
+        save.run({
+          path: `/v1/services/${service.id}/recipes`,
+          body: {
+            basedOn: service.recipe?.number ?? 0,
+            lines: lines.map(({ productId, qty, stageKind, optionId }) => ({ productId, qty, stageKind, optionId: optionId || null })),
+          },
+        })
       }
     >
-      <div className="grid gap-6">
-        {usable.length === 0 && (
-          <Note tone="attention">
-            {t('stock.no_products_hint')}{' '}
-            <Link className="underline underline-offset-4" to="/team/stock">
-              {t('stock.title')}
-            </Link>
-          </Note>
-        )}
-        {lines.length === 0 && similar.length > 0 && (
-          <Field label={t('stock.recipe_from')} hint={t('stock.recipe_from_hint')} optional>
-            <Select value="" onChange={(e) => start(similar.find((s) => s.id === e.target.value))}>
-              <option value="">{t('stock.recipe_empty')}</option>
-              {similar.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {pick(s.name)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-        <ProductPicker
-          label={t('stock.add_line')}
-          products={usable}
-          onPick={(p) => setLines([...lines, { key: crypto.randomUUID(), productId: p.id, qty: null, stageKind: usual, optionId: '' }])}
-        />
-        {lines.length > 0 && (
-          <ul className="divide-y divide-border border-y border-border">
-            {lines.map((l) => {
-              const p = products.find((x) => x.id === l.productId);
-              if (!p) return null;
-              return (
-                <li key={l.key} className="grid gap-3 py-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3>{p.name}</h3>
-                    <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: p.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <Field label={t('stock.per_visit')}>
-                      <NumberInput value={l.qty} onValue={(qty) => change(l.key, { qty })} unit={t(`stock.unit.${p.baseUnit}`)} />
-                    </Field>
-                    <Field label={t('stock.used_during')}>
-                      <Select value={l.stageKind} onChange={(e) => change(l.key, { stageKind: e.target.value as Stage })}>
-                        {stages.map((s) => (
-                          <option key={s} value={s}>
-                            {t(`stock.stage.${s}`)}
+      {usable.length === 0 && (
+        <Note tone="attention">
+          {t('stock.no_products_hint')}{' '}
+          <Link className="underline underline-offset-4" to="/team/stock">
+            {t('stock.title')}
+          </Link>
+        </Note>
+      )}
+      {lines.length === 0 && similar.length > 0 && (
+        <Field label={t('stock.recipe_from')} hint={t('stock.recipe_from_hint')} optional>
+          <Select value="" onChange={(e) => start(similar.find((s) => s.id === e.target.value))}>
+            <option value="">{t('stock.recipe_empty')}</option>
+            {similar.map((s) => (
+              <option key={s.id} value={s.id}>
+                {pick(s.name)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <ProductPicker
+        label={t('stock.add_line')}
+        products={usable}
+        onPick={(p) => setLines([...lines, { key: crypto.randomUUID(), productId: p.id, qty: null, stageKind: usual, optionId: '' }])}
+      />
+      {lines.length > 0 && (
+        <ul className="divide-y divide-border border-y border-border">
+          {lines.map((l) => {
+            const p = products.find((x) => x.id === l.productId);
+            if (!p) return null;
+            return (
+              <li key={l.key} className="grid gap-3 py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3>{p.name}</h3>
+                  <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: p.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
+                    <Trash2 aria-hidden />
+                  </Button>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label={t('stock.per_visit')} needed={!l.qty && t('common.wrong.missing')}>
+                    <NumberInput value={l.qty} onValue={(qty) => change(l.key, { qty })} unit={t(`stock.unit.${p.baseUnit}`)} />
+                  </Field>
+                  <Field label={t('stock.used_during')}>
+                    <Select value={l.stageKind} onChange={(e) => change(l.key, { stageKind: e.target.value as Stage })}>
+                      {stages.map((s) => (
+                        <option key={s} value={s}>
+                          {t(`stock.stage.${s}`)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  {service.options.length > 0 && (
+                    <Field label={t('stock.used_for')}>
+                      <Select value={l.optionId} onChange={(e) => change(l.key, { optionId: e.target.value })}>
+                        <option value="">{t('stock.every_client')}</option>
+                        {service.options.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {t('stock.only_with', { name: pick(o.name) })}
                           </option>
                         ))}
                       </Select>
                     </Field>
-                    {service.options.length > 0 && (
-                      <Field label={t('stock.used_for')}>
-                        <Select value={l.optionId} onChange={(e) => change(l.key, { optionId: e.target.value })}>
-                          <option value="">{t('stock.every_client')}</option>
-                          {service.options.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {t('stock.only_with', { name: pick(o.name) })}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {each.length > 0 && each.every((l) => l.qty) && <p role="status">{total === null ? t('stock.cost_unknown') : t('stock.cost_expected', { cost: money(total) })}</p>}
-      </div>
-    </Sheet>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {each.length > 0 && each.every((l) => l.qty) && <p role="status">{total === null ? t('stock.cost_unknown') : t('stock.cost_expected', { cost: money(total) })}</p>}
+    </FormSheet>
   );
 }
 

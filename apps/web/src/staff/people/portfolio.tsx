@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { ImagePlus } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Group, Input, Loaded, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -210,62 +211,66 @@ function AddPicture({ staffId, portfolio, onClose }: { staffId: string; portfoli
       if (input.current) input.current.value = '';
     }
   };
-  const ready = from === 'own' ? data !== '' && rights : photoId !== '';
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('menu.picture_add')}
       description={t(portfolio.canPublish ? 'menu.picture_add_manager' : 'menu.picture_add_hint')}
-      footer={
-        <Button type="submit" form="picture" busy={save.busy} disabled={!ready || working}>
-          {t(portfolio.canPublish ? 'menu.picture_add' : 'menu.picture_send')}
-        </Button>
+      action={t(portfolio.canPublish ? 'menu.picture_add' : 'menu.picture_send')}
+      busy={save.busy}
+      disabled={working}
+      onClose={onClose}
+      onSave={() =>
+        save.run({
+          path: pathOf(b.id, staffId),
+          body: { altId, altEn, source: from === 'own' ? { type: 'own', data, rights: portfolio.rights.id } : { type: 'client', photoId } },
+        })
       }
     >
-      <form
-        id="picture"
-        className="grid gap-6"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.run({
-            path: pathOf(b.id, staffId),
-            body: { altId, altEn, source: from === 'own' ? { type: 'own', data, rights: portfolio.rights.id } : { type: 'client', photoId } },
-          });
-        }}
-      >
-        {portfolio.canLink && (
-          <Choices<'own' | 'client'>
-            label={t('menu.picture_from')}
-            value={from}
-            onValue={setFrom}
-            options={[
-              { value: 'own', label: t('menu.picture_from_own'), hint: t('menu.picture_from_own_hint') },
-              { value: 'client', label: t('menu.picture_from_client'), hint: t('menu.picture_from_client_hint') },
-            ]}
-          />
-        )}
-        {from === 'own' ? (
-          <div className="grid gap-3">
-            {data && <img src={`data:image/jpeg;base64,${data}`} alt={t('menu.picture_chosen')} className="max-h-72 justify-self-start rounded-lg" />}
-            <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label={t('menu.picture_choose')} onChange={(e) => choose(e.target.files?.[0])} />
-            <Button variant="outline" className="justify-self-start" busy={working} onClick={() => input.current?.click()}>
-              {t(data ? 'menu.picture_other' : 'menu.picture_choose')}
-            </Button>
-            <p className="text-sm text-muted-foreground">{t('care.photos.cleaned')}</p>
-            {failed && (
-              <Note tone="destructive" live>
-                {t('menu.picture_unreadable')}
-              </Note>
-            )}
-            <Checkbox label={pick(portfolio.rights.text)} checked={rights} onCheckedChange={(v) => setRights(v === true)} />
-          </div>
-        ) : (
+      {portfolio.canLink && (
+        <Choices<'own' | 'client'>
+          label={t('menu.picture_from')}
+          value={from}
+          onValue={setFrom}
+          options={[
+            { value: 'own', label: t('menu.picture_from_own'), hint: t('menu.picture_from_own_hint') },
+            { value: 'client', label: t('menu.picture_from_client'), hint: t('menu.picture_from_client_hint') },
+          ]}
+        />
+      )}
+      {from === 'own' ? (
+        <div className="grid gap-3">
+          <Group label={t('menu.picture')} needed={!data && t('menu.picture_needed')}>
+            <div className="grid gap-3">
+              {data && <img src={`data:image/jpeg;base64,${data}`} alt={t('menu.picture_chosen')} className="max-h-72 justify-self-start rounded-lg" />}
+              <input
+                ref={input}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label={t('menu.picture_choose')}
+                onChange={(e) => choose(e.target.files?.[0])}
+              />
+              <Button variant="outline" className="justify-self-start" busy={working} onClick={() => input.current?.click()}>
+                {t(data ? 'menu.picture_other' : 'menu.picture_choose')}
+              </Button>
+              <p className="text-sm text-muted-foreground">{t('care.photos.cleaned')}</p>
+            </div>
+          </Group>
+          {failed && (
+            <Note tone="destructive" live>
+              {t('menu.picture_unreadable')}
+            </Note>
+          )}
+          <Checkbox label={pick(portfolio.rights.text)} needed={!rights && t('booking.need_terms')} checked={rights} onCheckedChange={(v) => setRights(v === true)} />
+        </div>
+      ) : (
+        <Group label={t('menu.picture')} needed={!photoId && t('common.wrong.choose')}>
           <ClientPhotos staffId={staffId} value={photoId} onValue={setPhoto} />
-        )}
-        <AltFields id={altId} en={altEn} onId={setId} onEn={setEn} />
-      </form>
-    </Sheet>
+        </Group>
+      )}
+      <AltFields id={altId} en={altEn} onId={setId} onEn={setEn} />
+    </FormSheet>
   );
 }
 

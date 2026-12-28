@@ -33,10 +33,12 @@ export function FormSheet({
 }) {
   const id = useId();
   const [refused, setRefused] = useState(false);
-  const send = (e: FormEvent) => {
+  const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!e.currentTarget.querySelector('[data-needed]')) return onSave();
+    // Asking the fields makes each one with a mistake show its own message.
+    const valid = e.currentTarget.checkValidity();
+    if (valid && !e.currentTarget.querySelector('[data-needed]')) return onSave();
     setRefused(true);
     firstWrong(e.currentTarget);
   };
@@ -57,7 +59,7 @@ export function FormSheet({
         </>
       }
     >
-      <form id={id} className="grid gap-5" onSubmit={send}>
+      <form id={id} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-5" onSubmit={send}>
         <Refused value={refused}>{children}</Refused>
       </form>
     </Sheet>

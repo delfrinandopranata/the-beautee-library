@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, CircleCheck, Plus, Trash2, Truck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Confirm, Empty, Field, Input, Loaded, Note, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Confirm, Empty, Field, Group, Input, Loaded, Note, PartFailed, Select, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -178,84 +179,79 @@ function SendForm({ outlets, onClose }: { outlets: Data['outlets']; onClose(): v
   const filled = lines.filter((l) => l.qty);
   const over = filled.some((l) => (l.qty ?? 0) > l.here);
   return (
-    <Sheet
-      open
+    <FormSheet
       wide
-      onOpenChange={onClose}
       title={t('stock.send_stock')}
       description={t('stock.send_hint')}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={!toBranchId || filled.length === 0 || over}
-          onClick={() => save.run({ path: `/v1/branches/${branch.id}/stock/transfers`, body: { toBranchId, note, lines: filled.map((l) => ({ lotId: l.lotId, qty: l.qty })) } })}
-        >
-          {t('stock.send_stock')}
-        </Button>
-      }
+      action={t('stock.send_stock')}
+      busy={save.busy}
+      disabled={over}
+      onClose={onClose}
+      onSave={() => save.run({ path: `/v1/branches/${branch.id}/stock/transfers`, body: { toBranchId, note, lines: filled.map((l) => ({ lotId: l.lotId, qty: l.qty })) } })}
     >
-      <div className="grid gap-6">
-        <Field label={t('stock.to')}>
-          <Select value={toBranchId} onChange={(e) => setTo(e.target.value)}>
-            <option value="">{t('stock.choose_outlet')}</option>
-            {outlets.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <PartFailed query={products} part={t('pos.products')} />
+      <Field label={t('stock.to')} needed={!toBranchId && t('common.wrong.choose')}>
+        <Select value={toBranchId} onChange={(e) => setTo(e.target.value)}>
+          <option value="">{t('stock.choose_outlet')}</option>
+          {outlets.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <PartFailed query={products} part={t('pos.products')} />
+      <Group label={t('pos.products')} needed={!lines.length && t('stock.send_needed')}>
         <ProductPicker label={t('stock.add_line')} products={(products.data?.products ?? []).filter((p) => p.usable > 0)} onPick={add} hint={t('stock.only_in_stock')} />
-        {toBranchId && (
-          <Wanted
-            key={toBranchId}
-            to={toBranchId}
-            name={outlets.find((o) => o.id === toBranchId)?.name ?? ''}
-            taken={lines.map((l) => l.productId)}
-            onAdd={(id) => {
-              const p = products.data?.products.find((x) => x.id === id);
-              if (p) void add(p);
-            }}
-          />
-        )}
-        {lines.length > 0 && (
-          <ul className="divide-y divide-border border-y border-border">
-            {lines.map((l) => (
-              <li key={l.lotId} className="grid gap-3 py-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3>{l.name}</h3>
-                    <p className="text-sm text-muted-foreground">
-                      {t('stock.lot_amount', { lot: l.code, amount: packs(l.here, l.baseUnit, l.packSize) })}
-                      {l.expiresOn && <span className="block">{t('stock.expires_on', { date: localDate(l.expiresOn) })}</span>}
-                    </p>
-                  </div>
-                  <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: l.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
-                    <Trash2 aria-hidden />
-                  </Button>
+      </Group>
+      {toBranchId && (
+        <Wanted
+          key={toBranchId}
+          to={toBranchId}
+          name={outlets.find((o) => o.id === toBranchId)?.name ?? ''}
+          taken={lines.map((l) => l.productId)}
+          onAdd={(id) => {
+            const p = products.data?.products.find((x) => x.id === id);
+            if (p) void add(p);
+          }}
+        />
+      )}
+      {lines.length > 0 && (
+        <ul className="divide-y divide-border border-y border-border">
+          {lines.map((l) => (
+            <li key={l.lotId} className="grid gap-3 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3>{l.name}</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {t('stock.lot_amount', { lot: l.code, amount: packs(l.here, l.baseUnit, l.packSize) })}
+                    {l.expiresOn && <span className="block">{t('stock.expires_on', { date: localDate(l.expiresOn) })}</span>}
+                  </p>
                 </div>
-                <AmountInput
-                  label={t('stock.quantity')}
-                  value={l.qty}
-                  unit={l.baseUnit}
-                  packSize={l.packSize}
-                  onValue={(qty) => setLines((all) => all.map((x) => (x.lotId === l.lotId ? { ...x, qty } : x)))}
-                />
-                {(l.qty ?? 0) > l.here && (
-                  <Note tone="destructive" live>
-                    {t('stock.more_than_lot')}
-                  </Note>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <Field label={t('common.note')} optional>
-          <Input maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      </div>
-    </Sheet>
+                <Button variant="ghost" size="icon" aria-label={t('stock.remove_line', { name: l.name })} onClick={() => setLines(lines.filter((x) => x !== l))}>
+                  <Trash2 aria-hidden />
+                </Button>
+              </div>
+              <AmountInput
+                label={t('stock.quantity')}
+                value={l.qty}
+                unit={l.baseUnit}
+                packSize={l.packSize}
+                needed={!filled.length && t('common.wrong.missing')}
+                onValue={(qty) => setLines((all) => all.map((x) => (x.lotId === l.lotId ? { ...x, qty } : x)))}
+              />
+              {(l.qty ?? 0) > l.here && (
+                <Note tone="destructive" live>
+                  {t('stock.more_than_lot')}
+                </Note>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Field label={t('common.note')} optional>
+        <Input maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormSheet>
   );
 }
 
@@ -314,67 +310,60 @@ function ReceiveTransfer({ transfer, onClose }: { transfer: Transfer; onClose():
   const over = transfer.lines.some((l) => (got[l.lotId] ?? 0) > l.sent);
   const short = all && transfer.lines.some((l) => (got[l.lotId] ?? 0) < l.sent);
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('stock.receive_transfer')}
       description={t('stock.receive_transfer_hint')}
-      footer={
-        <Button
-          busy={save.busy}
-          disabled={!all || over || (short && !reason.trim())}
-          onClick={() =>
-            save.run({
-              path: `/v1/branches/${branch.id}/stock/transfers/${transfer.id}/receive`,
-              body: { reason: short ? reason : '', lines: transfer.lines.map((l) => ({ lotId: l.lotId, received: got[l.lotId] })) },
-            })
-          }
-        >
-          {t('stock.receive_save')}
-        </Button>
+      action={t('stock.receive_save')}
+      busy={save.busy}
+      disabled={over}
+      onClose={onClose}
+      onSave={() =>
+        save.run({
+          path: `/v1/branches/${branch.id}/stock/transfers/${transfer.id}/receive`,
+          body: { reason: short ? reason : '', lines: transfer.lines.map((l) => ({ lotId: l.lotId, received: got[l.lotId] })) },
+        })
       }
     >
-      <div className="grid gap-6">
-        {transfer.lines.map((l) => (
-          <div key={l.lotId} tabIndex={-1} className="grid gap-2 focus:outline-none">
-            <h3>{l.name}</h3>
-            <p className="text-sm text-muted-foreground">{t('stock.lot_sent', { lot: l.lot, amount: packs(l.sent, l.baseUnit, l.packSize) })}</p>
-            {(got[l.lotId] ?? null) === null && (
-              <Button
-                variant="outline"
-                className="justify-self-start"
-                aria-label={t('stock.all_arrived_of', { name: l.name })}
-                onClick={(e) => {
-                  // The button goes away, so focus stays with the product.
-                  e.currentTarget.parentElement?.focus({ preventScroll: true });
-                  setWhole((x) => new Set(x).add(l.lotId));
-                  setGot((x) => ({ ...x, [l.lotId]: l.sent }));
-                }}
-              >
-                <Check aria-hidden /> {t('stock.all_arrived')}
-              </Button>
-            )}
-            <AmountInput
-              key={String(whole.has(l.lotId))}
-              label={t('stock.arrived')}
-              value={got[l.lotId] ?? null}
-              unit={l.baseUnit}
-              packSize={l.packSize}
-              onValue={(v) => setGot((x) => ({ ...x, [l.lotId]: v }))}
-            />
-            {(got[l.lotId] ?? 0) > l.sent && (
-              <Note tone="destructive" live>
-                {t('error.more_than_sent')}
-              </Note>
-            )}
-          </div>
-        ))}
-        {short && (
-          <Field label={t('stock.what_happened')} hint={t('stock.what_happened_hint')}>
-            <Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </Field>
-        )}
-      </div>
-    </Sheet>
+      {transfer.lines.map((l) => (
+        <div key={l.lotId} tabIndex={-1} className="grid gap-2 focus:outline-none">
+          <h3>{l.name}</h3>
+          <p className="text-sm text-muted-foreground">{t('stock.lot_sent', { lot: l.lot, amount: packs(l.sent, l.baseUnit, l.packSize) })}</p>
+          {(got[l.lotId] ?? null) === null && (
+            <Button
+              variant="outline"
+              className="justify-self-start"
+              aria-label={t('stock.all_arrived_of', { name: l.name })}
+              onClick={(e) => {
+                // The button goes away, so focus stays with the product.
+                e.currentTarget.parentElement?.focus({ preventScroll: true });
+                setWhole((x) => new Set(x).add(l.lotId));
+                setGot((x) => ({ ...x, [l.lotId]: l.sent }));
+              }}
+            >
+              <Check aria-hidden /> {t('stock.all_arrived')}
+            </Button>
+          )}
+          <AmountInput
+            key={String(whole.has(l.lotId))}
+            label={t('stock.arrived')}
+            value={got[l.lotId] ?? null}
+            unit={l.baseUnit}
+            packSize={l.packSize}
+            needed={(got[l.lotId] ?? null) === null && t('common.wrong.missing')}
+            onValue={(v) => setGot((x) => ({ ...x, [l.lotId]: v }))}
+          />
+          {(got[l.lotId] ?? 0) > l.sent && (
+            <Note tone="destructive" live>
+              {t('error.more_than_sent')}
+            </Note>
+          )}
+        </div>
+      ))}
+      {short && (
+        <Field label={t('stock.what_happened')} hint={t('stock.what_happened_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
+          <Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      )}
+    </FormSheet>
   );
 }
