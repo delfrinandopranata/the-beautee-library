@@ -8,6 +8,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 - More sheets of the workspace say what is missing. Their button stayed off before: treatments, complaints, the cash drawer, stock counts and shelves, the roster, invitations, the queue, blocked time, saved reports and requests about personal data.
 - The same at the booking desk: adding and starting a walk-in, moving and cancelling a visit, repeating visits, offers from the waiting list, merging two clients and one-time codes. On a wide screen the button of a new visit or a group leads to the part that is missing, as it already did on a phone.
+- The same for a time offered from the waiting list, the review of accounts, opening and closing the outlet, products used in a visit, orders to a supplier, client forms and sharing a job between people.
 
 ## [0.4.0] - 2026-12-28
 

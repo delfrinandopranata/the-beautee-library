@@ -15,8 +15,11 @@ test('TBL-076: the owner reviews every account on a small phone and the result i
   await page.getByRole('button', { name: 'Start a review' }).click();
   const sheet = page.getByRole('dialog');
   const save = sheet.getByRole('button', { name: 'Save the review' });
-  await expect(save).toBeDisabled();
   const first = sheet.getByRole('radiogroup').first();
+  await save.click();
+  await expect(sheet.getByText('Choose one.').first()).toBeVisible();
+  await expect(first.getByRole('radio').first()).toBeFocused();
+  await checkPage(page);
   // The choice works from the keyboard, and closing is not offered for people on the team list.
   await first.getByRole('radio', { name: 'Keep' }).focus();
   await page.keyboard.press('Space');
@@ -35,7 +38,8 @@ test('TBL-076: the owner reviews every account on a small phone and the result i
   await expect(sheet.getByRole('radiogroup', { name: new RegExp(added.name) })).toBeVisible();
   await expect(mira.getByRole('radio', { name: 'Change roles' })).toBeChecked();
   await expect(sheet.getByLabel('Note')).toHaveValue('Quarterly look');
-  await expect(save).toBeDisabled();
+  await save.click();
+  await expect(sheet.getByText('Choose one.').first()).toBeVisible();
   let listed = 0;
   // Other tests can add accounts too, so this can be asked more than once.
   await expect(async () => {

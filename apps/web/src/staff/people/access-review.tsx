@@ -148,7 +148,6 @@ function ReviewForm({ review: r, onReview, onClose }: { review: Review; onReview
       description={t('people.review_lead')}
       action={ending.length ? t('people.review_save_end', { n: ending.length }) : t('people.review_save')}
       busy={save.busy}
-      disabled={left.length > 0}
       onClose={onClose}
       onSave={submit}
     >
@@ -174,6 +173,7 @@ function ReviewForm({ review: r, onReview, onClose }: { review: Review; onReview
               layout="chips"
               label={t('people.review_for', { name: a.name })}
               value={made[a.id] ?? null}
+              needed={!made[a.id] && t('common.wrong.choose')}
               onValue={(v) => setMade((m) => ({ ...m, [a.id]: v }))}
               // People on the team list leave through their last day, and nobody closes their own account.
               options={(a.onTeam || a.self ? (['keep', 'change'] as const) : (['keep', 'change', 'end'] as const)).map((v) => ({ value: v, label: t(LABEL[v]) }))}

@@ -133,24 +133,18 @@ export function SplitSheet({ line, busy, onClose, onSave }: { line: DraftLine; b
   );
   const set = (i: number, change: Partial<(typeof shares)[number]>) => setShares(shares.map((s, n) => (n === i ? { ...s, ...change } : s)));
   const clean = shares.filter((s) => s.staffId).map((s) => ({ staffId: s.staffId, weight: Number(s.weight) }));
-  const valid = clean.every((s) => Number.isInteger(s.weight) && s.weight >= 1 && s.weight <= 10_000) && new Set(clean.map((s) => s.staffId)).size === clean.length;
+  /** What is still wrong with who is chosen here. An empty line is left out, but a service needs somebody. */
+  const wrongPerson = (i: number, id: string) =>
+    id ? shares.findIndex((s) => s.staffId === id) < i && t('pos.split_twice') : i === 0 && line.kind === 'service' && !clean.length && t('common.wrong.choose');
   return (
-    <FormSheet
-      title={t('pos.who_worked')}
-      description={pick(line.title)}
-      action={t('pos.split_save')}
-      busy={busy}
-      disabled={!valid || (line.kind === 'service' && clean.length === 0)}
-      onClose={onClose}
-      onSave={() => onSave(clean)}
-    >
+    <FormSheet title={t('pos.who_worked')} description={pick(line.title)} action={t('pos.split_save')} busy={busy} onClose={onClose} onSave={() => onSave(clean)}>
       <p className="text-muted-foreground">{t('pos.split_hint')}</p>
       <Loaded query={query}>
         {(d) => (
           <div className="grid gap-4">
             {shares.map((s, i) => (
-              <div key={String(i)} className="flex items-end gap-2">
-                <Field label={t('pos.person')} className="min-w-0 flex-1">
+              <div key={String(i)} className="flex items-start gap-2">
+                <Field label={t('pos.person')} className="min-w-0 flex-1" needed={wrongPerson(i, s.staffId)}>
                   <Select value={s.staffId} onChange={(e) => set(i, { staffId: e.target.value })}>
                     <option value="">{t('pos.nobody')}</option>
                     {d.staff.map((p) => (
@@ -160,10 +154,17 @@ export function SplitSheet({ line, busy, onClose, onSave }: { line: DraftLine; b
                     ))}
                   </Select>
                 </Field>
-                <Field label={t('pos.share')} className="w-24">
+                <Field label={t('pos.share')} className="w-24" needed={s.staffId !== '' && !(Number(s.weight) >= 1 && Number(s.weight) <= 10_000) && t('pos.split_weight')}>
                   <Input inputMode="numeric" value={s.weight} onChange={(e) => set(i, { weight: e.target.value.replace(/\D/g, '').slice(0, 5) })} />
                 </Field>
-                <Button variant="ghost" size="icon" aria-label={t('common.remove')} disabled={shares.length === 1} onClick={() => setShares(shares.filter((_, n) => n !== i))}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="mt-7.5"
+                  aria-label={t('common.remove')}
+                  disabled={shares.length === 1}
+                  onClick={() => setShares(shares.filter((_, n) => n !== i))}
+                >
                   <Trash2 aria-hidden />
                 </Button>
               </div>

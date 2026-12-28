@@ -12,6 +12,10 @@ test.beforeEach(async ({ page }) => enter(page, await person('manager')));
 test('TBL-049 a manager writes a form, tries it, publishes it and asks for it with a service', async ({ page }) => {
   await page.goto('/team/forms');
   await page.getByRole('link', { name: 'New form' }).click();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByText('Add at least one question.')).toBeVisible();
+  await expect(page.getByText('Fill this in.')).toHaveCount(2);
+  await checkScreen(page);
   await page.getByLabel('Name in Indonesian').fill('Cek balayage');
   await page.getByLabel('Name in English').fill('Balayage check');
   const add = async (id: string, en: string) => {

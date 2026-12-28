@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight, CircleAlert, Printer } from 'lucide-r
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { SmallForm } from '@/components/form-sheet';
 import { Button, Field, Input, Loaded, Note, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
@@ -190,9 +191,18 @@ function Checks({ kind, d, may }: { kind: 'opening' | 'closing'; d: Day; may: bo
   if (!d.signable) return <Note className="mb-8">{t('ops.not_signed')}</Note>;
   const open = checks.filter((c) => c.count > 0);
   // Reading the handover takes one tap above, so it is never explained away here.
-  const missing = open.filter((c) => c.key === 'handover' || !reasons[c.key]?.trim());
+  const unread = open.some((c) => c.key === 'handover');
+  const missing = open.filter((c) => !reasons[c.key]?.trim());
   return (
-    <div className="mb-8">
+    <SmallForm
+      className="mb-8"
+      onSave={() =>
+        sign.run({
+          path: `/v1/branches/${branch.id}/day/${d.date}/sign`,
+          body: { kind, handover, exceptions: open.map((c) => ({ key: c.key, reason: reasons[c.key] ?? '' })) },
+        })
+      }
+    >
       <ul className="mb-6 divide-y divide-border rounded-xl border border-border bg-card">
         {checks.map((c) => (
           <li key={c.key} className="px-4 py-3">
@@ -202,7 +212,7 @@ function Checks({ kind, d, may }: { kind: 'opening' | 'closing'; d: Day; may: bo
                 <p className={c.count ? 'font-bold' : ''}>{c.count ? t(`ops.check_open.${c.key}`, { n: c.count }) : t(`ops.check_done.${c.key}`)}</p>
                 <Items c={c} />
                 {c.count > 0 && c.key !== 'handover' && may && (
-                  <Field label={t('ops.why_go_on')} className="mt-3">
+                  <Field label={t('ops.why_go_on')} className="mt-3" needed={!reasons[c.key]?.trim() && t('common.wrong.missing')}>
                     <Input maxLength={300} value={reasons[c.key] ?? ''} onChange={(e) => setReasons({ ...reasons, [c.key]: e.target.value })} />
                   </Field>
                 )}
@@ -220,24 +230,13 @@ function Checks({ kind, d, may }: { kind: 'opening' | 'closing'; d: Day; may: bo
               <Textarea rows={5} maxLength={2000} value={handover} onChange={(e) => setHandover(e.target.value)} />
             </Field>
           )}
-          {missing.length > 0 && <p role="status">{t(missing.some((c) => c.key === 'handover') ? 'ops.read_first' : 'ops.explain_first', { n: missing.length })}</p>}
-          <Button
-            size="lg"
-            className="sm:justify-self-start"
-            busy={sign.busy}
-            disabled={missing.length > 0}
-            onClick={() =>
-              sign.run({
-                path: `/v1/branches/${branch.id}/day/${d.date}/sign`,
-                body: { kind, handover, exceptions: open.map((c) => ({ key: c.key, reason: reasons[c.key] ?? '' })) },
-              })
-            }
-          >
+          {missing.length > 0 && <p role="status">{t(unread ? 'ops.read_first' : 'ops.explain_first', { n: missing.length })}</p>}
+          <Button type="submit" size="lg" className="sm:justify-self-start" busy={sign.busy} disabled={unread}>
             {t(kind === 'opening' ? 'ops.sign_opening' : 'ops.sign_closing')}
           </Button>
         </div>
       )}
-    </div>
+    </SmallForm>
   );
 }
 

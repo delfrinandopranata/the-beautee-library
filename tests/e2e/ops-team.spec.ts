@@ -481,7 +481,9 @@ test.describe('as owner', () => {
     await page.getByRole('tab', { name: 'Closing' }).click();
     await expect(page.getByText('The cash drawer is still open')).toBeVisible();
     await expect(page.getByRole('tabpanel', { name: 'Closing' }).locator('a[href="/team/drawer"]')).toHaveCount(1);
-    await expect(sign).toBeDisabled();
+    await sign.click();
+    await expect(page.getByLabel('Why carry on anyway?').first()).toBeFocused();
+    await expect(page.getByLabel('Why carry on anyway?').first()).toHaveAccessibleDescription('Fill this in.');
     for (const why of await page.getByLabel('Why carry on anyway?').all()) await why.fill('Dihitung besok pagi bersama manajer');
     await checkPage(page);
     await sign.click();

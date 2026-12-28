@@ -3,7 +3,7 @@ import { Button, Refused, Sheet } from '@/components/ui';
 import { firstWrong } from '@/lib/first-wrong';
 
 /** Goes on only when nothing in the form is `needed` or wrong. Otherwise each such place says so and the first one takes the focus. */
-function useCheck() {
+export function useCheck() {
   const [refused, setRefused] = useState(false);
   const check = (form: HTMLFormElement, go: () => void) => {
     // Asking the fields makes each one with a mistake show its own message.
