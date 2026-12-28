@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { toLocal } from '@tbl/domain';
 import { type FormEvent, useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Button, Card, Confirm, Empty, Field, Input, Loaded, Select, Sheet } from '@/components/ui';
+import { Button, Card, Confirm, Empty, Loaded, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
-import { List, Row, Section, useToday } from '../stock/parts.tsx';
+import { List, Row, Section } from '../stock/parts.tsx';
+import { LeaveFields, type Span, wrongSpan } from './absence.tsx';
 import { MyRoster } from './my-roster.tsx';
 import { useHours } from './parts.tsx';
 import { type ClockEntry, type ClockKind, CorrectionForm, DecisionBadge, EntryText, type LeaveKind, type LeaveState } from './time-parts.tsx';
@@ -207,15 +208,11 @@ function View({ d }: { d: Mine }) {
 function AskLeave({ onClose }: { onClose(): void }) {
   const { t } = useI18n();
   const branch = useBranch();
-  const today = useToday();
-  const [kind, setKind] = useState<LeaveKind>('annual');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [span, setSpan] = useState<Span>({ kind: 'annual', from: '', to: '' });
   const save = useAction({ refresh: [['my-time']], success: 'people.leave_sent', onDone: onClose });
-  const wrong = Boolean(from && to && to < from);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!wrong) save.run({ path: `/v1/branches/${branch.id}/leave`, body: { kind, from, to: to || from } });
+    if (!wrongSpan(span)) save.run({ path: `/v1/branches/${branch.id}/leave`, body: { ...span, to: span.to || span.from } });
   };
   return (
     <Sheet
@@ -230,23 +227,7 @@ function AskLeave({ onClose }: { onClose(): void }) {
       }
     >
       <form id="leave" onSubmit={submit} className="grid gap-5">
-        <Field label={t('people.leave_kind')} hint={kind === 'sick' ? t('people.sick_hint') : undefined}>
-          <Select value={kind} onChange={(e) => setKind(e.target.value as LeaveKind)}>
-            {(['annual', 'sick', 'unpaid', 'other'] as const).map((k) => (
-              <option key={k} value={k}>
-                {t(`people.leave.${k}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t('people.first_day')}>
-            <Input type="date" required min={kind === 'sick' ? undefined : today} value={from} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-          <Field label={t('people.last_day_off')} optional error={wrong ? t('error.date_order') : undefined}>
-            <Input type="date" min={from || today} value={to} onChange={(e) => setTo(e.target.value)} />
-          </Field>
-        </div>
+        <LeaveFields value={span} onValue={setSpan} />
       </form>
     </Sheet>
   );

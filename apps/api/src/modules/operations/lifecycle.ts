@@ -8,13 +8,13 @@ import { conflict, databaseCode, forbidden, invalid, notFound } from '../../core
 import { every, onEvent } from '../../core/jobs.ts';
 import { log } from '../../core/log.ts';
 import { type Grant, permits } from '../../core/permissions.ts';
-import { type App, id, lazy, localDate, obj, read, version, write } from '../../core/router.ts';
+import { type App, cut, id, lazy, localDate, obj, read, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { loadSnapshot, plans } from '../engine.ts';
+import { loadSnapshot, plans, type Snapshot } from '../engine.ts';
 import { notice } from '../notices.ts';
 import { tellHands } from '../reminders.ts';
 import { affectedVisits, bumpSchedule } from '../scheduling-writes.ts';
-import { agreedItems, getItems, getVisit, moveVisit, type VisitRow } from '../visits.ts';
+import { agreedItems, getItems, getVisit, type ItemRow, moveVisit, type VisitRow } from '../visits.ts';
 import { flagResource, settle } from './cover.ts';
 import { branchParam, oneParam } from './products.ts';
 
@@ -104,6 +104,20 @@ onEvent('visit.staff_changed', async (ctx, event) => {
     write: [notice(ctx, to, { kind: v.user_id ? 'staff_changed' : 'staff_changed_desk', key: event.id, branchId: event.branchId, visitId, params: { code: v.code } }), ...team],
   };
 });
+
+/** Qualified people who could do the work of one person in a visit, at the same time and with everything else unchanged. */
+async function whoCould(ctx: Ctx, snap: Snapshot, items: readonly ItemRow[], staffId: string, start: number, transition: number): Promise<string[]> {
+  const mine = items.filter((i) => i.staff_id === staffId);
+  const priced = await agreedItems(ctx, items);
+  const able = (snap.skills.get(mine[0]?.service_id ?? '') ?? []).filter((s) => s !== staffId && mine.every((i) => snap.skills.get(i.service_id)?.includes(s)));
+  return able.filter((s) => {
+    const wanted = priced.map((p, n) => ({ ...p, selection: { ...p.selection, staffId: items[n]?.staff_id === staffId ? s : (items[n]?.staff_id ?? null) } }));
+    return place(plans(wanted, snap), snap.resources, start, transition) !== null;
+  });
+}
+
+/** How many visits of one person are looked at together. */
+const TOGETHER = 12;
 
 export function lifecycleRoutes(app: App): void {
   write(app, {
@@ -286,16 +300,75 @@ export function lifecycleRoutes(app: App): void {
       const mine = items.filter((i) => i.staff_id === params.staffId);
       if (mine.length === 0 || v.state !== 'confirmed') return { people: [] };
       const date = toLocal(v.starts, b.time_zone).date;
-      const [snap, priced] = await Promise.all([loadSnapshot(ctx, b, date, date, { ignoreVisits: [v.id] }), agreedItems(ctx, items)]);
-      const able = (snap.skills.get(mine[0]?.service_id ?? '') ?? []).filter((s) => s !== params.staffId && mine.every((i) => snap.skills.get(i.service_id)?.includes(s)));
-      const free = able.filter((s) => {
-        const wanted = priced.map((p, n) => ({ ...p, selection: { ...p.selection, staffId: items[n]?.staff_id === params.staffId ? s : (items[n]?.staff_id ?? null) } }));
-        return place(plans(wanted, snap), snap.resources, v.starts, b.transition_minutes) !== null;
-      });
+      const snap = await loadSnapshot(ctx, b, date, date, { ignoreVisits: [v.id] });
+      const free = await whoCould(ctx, snap, items, params.staffId, v.starts, b.transition_minutes);
       return {
         people: free.length
           ? await ctx.db.all(sql`SELECT id, name FROM staff WHERE status = 'active' AND id IN (SELECT value FROM json_each(${JSON.stringify(free)})) ORDER BY name`)
           : [],
+      };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/reassign-day/:id',
+    tag: 'team',
+    summary: 'All visits of one person on a day that need someone else, who is free for each, and a proposal that spreads them. Nothing is changed',
+    access: 'staff',
+    params: oneParam,
+    query: () => z.object({ date: localDate }),
+    handler: async (ctx, { params, query }) => {
+      need(ctx, 'visits.write', params.branchId);
+      if (!isLocalDate(query.date)) throw invalid('invalid_date');
+      const b = await getBranch(ctx, params.branchId);
+      const { start, end } = dayBounds(query.date, b.time_zone);
+      const found = await ctx.db.all<{ id: string; starts: number; ends: number; version: number; client: string | null }>(sql`
+        SELECT v.id, v.starts, v.ends, v.version, c.name AS client FROM visits v LEFT JOIN clients c ON c.id = v.client_id
+        WHERE v.branch_id = ${b.id} AND v.state = 'confirmed' AND v.starts >= ${start} AND v.starts < ${end} AND v.ends > ${ctx.now}
+          AND EXISTS (SELECT 1 FROM interventions n WHERE n.visit_id = v.id AND n.resource_id = ${params.id} AND n.state = 'open')
+          AND EXISTS (SELECT 1 FROM visit_items i WHERE i.visit_id = v.id AND i.staff_id = ${params.id})
+        ORDER BY v.starts, v.id LIMIT ${TOGETHER + 1}`);
+      const { rows: visits, more } = cut(found, TOGETHER);
+      if (!visits.length) return { visits: [], more };
+      const ids = visits.map((v) => v.id);
+      const [items, snap] = await Promise.all([
+        ctx.db.all<ItemRow & { visit_id: string }>(
+          sql`SELECT i.*, s.name AS staff_name FROM visit_items i LEFT JOIN staff s ON s.id = i.staff_id WHERE i.visit_id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) ORDER BY i.visit_id, i.seq`,
+        ),
+        // Their rooms and chairs stay theirs, so these visits do not stand in each other's way.
+        loadSnapshot(ctx, b, query.date, query.date, { ignoreVisits: ids }),
+      ]);
+      const of = (visitId: string) => items.filter((i) => i.visit_id === visitId);
+      const free = await Promise.all(visits.map((v) => whoCould(ctx, snap, of(v.id), params.id, v.starts, b.transition_minutes)));
+      const names = await ctx.db.all<{ id: string; name: string }>(
+        sql`SELECT id, name FROM staff WHERE status = 'active' AND id IN (SELECT value FROM json_each(${JSON.stringify([...new Set(free.flat())])})) ORDER BY name`,
+      );
+      const gap = b.transition_minutes * 60;
+      const given: { to: string; starts: number; ends: number }[] = [];
+      // The visit with the fewest people to choose from is decided first. Whoever has got least so far takes it.
+      const order = visits.map((_, n) => n).sort((x, y) => (free[x]?.length ?? 0) - (free[y]?.length ?? 0) || x - y);
+      const proposal = new Map<string, string>();
+      for (const n of order) {
+        const v = visits[n];
+        if (!v) continue;
+        const load = (s: string) => given.filter((g) => g.to === s).length;
+        const [to] = (free[n] ?? [])
+          .filter((s) => names.some((x) => x.id === s) && !given.some((g) => g.to === s && g.starts < v.ends + gap && v.starts < g.ends + gap))
+          .sort((x, y) => load(x) - load(y));
+        if (!to) continue;
+        given.push({ to, starts: v.starts, ends: v.ends });
+        proposal.set(v.id, to);
+      }
+      return {
+        visits: visits.map((v, n) => ({
+          ...v,
+          titles: of(v.id)
+            .filter((i) => i.staff_id === params.id)
+            .map((i) => ({ id: i.title_id, en: i.title_en })),
+          people: names.filter((x) => free[n]?.includes(x.id)),
+          proposal: proposal.get(v.id) ?? null,
+        })),
+        more,
       };
     },
   });
