@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { AlertDialog as A, Dialog as D } from 'radix-ui';
-import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useBlocker } from 'react-router';
 import { toast } from 'sonner';
 import { isSending } from '@/lib/api';
@@ -43,7 +43,7 @@ function useReturnFocus() {
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 /** The fields a person wrote in, so a tap beside the panel does not throw their words away. A search is no work to lose. */
-function useWritten() {
+function useWritten(panel: RefObject<HTMLElement | null>) {
   const fields = useRef(new Set<Field>());
   return {
     onInput: (e: FormEvent<HTMLElement>) => {
@@ -53,7 +53,8 @@ function useWritten() {
         fields.current.add(x);
     },
     // A field that is gone was saved or belonged to an earlier step.
-    written: () => [...fields.current].some((x) => x.isConnected && x.value.trim() !== ''),
+    // Chosen answers are work as well. A form that asks for them says so itself.
+    written: () => !!panel.current?.querySelector('[data-written]') || [...fields.current].some((x) => x.isConnected && x.value.trim() !== ''),
   };
 }
 
@@ -102,9 +103,9 @@ export function Sheet({
 }) {
   const { t } = useI18n();
   const focus = useReturnFocus();
-  const { onInput, written } = useWritten();
   const [asking, ask] = useState(false);
   const content = useRef<HTMLDivElement>(null);
+  const { onInput, written } = useWritten(content);
   /** Closing does not take a change back, and its answer could then close the next panel. So it waits for the answer. */
   const saving = () => {
     if (!isSending() || !content.current?.querySelector('button[aria-busy=true]')) return false;

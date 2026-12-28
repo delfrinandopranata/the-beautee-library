@@ -54,6 +54,7 @@ export function useNoticeText() {
       ...(typeof own.from === 'string' && typeof own.to === 'string'
         ? { span: own.from === own.to ? date(own.from) : translate(locale, 'notice.span', { from: date(own.from), to: date(own.to) }) }
         : {}),
+      form: own.forms ? ` ${translate(locale, 'notice.form_first')}` : '',
       ...(typeof own.amount === 'number' ? { amount: i18n.money(own.amount) } : {}),
       ...(typeof own.expires === 'number' ? { expires: when(own.expires) } : {}),
     };

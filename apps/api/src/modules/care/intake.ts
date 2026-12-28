@@ -35,6 +35,12 @@ export async function submitIntake(ctx: Ctx, v: VisitRow, input: { templateId: s
       AND t.key IN (SELECT r.form_key FROM visit_items i JOIN service_requirements r ON r.service_id = i.service_id WHERE i.visit_id = ${v.id})`);
   if (!t || !audience.includes(t.audience)) throw notFound();
   if (t.latest !== t.number) throw conflict('form_changed');
+  // Somebody waits for these answers: the client is here, or the treatment was deferred over the last ones.
+  const waiting =
+    v.state === 'arrived' ||
+    (await ctx.db.one(
+      sql`SELECT 1 AS found FROM intakes n JOIN form_templates f ON f.id = n.template_id WHERE n.visit_id = ${v.id} AND f.key = ${t.key} AND n.review = 'deferred' LIMIT 1`,
+    )) !== null;
   const result = evaluate(json<Question[]>(t.questions, []), input.answers);
   const intakeId = newId('itk');
   return {
@@ -57,7 +63,7 @@ export async function submitIntake(ctx: Ctx, v: VisitRow, input: { templateId: s
         submitted_at: ctx.now,
       }),
       history(ctx, v.id, 'form_submitted', { form: t.key }),
-      ...(result.flagged.length ? await practitionerNotices(ctx, v, 'intake_flagged', `intake:${intakeId}`) : []),
+      ...(result.flagged.length || waiting ? await practitionerNotices(ctx, v, result.flagged.length ? 'intake_flagged' : 'intake_sent', `intake:${intakeId}`) : []),
     ],
     audit: { action: 'intake.submit', target: intakeId, branchId: v.branch_id, detail: { form: t.key, number: t.number } },
   };

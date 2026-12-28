@@ -49,12 +49,23 @@ test('TBL-049 TBL-050 a client answers at home on a phone and may refuse photos'
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('button', { name: 'Send answers' }).click();
   await expect(sheet.getByText('This question needs an answer.')).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: 'Yes' })).toBeFocused();
   await expect(sheet.getByLabel('What happened?')).toHaveCount(0);
   await sheet.getByRole('radio', { name: 'Yes' }).click();
+  // A chosen answer is work too, so closing by accident asks first.
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Back' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Yes' })).toBeChecked();
   await sheet.getByLabel('What happened?').fill('Kemerahan di dua jari');
+  await expect(sheet.getByLabel('What happened?')).toHaveValue('Kemerahan di dua jari');
   await checkScreen(page);
   await sheet.getByRole('button', { name: 'Send answers' }).click();
   await expect(page.getByText('Your practitioner will read it before starting.', { exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: /^Update answers/ }).click();
+  await expect(sheet.getByText('Your earlier answers are not shown', { exact: false })).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: 'Yes' })).not.toBeChecked();
+  await checkScreen(page);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Do not allow.*Private photos/ }).click();
   await expect(page.getByText(/^Not allowed/)).toBeVisible();
   await checkScreen(page);

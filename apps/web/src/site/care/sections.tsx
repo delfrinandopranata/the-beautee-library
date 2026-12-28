@@ -104,6 +104,7 @@ export function Forms({ base, care }: { base: string; care: ClientCare }) {
         ))}
       </ul>
       <Sheet open={open !== null} onOpenChange={(v) => !v && setOpen(null)} title={pick(open?.title)} description={t('care.form.privacy')}>
+        {open && open.status !== 'todo' && <p className="mb-5 max-w-prose">{t('care.form.refill_hint')}</p>}
         {open && (
           <QuestionForm
             questions={open.questions}
