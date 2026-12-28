@@ -63,6 +63,24 @@ export const notices = define({
     'message.package_ending':
       'Halo {client}, paket {service} Anda di The Beautee Library {branch} berlaku sampai {expires}. Kunjungan yang belum dipakai: {left}. Balas pesan ini jika ingin memesan jadwal sebelum itu.',
     'handoff.package_ending': 'Paket {service} berlaku sampai {expires}, sisa kunjungan {left}',
+    'notice.package_paused': 'Paket {service} Anda dijeda. Hari selama jeda ditambahkan ke masa berlakunya.',
+    'message.package_paused':
+      'Halo {client}, paket {service} Anda di The Beautee Library {branch} dijeda. Hari selama jeda ditambahkan ke masa berlakunya. Balas pesan ini jika ada pertanyaan.',
+    'handoff.package_paused': 'Kabar paket {service} dijeda',
+    'notice.package_continued': 'Paket {service} Anda bisa dipakai lagi, sampai {expires}.',
+    'message.package_continued':
+      'Halo {client}, paket {service} Anda di The Beautee Library {branch} bisa dipakai lagi, sampai {expires}. Balas pesan ini jika ingin memesan jadwal.',
+    'handoff.package_continued': 'Kabar paket {service} bisa dipakai lagi, sampai {expires}',
+    'notice.membership_paused': 'Keanggotaan {service} Anda dijeda. Hari selama jeda ditambahkan ke masa berlakunya.',
+    'message.membership_paused':
+      'Halo {client}, keanggotaan {service} Anda di The Beautee Library {branch} dijeda. Hari selama jeda ditambahkan ke masa berlakunya. Balas pesan ini jika ada pertanyaan.',
+    'handoff.membership_paused': 'Kabar keanggotaan {service} dijeda',
+    'notice.membership_continued': 'Keanggotaan {service} Anda berlaku lagi, sampai {expires}.',
+    'message.membership_continued': 'Halo {client}, keanggotaan {service} Anda di The Beautee Library {branch} berlaku lagi, sampai {expires}.',
+    'handoff.membership_continued': 'Kabar keanggotaan {service} berlaku lagi, sampai {expires}',
+    'notice.membership_cancelled': 'Keanggotaan {service} Anda dibatalkan. Hubungi salon jika ini tidak benar.',
+    'message.membership_cancelled': 'Halo {client}, keanggotaan {service} Anda di The Beautee Library {branch} dibatalkan. Balas pesan ini jika ini tidak benar.',
+    'handoff.membership_cancelled': 'Kabar keanggotaan {service} dibatalkan',
     'notice.credit_given': 'Salon memberi Anda saldo {amount}. Pakai saat membayar di {branch}.',
     'message.credit_given': 'Halo {client}, Anda mendapat saldo {amount} dari The Beautee Library {branch}. Sebutkan nama Anda saat membayar, dan saldonya kami pakai.',
     'handoff.credit_given': 'Kabar saldo {amount} untuk klien',
@@ -157,6 +175,24 @@ export const notices = define({
     'message.package_ending':
       'Hello {client}, your package {service} at The Beautee Library {branch} is valid until {expires}. Visits left: {left}. Reply to this message if you would like to book a time before then.',
     'handoff.package_ending': 'Package {service} valid until {expires}, visits left: {left}',
+    'notice.package_paused': 'Your package {service} is paused. The paused days are added to its end.',
+    'message.package_paused':
+      'Hello {client}, your package {service} at The Beautee Library {branch} is paused. The paused days are added to its end. Reply to this message if you have a question.',
+    'handoff.package_paused': 'News: package {service} is paused',
+    'notice.package_continued': 'You can use your package {service} again, until {expires}.',
+    'message.package_continued':
+      'Hello {client}, you can use your package {service} at The Beautee Library {branch} again, until {expires}. Reply to this message if you would like to book.',
+    'handoff.package_continued': 'News: package {service} can be used again, until {expires}',
+    'notice.membership_paused': 'Your membership {service} is paused. The paused days are added to its end.',
+    'message.membership_paused':
+      'Hello {client}, your membership {service} at The Beautee Library {branch} is paused. The paused days are added to its end. Reply to this message if you have a question.',
+    'handoff.membership_paused': 'News: membership {service} is paused',
+    'notice.membership_continued': 'Your membership {service} is active again, until {expires}.',
+    'message.membership_continued': 'Hello {client}, your membership {service} at The Beautee Library {branch} is active again, until {expires}.',
+    'handoff.membership_continued': 'News: membership {service} is active again, until {expires}',
+    'notice.membership_cancelled': 'Your membership {service} was cancelled. Contact the salon if this is wrong.',
+    'message.membership_cancelled': 'Hello {client}, your membership {service} at The Beautee Library {branch} was cancelled. Reply to this message if this is wrong.',
+    'handoff.membership_cancelled': 'News: membership {service} was cancelled',
     'notice.credit_given': 'The salon gave you credit of {amount}. Use it when you pay at {branch}.',
     'message.credit_given': 'Hello {client}, you have credit of {amount} from The Beautee Library {branch}. Give your name when you pay and we will use it.',
     'handoff.credit_given': 'News of {amount} in credit',

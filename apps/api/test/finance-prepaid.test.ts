@@ -119,6 +119,12 @@ describe('TBL-029 packages', () => {
     pass(60);
     ok(await w.manager.post(url(w, `packages/${id}/freeze`), { frozen: false, reason: 'Sembuh', version: before.version + 1 }));
     expect((await sql('SELECT expires_at FROM packages WHERE id = ?', id))[0].expires_at).toBeGreaterThanOrEqual(before.expires_at + 3600);
+    // The client hears about both, and an old message is not passed on any more.
+    const told = await sql("SELECT kind, params FROM notifications WHERE json_extract(params, '$.packageId') = ? AND audience = 'desk' ORDER BY kind", id);
+    expect(told.map((n) => n.kind)).toEqual(['package_continued', 'package_paused']);
+    expect(told[0].params).not.toContain('Sembuh');
+    const waiting = ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { params: { packageId?: string } }) => n.params.packageId === id);
+    expect(waiting.map((n: { kind: string; service: { en: string } }) => [n.kind, n.service.en])).toEqual([['package_continued', 'Haircut course']]);
     const ubud = await member('ubud', [{ role: 'manager', branchId: w.other }]);
     expect((await ubud.post(url(w, `packages/${id}/freeze`, w.other), { frozen: true, reason: 'x', version: 3 })).status).toBe(404);
     expect((await w.desk.post(url(w, `packages/${id}/freeze`), { frozen: true, reason: 'x', version: 3 })).status).toBe(403);
@@ -312,7 +318,12 @@ describe('TBL-070 stored value', () => {
     expect(two.ends_at).toBe(one.ends_at + 30 * 86_400);
     expect(two.price).toBe(600_000);
     expect(await balance(w, '4200')).toBe(0);
-    ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'cancel', reason: 'Permintaan klien', version: two.version }));
+    ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'freeze', reason: 'Bepergian', version: two.version }));
+    ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'unfreeze', reason: 'Kembali', version: two.version + 1 }));
+    ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'cancel', reason: 'Permintaan klien', version: two.version + 2 }));
+    const changes = ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { params: { membershipId?: string } }) => n.params.membershipId === two.id);
+    // What was true for a moment is not passed on.
+    expect(changes.map((n: { kind: string; service: { en: string } }) => [n.kind, n.service.en])).toEqual([['membership_cancelled', 'Member']]);
     await runJobs();
     await runJobs();
     expect(await balance(w, '4200')).toBe(-600_000);

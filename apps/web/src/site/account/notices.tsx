@@ -19,10 +19,10 @@ export default function NoticesPage() {
 }
 
 /** News about what a client can still use. */
-const PREPAID = ['package_ending', 'membership_ending', 'credit_ending', 'credit_given', 'credit_given_until'];
+const PREPAID = /^(package|membership|credit)_/;
 
 const target = (n: Notice) =>
-  PREPAID.includes(n.kind)
+  PREPAID.test(n.kind)
     ? '/account/prepaid'
     : n.kind === 'waitlist_offer' && n.params.offerId
       ? `/offer/${n.params.offerId}`
@@ -79,9 +79,9 @@ function Inbox() {
                                 ? 'account.offer_see'
                                 : n.kind === 'visit_feedback'
                                   ? 'crm.review_write'
-                                  : n.kind === 'package_ending'
+                                  : n.kind === 'package_ending' || n.kind === 'package_continued'
                                     ? 'account.pack_see'
-                                    : PREPAID.includes(n.kind)
+                                    : PREPAID.test(n.kind)
                                       ? 'fin.my_prepaid'
                                       : 'account.visit_see',
                             )}

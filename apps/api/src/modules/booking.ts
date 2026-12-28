@@ -1,4 +1,4 @@
-import { cancelOutcome, depositRequired, toLocal } from '@tbl/domain';
+import { cancelOutcome, dayBounds, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, can, need } from '../core/context.ts';
@@ -7,7 +7,7 @@ import { guard, insert, insertMany, json, type Statement, sql } from '../core/db
 import { ApiError, conflict, invalid } from '../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, text, version, write } from '../core/router.ts';
 import { clientHere } from './accounts.ts';
-import { currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
+import { type BranchRow, currentPolicy, featureOn, getBranch, intakeOpen } from './branches.ts';
 import { deskReadiness, readiness } from './care/readiness.ts';
 import {
   assertOffered,
@@ -23,6 +23,8 @@ import {
   selections,
   shownPrice,
 } from './engine.ts';
+import { reserveWrites } from './finance/prepaid.ts';
+import { termsFor } from './finance/prepaid-rules.ts';
 import {
   agreedItems,
   clientView,
@@ -103,10 +105,14 @@ export function consentWrites(ctx: Ctx, clientId: string, visitId: string | null
 }
 
 /** The terms and deposit someone saw have to be the ones in force now, or they look at them again. */
-async function assertTerms(ctx: Ctx, branchId: string, policyId: string | null, total: number, deposit: number): Promise<void> {
-  const [policy, deposits] = await Promise.all([currentPolicy(ctx, branchId), featureOn(ctx, branchId, 'deposits')]);
-  if ((policy?.id ?? null) !== policyId || (deposits && policy ? depositRequired(policy.rules, total) : 0) !== deposit) throw conflict('quote_changed');
+async function assertTerms(ctx: Ctx, b: BranchRow, seen: { policyId: string | null; deposit: number }, want: Parameters<typeof termsFor>[2]) {
+  const now = await termsFor(ctx, b, want);
+  if ((now.policy?.id ?? null) !== seen.policyId || now.deposit !== seen.deposit) throw conflict('quote_changed');
+  return now;
 }
+/** The services of a quote or an offer, as packages are matched to them. */
+export const asItems = (items: readonly PricedItem[]) => items.map((i, n) => ({ id: String(n), service_id: i.version.service_id, price: i.price }));
+const ownClient = (ctx: Ctx) => (ctx.actor.kind === 'client' ? ctx.actor.clientId : null);
 
 const visitParams = lazy(() => z.object({ id }));
 const deskParams = lazy(() => z.object({ branchId: id, id }));
@@ -148,14 +154,12 @@ export function bookingRoutes(app: App): void {
       if (desk) need(ctx, 'visits.write', b.id);
       else if (!(await intakeOpen(ctx, b))) throw conflict('online_booking_off');
       const items = await priceSelections(ctx, b.id, body.selections);
-      const [{ placements, snap }, policy, deposits] = await Promise.all([
+      const [{ placements, snap }, { policy, deposit }] = await Promise.all([
         searchDay(ctx, b, items, body.date, { ignoreLead: desk }),
-        currentPolicy(ctx, b.id),
-        featureOn(ctx, b.id, 'deposits'),
+        termsFor(ctx, b, { clientId: ownClient(ctx), at: dayBounds(body.date, b.time_zone).start, items: asItems(items) }),
       ]);
       const next = placements.length ? [] : await nextDates(ctx, b, items, body.date, 14, { ignoreLead: desk });
       const view = quoteView(items);
-      const deposit = deposits && policy ? depositRequired(policy.rules, view.total) : 0;
       const names = new Map(
         (
           await ctx.db.all<{ id: string; name: string }>(
@@ -209,9 +213,9 @@ export function bookingRoutes(app: App): void {
       const items = await priceSelections(ctx, b.id, quote.s);
       const view = quoteView(items);
       if (view.total !== quote.t || view.totalMax !== quote.m || items.some((i, n) => i.version.id !== quote.v[n])) throw conflict('quote_changed');
-      await assertTerms(ctx, b.id, quote.p, view.total, quote.d);
       const ignoreVisits = body.replaces ? [body.replaces] : [];
       const start = Number(body.offerId.slice(3));
+      await assertTerms(ctx, b, { policyId: quote.p, deposit: quote.d }, { clientId: ownClient(ctx), at: start, items: asItems(items) });
       assertOffered(b, start);
       const { placement, rev } = await placeAt(ctx, b, items, start, { ignoreVisits });
       const hold = holdWrites(ctx, {
@@ -282,7 +286,8 @@ export function bookingRoutes(app: App): void {
       if (v.state === 'confirmed') throw conflict('already_submitted');
       if (v.state !== 'held' || v.hold_expires <= ctx.now) throw conflict('hold_expired');
       if (v.quote_total !== body.acceptTotal || v.policy_id !== body.policyId) throw conflict('quote_changed');
-      await assertTerms(ctx, v.branch_id, v.policy_id, v.quote_total, v.deposit_required);
+      const [b, items] = await Promise.all([getBranch(ctx, v.branch_id), getItems(ctx, v.id)]);
+      const { covers } = await assertTerms(ctx, b, { policyId: v.policy_id, deposit: v.deposit_required }, { clientId: v.client_id, at: v.starts, items });
       const policy = v.policy_id ? await ctx.db.one<{ terms_id: string; terms_en: string }>(sql`SELECT terms_id, terms_en FROM policies WHERE id = ${v.policy_id}`) : null;
       const signedIn = ctx.actor.kind === 'client' ? ctx.actor.clientId : null;
       if (!signedIn && !body.contact) throw invalid('contact_required');
@@ -315,7 +320,11 @@ export function bookingRoutes(app: App): void {
                 guard('hold_expired', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'held' AND hold_expires > unixepoch())`),
                 insert('deposit_events', { id: newId('dep'), visit_id: v.id, kind: 'requested', amount: v.deposit_required, actor: ctx.actor.id }),
               ]
-            : confirmWrites(ctx, v.id, v.version)),
+            : [
+                ...confirmWrites(ctx, v.id, v.version),
+                // A package that stands in for the deposit is set aside at once, so it cannot stand in for a second visit.
+                ...covers.flatMap((c) => reserveWrites(ctx, v.id, c.itemId, c.packageId)),
+              ]),
         ],
         events: [visitEvent(waiting ? 'visit.awaiting_deposit' : 'visit.confirmed', v, waiting ? v.version : v.version + 1)],
         audit: { action: waiting ? 'booking.awaiting_deposit' : 'booking.confirm', target: v.id, branchId: v.branch_id, detail: { total: v.quote_total } },
