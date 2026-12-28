@@ -1,6 +1,7 @@
 import type { Ctx } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { insert, type SqlValue, type Statement, sql } from '../core/db.ts';
+import { PERMISSIONS, type Permission } from '../core/permissions.ts';
 
 export type Recipient =
   | { audience: 'client'; clientId: string; userId?: string | null }
@@ -62,6 +63,23 @@ export async function tellStockKeepers(ctx: Ctx, n: { kind: string; key: string;
     .map((p) => notice(ctx, { audience: 'staff', userId: p.id }, { ...n, key: `${n.key}:${p.id}` }));
 }
 
-/** News that asked for something nobody has to do any more no longer counts as unread. `key` is the one given to `tellManagers`. */
+/**
+ * Tell everyone else who may decide on something that it waits for them, until `settled` says that it no longer does.
+ * Without a colleague who may decide, nobody is told: whoever asked then decides alone.
+ */
+export async function tellApprovers(
+  ctx: Ctx,
+  permission: Permission,
+  n: { kind: string; key: string; branchId: string; visitId?: string; params?: Record<string, SqlValue> },
+): Promise<Statement[]> {
+  const me = ctx.actor.kind === 'staff' ? ctx.actor.userId : '';
+  const people = await ctx.db.all<{ id: string }>(
+    sql`SELECT DISTINCT u.id FROM grants g JOIN users u ON u.id = g.user_id AND u.kind = 'staff' AND u.status = 'active'
+      WHERE (g.branch_id IS NULL OR g.branch_id = ${n.branchId}) AND g.role IN (SELECT value FROM json_each(${JSON.stringify(PERMISSIONS[permission])})) AND u.id <> ${me} ORDER BY u.id LIMIT 8`,
+  );
+  return people.map((p) => notice(ctx, { audience: 'staff', userId: p.id }, { ...n, key: `${n.key}:${p.id}` }));
+}
+
+/** News that asked for something nobody has to do any more no longer counts as unread. `key` is the one given to `tellManagers` or `tellApprovers`. */
 export const settled = (ctx: Ctx, key: string): Statement =>
   sql`UPDATE notifications SET read_at = ${ctx.now} WHERE event_id > ${`${key}:`} AND event_id < ${`${key};`} AND read_at IS NULL`;

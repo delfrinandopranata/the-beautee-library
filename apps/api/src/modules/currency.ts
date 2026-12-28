@@ -2,8 +2,9 @@ import { CURRENCIES, type Currency } from '@tbl/domain';
 import * as z from 'zod';
 import { need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
-import { guard, insertMany, json, type Statement, sql } from '../core/db.ts';
+import { guard, type Statement, sql } from '../core/db.ts';
 import { type App, obj, write } from '../core/router.ts';
+import { copyVersions, type StoredOption } from './catalog-copy.ts';
 
 /** Records in which an amount was agreed, paid or counted. From the first one on, the currency is fixed. */
 const RECORDED = [
@@ -28,19 +29,8 @@ interface Version {
   number: number;
   state: string;
   effective_at: number | null;
-}
-interface Option {
-  id: string;
-  service_version_id: string;
-  group_key: string | null;
-  required: number;
-  name_id: string;
-  name_en: string;
-  price_delta: number;
-  minutes_delta: number;
-  stage_kind: string;
-  excludes: string;
-  sort: number;
+  price_min: number;
+  price_max: number;
 }
 
 export function currencyRoutes(app: App): void {
@@ -55,9 +45,9 @@ export function currencyRoutes(app: App): void {
       const actor = need(ctx, 'branch.manage', null);
       const [branches, versions, options] = (await ctx.db.many([
         sql`SELECT DISTINCT currency FROM branches`,
-        sql`SELECT id, service_id, number, state, effective_at FROM service_versions ORDER BY service_id, effective_at, number`,
+        sql`SELECT id, service_id, number, state, effective_at, price_min, price_max FROM service_versions ORDER BY service_id, effective_at, number`,
         sql`SELECT o.* FROM service_options o JOIN service_versions v ON v.id = o.service_version_id WHERE v.state = 'published'`,
-      ])) as [{ currency: Currency }[], Version[], Option[]];
+      ])) as [{ currency: Currency }[], Version[], StoredOption[]];
       const now = branches[0]?.currency ?? 'IDR';
       const done = { body: { currency: body.currency }, audit: { action: 'salon.currency', target: body.currency, detail: { from: now, to: body.currency } } };
       if (now === body.currency) return { ...done, write: [] };
@@ -65,6 +55,7 @@ export function currencyRoutes(app: App): void {
       // 50 stays 50: an owner who typed prices before choosing the currency meant the number.
       const step = CURRENCIES[body.currency].decimals - CURRENCIES[now].decimals;
       const scaled = (column: string) => (step >= 0 ? `${column} * ${10 ** step}` : `CAST(round(${column} / ${10 ** -step}.0) AS INTEGER)`);
+      const rescaled = (amount: number) => Math.round(amount * 10 ** step);
       const plain = (text: string): Statement => ({ sql: text, args: [] });
 
       // Published versions never change, so the one in use and the planned ones are published again with their new amounts.
@@ -77,32 +68,8 @@ export function currencyRoutes(app: App): void {
         .map((v) => {
           const number = (highest.get(v.service_id) ?? 0) + 1;
           highest.set(v.service_id, number);
-          return { from: v.id, to: newId('ver'), number, at: Math.max(v.effective_at ?? 0, ctx.now) };
+          return { from: v.id, to: newId('ver'), number, at: Math.max(v.effective_at ?? 0, ctx.now), min: rescaled(v.price_min), max: rescaled(v.price_max) };
         });
-      const target = new Map(copies.map((c) => [c.from, c.to]));
-      const kept = options.filter((o) => target.has(o.service_version_id));
-      const optionIds = new Map(kept.map((o) => [o.id, newId('opt')]));
-      const map = JSON.stringify(copies);
-      const columns =
-        'name_id, name_en, summary_id, summary_en, includes_id, includes_en, prep_id, prep_en, aftercare_id, aftercare_en, price_type, client_minutes, rebook_days, service_id';
-      const list = (rows: Option[]) =>
-        insertMany(
-          'service_options',
-          ['id', 'service_version_id', 'group_key', 'required', 'name_id', 'name_en', 'price_delta', 'minutes_delta', 'stage_kind', 'excludes', 'sort'],
-          rows.map((o) => [
-            optionIds.get(o.id) ?? '',
-            target.get(o.service_version_id) ?? '',
-            o.group_key,
-            o.required,
-            o.name_id,
-            o.name_en,
-            Math.round(o.price_delta * 10 ** step),
-            o.minutes_delta,
-            o.stage_kind,
-            JSON.stringify(json<string[]>(o.excludes, []).map((x) => optionIds.get(x) ?? x)),
-            o.sort,
-          ]),
-        );
       return {
         ...done,
         write: [
@@ -115,18 +82,7 @@ export function currencyRoutes(app: App): void {
           ),
           plain(`UPDATE service_options SET price_delta = ${scaled('price_delta')} WHERE service_version_id IN (SELECT id FROM service_versions WHERE state = 'draft')`),
           plain(`UPDATE service_versions SET price_min = ${scaled('price_min')}, price_max = ${scaled('price_max')} WHERE state = 'draft'`),
-          {
-            sql: `INSERT INTO service_versions (id, number, state, created_by, price_min, price_max, ${columns})
-              SELECT json_extract(m.value, '$.to'), json_extract(m.value, '$.number'), 'draft', ?, ${scaled('price_min')}, ${scaled('price_max')}, ${columns}
-              FROM json_each(?) m JOIN service_versions v ON v.id = json_extract(m.value, '$.from')`,
-            args: [actor.userId, map],
-          },
-          sql`INSERT INTO service_stages (id, service_version_id, seq, kind, name_id, name_en, minutes, needs)
-            SELECT 'stg_' || lower(hex(randomblob(12))), json_extract(m.value, '$.to'), g.seq, g.kind, g.name_id, g.name_en, g.minutes, g.needs
-            FROM json_each(${map}) m JOIN service_stages g ON g.service_version_id = json_extract(m.value, '$.from')`,
-          ...list(kept),
-          sql`UPDATE service_versions SET state = 'published', effective_at = (SELECT json_extract(value, '$.at') FROM json_each(${map}) WHERE json_extract(value, '$.to') = service_versions.id)
-            WHERE id IN (SELECT json_extract(value, '$.to') FROM json_each(${map}))`,
+          ...copyVersions(copies, options, (o) => rescaled(o.price_delta), actor.userId),
           {
             sql: `INSERT INTO policies (id, branch_id, number, state, effective_at, rules, terms_id, terms_en, created_by)
               SELECT 'pol_' || lower(hex(randomblob(12))), branch_id, number + (SELECT COUNT(*) FROM policies x WHERE x.branch_id = p.branch_id), 'published', max(effective_at, ?),

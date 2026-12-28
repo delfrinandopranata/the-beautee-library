@@ -146,6 +146,7 @@ export interface VisitDetail {
   seriesId: string | null;
   /** After how many days the first of these services is due again. */
   rebookDays: number | null;
+  returnAsked: boolean;
   arrivedAt: number | null;
   startedAt: number | null;
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;

@@ -11,6 +11,7 @@ import { LinkRow, List, Section } from '../stock/parts.tsx';
 import { CategoriesSheet } from './categories.tsx';
 import { face, type Menu, type MenuService, timeline, useMenu } from './data.ts';
 import { StatusBadge } from './parts.tsx';
+import { PricesSheet } from './prices.tsx';
 
 const FILTERS = ['current', 'published', 'draft', 'retired'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -19,6 +20,7 @@ export default function ServicesPage() {
   const { t } = useI18n();
   const query = useMenu();
   const [arranging, setArranging] = useState(false);
+  const [pricing, setPricing] = useState(false);
   return (
     <>
       <PageHeader
@@ -31,6 +33,11 @@ export default function ServicesPage() {
               <Button variant="outline" onClick={() => setArranging(true)}>
                 {t('menu.categories')}
               </Button>
+              {query.data.services.some((s) => s.status === 'published') && (
+                <Button variant="outline" onClick={() => setPricing(true)}>
+                  {t('menu.prices')}
+                </Button>
+              )}
               {query.data.services.length > 0 && <AddLink label={t('menu.add')} />}
             </>
           )
@@ -47,6 +54,7 @@ export default function ServicesPage() {
               <Library menu={menu} />
             )}
             {arranging && <CategoriesSheet categories={menu.categories} onClose={() => setArranging(false)} />}
+            {pricing && <PricesSheet menu={menu} onClose={() => setPricing(false)} />}
           </>
         )}
       </Loaded>

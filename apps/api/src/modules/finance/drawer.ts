@@ -5,7 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
-import { answer } from '../notices.ts';
+import { answer, settled, tellApprovers } from '../notices.ts';
 import { branchParams, itemParams, outlet, outletStaff } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
 import { approval, isAlone } from './two-people.ts';
@@ -203,6 +203,14 @@ export function drawerRoutes(app: App): void {
           guard('drawer_moved', { sql: `(SELECT ? + cashSales - cashRefunds + cashIn - cashOut FROM (${sums.sql})) = ?`, args: [d.opening, ...sums.args, expected] }),
           sql`UPDATE drawers SET state = ${variance === 0 ? 'closed' : 'counted'}, expected = ${expected}, counted = ${body.counted}, variance = ${variance}, note = ${body.note}, counted_by = ${actor.id}, counted_at = ${ctx.now},
             closed_by = ${variance === 0 ? actor.id : null}, closed_at = ${variance === 0 ? ctx.now : null}, version = version + 1 WHERE id = ${d.id}`,
+          ...(variance === 0
+            ? []
+            : await tellApprovers(ctx, 'drawer.approve', {
+                kind: 'drawer_waits',
+                key: `drawer_waits:${d.id}:${d.version}`,
+                branchId: params.branchId,
+                params: { drawerId: d.id },
+              })),
         ],
         audit: { action: 'drawer.count', target: d.id, branchId: params.branchId, detail: { variance } },
       };
@@ -247,7 +255,13 @@ export function drawerRoutes(app: App): void {
       });
       return {
         body: { state: body.accept ? 'closed' : 'open' },
-        write: [guard('stale_version', sql`(SELECT version FROM drawers WHERE id = ${d.id} AND state = 'counted') = ${body.version}`), ...by.guard, ...step, ...told],
+        write: [
+          guard('stale_version', sql`(SELECT version FROM drawers WHERE id = ${d.id} AND state = 'counted') = ${body.version}`),
+          ...by.guard,
+          ...step,
+          settled(ctx, `drawer_waits:${d.id}`),
+          ...told,
+        ],
         audit: { action: body.accept ? 'drawer.close' : 'drawer.recount', target: d.id, branchId: params.branchId, detail: { variance: d.variance, ...by.detail } },
       };
     },

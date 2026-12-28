@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage, Missing } from '@/components/page';
-import { Badge, Button, Facts, Field, Note, TabPanel, Tabs, Textarea } from '@/components/ui';
+import { Badge, Button, Facts, Field, Note, Select, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { StateBadge } from '@/components/visits';
 import { ApiFailure } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -222,12 +222,45 @@ function HomeNote({ w }: { w: Work }) {
   );
 }
 
+const WEEKS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 26] as const;
+
+/** When the practitioner wants to see this client again. Reception and the client start from that day. */
+function ComeBack({ w }: { w: Work }) {
+  const { t } = useI18n();
+  const b = useBranch();
+  const act = useCareAction();
+  const [chosen, setChosen] = useState<number | null>(null);
+  // The choice shows at once. An error puts back what was saved.
+  const days = act.busy && chosen !== null ? chosen : (w.returnDays ?? 0);
+  return (
+    <Field label={t('care.return.label')} hint={t('care.return.hint')}>
+      <Select
+        className="sm:max-w-72"
+        value={days}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          setChosen(next);
+          act.run({ path: `${carePath(b.id, w.id)}/return`, body: { days: next || null } });
+        }}
+      >
+        <option value={0}>{t('care.return.usual')}</option>
+        {WEEKS.map((n) => (
+          <option key={n} value={n * 7}>
+            {t('desk.weeks', { n })}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
 function Afterwards({ w }: { w: Work }) {
   const { t, pick, date } = useI18n();
   const items = w.aftercare.filter((a) => pick(a.text) || a.rebook);
   return (
     <Section title={t('care.after.title')} hint={t('care.after.sent')}>
       {w.privateOpen && w.clientId ? <HomeNote w={w} /> : w.homeNote && <Note title={t('care.after.from_team')}>{w.homeNote}</Note>}
+      {w.privateOpen && w.clientId && <ComeBack w={w} />}
       {items.length === 0 && <p className="text-muted-foreground">{t('care.after.none')}</p>}
       {items.map((a) => (
         <div key={a.itemId} className="grid gap-1 border-t border-border pt-3">

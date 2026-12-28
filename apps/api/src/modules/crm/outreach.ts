@@ -346,10 +346,21 @@ const queue = (o: { branchId: string; clientId: string; kind: Kind; visitId: str
     marketingOk('c.id'),
   );
 
+/** The reminder to come back follows the time that the practitioner chose. One that already went out stays as it is. */
+export function moveReturn(ctx: Ctx, v: { id: string; branch_id: string; client_id: string }, done: number, days: number | null): Statement[] {
+  const dedupe = `rebooking:${v.id}`;
+  if (days === null) return [sql`DELETE FROM outreach WHERE dedupe = ${dedupe} AND state = 'waiting'`];
+  const due = done + days * DAY;
+  return [
+    sql`UPDATE outreach SET due_at = ${due} + COALESCE((SELECT days FROM followup_rules WHERE branch_id = ${v.branch_id} AND kind = 'rebooking'), 0) * 86400 WHERE dedupe = ${dedupe} AND state = 'waiting'`,
+    queue({ branchId: v.branch_id, clientId: v.client_id, visitId: v.id, now: ctx.now, kind: 'rebooking', dedupe, due }),
+  ];
+}
+
 onEvent('visit.completed', async (ctx, event) => {
   const v = await ctx.db.one<{ id: string; branch_id: string; client_id: string | null; done: number; rebook: number | null }>(sql`
     SELECT v.id, v.branch_id, v.client_id, COALESCE(v.completed_at, ${ctx.now}) AS done,
-      (SELECT MIN(sv.rebook_days) FROM visit_items i JOIN service_versions sv ON sv.id = i.service_version_id WHERE i.visit_id = v.id) AS rebook
+      COALESCE(v.return_days, (SELECT MIN(sv.rebook_days) FROM visit_items i JOIN service_versions sv ON sv.id = i.service_version_id WHERE i.visit_id = v.id)) AS rebook
     FROM visits v WHERE v.id = ${event.payload.visitId ?? ''} AND v.state = 'completed'`);
   if (!v?.client_id) return { suppress: 'no_client' };
   const common = { branchId: v.branch_id, clientId: v.client_id, visitId: v.id, now: ctx.now };

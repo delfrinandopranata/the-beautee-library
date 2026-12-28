@@ -557,7 +557,9 @@ export function bookingRoutes(app: App): void {
           priceType: i.price_type,
         })),
         /** After how many days the first of these services is due again. */
-        rebookDays: rebook[0]?.days ?? null,
+        rebookDays: v.return_days ?? rebook[0]?.days ?? null,
+        /** Whether the practitioner chose that time for this client. */
+        returnAsked: v.return_days !== null,
         client: client[0] ? { ...client[0], account: client[0].account === 1 } : null,
         outcomes: { client: outcome('client'), salon: outcome('salon'), no_show: outcome('no_show') },
         // The fee that a manager has to waive when reception cancels on behalf of the salon, or for the client after a late move.

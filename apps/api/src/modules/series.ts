@@ -383,12 +383,14 @@ export function seriesRoutes(app: App): void {
     handler: async (ctx, { params, body }) => {
       need(ctx, 'visits.write', params.branchId);
       const list = await following(ctx, params.branchId, params.id, body.from);
-      const outcomes = list.map((v) => {
-        const lost = lostFee(body.reason, outcomeOf(ctx, v, 'client').fee, v.moved);
-        const waiver = forgone(ctx, v, lost);
-        const o = outcomeOf(ctx, v, body.reason);
-        return { v, o: waiver.waits ? { ...o, refundable: 0 } : o, lost, waiver };
-      });
+      const outcomes = await Promise.all(
+        list.map(async (v) => {
+          const lost = lostFee(body.reason, outcomeOf(ctx, v, 'client').fee, v.moved);
+          const waiver = await forgone(ctx, v, lost);
+          const o = outcomeOf(ctx, v, body.reason);
+          return { v, o: waiver.waits ? { ...o, refundable: 0 } : o, lost, waiver };
+        }),
+      );
       const waiting = JSON.stringify(outcomes.filter((x) => x.waiver.waits).map((x) => x.v.id));
       const fee = outcomes.reduce((a, x) => a + x.o.fee, 0);
       if (fee !== body.acceptFee) throw conflict('fee_changed', { fee });

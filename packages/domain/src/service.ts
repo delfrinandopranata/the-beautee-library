@@ -28,8 +28,8 @@ export type ServiceProblem =
 export const clientMinutes = (stages: readonly Pick<ServiceStage, 'kind' | 'minutes'>[]): number => stages.filter((s) => s.kind !== 'cleanup').reduce((a, s) => a + s.minutes, 0);
 
 /** The lowest price a client could reach by choosing the cheapest of every group and every discounting extra. */
-export function lowestPrice(v: Pick<ServiceDraft, 'priceMin' | 'options'>): number {
-  const groups = new Map<string, ServiceOption[]>();
+export function lowestPrice(v: { priceMin: number; options: readonly Pick<ServiceOption, 'groupKey' | 'required' | 'priceDelta'>[] }): number {
+  const groups = new Map<string, (typeof v.options)[number][]>();
   let price = v.priceMin;
   for (const o of v.options) {
     if (o.groupKey) groups.set(o.groupKey, [...(groups.get(o.groupKey) ?? []), o]);

@@ -301,6 +301,29 @@ describe('one visit a day', () => {
     await clean();
   });
 
+  it('TBL-059 the practitioner chooses when this client should come back', async () => {
+    const v = await booked(w, at(0, '14:00'), [pick(w.service.colour, w.staff.rani)]);
+    const path = `${v.care}/return`;
+    await begin(w, w.rani, v);
+    expect((await w.rani.post(path, { days: 21 })).body.code).toBe('invalid_transition');
+    pass(100);
+    await finish(w.rani, v);
+    const window = async () => {
+      const [{ rebook }] = ok(await v.client.get(v.own)).aftercare;
+      return [rebook.days, (rebook.to - rebook.from) / 86_400];
+    };
+    // The menu asked for a week by the time this was booked. The window never opens before the day after the visit.
+    expect(await window()).toEqual([7, 13]);
+    ok(await w.rani.post(path, { days: 21 }));
+    expect(await window()).toEqual([21, 14]);
+    expect(ok(await w.rani.get(v.care)).returnDays).toBe(21);
+    for (const days of [0, 366]) expect((await w.rani.post(path, { days })).status).toBe(422);
+    for (const other of [w.manager, w.desk]) expect((await other.post(path, { days: 7 })).status).toBeGreaterThanOrEqual(403);
+    ok(await w.rani.post(path, { days: null }));
+    expect(await window()).toEqual([7, 13]);
+    await clean();
+  });
+
   it('TBL-059 the practitioner leaves the client a note for at home, which the client hears of once', async () => {
     const c = await account('Tari');
     const v = await booked(w, at(0, '12:00'), [pick(w.service.colour, w.staff.rani)], { clientId: c.clientId });

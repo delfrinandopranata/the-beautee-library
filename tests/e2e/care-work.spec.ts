@@ -53,6 +53,8 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
   await confirm.getByRole('button', { name: 'Finish the visit' }).click();
   await expect(page.getByRole('heading', { name: 'Looking after it at home' })).toBeVisible();
   await expect(page.getByText('Trim every five weeks.')).toBeVisible();
+  await page.getByLabel('When should the client come back?').selectOption('4 weeks');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.getByLabel('Note for the client').fill('Dry it with a soft towel.');
   await page.getByRole('button', { name: 'Save the note' }).click();
   await expect(page.getByText('Saved. The client can read it now.')).toBeVisible();

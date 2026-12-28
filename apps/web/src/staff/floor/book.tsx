@@ -61,7 +61,7 @@ interface Start {
   /** The free time in the calendar that this was started from. */
   spot?: { staffId: string; start: number } | null;
   /** The visit this was copied from, and what of it is no longer offered. */
-  copied: { on: number; gone: Bilingual[]; due: boolean } | null;
+  copied: { on: number; gone: Bilingual[]; due: boolean; asked: boolean } | null;
 }
 
 /** One visit, or the same visit repeated, booked at the desk or by phone. */
@@ -99,7 +99,7 @@ function Again({ visitId }: { visitId: string }) {
                   selections,
                   date: later(due, today),
                   language: v.client?.locale === 'en' ? 'en' : 'id',
-                  copied: { on: v.starts, gone, due: due > today },
+                  copied: { on: v.starts, gone, due: due > today, asked: v.returnAsked },
                 }}
               />
             );
@@ -236,7 +236,7 @@ function Book({ from }: { from: Start }) {
         <div className="grid gap-8">
           {copied && (
             <Note>
-              <p>{t(copied.due ? 'desk.copied_due' : 'desk.copied', { date: day(copied.on, b.timeZone, 'medium') })}</p>
+              <p>{t(copied.due ? (copied.asked ? 'desk.copied_asked' : 'desk.copied_due') : 'desk.copied', { date: day(copied.on, b.timeZone, 'medium') })}</p>
               {copied.gone.length > 0 && <p className="mt-1 font-bold">{t('desk.copied_gone', { list: copied.gone.map(pick).join(', ') })}</p>}
             </Note>
           )}

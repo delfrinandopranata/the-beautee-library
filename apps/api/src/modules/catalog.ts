@@ -1,12 +1,13 @@
-import { clientMinutes, serviceProblem, toLocal } from '@tbl/domain';
+import { clientMinutes, lowestPrice, serviceProblem, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, need, needAnywhere } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type Statement, sql } from '../core/db.ts';
-import { invalid, notFound } from '../core/errors.ts';
+import { conflict, invalid, notFound } from '../core/errors.ts';
 import { type App, id, instant, lazy, money, obj, read, required, text, version, write } from '../core/router.ts';
 import { type BranchRow, currentPolicy } from './branches.ts';
 import { SHOWN } from './care/portfolio-rules.ts';
+import { copyVersions, type StoredOption } from './catalog-copy.ts';
 import { bumpSchedule } from './scheduling-writes.ts';
 
 export const STAGE_KINDS = ['prep', 'hands_on', 'processing', 'rinse', 'cleanup'] as const;
@@ -502,6 +503,89 @@ export function catalogRoutes(app: App): void {
           ...(at === null ? [] : [bumpSchedule()]),
         ],
         audit: { action: at === null ? 'service.draft' : 'service.publish', target: params.id, detail: { versionId, effectiveAt: at } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/services/prices',
+    tag: 'catalog',
+    summary: 'Give many services new prices in one step, now or from a later time. Everything else about them stays',
+    access: 'staff',
+    maxBody: 400_000,
+    body: () =>
+      obj({
+        services: z
+          .array(
+            obj({
+              id,
+              /** What the list showed. A service that changed since then stops the whole step. */
+              version,
+              priceMin: money,
+              priceMax: money,
+              options: z
+                .array(obj({ id, priceDelta: z.number().int().min(-100_000_000).max(100_000_000) }))
+                .max(30)
+                .default([]),
+            }),
+          )
+          .min(1)
+          .max(100),
+        publishAt: instant.nullable().default(null),
+      }),
+    handler: async (ctx, { body }) => {
+      const actor = needAnywhere(ctx, 'catalog.manage');
+      const ids = JSON.stringify(body.services.map((s) => s.id));
+      if (new Set(body.services.map((s) => s.id)).size !== body.services.length) throw invalid('invalid_input');
+      const [versions, options, sold] = (await ctx.db.many([
+        sql`SELECT v.id, v.service_id, v.number, v.state, v.effective_at, v.price_type, s.status, s.version AS seen FROM service_versions v JOIN services s ON s.id = v.service_id
+          WHERE s.id IN (SELECT value FROM json_each(${ids})) ORDER BY v.effective_at DESC, v.number DESC`,
+        sql`SELECT o.* FROM service_options o JOIN service_versions v ON v.id = o.service_version_id WHERE v.state = 'published' AND v.service_id IN (SELECT value FROM json_each(${ids}))
+          AND v.id = (SELECT x.id FROM service_versions x WHERE x.service_id = v.service_id AND x.state = 'published' ORDER BY x.effective_at DESC, x.number DESC LIMIT 1)`,
+        sql`SELECT DISTINCT branch_id FROM service_branches WHERE service_id IN (SELECT value FROM json_each(${ids}))`,
+      ])) as [
+        { id: string; service_id: string; number: number; state: string; effective_at: number | null; price_type: string; status: string; seen: number }[],
+        StoredOption[],
+        { branch_id: string }[],
+      ];
+      for (const s of sold) need(ctx, 'catalog.manage', s.branch_id);
+      const at = Math.max(body.publishAt ?? 0, ctx.now);
+      const copies = body.services.map((s) => {
+        const mine = versions.filter((v) => v.service_id === s.id);
+        const [live] = mine.filter((v) => v.state === 'published');
+        if (live?.status !== 'published') throw notFound();
+        if (live.seen !== s.version) throw conflict('stale_version');
+        // A draft or a planned version would bring the old price back as soon as it starts.
+        if (mine.some((v) => v.state === 'draft' || (v.effective_at ?? 0) > ctx.now)) throw conflict('changes_waiting');
+        if (s.priceMin > s.priceMax || (live.price_type === 'fixed' && s.priceMin !== s.priceMax)) throw invalid('price_order');
+        const now = options.filter((o) => o.service_version_id === live.id);
+        const extras = now.map((o) => ({
+          groupKey: o.group_key,
+          required: o.required === 1,
+          priceDelta: s.options.find((x) => x.id === o.id)?.priceDelta ?? o.price_delta,
+        }));
+        if (s.options.some((x) => !now.some((o) => o.id === x.id))) throw conflict('stale_version');
+        if (lowestPrice({ priceMin: s.priceMin, options: extras }) < 0) throw invalid('option_price_below_zero');
+        return { from: live.id, to: newId('sv'), number: Math.max(...mine.map((v) => v.number)) + 1, at, min: s.priceMin, max: s.priceMax };
+      });
+      const deltas = new Map(body.services.flatMap((s) => s.options.map((o) => [o.id, o.priceDelta])));
+      const seen = JSON.stringify(body.services.map((s) => ({ id: s.id, version: s.version })));
+      return {
+        body: { changed: copies.length, effectiveAt: at },
+        write: [
+          guard(
+            'stale_version',
+            sql`(SELECT COUNT(*) FROM json_each(${seen}) j JOIN services s ON s.id = j.value ->> 'id' AND s.version = j.value ->> 'version' AND s.status = 'published') = ${copies.length}`,
+          ),
+          ...copyVersions(copies, options, (o) => deltas.get(o.id) ?? o.price_delta, actor.userId),
+          sql`UPDATE services SET version = version + 1 WHERE id IN (SELECT value FROM json_each(${ids}))`,
+          bumpSchedule(),
+        ],
+        audit: body.services.map((s, i) => ({
+          action: 'service.reprice',
+          target: s.id,
+          detail: { versionId: copies[i]?.to ?? '', priceMin: s.priceMin, priceMax: s.priceMax, effectiveAt: at },
+        })),
       };
     },
   });

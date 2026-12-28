@@ -6,7 +6,7 @@ import { newId, randomCode } from '../../core/crypto.ts';
 import { type Guard, guard, insert, insertMany, json, type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, lazy, money, obj, read, required, shown, text, write } from '../../core/router.ts';
-import { answer } from '../notices.ts';
+import { answer, settled, tellApprovers } from '../notices.ts';
 import { returnWrites } from '../operations/stock.ts';
 import { getVisit } from '../visits.ts';
 import { depositEvents, getInvoice, type InvoiceRow, type LineRow, linesOf } from './collect.ts';
@@ -64,6 +64,10 @@ async function earlier(ctx: Ctx, invoiceId: string) {
 }
 
 const line = lazy(() => obj({ lineId: id, amount: money.min(1) }));
+
+/** Each payment that gives money back is decided on by itself, so each is news of its own. */
+const tellWaiting = (ctx: Ctx, branchId: string, r: { id: string; amount: number }) =>
+  tellApprovers(ctx, 'refunds.approve', { kind: 'refund_waits', key: `refund_waits:${r.id}`, branchId, params: { amount: r.amount } });
 
 export function refundRoutes(app: App): void {
   read(app, {
@@ -210,6 +214,7 @@ export function refundRoutes(app: App): void {
               created_at: ctx.now,
             }),
           ),
+          ...(await Promise.all(rows.map((r) => tellWaiting(ctx, params.branchId, r)))).flat(),
         ],
         audit: { action: 'refund.request', target: inv.id, branchId: inv.branch_id, detail: { amount: wanted, refunds: rows.map((r) => r.id) } },
       };
@@ -250,11 +255,11 @@ export function refundRoutes(app: App): void {
               args: [params.id, params.branchId],
             },
       );
-      const rows: { tenderId: string; amount: number; version: number }[] = [];
+      const rows: { id: string; tenderId: string; amount: number; version: number }[] = [];
       for (const t of tenders) {
         const amount = Math.min(limit, t.free);
         if (amount <= 0) continue;
-        rows.push({ tenderId: t.id, amount, version: t.version });
+        rows.push({ id: newId('rfd'), tenderId: t.id, amount, version: t.version });
         limit -= amount;
       }
       if (!rows.length) throw conflict('nothing_held');
@@ -267,7 +272,7 @@ export function refundRoutes(app: App): void {
           ...rows.map((r) => guard('stale_version', sql`(SELECT version FROM tenders WHERE id = ${r.tenderId}) = ${r.version}`)),
           ...rows.map((r) =>
             insert('refunds', {
-              id: newId('rfd'),
+              id: r.id,
               branch_id: params.branchId,
               tender_id: r.tenderId,
               number: `REQ-${randomCode(10)}`,
@@ -280,6 +285,7 @@ export function refundRoutes(app: App): void {
               created_at: ctx.now,
             }),
           ),
+          ...(await Promise.all(rows.map((r) => tellWaiting(ctx, params.branchId, r)))).flat(),
         ],
         audit: { action: 'refund.request', target: params.id, branchId: params.branchId, detail: { deposit: true } },
       };
@@ -300,12 +306,15 @@ export function refundRoutes(app: App): void {
       const by = await approval(ctx, 'refunds.approve', params.branchId, r.created_by);
       const open = guard('already_decided', sql`EXISTS (SELECT 1 FROM refunds WHERE id = ${r.id} AND state = 'pending' AND approved_by = '')`);
       const audit = { action: body.approve ? 'refund.approve' : 'refund.decline', target: r.id, branchId: r.branch_id, detail: { amount: r.amount, ...by.detail } };
-      const told = answer(ctx, r.created_by, {
-        kind: body.approve ? 'refund_approved' : 'refund_declined',
-        key: `refund:${r.id}`,
-        branchId: r.branch_id,
-        params: { amount: r.amount },
-      });
+      const told = [
+        settled(ctx, `refund_waits:${r.id}`),
+        ...answer(ctx, r.created_by, {
+          kind: body.approve ? 'refund_approved' : 'refund_declined',
+          key: `refund:${r.id}`,
+          branchId: r.branch_id,
+          params: { amount: r.amount },
+        }),
+      ];
       if (!body.approve)
         return {
           body: { state: 'failed' },

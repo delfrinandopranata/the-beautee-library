@@ -3,7 +3,7 @@ import { need } from '../../core/context.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
 import { type App, obj, required, write } from '../../core/router.ts';
-import { answer } from '../notices.ts';
+import { answer, settled } from '../notices.ts';
 import { depositHeld, getVisit, heldGuard } from '../visits.ts';
 import { depositEvents } from './collect.ts';
 import { itemParams } from './common.ts';
@@ -50,6 +50,7 @@ export function waiverRoutes(app: App): void {
             kind: free ? 'fee_waived' : 'fee_kept',
             detail: JSON.stringify({ fee: w.fee, note: body.reason }),
           }),
+          settled(ctx, `waiver_waits:${v.id}`),
           ...answer(ctx, w.requested_by, { kind: free ? 'fee_waived' : 'fee_kept', key: `waiver:${v.id}`, branchId: v.branch_id, visitId: v.id }),
         ],
         audit: { action: free ? 'visit.fee_waived' : 'visit.fee_kept', target: v.id, branchId: v.branch_id, detail: { fee: w.fee, withheld } },

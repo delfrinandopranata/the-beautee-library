@@ -10,13 +10,33 @@ export const test = base.extend({
     page.on('pageerror', (e) => errors.push(e.message));
     // A page that never finishes loading says in the log what it was still waiting for.
     const open = new Map<Request, number>();
-    page.on('request', (r) => open.set(r, Date.now()));
+    const born = Date.now();
+    const steps: string[] = [];
+    const step = (what: string) => steps.push(`${what} at ${Date.now() - born} ms`);
+    let asked = 0;
+    page.on('request', (r) => {
+      open.set(r, Date.now());
+      asked++;
+      if (r.isNavigationRequest() && r.frame() === page.mainFrame()) step(`asked for ${new URL(r.url()).pathname}`);
+    });
+    page.on('response', (r) => {
+      if (r.request().isNavigationRequest() && r.frame() === page.mainFrame()) step(`answered ${r.status()}`);
+    });
+    page.on('framenavigated', (f) => {
+      if (f === page.mainFrame()) step(`shows ${new URL(f.url()).pathname}`);
+    });
+    page.on('domcontentloaded', () => step('content ready'));
+    page.on('load', () => step('loaded'));
     page.on('requestfinished', (r) => open.delete(r));
     page.on('requestfailed', (r) => open.delete(r));
     await use(page);
     if (info.status === 'timedOut') {
       const left = [...open].map(([r, at]) => `${r.method()} ${new URL(r.url()).pathname} for ${Date.now() - at} ms`);
-      console.log(`Timed out: ${info.title}. Unanswered requests: ${left.join(', ') || 'none'}`);
+      const state = await Promise.race([
+        page.evaluate(() => `${document.readyState} at ${location.pathname}`).catch((e: Error) => e.message.split('\n')[0]),
+        new Promise<string>((done) => setTimeout(done, 2000, 'no answer from the page')),
+      ]);
+      console.log(`Timed out: ${info.title}. Unanswered requests: ${left.join(', ') || 'none'} of ${asked}. Page: ${state}. Last steps: ${steps.slice(-12).join(', ') || 'none'}`);
     }
     expect(errors, 'uncaught page errors').toEqual([]);
   },

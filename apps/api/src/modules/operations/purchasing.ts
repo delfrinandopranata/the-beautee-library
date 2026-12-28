@@ -5,7 +5,7 @@ import { type Guard, guard, insert, json, type Statement, sql } from '../../core
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, lazy, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
 import { notExpensed } from '../finance/expenses.ts';
-import { answer } from '../notices.ts';
+import { answer, settled, tellApprovers } from '../notices.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { type Move, moveWrites } from './stock.ts';
@@ -62,6 +62,14 @@ const productsExist = (lines: readonly OrderLine[]) =>
     'product_retired',
     sql`(SELECT COUNT(*) FROM products WHERE status = 'active' AND id IN (SELECT value FROM json_each(${JSON.stringify(lines.map((l) => l.productId))}))) = ${lines.length}`,
   );
+
+/** The news that an order waits for approval. */
+const waiting = (orderId: string) => `order_waits:${orderId}`;
+/** An owner approves their own orders, so nobody else has to look at them. */
+const tellWaiting = async (ctx: Ctx, branchId: string, o: { id: string; version: number; total: number }) =>
+  ctx.actor.kind === 'staff' && ctx.actor.grants.some((g) => g.role === 'owner')
+    ? []
+    : tellApprovers(ctx, 'stock.approve', { kind: 'order_waits', key: `${waiting(o.id)}:${o.version}`, branchId, params: { amount: o.total, orderId: o.id } });
 
 export function purchaseRoutes(app: App): void {
   read(app, {
@@ -206,6 +214,7 @@ export function purchaseRoutes(app: App): void {
           sql`INSERT INTO purchase_orders (id, branch_id, supplier_id, number, lines, total, created_by, created_at, expected_on, note)
             SELECT ${orderId}, ${params.branchId}, ${body.supplierId}, printf('PO-%04d', value), ${JSON.stringify(body.lines)}, ${total}, ${actor.userId}, ${ctx.now}, ${body.expectedOn}, ${body.note}
             FROM counters WHERE branch_id = ${params.branchId} AND name = 'purchase_order'`,
+          ...(await tellWaiting(ctx, params.branchId, { id: orderId, version: 1, total })),
         ],
         audit: { action: 'order.draft', target: orderId, branchId: params.branchId, detail: { total } },
       };
@@ -234,6 +243,8 @@ export function purchaseRoutes(app: App): void {
           // Whoever last wrote the figures is the author, so approval still comes from someone else.
           sql`UPDATE purchase_orders SET supplier_id = ${body.order.supplierId}, lines = ${JSON.stringify(body.order.lines)}, total = ${total}, expected_on = ${body.order.expectedOn},
             note = ${body.order.note}, created_by = ${actor.userId}, version = version + 1 WHERE id = ${o.id}`,
+          // Someone else's figures now wait, so the previous author may be the one to approve them.
+          ...(o.created_by === actor.userId ? [] : [settled(ctx, waiting(o.id)), ...(await tellWaiting(ctx, params.branchId, { id: o.id, version: body.version + 1, total }))]),
         ],
         audit: { action: 'order.change', target: o.id, branchId: params.branchId, detail: { total } },
       };
@@ -257,6 +268,7 @@ export function purchaseRoutes(app: App): void {
         write: [
           guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id} AND state = 'draft' AND created_by = ${o.created_by}) = ${body.version}`),
           sql`UPDATE purchase_orders SET state = 'approved', approved_by = ${actor.userId}, approved_at = ${ctx.now}, version = version + 1 WHERE id = ${o.id}`,
+          settled(ctx, waiting(o.id)),
           ...answer(ctx, `staff:${o.created_by}`, {
             kind: 'order_approved',
             key: `order:${o.id}:approved`,
@@ -307,6 +319,7 @@ export function purchaseRoutes(app: App): void {
         write: [
           guard('stale_version', sql`(SELECT version FROM purchase_orders WHERE id = ${o.id}) = ${body.version}`),
           sql`UPDATE purchase_orders SET state = ${state}, note = trim(note || char(10) || ${body.reason}, char(10) || ' '), version = version + 1 WHERE id = ${o.id}`,
+          settled(ctx, waiting(o.id)),
           ...(state === 'cancelled'
             ? answer(ctx, `staff:${o.created_by}`, {
                 kind: 'order_cancelled',
