@@ -80,7 +80,8 @@ async function staysSmall(page: Page, target: string[]): Promise<boolean> {
 
 /** WCAG 2.2 AA rules plus a check that the page itself never scrolls sideways. */
 export async function checkPage(page: Page) {
-  await page.waitForFunction(() => !document.querySelector('.animate-pulse'));
+  // A list is dimmed while the answer to a new filter is on its way.
+  await page.waitForFunction(() => !document.querySelector('.animate-pulse, [aria-busy=true]:not(button)'));
   // Colours are judged at rest, not halfway through a fade. Endless animations are not waited for.
   // A change of theme or size starts its fades with the next frame, so two frames pass before looking for them.
   await page.evaluate(async () => {
