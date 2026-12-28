@@ -11,7 +11,7 @@ import { DAILY_LIMITS, DEFER_AT, ownShare, PAUSE_INTAKE_AT, pressure, STORAGE_LI
 
 const HOUR = 3600;
 const DAY = 86_400;
-/** The planning steps of docs/platform/CLOUDFLARE.md: look at 70%, optional work waits at 85%, online booking pauses at 95%. */
+/** The planning steps of docs/reference/CLOUDFLARE.md: look at 70%, optional work waits at 85%, online booking pauses at 95%. */
 const LOOK_AT = 0.7;
 /** Recent records compared with the books. Bounded, so opening the page never reads the whole history. */
 const RECENT = 500;

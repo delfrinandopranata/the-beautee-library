@@ -196,7 +196,7 @@ if (isMain(import.meta.url)) {
     },
     environment: PASSPHRASE.environment,
     examples: ['node scripts/recovery/drill.mjs', 'node scripts/recovery/drill.mjs --file private-exports/beautee.backup --passphrase-file ~/beautee-passphrase'],
-    docs: 'docs/operations/RECOVERY.md',
+    docs: 'docs/how-to/RECOVERY.md',
     refusal: LOCAL_ONLY,
   });
   try {

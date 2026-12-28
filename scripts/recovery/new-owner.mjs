@@ -14,7 +14,7 @@ const {
     { name: 'sql', about: 'The new file to write. An existing file is never replaced' },
   ],
   examples: ['node scripts/recovery/new-owner.mjs owner@example.com "Owner name" new-owner.sql'],
-  docs: 'docs/operations/RECOVERY.md',
+  docs: 'docs/how-to/RECOVERY.md',
 });
 if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
   console.error(`"${email}" is not an email address.\nSee node scripts/recovery/new-owner.mjs --help`);

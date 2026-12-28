@@ -1,6 +1,6 @@
 # Panduan latihan tim · Staff training guide
 
-For the person who trains the team: each part takes 20 to 40 minutes and is written in Indonesian, with the English button in brackets. Train on the test site or on a computer with its own database, never in the salon's real installation. Use the pretend clients and the reference LATIHAN from the [rehearsal](REHEARSAL.md), and run that rehearsal once everyone has passed their part here. `packages/i18n/test/guide.test.ts` checks that the button names on this page are the ones in the app.
+For the person who trains the team: each part takes 20 to 40 minutes and is written in Indonesian, with the English button in brackets. Train on the test site or on a computer with its own database, never in the salon's real installation. Use the pretend clients and the reference LATIHAN from the [rehearsal](../how-to/REHEARSAL.md), and run that rehearsal once everyone has passed their part here. `packages/i18n/test/guide.test.ts` checks that the button names on this page are the ones in the app.
 
 ## Untuk semua orang · Everyone
 
@@ -42,7 +42,7 @@ For the person who trains the team: each part takes 20 to 40 minutes and is writ
 
 1. Pagi: **Buka & tutup** (Open & close). Selesaikan yang masih terbuka, lalu **Tandatangani pembukaan** (Sign the opening).
 2. **Laci kas** (Cash drawer): isi **Uang awal** (Starting cash) sesuai hitungan, lalu **Buka laci kas** (Open the drawer).
-3. Cetak **Lembar hari ini** (Day sheet). Ini pegangan bila internet mati. Lihat [cara bekerja tanpa aplikasi](CAPACITY.md#when-the-app-stops).
+3. Cetak **Lembar hari ini** (Day sheet). Ini pegangan bila internet mati. Lihat [cara bekerja tanpa aplikasi](../how-to/WITHOUT-THE-APP.md).
 4. Praktisi sakit: setujui cutinya di **Jam kerja tim** (Team hours), lalu pindahkan tamunya di **Alihkan kunjungan** (Visits to reassign). Hubungi klien sebelum mengganti orangnya.
 5. Setujui diskon dan pengembalian dana hanya bila alasannya jelas. Anda tidak bisa menyetujui permintaan sendiri.
 6. **Keluhan** (Complaints): tekan **Catat keluhan** (Record a complaint) pada hari yang sama dan tentukan siapa yang mengurusnya.
@@ -56,7 +56,7 @@ For the person who trains the team: each part takes 20 to 40 minutes and is writ
 2. **Layanan dan harga** (Services and prices): perubahan harga berlaku untuk pesanan baru. Kunjungan yang sudah disepakati tetap memakai harga lama.
 3. Orang berhenti bekerja: cabut aksesnya pada hari terakhir.
 4. **Riwayat perubahan** (Change history) menjawab siapa mengubah apa dan kapan.
-5. **Sistem** (System): baca petunjuk di samping setiap peringatan. Catat latihan pemulihan paling lambat setiap 90 hari, lihat [RECOVERY.md](RECOVERY.md).
+5. **Sistem** (System): baca petunjuk di samping setiap peringatan. Catat latihan pemulihan paling lambat setiap 90 hari, lihat [RECOVERY.md](../how-to/RECOVERY.md).
 
 **Lulus bila:** bisa mencabut akses seseorang, menemukan satu perubahan di riwayat, dan menyebutkan siapa yang dihubungi bila aplikasi bermasalah.
 
@@ -68,4 +68,4 @@ Isi satu baris per orang. Cukup nama depan dan peran.
 |---|---|---|---|---|---|
 | | | | | | |
 
-Setelah semua orang lulus, jalankan [gladi bersih](REHEARSAL.md) setengah hari.
+Setelah semua orang lulus, jalankan [gladi bersih](../how-to/REHEARSAL.md) setengah hari.

@@ -29,4 +29,4 @@ Not permitted: medical or aesthetic procedures that need a licensed clinician, s
 - **Photo uploads**, until the owner approves protected storage.
 - **Selling packages, memberships and gift credit**, which is off until the owner allows it.
 - **App Store and Play Store versions.** The website can be installed on a phone.
-- **Anything that costs money to run.** The app stays within the free limits in the [operating plan](../platform/CLOUDFLARE.md).
+- **Anything that costs money to run.** The app stays within the free limits in the [operating plan](../reference/CLOUDFLARE.md).

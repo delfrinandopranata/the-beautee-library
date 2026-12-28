@@ -69,7 +69,7 @@ The SQL closes every team account, frees their email addresses and opens one own
 
 Use this after lost or damaged data. For a faulty release, roll back the code instead, see [RELEASE.md](RELEASE.md).
 
-1. **Stop the intake.** In the app, open Outlet and close every outlet. If the app does not open, turn off the Worker's route in the Cloudflare dashboard. Tell the desk to work from the [day sheet](CAPACITY.md#when-the-app-stops).
+1. **Stop the intake.** In the app, open Outlet and close every outlet. If the app does not open, turn off the Worker's route in the Cloudflare dashboard. Tell the desk to work from the [day sheet](WITHOUT-THE-APP.md).
 2. **Write down the time** of the last moment that was certainly right, and what happened after it.
 3. **Keep the present state.** Export the live database as above, even if it is damaged. Then note the bookmark that leads back to now:
 

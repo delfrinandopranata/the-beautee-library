@@ -19,7 +19,7 @@
 
 Decided by Claude. Two hours after a completed visit the client is asked once how it was.
 
-- **Choice:** a service message, not marketing. It concerns only the visit that took place, carries no offer, code or referral, and is sent once. `docs/product/CLIENT-CARE.md` keeps marketing permission and publication apart from the visit, so this message needs no marketing consent and uses the client's choice for visit messages. A client who chose no messages is never asked. Publishing a review still needs its own agreement in the form.
+- **Choice:** a service message, not marketing. It concerns only the visit that took place, carries no offer, code or referral, and is sent once. `docs/explanation/CLIENT-CARE.md` keeps marketing permission and publication apart from the visit, so this message needs no marketing consent and uses the client's choice for visit messages. A client who chose no messages is never asked. Publishing a review still needs its own agreement in the form.
 - **One place:** a client with an account finds it there. Anyone else is put on the desk's list of messages to pass on, if they chose WhatsApp, phone or email.
 - **Left out:** when a review exists, or a complaint about the visit is open. Both are checked when the message is due and again before reception passes it on.
 - **Alternative considered:** treat it as marketing. Most clients would then never be asked, and unhappy ones would be missed.
@@ -300,3 +300,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Version of the app | One semantic version for all packages, 0.2.0 now, 1.0.0 once every requirement counts as verified; shown on the System page and at `/v1/health` | 0.1.0 since the start, shown nowhere | None | TBL-097 |
 | Behaviour in the repository | Contributor Covenant 3.0, with reports through the owner's GitHub page | None | None | TBL-097 |
 | Commands of the repository | The Command Line Interface Guidelines: `--help`, a named mistake with exit code 2, passphrase from a file, a question before a production deploy at a terminal, and `pnpm dev --fresh` empties only a folder with a local database | Each read its arguments in its own way, and `--fresh` deleted whatever folder it was given | None | TBL-097 |
+| Arrangement of the documents | Diátaxis: tutorials, how-to guides, reference, explanation, with the project's records beside them; a test checks links and the index | Folders by subject | None | TBL-097 |

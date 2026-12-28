@@ -453,7 +453,7 @@ function blocked(d: Due, now: number): string | null {
   return null;
 }
 
-// Fits well inside the 10 ms of one scheduled run, see docs/platform/CLOUDFLARE.md. One run is four round trips, however many messages.
+// Fits well inside the 10 ms of one scheduled run, see docs/reference/CLOUDFLARE.md. One run is four round trips, however many messages.
 const BATCH = 40;
 /** Follow-ups and greetings go first. They belong to a day, while a large campaign can take several. */
 export async function sendDue(ctx: Ctx): Promise<void> {

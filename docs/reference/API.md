@@ -19,4 +19,4 @@ Use /v1 and return request IDs. Validate all input. Require server sessions or a
 
 Use 201 on creation, 200 on resolved replay, 401 for absent authentication, 403 or concealed 404 for denied resources, 409 for competing claims and stale versions, 422 for invalid input, 429 for throttling and 503 for temporary unavailability. Return an actionable localized message key. Never expose the competing client or private appointment.
 
-The [OpenAPI extract](../../specs/openapi.json) covers the initial hold command. Add the remaining routes with request, response, error and authorization tests during delivery.
+The running app describes every route, with its request and errors, at `GET /v1/openapi.json` for signed-in team members who may see the System page. The [OpenAPI extract](../../specs/openapi.json) is the first example of the hold command.

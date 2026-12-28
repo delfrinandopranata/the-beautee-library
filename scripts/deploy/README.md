@@ -44,7 +44,7 @@ The first deploy uses the build variable `SESSION_PEPPER`, or creates a value if
 later deploys never replace it. Cloudflare never shows the stored secret again, and without it
 nobody can sign in. For production the value is already set as a build variable of
 `beautee`. Copy it to a safe place outside Cloudflare, then delete the variable. See
-`docs/operations/RECOVERY.md`.
+`docs/how-to/RECOVERY.md`.
 Set the build variable `SMOKE_URL` when a custom domain is in use.
 
 ## What a deploy does
@@ -54,4 +54,4 @@ and `/v1/health` on the live address. Migrations run before the new code, so eac
 work with the version that is already live.
 
 If the live check fails, the script prints the rollback command. A rollback changes the code
-only. Follow `docs/operations/RELEASE.md` before restoring any data.
+only. Follow `docs/how-to/RELEASE.md` before restoring any data.
