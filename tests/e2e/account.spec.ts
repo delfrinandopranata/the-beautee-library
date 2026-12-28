@@ -160,6 +160,11 @@ test('an account starts empty, and history is added only by link or code (TBL-04
   await page.goto(`/visit#${a.token}`);
   await page.getByRole('button', { name: 'Keep in my account' }).click();
   await expect(page.getByText('Added to your account.')).toBeVisible();
+  // The account names the next visit without opening the list.
+  await page.goto('/account');
+  await expect(page.getByRole('link', { name: 'My visits' })).toHaveText(/Next: \w{3}, .+, \d\d:\d\d, \w+/);
+  await settled(page);
+  await checkPage(page);
 
   const desk = await member('desk');
   const clientId = (await seen(b)).client.id;
