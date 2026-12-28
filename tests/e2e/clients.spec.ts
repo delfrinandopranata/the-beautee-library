@@ -143,11 +143,33 @@ test('prepares a code with its margin, sends an approved campaign by hand, and h
   sheet = page.getByRole('dialog');
   const text = await sheet.getByLabel('Message').inputValue();
   expect(text).toContain('Ada potongan khusus');
-  expect(text).toContain(`TES${s}`);
+  expect(text).toMatch(new RegExp(`Kode: TES${s}, sampai \\d+ \\w+ \\d{4}`));
+  // The link opens the booking page at this outlet.
+  const book = /Pilih jadwal: (\S+)/.exec(text)?.[1] ?? '';
+  expect(new URL(book).pathname).toBe('/book');
+  expect(new URL(book).searchParams.get('branch')).toBeTruthy();
   await expect(sheet.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/62812/);
   await checkQuiet(page);
   await sheet.getByRole('button', { name: 'I sent it' }).click();
   await expect(page.getByRole('button', { name: `Read and send the message for Maya Kampanye ${s}` })).toHaveCount(0);
+
+  // A finished campaign can be the start of the next one, without a code that has ended meanwhile.
+  const { items: codes } = await manager.get(`${outlet()}/promotions?shown=50`);
+  await manager.post(`${outlet()}/promotions/${codes.find((p: { code: string }) => p.code === `TES${s}`).id}/state`, { to: 'ended' });
+  await tickUntil(async () =>
+    (await manager.get(`${outlet()}/campaigns?shown=50`)).items.some((c: { name: string; state: string }) => c.name === `Uji ${s}` && c.state === 'done'),
+  );
+  await page.goto('/team/marketing');
+  await page.getByRole('button', { name: `Open Uji ${s}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Use again for a new campaign' }).click();
+  sheet = page.getByRole('dialog');
+  await expect(sheet.getByLabel('Message in English')).toHaveValue('A small thank-you from us.');
+  await expect(sheet.getByText(`Code TES${s} is no longer active, so it is left out.`)).toBeVisible();
+  await checkQuiet(page);
+  await sheet.getByLabel('Campaign name').fill(`Uji ${s} lagi`);
+  await sheet.getByRole('button', { name: 'Save campaign' }).click();
+  await expect(page.getByRole('button', { name: `Open Uji ${s} lagi` })).toBeVisible();
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
 
   // The link in the message works for anyone who holds it, without an account.
   const token = /#stop=([\w.~-]+)/.exec(text)?.[1] ?? '';

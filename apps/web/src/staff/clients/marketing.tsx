@@ -27,6 +27,10 @@ export interface OutreachSettings {
   referral: { reward: number; minSale: number; perYear: number };
   marketingOn: boolean;
   storedValueOn: boolean;
+  /** What each rule brought in the last `resultDays` days. A rule that sent nothing is not listed. */
+  results: { kind: OutreachRule['kind']; sent: number; booked: number }[];
+  resultDays: number;
+  attributionDays: number;
   rules: OutreachRule[];
 }
 export function useOutreachSettings() {

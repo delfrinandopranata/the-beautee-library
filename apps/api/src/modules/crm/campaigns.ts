@@ -8,7 +8,7 @@ import { type App, cut, id, instant, lazy, obj, read, required, shown, text, ver
 import { featureOn } from '../branches.ts';
 import { outreachSettings } from './outreach.ts';
 import { livePromotion } from './promotions.ts';
-import { compose, DAY, marketingOk } from './shared.ts';
+import { ATTRIBUTION_DAYS, compose, DAY, marketingOk } from './shared.ts';
 
 const at = lazy(() => z.object({ branchId: id }));
 const one = lazy(() => z.object({ branchId: id, id }));
@@ -38,8 +38,6 @@ const content = lazy(() =>
 );
 type Content = z.output<ReturnType<typeof content>>;
 
-/** A visit booked within this time after the message counts as following it. It does not prove the cause. */
-export const ATTRIBUTION_DAYS = 14;
 const FILL = 200;
 
 /** Clients of the outlet that fit the segment, before consent is applied. */
@@ -161,7 +159,7 @@ export function campaignRoutes(app: App): void {
     body: content,
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
-      if (body.promotionId) await livePromotion(ctx, params.branchId, body.promotionId);
+      if (body.promotionId) await livePromotion(ctx, params.branchId, body.promotionId, body.sendAt);
       const campaignId = newId('cmp');
       return {
         status: 201,
@@ -182,7 +180,7 @@ export function campaignRoutes(app: App): void {
     body: () => content().extend({ version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'marketing.manage', params.branchId);
-      if (body.promotionId) await livePromotion(ctx, params.branchId, body.promotionId);
+      if (body.promotionId) await livePromotion(ctx, params.branchId, body.promotionId, body.sendAt);
       const c = columns(params.branchId, body);
       return {
         body: { version: body.version + 1 },
@@ -212,7 +210,7 @@ export function campaignRoutes(app: App): void {
       );
       if (!c) throw notFound();
       if (!(await featureOn(ctx, params.branchId, 'marketing'))) throw invalid('marketing_off');
-      if (c.promotion_id) await livePromotion(ctx, params.branchId, c.promotion_id);
+      if (c.promotion_id) await livePromotion(ctx, params.branchId, c.promotion_id, c.send_at);
       const size = await audience(ctx, params.branchId, { segment: json(c.segment, segment().parse({})), kind: c.kind, minGapDays: c.min_gap_days });
       if (size.willReceive === 0) throw invalid('audience_empty');
       // The approver decides on a number. When the group has grown a lot since, they look again.

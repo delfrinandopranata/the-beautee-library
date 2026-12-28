@@ -91,3 +91,45 @@ test('a finished visit asks for the review before the permissions, and its recei
     await expect(page).toHaveURL(/\/account$/);
   }
 });
+
+test('a client goes from a message of the salon to booking again (TBL-084)', async ({ page }) => {
+  const v = await finished(who, 'Nirmala Pesan');
+  await enter(page, await client('Nirmala Pesan', v));
+  // The message itself is written by the server, which campaigns.test.ts covers. Here it is only shown.
+  const notice = (id: string, over: object) => ({
+    id,
+    kind: 'outreach',
+    params: {},
+    at: Math.floor(Date.now() / 1000) - 3600,
+    unread: false,
+    visitId: null,
+    branchId: null,
+    code: null,
+    starts: null,
+    service: null,
+    branch: null,
+    timeZone: null,
+    client: null,
+    ...over,
+  });
+  await page.route('**/v1/me/notices?*', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          notice('ntc_b', { params: { message: 'Time for your next visit.\nCode: LAGI, until 31 January 2027', book: '/book?branch=kemang' } }),
+          notice('ntc_a', { params: { message: 'How is it settling?' }, visitId: v.id }),
+        ],
+        unread: 0,
+        next: null,
+      },
+    }),
+  );
+  await page.goto('/account/notices');
+  const asks = page.getByRole('listitem').filter({ hasText: 'How is it settling?' });
+  await expect(asks.getByRole('link', { name: 'See the visit' })).toHaveAttribute('href', `/visits/${v.id}`);
+  const invites = page.getByRole('listitem').filter({ hasText: 'Time for your next visit.' });
+  await expect(invites.getByRole('link', { name: 'Choose which messages you get' })).toHaveAttribute('href', '/privacy');
+  await checkQuiet(page);
+  await invites.getByRole('link', { name: 'Choose a time' }).click();
+  await expect(page).toHaveURL(/\/book/);
+});

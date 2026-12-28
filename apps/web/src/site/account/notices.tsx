@@ -21,14 +21,18 @@ export default function NoticesPage() {
 /** News about what a client can still use. */
 const PREPAID = /^(package|membership|credit)_/;
 
+/** Where a message from the salon leads: the page to book, already filled in, or the visit it asks about. */
+const booking = (n: Notice) => (n.kind === 'outreach' && typeof n.params.book === 'string' && n.params.book.startsWith('/book?') ? n.params.book : null);
+
 const target = (n: Notice) =>
-  PREPAID.test(n.kind)
+  booking(n) ??
+  (PREPAID.test(n.kind)
     ? '/account/prepaid'
     : n.kind === 'waitlist_offer' && n.params.offerId
       ? `/offer/${n.params.offerId}`
       : n.visitId
         ? `/visits/${n.visitId}${n.kind === 'visit_feedback' || n.kind === 'review_answered' ? '?review' : ''}`
-        : null;
+        : null);
 
 function Inbox() {
   const { t, date, time } = useI18n();
@@ -70,24 +74,31 @@ function Inbox() {
                         </span>
                         {n.unread && <Badge tone="strong">{t('notice.new')}</Badge>}
                       </p>
-                      <p>{text(n)}</p>
+                      <p className="whitespace-pre-line">{text(n)}</p>
                       {to && (
-                        <p>
+                        <p className="flex flex-wrap gap-x-6">
                           <Link to={to} className="inline-flex min-h-11 items-center underline underline-offset-4">
                             {t(
-                              n.kind === 'waitlist_offer'
-                                ? 'account.offer_see'
-                                : n.kind === 'visit_feedback'
-                                  ? 'crm.review_write'
-                                  : n.kind === 'review_answered'
-                                    ? 'crm.answer_see'
-                                    : n.kind === 'package_ending' || n.kind === 'package_continued'
-                                      ? 'account.pack_see'
-                                      : PREPAID.test(n.kind)
-                                        ? 'fin.my_prepaid'
-                                        : 'account.visit_see',
+                              booking(n)
+                                ? 'crm.notice_book'
+                                : n.kind === 'waitlist_offer'
+                                  ? 'account.offer_see'
+                                  : n.kind === 'visit_feedback'
+                                    ? 'crm.review_write'
+                                    : n.kind === 'review_answered'
+                                      ? 'crm.answer_see'
+                                      : n.kind === 'package_ending' || n.kind === 'package_continued'
+                                        ? 'account.pack_see'
+                                        : PREPAID.test(n.kind)
+                                          ? 'fin.my_prepaid'
+                                          : 'account.visit_see',
                             )}
                           </Link>
+                          {n.kind === 'outreach' && (
+                            <Link to="/privacy" className="inline-flex min-h-11 items-center text-muted-foreground underline underline-offset-4">
+                              {t('crm.notice_choose')}
+                            </Link>
+                          )}
                         </p>
                       )}
                     </li>

@@ -47,6 +47,7 @@ function Form({ s }: { s: OutreachSettings }) {
               <Switch label={t(`crm.outreach_kind.${r.kind}`)} hint={t(`crm.rule_hint.${r.kind}`)} checked={r.enabled} onCheckedChange={(on) => change(r.kind, { enabled: on })} />
               {r.enabled && (
                 <div className="grid gap-4 pb-2 pt-3">
+                  <Result s={s} kind={r.kind} />
                   {r.kind !== 'birthday' && (
                     <Field label={t(`crm.rule_days.${r.kind}`)}>
                       <NumberInput value={r.days} onValue={(v) => change(r.kind, { days: Math.min(60, v ?? 0) })} unit={t('crm.days')} />
@@ -81,5 +82,18 @@ function Form({ s }: { s: OutreachSettings }) {
         {t('crm.follow_save')}
       </Button>
     </form>
+  );
+}
+
+/** What the rule has done lately. A check-in asks for an answer, so bookings are not counted for it. */
+function Result({ s, kind }: { s: OutreachSettings; kind: OutreachRule['kind'] }) {
+  const { t } = useI18n();
+  const r = s.results.find((x) => x.kind === kind);
+  return (
+    <p className="text-muted-foreground">
+      {r
+        ? t(kind === 'checkin' ? 'crm.rule_sent' : 'crm.rule_result', { days: s.resultDays, sent: r.sent, booked: r.booked, within: s.attributionDays })
+        : t('crm.rule_none', { days: s.resultDays })}
+    </p>
   );
 }

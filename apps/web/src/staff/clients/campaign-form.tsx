@@ -17,7 +17,9 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${S
 export const toMinute = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
 export { clock };
 
-export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | null; onClose(): void }) {
+/** A copy starts from an earlier campaign and is saved as a new one, which needs its own approval. */
+export function CampaignForm({ campaign: from, copy = false, onClose }: { campaign: Campaign | null; copy?: boolean; onClose(): void }) {
+  const c = copy ? null : from;
   const { t, pick } = useI18n();
   const { branch, at } = useOutlet();
   const form = useId();
@@ -25,13 +27,13 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
   const tags = useTags();
   const promos = useQuery({ queryKey: ['promotions', branch.id, MOST_SHOWN], queryFn: () => get<{ items: Promo[] }>(at(`promotions?shown=${MOST_SHOWN}`)) });
   const local = c?.sendAt ? toLocal(c.sendAt, branch.timeZone) : null;
-  const [name, setName] = useState(c?.name ?? '');
-  const [kind, setKind] = useState<CampaignKind>(c?.kind ?? 'rebooking');
-  const [messageId, setMessageId] = useState(c?.messageId ?? '');
-  const [messageEn, setMessageEn] = useState(c?.messageEn ?? '');
-  const [promotionId, setPromotion] = useState(c?.promotionId ?? '');
-  const [segment, setSegment] = useState<Segment>(c?.segment ?? { seenWithin: null, notSeenFor: 60, minVisits: 1, serviceId: null, tag: '' });
-  const [gap, setGap] = useState<number | null>(c?.minGapDays ?? 30);
+  const [name, setName] = useState(from?.name ?? '');
+  const [kind, setKind] = useState<CampaignKind>(from?.kind ?? 'rebooking');
+  const [messageId, setMessageId] = useState(from?.messageId ?? '');
+  const [messageEn, setMessageEn] = useState(from?.messageEn ?? '');
+  const [promotionId, setPromotion] = useState(from?.promotionId ?? '');
+  const [segment, setSegment] = useState<Segment>(from?.segment ?? { seenWithin: null, notSeenFor: 60, minVisits: 1, serviceId: null, tag: '' });
+  const [gap, setGap] = useState<number | null>(from?.minGapDays ?? 30);
   const [when, setWhen] = useState<'now' | 'later'>(local ? 'later' : 'now');
   const [date, setDate] = useState(local?.date ?? '');
   const [hour, setHour] = useState(local ? clock(local.minute) : '10:00');
@@ -40,6 +42,9 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
   const audience = useQuery({ queryKey: ['audience', branch.id, settled], queryFn: () => ask<Audience>(at('campaigns/audience'), JSON.parse(settled)), staleTime: 0 });
   const save = useAction({ refresh: [['campaigns', branch.id]], success: 'crm.campaign_saved', onDone: onClose });
   const part = (change: Partial<Segment>) => setSegment((s) => ({ ...s, ...change }));
+  const live = promos.data?.items.filter((p) => p.state === 'active') ?? [];
+  // A code can end between two edits, and the list then no longer offers it.
+  const gone = !!promotionId && !!promos.data && !live.some((p) => p.id === promotionId);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.run({
@@ -50,13 +55,12 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
         name: name.trim(),
         messageId: messageId.trim(),
         messageEn: messageEn.trim(),
-        promotionId: promotionId || null,
+        promotionId: gone ? null : promotionId || null,
         sendAt: when === 'later' && date ? toInstant(date, toMinute(hour), branch.timeZone) : null,
         ...(c ? { version: c.version } : {}),
       },
     });
   };
-  const live = promos.data?.items.filter((p) => p.state === 'active') ?? [];
   return (
     <Sheet
       open
@@ -133,8 +137,8 @@ export function CampaignForm({ campaign: c, onClose }: { campaign: Campaign | nu
           <Textarea required lang="en" maxLength={400} value={messageEn} onChange={(e) => setMessageEn(e.target.value)} />
         </Field>
         <PartFailed query={promos} part={t('crm.attach_code')} />
-        <Field label={t('crm.attach_code')} hint={promos.data && !live.length ? t('crm.no_live_code') : undefined}>
-          <Select value={promotionId} onChange={(e) => setPromotion(e.target.value)} disabled={!live.length}>
+        <Field label={t('crm.attach_code')} hint={gone ? t('crm.code_gone', { code: from?.code ?? '' }) : promos.data && !live.length ? t('crm.no_live_code') : undefined}>
+          <Select value={gone ? '' : promotionId} onChange={(e) => setPromotion(e.target.value)} disabled={!live.length}>
             <option value="">{t('crm.no_code')}</option>
             {live.map((p) => (
               <option key={p.id} value={p.id}>

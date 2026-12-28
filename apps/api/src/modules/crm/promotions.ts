@@ -280,10 +280,12 @@ async function contribution(ctx: Ctx, branchId: string, d: { type: 'fixed' | 'pe
 }
 
 /** Used by campaigns: only a live code of this outlet, or one that covers every outlet, may be attached. */
-export async function livePromotion(ctx: Ctx, branchId: string, promoId: string): Promise<void> {
+/** A code may only go out with a message while it can still be used at the moment the message leaves. */
+export async function livePromotion(ctx: Ctx, branchId: string, promoId: string, sendAt: number | null): Promise<void> {
   const p = await ctx.db.one<{ state: string; ends_at: number }>(
     sql`SELECT state, ends_at FROM promotions WHERE id = ${promoId} AND (branch_id = ${branchId} OR branch_id IS NULL)`,
   );
   if (!p) throw notFound();
   if (p.state !== 'active' || p.ends_at <= ctx.now) throw conflict('promo_not_live');
+  if (p.ends_at <= (sendAt ?? 0)) throw conflict('promo_ends_first');
 }
