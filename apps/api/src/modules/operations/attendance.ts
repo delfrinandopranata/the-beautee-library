@@ -330,8 +330,8 @@ export function attendanceRoutes(app: App): void {
             WHERE r.branch_id = ${b.id} AND r.state = 'requested' ORDER BY r.created_at LIMIT 100`,
         sql`SELECT l.id, l.kind, l.date_from AS dateFrom, l.date_to AS dateTo, l.days, l.state, s.name, l.staff_id AS staffId FROM leave_requests l JOIN staff s ON s.id = l.staff_id
             WHERE l.branch_id = ${b.id} AND (l.state = 'requested' OR (l.state = 'approved' AND l.date_to >= ${toLocal(ctx.now, b.time_zone).date})) ORDER BY l.state = 'approved', l.date_from LIMIT 100`,
-        sql`SELECT t.staff_id AS staffId, t.date_from AS dateFrom, t.date_to AS dateTo, t.worked_minutes AS worked, t.break_minutes AS breaks, t.overtime_minutes AS overtime, t.overtime_approved AS overtimeApproved, u.name AS approvedBy
-            FROM timesheets t LEFT JOIN users u ON u.id = t.approved_by WHERE t.branch_id = ${b.id} AND t.date_from <= ${query.to} AND t.date_to >= ${query.from}`,
+        sql`SELECT t.id, t.staff_id AS staffId, t.date_from AS dateFrom, t.date_to AS dateTo, t.worked_minutes AS worked, t.break_minutes AS breaks, t.overtime_minutes AS overtime, t.overtime_approved AS overtimeApproved, u.name AS approvedBy
+            FROM timesheets t LEFT JOIN users u ON u.id = t.approved_by WHERE t.branch_id = ${b.id} AND t.date_from <= ${query.to} AND t.date_to >= ${query.from} ORDER BY t.date_from`,
       ])) as [{ id: string; name: string; userId: string | null; allowance: number | null; taken: number }[], { staffId: string }[], { staffId: string }[], { staffId: string }[]];
       const hours = await sheets(
         ctx,
@@ -435,6 +435,40 @@ export function attendanceRoutes(app: App): void {
           }),
         ],
         audit: { action: 'timesheet.approve', target: body.staffId, branchId: b.id, detail: { from: body.from, to: body.to, worked: sheet.worked, overtime: sheet.overtime } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/timesheets/:id/reopen',
+    tag: 'time',
+    summary: 'Take back the approval of someone else’s hours, so a mistake can still be corrected. Not once the hours stand on a closed pay statement',
+    access: 'staff',
+    params: oneParam,
+    handler: async (ctx, { params }) => {
+      const actor = need(ctx, 'time.manage', params.branchId);
+      const t = await ctx.db.one<{ staff_id: string; date_from: string; date_to: string; worked_minutes: number; overtime_minutes: number; approved_by: string }>(
+        sql`SELECT staff_id, date_from, date_to, worked_minutes, overtime_minutes, approved_by FROM timesheets WHERE id = ${params.id} AND branch_id = ${params.branchId}`,
+      );
+      if (!t) throw notFound();
+      if (t.staff_id === actor.staffId) throw conflict('needs_other_person');
+      return {
+        body: { ok: true },
+        write: [
+          guard('stale_version', sql`EXISTS (SELECT 1 FROM timesheets WHERE id = ${params.id})`),
+          guard(
+            'hours_in_payout',
+            sql`NOT EXISTS (SELECT 1 FROM payout_periods p JOIN payout_statements s ON s.period_id = p.id AND s.staff_id = ${t.staff_id}
+              WHERE p.branch_id = ${params.branchId} AND p.state <> 'open' AND p.date_from <= ${t.date_from} AND p.date_to >= ${t.date_to})`,
+          ),
+          sql`DELETE FROM timesheets WHERE id = ${params.id}`,
+        ],
+        audit: {
+          action: 'timesheet.reopen',
+          target: t.staff_id,
+          branchId: params.branchId,
+          detail: { from: t.date_from, to: t.date_to, worked: t.worked_minutes, overtime: t.overtime_minutes, approvedBy: t.approved_by },
+        },
       };
     },
   });

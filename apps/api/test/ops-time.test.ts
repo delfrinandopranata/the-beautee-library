@@ -63,6 +63,21 @@ describe('attendance', () => {
     expect(csv.body).toContain('630');
     expect((await w.finance.get(b(`timesheets/export?from=${day(-4)}&to=${day(-1)}`))).status).toBe(200);
     expect((await w.desk.get(b(`timesheets/export?from=${day(-4)}&to=${day(-1)}`))).status).toBe(403);
+
+    // A mistake found later: the approval is taken back, corrected and given again.
+    const approved = async () => (await w.manager.get(b(`attendance?from=${day(-4)}&to=${day(-1)}`))).body.people.find((p: any) => p.id === w.staff.mira).approved;
+    const { id: first } = (await approved())[0];
+    const reopen = (by = w.manager, id = first) => by.post(b(`timesheets/${id}/reopen`));
+    expect((await reopen(w.desk)).status).toBe(403);
+    expect((await reopen()).status).toBe(200);
+    expect((await reopen()).status).toBe(404);
+    expect(await approved()).toEqual([]);
+    expect((await sql("SELECT detail FROM audit WHERE action = 'timesheet.reopen'"))[0].detail).toContain('630');
+    expect((await w.manager.post(b('timesheets'), { ...approve, expected: 630 })).status).toBe(201);
+    // Not once the hours stand on a locked statement.
+    await sql("INSERT INTO payout_periods (id, branch_id, date_from, date_to, state) VALUES ('per_x', ?, ?, ?, 'locked')", w.branch, day(-5), day(-1));
+    await sql("INSERT INTO payout_statements (id, period_id, staff_id, commission, adjustments, tips, total, detail) VALUES ('sta_x', 'per_x', ?, 0, 0, 0, 0, '[]')", w.staff.mira);
+    expect((await reopen(w.manager, (await approved())[0].id)).body.code).toBe('hours_in_payout');
   });
 
   it('a manager corrects others at once but not themself', async () => {

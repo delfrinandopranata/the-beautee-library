@@ -189,10 +189,15 @@ describe('complaints', () => {
     expect((await w.desk.get(one)).status).toBe(403);
     expect((await w.rani.get(one)).status).toBe(403);
     expect((await w.manager.get(`/v1/branches/${w.other}/cases/${k.id}`)).status).toBe(403);
+    // Whoever settles it can call the client from here.
+    expect(ok(await w.manager.get(one)).visit.phone).toMatch(/^\+62/);
     let c = ok(await w.manager.get(one));
     expect((await w.manager.patch(one, { assigneeId: w.desk.userId, dueOn: null, version: c.version })).body.code).toBe('cannot_resolve_cases');
+    const mine = async () => ok(await w.manager.get(`${base()}/cases?state=mine`)).cases.map((x: any) => x.id);
+    expect(await mine()).not.toContain(k.id);
     ok(await w.manager.patch(one, { assigneeId: w.manager.userId, dueOn: '2030-01-01', version: c.version }));
     expect((await w.manager.patch(one, { assigneeId: null, dueOn: null, version: c.version })).body.code).toBe('stale_version');
+    expect(await mine()).toContain(k.id);
     ok(await w.manager.post(`${one}/notes`, { body: 'Sudah ditelepon' }));
     c = ok(await w.manager.get(one));
     expect(c).toMatchObject({ state: 'in_progress', notes: [{ body: 'Sudah ditelepon', author: 'manager' }], redo: null });

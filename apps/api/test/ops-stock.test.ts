@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Ctx } from '../src/core/context.ts';
 import { Db } from '../src/core/db.ts';
 import { returnWrites, sellWrites } from '../src/modules/operations/stock.ts';
+import { ok } from './care-helpers.ts';
 import { day, key, member, now, sql, type World, world } from './helpers.ts';
 
 let w: World;
@@ -265,6 +266,27 @@ describe('transfers and counts', () => {
       { kind: 'transfer_out', q: -400 },
       { kind: 'waste', q: -10 },
     ]);
+  });
+  it('shows the sender what the other outlet runs low on, as far as this one can spare it', async () => {
+    const [low, plenty, needed, none] = [await product(), await product(), await product(), await product()];
+    await opening(low, 'W1', 1000);
+    await opening(plenty, 'W2', 1000);
+    await opening(needed, 'W3', 1000);
+    const watch = (who: typeof w.stock, id: string, qty: number, branch = w.branch) => who.put(at(`products/${id}/reorder`, branch), { qty });
+    for (const id of [low, needed, none]) ok(await watch(otherStock, id, 500, w.other));
+    // This outlet needs all of it itself.
+    ok(await watch(w.stock, needed, 1000));
+    const wanted = async () => {
+      const mine = [low, plenty, needed, none];
+      return ok(await w.stock.get(at(`transfers/wanted?to=${w.other}`))).products.filter((p: any) => mine.includes(p.id));
+    };
+    expect(await wanted()).toMatchObject([{ id: low, there: 0, reorderAt: 500 }]);
+    expect((await otherStock.get(at(`transfers/wanted?to=${w.other}`))).status).toBe(403);
+    expect((await w.stock.get(at(`transfers/wanted?to=${w.branch}`))).body.code).toBe('same_outlet');
+    // What is on its way there is no longer wanted.
+    const [lot] = await sql('SELECT id FROM lots WHERE product_id = ?', low);
+    ok(await w.stock.post(at('transfers'), { toBranchId: w.other, lines: [{ lotId: lot.id, qty: 600 }] }));
+    expect(await wanted()).toEqual([]);
   });
   it('tells the other outlet what is coming, and lets the sender take it back until it arrives', async () => {
     const id = await product();

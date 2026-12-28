@@ -26,7 +26,7 @@ interface Sheets {
   breaks: number;
   overtime: number;
   open: boolean;
-  approved: { dateFrom: string; dateTo: string; worked: number; overtime: number; overtimeApproved: number; approvedBy: string | null }[];
+  approved: { id: string; dateFrom: string; dateTo: string; worked: number; overtime: number; overtimeApproved: number; approvedBy: string | null }[];
 }
 interface ClockRequest {
   id: string;
@@ -237,7 +237,18 @@ export default function AttendancePage() {
                   </List>
                 </Section>
               )}
-              {open && <Timesheet key={open.id} p={open} from={from} to={to} year={d.year} onClose={() => setPerson(null)} />}
+              {open && (
+                <Timesheet
+                  key={open.id}
+                  p={open}
+                  from={from}
+                  to={to}
+                  year={d.year}
+                  next={people.find((p) => p.id !== open.id && toCheck(p) && !p.self && !p.open)?.id ?? null}
+                  onNext={setPerson}
+                  onClose={() => setPerson(null)}
+                />
+              )}
             </>
           );
         }}
@@ -370,7 +381,18 @@ function AnswerLeave({ l, onClose, onDone }: { l: LeaveRequest; onClose(): void;
   );
 }
 
-function Timesheet({ p, from, to, year, onClose }: { p: Sheets; from: string; to: string; year: number; onClose(): void }) {
+interface TimesheetProps {
+  p: Sheets;
+  from: string;
+  to: string;
+  year: number;
+  /** Who else has hours that can be approved now. */
+  next: string | null;
+  onNext(id: string): void;
+  onClose(): void;
+}
+
+function Timesheet({ p, from, to, year, next, onNext, onClose }: TimesheetProps) {
   const { t, localDate } = useI18n();
   const { hours } = useHours();
   const branch = useBranch();
@@ -382,7 +404,12 @@ function Timesheet({ p, from, to, year, onClose }: { p: Sheets; from: string; to
     queryKey: ['attendance', branch.id, 'entries', p.id, from, to],
     queryFn: () => get<{ entries: ClockEntry[] }>(`/v1/branches/${branch.id}/attendance/${p.id}/entries?from=${from}&to=${to}`),
   });
-  const approve = useAction({ refresh: [['attendance']], success: 'people.sheet_approved', onDone: onClose });
+  const approve = useAction({ refresh: [['attendance']], success: 'people.sheet_approved' });
+  const agree = (then: () => void) =>
+    approve
+      .runAsync({ path: `/v1/branches/${branch.id}/timesheets`, body: { staffId: p.id, from, to, overtime: p.overtime > 0 && overtime, expected: p.worked } })
+      // The reason is already on the screen.
+      .then(then, () => undefined);
   const allowance = useAction({ refresh: [['attendance']] });
   const taken = p.approved[0];
   const ready = !p.self && !p.open && !taken && p.days.length > 0 && to < today;
@@ -396,24 +423,25 @@ function Timesheet({ p, from, to, year, onClose }: { p: Sheets; from: string; to
       description={t('people.week_range', { from: localDate(from), to: localDate(to) })}
       footer={
         !taken && (
-          <Button
-            busy={approve.busy}
-            disabled={!ready}
-            onClick={() =>
-              approve.run({ path: `/v1/branches/${branch.id}/timesheets`, body: { staffId: p.id, from, to, overtime: p.overtime > 0 && overtime, expected: p.worked } })
-            }
-          >
-            {t('people.approve_hours', { hours: hours(p.worked) })}
-          </Button>
+          <>
+            {ready && next && (
+              <Button variant="outline" busy={approve.busy} onClick={() => agree(() => onNext(next))}>
+                {t('people.approve_next')}
+              </Button>
+            )}
+            <Button busy={approve.busy} disabled={!ready} onClick={() => agree(onClose)}>
+              {t('people.approve_hours', { hours: hours(p.worked) })}
+            </Button>
+          </>
         )
       }
     >
       <div className="grid gap-6">
-        {taken && (
-          <Note tone="success" title={t('people.approved_by', { name: taken.approvedBy ?? '' })}>
-            {t('people.approved_hours', { from: localDate(taken.dateFrom), to: localDate(taken.dateTo), hours: hours(taken.worked) })}
+        {p.approved.map((a) => (
+          <Note key={a.id} tone="success" title={t('people.approved_by', { name: a.approvedBy ?? '' })} action={!p.self && <Reopen id={a.id} name={p.name} />}>
+            {t('people.approved_hours', { from: localDate(a.dateFrom), to: localDate(a.dateTo), hours: hours(a.worked) })}
           </Note>
-        )}
+        ))}
         {!taken && p.self && <Note>{t('people.own_sheet')}</Note>}
         {!taken && !p.self && p.open && <Note tone="attention">{t('error.missing_clock_out')}</Note>}
         {!taken && to >= today && <Note>{t('error.period_not_over')}</Note>}
@@ -477,6 +505,30 @@ function Timesheet({ p, from, to, year, onClose }: { p: Sheets; from: string; to
         )}
       </div>
     </Sheet>
+  );
+}
+
+/** A mistake found after the approval can only be corrected once that is taken back. */
+function Reopen({ id, name }: { id: string; name: string }) {
+  const { t } = useI18n();
+  const branch = useBranch();
+  const [sure, setSure] = useState(false);
+  const reopen = useAction({ refresh: [['attendance']], success: 'people.sheet_reopened', onDone: () => setSure(false) });
+  return (
+    <>
+      <Button variant="outline" onClick={() => setSure(true)}>
+        {t('people.reopen_sheet')}
+      </Button>
+      <Confirm
+        open={sure}
+        onOpenChange={setSure}
+        title={t('people.reopen_title', { name })}
+        body={t('people.reopen_hint')}
+        action={t('people.reopen_sheet')}
+        busy={reopen.busy}
+        onConfirm={() => reopen.run({ path: `/v1/branches/${branch.id}/timesheets/${id}/reopen` })}
+      />
+    </>
   );
 }
 

@@ -450,6 +450,45 @@ test('an offer goes to the first in line and is passed on by hand (TBL-038, TBL-
   await context.close();
 });
 
+test('someone on the waiting list who says yes on the phone is booked from the list, and leaves it (TBL-038)', async ({ page }) => {
+  const desk = await member('desk');
+  const name = 'Yuni Setuju';
+  await desk.post(`${outlet()}/waitlist`, {
+    selections: [{ serviceId: salon().service.brows, optionIds: [], staffId: null }],
+    dateFrom: day(37),
+    dateTo: day(37),
+    contact: { name, phone: phone(), email: '', preference: 'whatsapp' },
+    contactOk: true,
+  });
+  await page.goto('/team/waitlist');
+  const row = page.getByRole('listitem').filter({ hasText: name });
+  const more = (item: string) =>
+    row
+      .getByRole('button', { name: `More actions for ${name}` })
+      .click()
+      .then(() => page.getByRole('menuitem', { name: item }).click());
+  await more('Change the wishes');
+  const change = page.getByRole('dialog', { name: `Change what ${name} waits for` });
+  await change.getByLabel('Until').fill(day(38));
+  await change.getByLabel('Could come from').fill(day(38));
+  await checkPage(page);
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect(change).toHaveCount(0);
+  await more('Book a visit');
+  await expect(page.getByText(/From the waiting list/)).toBeVisible();
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(day(38));
+  await page.getByText('Morning', { exact: true }).click();
+  await page.getByText('11:00', { exact: true }).click();
+  await page.getByLabel(/explained/).click();
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Book the visit' }).click();
+  await expect(page.getByRole('heading', { name: new RegExp(name) })).toBeVisible();
+  await tick();
+  await page.goto('/team/waitlist');
+  await expect(page.getByRole('heading', { name: 'Waiting list' })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
 test('a guest who is no longer waiting leaves the list from the offer (TBL-038)', async ({ browser }) => {
   const desk = await member('desk');
   const name = 'Tari Selesai';

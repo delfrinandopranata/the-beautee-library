@@ -144,6 +144,7 @@ test.describe('as manager', () => {
   test('TBL-077: who still has to be checked comes first, and the chosen dates stay', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const who = await colleague('Zahra Lembur');
+    const second = await colleague('Zaki Berikut');
     const boss = await api('manager');
     const sunday = addDays(weekStart(day(0)), -1);
     const back = (Date.parse(sunday) - Date.parse(day(0))) / 86_400_000;
@@ -151,8 +152,10 @@ test.describe('as manager', () => {
       ['in', '09:00'],
       ['out', '12:00'],
     ] as const) {
-      const r = await who.api.post(`${outlet()}/clock/requests`, { action: 'add', kind, at: at(back, time), reason: 'Lupa' });
-      await boss.post(`${outlet()}/clock/requests/${r.id}/decide`, { approve: true });
+      for (const one of [who, second]) {
+        const r = await one.api.post(`${outlet()}/clock/requests`, { action: 'add', kind, at: at(back, time), reason: 'Lupa' });
+        await boss.post(`${outlet()}/clock/requests/${r.id}/decide`, { approve: true });
+      }
     }
     await page.goto('/team/attendance');
     const sheets = page.getByRole('list', { name: 'Timesheets' }).getByRole('button');
@@ -170,6 +173,20 @@ test.describe('as manager', () => {
       .getByRole('dialog')
       .getByRole('button', { name: /^Approve 3 h/ })
       .click();
+    await expect(row).toContainText('Approved');
+    // A mistake found later is corrected after the approval is taken back.
+    await row.click();
+    const sheet = page.getByRole('dialog', { name: 'Zahra Lembur' });
+    await sheet.getByRole('button', { name: 'Take back the approval' }).click();
+    await checkPage(page);
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Take back the approval' }).click();
+    await expect(sheet.getByRole('button', { name: /^Correct/ }).first()).toBeVisible();
+    await checkPage(page);
+    // The next person whose hours can be approved follows at once.
+    await sheet.getByRole('button', { name: 'Approve and open the next' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Clock entries' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(row).toContainText('Approved');
     await page.goto('/team/roster');
     await page.goBack();

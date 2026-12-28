@@ -8,9 +8,10 @@ import { Badge, Button, Checkbox, Empty, Facts, Field, Input, Loaded, MoneyInput
 import { StateBadge, TimeChoices, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useUnsaved } from '@/lib/unsaved';
 import { Stars } from '../clients/stars.tsx';
+import { PhoneLinks } from '../phone-links.tsx';
 import { useCareAction, workKey } from './data.ts';
 import { Back, Section } from './parts.tsx';
 
@@ -30,7 +31,7 @@ interface Case {
   resolvedBy: string | null;
   review: { rating: number; show: 'waiting' | 'published' | 'hidden' | 'private'; answered: boolean } | null;
   timeZone: string;
-  visit: { id: string; code: string; starts: number; state: VisitState; client: string | null; clientId: string | null };
+  visit: { id: string; code: string; starts: number; state: VisitState; client: string | null; clientId: string | null; phone: string };
   items: { id: string; title: Bilingual; staffId: string | null; staff: string | null }[];
   notes: { id: string; body: string; at: number; author: string | null }[];
   redo: { id: string; code: string; starts: number; state: VisitState } | null;
@@ -142,6 +143,19 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
                           </Link>
                         ),
                       },
+                      ...(c.visit.phone
+                        ? [
+                            {
+                              key: 'phone',
+                              label: t('common.phone'),
+                              value: (
+                                <span className="flex flex-wrap gap-x-5">
+                                  <PhoneLinks phone={c.visit.phone} />
+                                </span>
+                              ),
+                            },
+                          ]
+                        : []),
                     ]
                   : []),
                 {
@@ -204,6 +218,8 @@ function Handling({ c, path }: { c: Case; path: string }) {
   const { t, localDate } = useI18n();
   const [assigneeId, setAssignee] = useState(c.assigneeId ?? '');
   const [dueOn, setDue] = useState(c.dueOn ?? '');
+  const { session } = useSession();
+  const me = session?.user?.kind === 'staff' ? session.user.id : null;
   const act = useCareAction();
   const same = assigneeId === (c.assigneeId ?? '') && dueOn === (c.dueOn ?? '');
   if (c.state === 'resolved')
@@ -223,6 +239,15 @@ function Handling({ c, path }: { c: Case; path: string }) {
         <Badge tone={c.state === 'open' ? 'attention' : 'neutral'}>{t(`care.case.state.${c.state}`)}</Badge>
         {c.origin === 'review' && <Badge>{t('care.case.from_review')}</Badge>}
       </div>
+      {!c.assigneeId && c.people.some((p) => p.id === me) && (
+        <Button
+          className="justify-self-start"
+          busy={act.busy}
+          onClick={() => act.run({ method: 'PATCH', path, body: { assigneeId: me, dueOn: dueOn || null, version: c.version } })}
+        >
+          {t('care.case.take')}
+        </Button>
+      )}
       <Field label={t('care.case.owner')}>
         <Select value={assigneeId} onChange={(e) => setAssignee(e.target.value)}>
           <option value="">{t('care.case.nobody')}</option>

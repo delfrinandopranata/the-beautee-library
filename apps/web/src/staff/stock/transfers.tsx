@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, CircleCheck, Trash2, Truck, Undo2 } from 'lucide-react';
+import { Check, CircleCheck, Plus, Trash2, Truck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Confirm, Empty, Field, Input, Loaded, Note, PartFailed, Select, Sheet, Textarea } from '@/components/ui';
@@ -144,6 +144,7 @@ export default function Transfers() {
 }
 
 interface Line {
+  productId: string;
   lotId: string;
   name: string;
   code: string;
@@ -171,7 +172,7 @@ function SendForm({ outlets, onClose }: { outlets: Data['outlets']; onClose(): v
       ...all,
       ...usable
         .filter((l) => !all.some((x) => x.lotId === l.id))
-        .map((l) => ({ lotId: l.id, name: p.name, code: l.code, expiresOn: l.expiresOn, baseUnit: p.baseUnit, packSize: p.packSize, here: l.qty, qty: null })),
+        .map((l) => ({ productId: p.id, lotId: l.id, name: p.name, code: l.code, expiresOn: l.expiresOn, baseUnit: p.baseUnit, packSize: p.packSize, here: l.qty, qty: null })),
     ]);
   };
   const filled = lines.filter((l) => l.qty);
@@ -206,6 +207,18 @@ function SendForm({ outlets, onClose }: { outlets: Data['outlets']; onClose(): v
         </Field>
         <PartFailed query={products} part={t('pos.products')} />
         <ProductPicker label={t('stock.add_line')} products={(products.data?.products ?? []).filter((p) => p.usable > 0)} onPick={add} hint={t('stock.only_in_stock')} />
+        {toBranchId && (
+          <Wanted
+            key={toBranchId}
+            to={toBranchId}
+            name={outlets.find((o) => o.id === toBranchId)?.name ?? ''}
+            taken={lines.map((l) => l.productId)}
+            onAdd={(id) => {
+              const p = products.data?.products.find((x) => x.id === id);
+              if (p) void add(p);
+            }}
+          />
+        )}
         {lines.length > 0 && (
           <ul className="divide-y divide-border border-y border-border">
             {lines.map((l) => (
@@ -243,6 +256,48 @@ function SendForm({ outlets, onClose }: { outlets: Data['outlets']; onClose(): v
         </Field>
       </div>
     </Sheet>
+  );
+}
+
+interface WantedProduct {
+  id: string;
+  name: string;
+  baseUnit: Unit;
+  packSize: number;
+  there: number;
+  reorderAt: number;
+}
+
+/** What the other outlet runs low on and this one can spare, so nobody has to call to ask. */
+function Wanted({ to, name, taken, onAdd }: { to: string; name: string; taken: string[]; onAdd(productId: string): void }) {
+  const { t } = useI18n();
+  const { packs } = useAmount();
+  const branch = useBranch();
+  const query = useQuery({
+    queryKey: ['stock', branch.id, 'wanted', to],
+    queryFn: () => get<{ products: WantedProduct[] }>(`/v1/branches/${branch.id}/stock/transfers/wanted?to=${to}`),
+  });
+  const left = query.data?.products.filter((p) => !taken.includes(p.id)) ?? [];
+  if (query.isError) return <PartFailed query={query} part={t('stock.wanted', { name })} />;
+  if (!left.length) return null;
+  return (
+    <section className="grid gap-2">
+      <h3>{t('stock.wanted', { name })}</h3>
+      <List label={t('stock.wanted', { name })}>
+        {left.map((p) => (
+          <Row
+            key={p.id}
+            title={p.name}
+            detail={t('stock.wanted_line', { there: packs(p.there, p.baseUnit, p.packSize), min: packs(p.reorderAt, p.baseUnit, p.packSize) })}
+            end={
+              <Button variant="outline" aria-label={t('stock.wanted_add', { name: p.name })} onClick={() => onAdd(p.id)}>
+                <Plus aria-hidden /> {t('common.add')}
+              </Button>
+            }
+          />
+        ))}
+      </List>
+    </section>
   );
 }
 

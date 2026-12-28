@@ -271,6 +271,15 @@ test('a signed-in client waits once per service, and a visit they book opens in 
   await checkPage(page);
   await page.getByRole('link', { name: 'My visits' }).click();
   await expect(page.getByRole('button', { name: 'Leave the list' })).toHaveCount(1);
+  // Other hours, in the same place in line.
+  await page.getByRole('button', { name: 'Change days and hours' }).click();
+  const change = page.getByRole('dialog', { name: 'Change days and hours' });
+  await change.getByLabel('Time of day').selectOption({ label: 'Evening, from 17:00' });
+  await checkPage(page);
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect(change).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: /Brow shaping.*evening/ })).toBeVisible();
+  await checkPage(page);
 
   await page.goto(`/book?branch=kemang&pick=${s.service.brows}.&date=${day(26)}&step=time`);
   await page.getByText('Evening', { exact: true }).click();

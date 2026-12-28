@@ -215,14 +215,14 @@ onEvent('waitlist.expiry', async (ctx, event) => {
   };
 });
 
-const wish = lazy(() => ({
-  selections: selections(),
+const when = lazy(() => ({
   dateFrom: localDate,
   dateTo: localDate,
   minuteFrom: minuteOfDay.default(0),
   minuteTo: minuteOfDay.default(1440),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).default([0, 1, 2, 3, 4, 5, 6]),
 }));
+const wish = lazy(() => ({ selections: selections(), ...when() }));
 
 function checkWish(ctx: Ctx, b: BranchRow, w: { dateFrom: string; dateTo: string; minuteFrom: number; minuteTo: number }): void {
   if (!isLocalDate(w.dateFrom) || !isLocalDate(w.dateTo)) throw invalid('invalid_date');
@@ -246,13 +246,13 @@ const firstStaff = (w: Wish) => w.selections.find((s) => s.staffId)?.staffId ?? 
  * The place this client already has for the same services on overlapping dates. A second one would bring them two
  * offers for one visit. The guard holds while no other place was added meanwhile.
  */
-async function sameWish(ctx: Ctx, b: BranchRow, clientId: string, w: Wish): Promise<{ entry: EntryRow | null; guard: Guard }> {
+async function sameWish(ctx: Ctx, b: BranchRow, clientId: string, w: Wish, besides = ''): Promise<{ entry: EntryRow | null; guard: Guard }> {
   const rows = await ctx.db.all<EntryRow>(
     sql`SELECT * FROM waitlist WHERE client_id = ${clientId} AND branch_id = ${b.id} AND state IN ('waiting','offered') AND date_from <= ${w.dateTo} AND date_to >= ${w.dateFrom} ORDER BY created_at, id`,
   );
   const services = (list: readonly Selection[]) => list.map((s) => s.serviceId);
   return {
-    entry: rows.find((r) => sameServices(services(json<Selection[]>(r.selections, [])), services(w.selections))) ?? null,
+    entry: rows.find((r) => r.id !== besides && sameServices(services(json<Selection[]>(r.selections, [])), services(w.selections))) ?? null,
     guard: guard(
       'stale_version',
       sql`(SELECT COUNT(*) FROM waitlist WHERE client_id = ${clientId} AND branch_id = ${b.id} AND state IN ('waiting','offered') AND date_from <= ${w.dateTo} AND date_to >= ${w.dateFrom}) = ${rows.length}`,
@@ -279,6 +279,24 @@ function entryInsert(b: BranchRow, clientId: string, now: number, w: Wish) {
       created_at: now,
     }),
   };
+}
+
+/** New wishes in the place someone already has, so they keep their turn. */
+const rewrite = (e: EntryRow, w: Wish): (Statement | Guard)[] => [
+  guard('stale_version', sql`(SELECT version FROM waitlist WHERE id = ${e.id} AND state = 'waiting') = ${e.version}`),
+  sql`UPDATE waitlist SET selections = ${JSON.stringify(w.selections)}, preferred_staff_id = ${firstStaff(w)}, date_from = ${w.dateFrom}, date_to = ${w.dateTo},
+    minute_from = ${w.minuteFrom}, minute_to = ${w.minuteTo}, weekdays = ${days(w)}, version = version + 1 WHERE id = ${e.id}`,
+];
+
+async function changeEntry(ctx: Ctx, e: EntryRow, w: Wish, seen: number) {
+  // An offer was made for the wishes as they are, so it is answered before they change.
+  if (e.state === 'offered') throw conflict('offer_waiting');
+  if (e.state !== 'waiting' || e.version !== seen) throw conflict('stale_version');
+  const b = await getBranch(ctx, e.branch_id);
+  checkWish(ctx, b, w);
+  const same = await sameWish(ctx, b, e.client_id, w, e.id);
+  if (same.entry) throw conflict('already_waiting');
+  return { body: { ok: true }, write: [same.guard, ...rewrite(e, w)], audit: { action: 'waitlist.change', target: e.id, branchId: b.id } };
 }
 
 const desk = lazy(() => z.object({ branchId: id }));
@@ -310,11 +328,7 @@ export function waitlistRoutes(app: App): void {
         if (e.state === 'offered') throw conflict('offer_waiting');
         return {
           body: { id: e.id, updated: true },
-          write: [
-            guard('stale_version', sql`(SELECT version FROM waitlist WHERE id = ${e.id} AND state = 'waiting') = ${e.version}`),
-            sql`UPDATE waitlist SET selections = ${JSON.stringify(body.selections)}, preferred_staff_id = ${firstStaff(body)}, date_from = ${body.dateFrom}, date_to = ${body.dateTo},
-              minute_from = ${body.minuteFrom}, minute_to = ${body.minuteTo}, weekdays = ${days(body)}, contact_ok = 1, version = version + 1 WHERE id = ${e.id}`,
-          ],
+          write: [...rewrite(e, body), sql`UPDATE waitlist SET contact_ok = 1 WHERE id = ${e.id}`],
           audit: { action: 'waitlist.change', target: e.id, branchId: b.id },
         };
       }
@@ -389,6 +403,21 @@ export function waitlistRoutes(app: App): void {
       const e = await ctx.db.one<EntryRow>(sql`SELECT * FROM waitlist WHERE id = ${params.id} AND client_id = ${client(ctx).clientId}`);
       if (!e) throw notFound();
       return close(ctx, e);
+    },
+  });
+
+  write(app, {
+    method: 'put',
+    path: '/v1/me/waitlist/:id',
+    tag: 'waitlist',
+    summary: 'Change when I could come. The turn and the services stay',
+    access: 'client',
+    params: () => z.object({ id }),
+    body: () => obj({ ...when(), version }),
+    handler: async (ctx, { params, body: { version: seen, ...w } }) => {
+      const e = await ctx.db.one<EntryRow>(sql`SELECT * FROM waitlist WHERE id = ${params.id} AND client_id = ${client(ctx).clientId}`);
+      if (!e) throw notFound();
+      return changeEntry(ctx, e, { ...w, selections: json<Selection[]>(e.selections, []) }, seen);
     },
   });
 
@@ -697,6 +726,22 @@ export function waitlistRoutes(app: App): void {
     if (!e) throw notFound();
     return e;
   };
+
+  write(app, {
+    method: 'put',
+    path: '/v1/branches/:branchId/waitlist/:id',
+    tag: 'waitlist',
+    summary: 'Change what someone waits for. They keep their turn',
+    access: 'staff',
+    params: deskOne,
+    body: () => obj({ ...wish(), version }),
+    handler: async (ctx, { params, body: { version: seen, ...w } }) => {
+      const e = await entryAt(ctx, params.branchId, params.id);
+      await clientHere(ctx, e.branch_id, e.client_id);
+      await priceSelections(ctx, e.branch_id, w.selections);
+      return changeEntry(ctx, e, w, seen);
+    },
+  });
 
   write(app, {
     path: '/v1/branches/:branchId/waitlist/:id/close',

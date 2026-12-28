@@ -60,6 +60,8 @@ interface Start {
   language: 'id' | 'en' | null;
   /** The free time in the calendar that this was started from. */
   spot?: { staffId: string; start: number } | null;
+  /** Started from someone's place on the waiting list, with the time they were offered, if any. */
+  waiting?: { start: number | null; gone: Bilingual[] };
   /** The visit this was copied from, and what of it is no longer offered. */
   copied: { on: number; gone: Bilingual[]; due: boolean; asked: boolean } | null;
 }
@@ -69,9 +71,10 @@ export default function BookPage() {
   const today = useToday();
   const { timeZone } = useBranch();
   const [params] = useSearchParams();
-  const state = useLocation().state as { client?: { id: string; name: string } } | null;
+  const state = useLocation().state as { client?: { id: string; name: string }; waiting?: Waiting } | null;
   const again = params.get('again');
   if (again) return <Again key={again} visitId={again} />;
+  if (state?.client && state.waiting) return <FromList client={state.client} waiting={state.waiting} />;
   const date = dateOr(params.get('date'), today);
   const [at, staffId] = [Number(params.get('at') ?? Number.NaN), params.get('staff')];
   const spot = staffId && Number.isInteger(at) && at >= 0 && at < 1440 ? { staffId, start: dayBounds(date, timeZone).start + at * 60 } : null;
@@ -110,6 +113,33 @@ function Again({ visitId }: { visitId: string }) {
   );
 }
 
+interface Waiting {
+  selections: Selection[];
+  titles: Bilingual[];
+  date: string;
+  start: number | null;
+}
+
+/** Someone from the waiting list said yes on the phone. */
+function FromList({ client, waiting: w }: { client: { id: string; name: string }; waiting: Waiting }) {
+  const { t } = useI18n();
+  const today = useToday();
+  const { timeZone } = useBranch();
+  const catalog = useDeskCatalog();
+  return (
+    <LoadedPage query={catalog} title={t('desk.new_visit')} back={<BackToCalendar />}>
+      {(c) => {
+        const { selections, gone } = sameAgain(
+          w.selections.map((s, n) => ({ ...s, title: w.titles[n] ?? { id: '', en: '' } })),
+          c,
+        );
+        const date = w.start === null ? later(w.date, today) : toLocal(w.start, timeZone).date;
+        return <Book from={{ client, selections, date, language: null, waiting: { start: w.start, gone }, copied: null }} />;
+      }}
+    </LoadedPage>
+  );
+}
+
 function Book({ from }: { from: Start }) {
   const { t, date: day, time, priceRange, pick, locale } = useI18n();
   const b = useBranch();
@@ -120,8 +150,9 @@ function Book({ from }: { from: Start }) {
   const [given] = useState(from.selections);
   const [selections, setSelections] = useState(given);
   const [date, setDate] = useState(from.date);
+  const [waiting, setWaiting] = useState(from.waiting);
   const [spot, setSpot] = useState(from.spot ?? null);
-  const [start, setStart] = useState<number | null>(spot?.start ?? null);
+  const [start, setStart] = useState<number | null>(spot?.start ?? from.waiting?.start ?? null);
   const [quote, setQuote] = useState<Availability | null>(null);
   const known = person?.kind === 'known' ? person.client.id : null;
   const earlier = useClientVisits(known);
@@ -134,7 +165,10 @@ function Book({ from }: { from: Start }) {
   const [every, setEvery] = useState('28');
   const [times, setTimes] = useState('3');
   const [booked, setBooked] = useState<Booked | null>(null);
-  useUnsaved(!booked && ((selections !== given && selections.length > 0) || (start !== null && start !== spot?.start) || note.trim() !== '' || personWritten(person)));
+  useUnsaved(
+    !booked &&
+      ((selections !== given && selections.length > 0) || (start !== null && start !== spot?.start && start !== waiting?.start) || note.trim() !== '' || personWritten(person)),
+  );
   const ready = selectionReady(selections, catalog.data?.services ?? []);
   const slot = quote?.slots.find((s) => s.start === start) ?? null;
   const save = useAction<Booked>({ refresh: [...visitLists(b.id), ['desk-times', b.id]], success: 'desk.booked', onDone: setBooked });
@@ -175,6 +209,7 @@ function Book({ from }: { from: Start }) {
       setCopied(null);
       setLanguage(null);
       setSpot(null);
+      setWaiting(undefined);
       setSelections([]);
       setStart(null);
       setNote('');
@@ -238,6 +273,12 @@ function Book({ from }: { from: Start }) {
             <Note>
               <p>{t(copied.due ? (copied.asked ? 'desk.copied_asked' : 'desk.copied_due') : 'desk.copied', { date: day(copied.on, b.timeZone, 'medium') })}</p>
               {copied.gone.length > 0 && <p className="mt-1 font-bold">{t('desk.copied_gone', { list: copied.gone.map(pick).join(', ') })}</p>}
+            </Note>
+          )}
+          {waiting && (
+            <Note>
+              <p>{t('desk.from_list')}</p>
+              {waiting.gone.length > 0 && <p className="mt-1 font-bold">{t('desk.copied_gone', { list: waiting.gone.map(pick).join(', ') })}</p>}
             </Note>
           )}
           {spot && spot.start === start && catalog.data && (

@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Empty, Field, Input, Loaded, Select, Sheet, TabPanel, Tabs, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useBranch } from '@/lib/session';
+import { useBranch, useSession } from '@/lib/session';
 import { useKept } from '../memory.ts';
 import { More } from '../more.tsx';
 import { longer, useShown } from '../shown.ts';
@@ -44,7 +44,9 @@ export default function CasesPage() {
   const [params, setParams] = useSearchParams();
   const [kept, setKept] = useKept('cases.tab', 'active');
   // A notice about a settled complaint opens that list, whatever was open last.
-  const tab = params.get('tab') === 'resolved' ? 'resolved' : kept;
+  const { can } = useSession();
+  const manage = can('cases.manage');
+  const tab = params.get('tab') === 'resolved' ? 'resolved' : kept === 'mine' && !manage ? 'active' : kept;
   const setTab = (next: string) => {
     setKept(next);
     if (params.has('tab')) setParams({}, { replace: true, preventScrollReset: true });
@@ -72,6 +74,7 @@ export default function CasesPage() {
         onValue={setTab}
         tabs={[
           { value: 'active', label: t('care.case.active') },
+          ...(manage ? [{ value: 'mine', label: t('care.case.mine') }] : []),
           { value: 'resolved', label: t('care.case.resolved') },
         ]}
       >
@@ -87,7 +90,12 @@ export default function CasesPage() {
 
 function List({ d, tab }: { d: Cases; tab: string }) {
   const { t, date, localDate } = useI18n();
-  if (!d.cases.length) return <Empty title={t(tab === 'active' ? 'care.case.empty' : 'care.case.empty_resolved')}>{tab === 'active' && t('care.case.empty_hint')}</Empty>;
+  if (!d.cases.length)
+    return (
+      <Empty title={t(tab === 'active' ? 'care.case.empty' : tab === 'mine' ? 'care.case.empty_mine' : 'care.case.empty_resolved')}>
+        {tab === 'active' && t('care.case.empty_hint')}
+      </Empty>
+    );
   return (
     <Lines label={t('care.case.title')}>
       {d.cases.map((c) => {
