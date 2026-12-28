@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { at, book, member, outlet } from './desk-scene.ts';
 import { as } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -59,6 +60,7 @@ test.describe('the owner', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'System' })).toBeVisible();
     for (const limit of ['100.000', '5.000.000', '500 MB']) await expect(page.getByText(new RegExp(`of ${limit.replaceAll('.', '\\.')}`)).first()).toBeVisible();
     await expect(page.getByText('The Cloudflare dashboard has the final figures.')).toBeVisible();
+    await expect(page.getByText(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version, { exact: true })).toBeVisible();
     await expect(page.getByRole('table', { name: 'The last 14 days' }).getByRole('row')).toHaveCount(15);
     await expect(page.getByText('No recovery drill has passed in the last 90 days')).toBeVisible();
     await expect(page.getByText(/follow the recovery guide/)).toBeVisible();

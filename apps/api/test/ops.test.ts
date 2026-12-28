@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { version } from '../../../package.json';
 import type { Ctx } from '../src/core/context.ts';
 import { Db } from '../src/core/db.ts';
 import { dispatch, every, MAX_ATTEMPTS, onEvent, runScheduled } from '../src/core/jobs.ts';
@@ -253,6 +254,13 @@ describe('TBL-095 reconciliation and drills', () => {
     const page = await ops();
     expect(page.gaps.payments).toBe(1);
     expect(page.warnings.map((x: any) => x.kind)).toContain('book_gaps');
+  });
+
+  it('names the version of the app in every place that shows it', async () => {
+    expect(version).toMatch(/^\d+\.\d+\.\d+/);
+    expect((await ops()).version).toBe(version);
+    expect(ok(await w.owner.get('/v1/health')).version).toBe(version);
+    expect(ok(await w.owner.get('/v1/openapi.json')).info.version).toBe(version);
   });
 
   it('records a recovery drill, which passes only when every check held', async () => {

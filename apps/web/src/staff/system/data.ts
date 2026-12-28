@@ -84,6 +84,7 @@ export type Warning = (typeof WARNINGS)[number];
 export interface Operations {
   asOf: number;
   environment: 'local' | 'preview' | 'production';
+  version: string;
   release: string;
   warnings: { kind: Warning; n: number; since: number | null }[];
   limits: { requests: number; read: number; written: number; storage: number };

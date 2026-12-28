@@ -1,0 +1,28 @@
+# Changelog
+
+What changes for the people who use the app. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every single choice is in the [decision log](docs/delivery/DECISIONS.md).
+
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- Alerts on a device while the app is closed, for team members and clients who turn them on.
+- One search for a guest at the till by name, visit code or bill number.
+- The next visit on the client's account page.
+- Scanning of codes with the camera on iPhones.
+- The installed app opens in the workspace for the team, and its icon counts new notices.
+- "Show what is typed" in password fields.
+- The version of the app on the System page and at `/v1/health`.
+
+### Changed
+
+- Shorter lists for history, equipment and the usual week.
+- On phones, menus and filters stay on the line of what they belong to.
+
+### Fixed
+
+- A deploy that worked is no longer reported as failed because the new version took longer to answer.
+
+## [0.1.0] - 2026-12-24
+
+The first version: online booking, reception and calendar, care records and consent, till, deposits, prepaid credit and packages, stock, people and pay, reports, privacy requests, backup and recovery, in Indonesian and English.

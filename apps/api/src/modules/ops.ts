@@ -1,5 +1,6 @@
 import { addDays } from '@tbl/domain';
 import * as z from 'zod';
+import { version } from '../../../../package.json';
 import { type Ctx, need } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
 import { guard, insert, json, sql } from '../core/db.ts';
@@ -133,6 +134,7 @@ export function opsRoutes(app: App): void {
       return {
         asOf: ctx.now,
         environment: ctx.env.ENVIRONMENT,
+        version,
         release: ctx.env.RELEASE,
         warnings: found.filter(([, on]) => on).map(([kind, , n, since]) => ({ kind, n, since })),
         limits: { requests: DAILY_LIMITS.requests * part, read: DAILY_LIMITS.d1_read * part, written: DAILY_LIMITS.d1_written * part, storage: STORAGE_LIMIT },
