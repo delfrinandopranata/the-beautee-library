@@ -200,13 +200,17 @@ export function useOutletPath() {
   const { id } = useBranch();
   return (path: string) => `/v1/branches/${id}/${path}`;
 }
-export function useOutletQuery<T>(key: string, path = key, options: { enabled?: boolean; every?: number; shown?: number } = {}) {
+export function useOutletQuery<T>(key: string, path = key, options: { enabled?: boolean; every?: number; shown?: number; group?: string } = {}) {
   const { id } = useBranch();
-  const n = options.shown;
+  const { shown: n, group } = options;
+  const list = longer(['money', id, key], n ?? 0);
   return useQuery({
-    ...(n ? longer(['money', id, key], n) : { queryKey: ['money', id, key] }),
+    queryKey: n ? list.queryKey : ['money', id, key],
     queryFn: () => get<T>(`/v1/branches/${id}/${path}${n ? `${path.includes('?') ? '&' : '?'}shown=${n}` : ''}`),
     enabled: options.enabled ?? true,
+    // Within a group, such as one list with several filters, the last answer stays until the next one is here.
+    placeholderData: <D>(before: D | undefined, q: { queryKey: QueryKey } | undefined) =>
+      group && q?.queryKey[1] === id && String(q.queryKey[2]).startsWith(group) ? before : n ? list.placeholderData(before, q) : undefined,
     ...(options.every ? { refetchInterval: options.every } : {}),
   });
 }

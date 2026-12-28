@@ -18,7 +18,16 @@ export function expenseRoutes(app: App): void {
     summary: 'Expenses waiting for approval and those of a period',
     access: 'staff',
     params: branchParams,
-    query: () => z.object({ from: localDate, to: localDate, shown: shown(100) }),
+    query: () =>
+      z.object({
+        from: localDate,
+        to: localDate,
+        account: z
+          .string()
+          .regex(/^6\d{3}$/)
+          .optional(),
+        shown: shown(100),
+      }),
     handler: async (ctx, { params, query: q }) => {
       needAny(ctx, ['expenses.submit', 'expenses.approve'], params.branchId);
       if (q.from > q.to) throw invalid('date_order');
@@ -29,12 +38,13 @@ export function expenseRoutes(app: App): void {
               CASE WHEN x.paid_from = '2000' AND (SELECT SUM(p.amount) ${payments('x.id')}) >= x.amount THEN (SELECT MAX(p.date) ${payments('x.id')}) END AS paidOn
             FROM expenses x JOIN accounts a ON a.code = x.account LEFT JOIN users u ON x.created_by = 'staff:' || u.id LEFT JOIN users d ON x.decided_by = 'staff:' || d.id
               LEFT JOIN journals j ON j.source_type = 'expense' AND j.source_id = x.id
-            WHERE x.branch_id = ? AND (x.state = 'submitted' OR x.date BETWEEN ? AND ?) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ?`,
-          args: [ctx.actor.id, params.branchId, q.from, q.to, q.shown + 1],
+            WHERE x.branch_id = ? AND (x.state = 'submitted' OR (x.date BETWEEN ? AND ? AND x.account = COALESCE(?, x.account))) ORDER BY x.state = 'submitted' DESC, x.date DESC, x.id DESC LIMIT ?`,
+          args: [ctx.actor.id, params.branchId, q.from, q.to, q.account ?? null, q.shown + 1],
         },
         sql`SELECT code, name_id AS nameId, name_en AS nameEn FROM accounts WHERE code >= '6000' AND type = 'expense' ORDER BY code`,
-        sql`SELECT COALESCE(SUM(amount), 0) AS spent FROM expenses WHERE branch_id = ${params.branchId} AND state = 'approved' AND date BETWEEN ${q.from} AND ${q.to}`,
+        sql`SELECT account, SUM(amount) AS amount FROM expenses WHERE branch_id = ${params.branchId} AND state = 'approved' AND date BETWEEN ${q.from} AND ${q.to} GROUP BY account ORDER BY amount DESC, account`,
       ]);
+      const byAccount = sums as { account: string; amount: number }[];
       const { date } = await outlet(ctx, params.branchId);
       const list = cut(expenses as { mine: number; alone: number; withdrawn: number; state: string }[], q.shown);
       const rows = list.rows.map((e) => ({ ...e, mine: e.mine === 1, alone: e.alone === 1, withdrawn: e.withdrawn === 1 }));
@@ -43,7 +53,8 @@ export function expenseRoutes(app: App): void {
         today: date,
         expenses: rows,
         more: list.more,
-        spent: (sums as { spent: number }[])[0]?.spent ?? 0,
+        spent: byAccount.reduce((a, x) => a + x.amount, 0),
+        byAccount,
         accounts,
         alone: waits && (await isAlone(ctx, 'expenses.approve', params.branchId)),
       };

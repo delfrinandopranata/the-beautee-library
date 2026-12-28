@@ -55,6 +55,27 @@ test('finds a client, keeps desk notes and tags, and shows what they spent (TBL-
   await expect(page.getByLabel('Name or phone number')).toHaveValue(name);
 });
 
+test('adds a client who has not booked, and offers whoever already has the number (TBL-081)', async ({ page }) => {
+  const name = `Kirana Baru ${stamp()}`;
+  const phone = `+62 817 ${String(Date.now()).slice(-8)}`;
+  await page.goto('/team/clients');
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  const sheet = page.getByRole('dialog', { name: 'New client' });
+  await sheet.getByLabel('Phone').fill(phone);
+  await sheet.getByLabel('Name').fill(name);
+  await checkQuiet(page);
+  await sheet.getByRole('button', { name: 'Add a new client' }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  const profile = page.url();
+
+  await page.getByRole('link', { name: 'All clients' }).click();
+  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await sheet.getByLabel('Phone').fill(phone.replace('+62 ', '0'));
+  await expect(sheet.getByText('Is it the same person?')).toBeVisible();
+  await sheet.getByRole('button', { name }).click();
+  await expect(page).toHaveURL(profile);
+});
+
 test('merges a reviewed duplicate, says what moved, and leaves relatives on one number apart (TBL-081)', async ({ page }) => {
   const s = stamp();
   const phone = `+62 819 ${String(Date.now()).slice(-8)}`;

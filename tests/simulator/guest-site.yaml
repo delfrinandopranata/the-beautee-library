@@ -1,0 +1,15 @@
+# The guest's way from the first page to the free times, on a simulated phone. It stops before a time is taken, so it leaves nothing behind.
+# In this repository's Actions tab: open-simulator > Run workflow, flow tests/simulator/guest-site.yaml, target ios or android.
+steps:
+  - open: https://the-beautee-library.delfrinando.workers.dev/book
+  - waitFor: { matches: "(Pilih layanan.*|Choose your services)", timeout: 60000 }
+  - assertLabels
+  - screenshot: services
+  - tap: { matches: ".*(Potong|Cut|cut).*", nth: 1 }
+  - screenshot: chosen
+  - tap: { matches: "(Cari jam|Find a time)" }
+  - waitFor: { matches: "(Jam mulai|Start time)", timeout: 30000 }
+  - assertLabels
+  - screenshot: times
+  - rotate: landscape
+  - screenshot: landscape

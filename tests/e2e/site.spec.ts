@@ -110,7 +110,8 @@ test('TBL-017 changing language midway keeps the time and price, in the outlet t
   await page.getByRole('menuitemradio', { name: 'Bahasa Indonesia' }).click();
   await expect(page.getByRole('heading', { name: 'Periksa dan konfirmasi' })).toBeVisible();
   await expect(when).toContainText(before);
-  await expect(page.locator('dd').nth(2)).toContainText('120.000');
+  await expect(page.locator('dd').nth(1)).toContainText(/alis.*dengan /is);
+  await expect(page.locator('dd').nth(3)).toContainText('120.000');
   await expect(page.getByLabel('Nama', { exact: true })).toHaveValue('Wayan');
   await checkPage(page);
 });

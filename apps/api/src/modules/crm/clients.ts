@@ -4,7 +4,7 @@ import { can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { type App, cut, id, lazy, obj, read, required, shown, text, version, write } from '../../core/router.ts';
-import { consentWrites, contact } from '../booking.ts';
+import { consentWrites, contact, newClient } from '../booking.ts';
 import { getBranch } from '../branches.ts';
 import { DESK_KEYS } from '../preferences.ts';
 import { stopWaiting } from './outreach.ts';
@@ -82,6 +82,25 @@ export function clientRoutes(app: App): void {
       const items = rows.slice(0, PAGE).map((r) => ({ ...r, tags: JSON.parse(r.tags) as string[], marketing: r.marketing === 1 }));
       const lastRow = items.at(-1);
       return { items, next: rows.length > PAGE && lastRow ? { name: lastRow.name, id: lastRow.id } : null };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/clients',
+    tag: 'clients',
+    summary: 'Write down a client who has not booked yet. The record belongs to this outlet until they visit another one',
+    access: 'staff',
+    params: at,
+    body: () => obj({ contact: contact(), locale: z.enum(['id', 'en']) }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'clients.write', params.branchId);
+      const fresh = newClient(body.contact, 'reception', body.locale);
+      return {
+        status: 201,
+        body: { id: fresh.id },
+        write: [fresh.write, insert('client_outlets', { client_id: fresh.id, branch_id: params.branchId, how: 'phone', actor: ctx.actor.id, at: ctx.now })],
+        audit: { action: 'client.add', target: fresh.id, branchId: params.branchId },
+      };
     },
   });
 

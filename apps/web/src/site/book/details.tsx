@@ -8,11 +8,13 @@ import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import type { Catalog, Outlet } from '../public/catalog.ts';
 import type { Held } from './book.tsx';
+import type { Plan } from './plan.ts';
 
 type Contact = 'whatsapp' | 'phone' | 'email';
 const GONE = new Set(['hold_expired', 'hold_not_found', 'resource_conflict', 'resource_blocked', 'quote_changed', 'already_submitted']);
 
-export function Details({ held, outlet: b, policy, onLost }: { held: Held; outlet: Outlet; policy: Catalog['policy']; onLost(why: string): void }) {
+export function Details({ held, outlet: b, catalog: c, plan, onLost }: { held: Held; outlet: Outlet; catalog: Catalog; plan: Plan; onLost(why: string): void }) {
+  const { policy } = c;
   const { t, pick, date, time, zone, money, priceRange, locale, problem } = useI18n();
   const { session } = useSession();
   const go = useNavigate();
@@ -69,6 +71,19 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
   });
   const covered = (mine.data?.items ?? []).flatMap((i) => (i.pack ? [{ id: i.id, item: pick(i.title), name: pick({ id: i.pack.nameId, en: i.pack.nameEn }) }] : []));
   const estimate = held.quote.priceState === 'estimate';
+  const chosen = plan.picks.flatMap((p, n) => {
+    const s = c.services.find((x) => x.id === p.serviceId);
+    if (!s) return [];
+    const staff = held.staff[n];
+    const more = [...s.options.filter((o) => p.optionIds.includes(o.id)).map((o) => pick(o.name)), ...(staff ? [t('account.with', { staff })] : [])];
+    return [
+      // biome-ignore lint/suspicious/noArrayIndexKey: the same service can be chosen twice, so its place is its identity
+      <li key={`${s.id}-${n}`}>
+        {pick(s.name)}
+        {more.length > 0 && <span className="block font-normal text-muted-foreground">{more.join(', ')}</span>}
+      </li>,
+    ];
+  });
   return (
     <form onSubmit={submit} noValidate className="grid gap-8">
       <section className="grid gap-3">
@@ -77,8 +92,16 @@ export function Details({ held, outlet: b, policy, onLost }: { held: Held; outle
             {
               key: 'when',
               label: t('booking.when'),
-              value: `${date(held.start, b.timeZone, 'full')}, ${time(held.start, b.timeZone)}–${time(held.end, b.timeZone)} ${zone(b.timeZone)}`,
+              value: (
+                <>
+                  {date(held.start, b.timeZone, 'full')},{' '}
+                  <span className="inline-block">
+                    {time(held.start, b.timeZone)}–{time(held.end, b.timeZone)} {zone(b.timeZone)}
+                  </span>
+                </>
+              ),
             },
+            { key: 'what', label: t('booking.services'), value: <ul className="grid gap-1">{chosen}</ul> },
             { key: 'where', label: t('common.outlet'), value: b.name },
             { key: 'total', label: t(estimate ? 'booking.estimate' : 'common.total'), value: priceRange(held.quote.total, held.quote.totalMax) },
             ...(held.quote.deposit ? [{ key: 'deposit', label: t('booking.deposit'), value: money(held.quote.deposit) }] : []),

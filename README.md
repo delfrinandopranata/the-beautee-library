@@ -19,6 +19,8 @@ pnpm test     # rules, API and wording
 pnpm exec playwright install chromium && pnpm e2e   # browser tests
 ```
 
+To look at the test site on a simulated iPhone or Android phone, start the `open-simulator` workflow in the Actions tab with the flow `tests/simulator/guest-site.yaml`. It runs on GitHub's free machines, because this repository is public. A simulator is not a real phone.
+
 The first `pnpm dev` writes `apps/api/.dev.vars` with random local secrets. Open `/setup` with its `SETUP_TOKEN` to create the salon and the owner. [`.dev.vars.example`](apps/api/.dev.vars.example) explains each value. Publishing is described in [scripts/deploy](scripts/deploy/README.md).
 
 ## Run the starting kit

@@ -34,6 +34,21 @@ describe('TBL-081 client directory', () => {
     expect((await elsewhere.get(url(w, `clients/${v.clientId}`, w.other))).status).toBe(404);
   });
 
+  it('writes down a client who has not booked, for this outlet only and without a yes to promotions', async () => {
+    const person = { contact: { name: 'Belum Pesan', phone: '+62 811 5555 0909', email: '', preference: 'whatsapp' }, locale: 'en' };
+    const path = `/v1/branches/${w.branch}/clients`;
+    expect((await w.finance.post(path, person)).status).toBe(403);
+    expect((await w.desk.post(`/v1/branches/${w.other}/clients`, person)).status).toBe(403);
+    expect((await w.desk.post(path, { ...person, contact: { ...person.contact, phone: '12' } })).status).toBe(422);
+    const { id } = ok(await w.desk.post(path, person));
+    const list = ok(await w.desk.ask(`${path}/search`, { q: 'Belum Pesan' })).items;
+    expect(list).toMatchObject([{ id, visits: 0, marketing: false }]);
+    expect(ok(await w.owner.ask(`/v1/branches/${w.other}/clients/search`, { q: 'Belum Pesan' })).items).toEqual([]);
+    // Reception finds them by name when they call to book.
+    expect(ok(await w.desk.ask(`/v1/branches/${w.branch}/desk/find`, { q: 'belum' })).clients).toMatchObject([{ id, here: true, visits: 0 }]);
+    expect(await sql("SELECT detail FROM audit WHERE action = 'client.add' AND target = ?", id)).toHaveLength(1);
+  });
+
   it('keeps tags and everyday notes, and refuses an update based on an old copy', async () => {
     const v = await past(w, 5, { name: 'Ayu' });
     ok(await w.desk.put(url(w, `clients/${v.clientId}/tags`), { tags: ['VIP', 'pagi'] }));

@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { CalendarClock, CopyCheck } from 'lucide-react';
+import { CalendarClock, CopyCheck, UserPlus } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -11,6 +11,7 @@ import { useKept } from '../memory.ts';
 import { ShowMore } from '../more.tsx';
 import { LinkRow, List } from '../stock/parts.tsx';
 import { type ClientRow, useDay, useOutlet, useTags } from './data.ts';
+import { NewClient } from './new-client.tsx';
 
 const SHOW = ['all', 'due', 'lapsed', 'new'] as const;
 type Show = (typeof SHOW)[number];
@@ -29,6 +30,7 @@ export default function ClientsPage() {
   const [q, setQ] = useState(text);
   const [tag, setTag] = useKept('clients.tag', '');
   const [show, setShow] = useKept<Show>('clients.show', 'all');
+  const [adding, setAdding] = useState(false);
   const tags = useTags();
   useEffect(() => {
     const wait = setTimeout(() => setQ(text.trim()), 300);
@@ -52,13 +54,20 @@ export default function ClientsPage() {
         title={t('crm.title')}
         description={t('crm.lead')}
         actions={
-          can('clients.merge') && (
-            <Button asChild variant="outline">
-              <Link to="/team/clients/duplicates">
-                <CopyCheck aria-hidden /> {t('crm.duplicates')}
-              </Link>
-            </Button>
-          )
+          <>
+            {can('clients.merge') && (
+              <Button asChild variant="outline">
+                <Link to="/team/clients/duplicates">
+                  <CopyCheck aria-hidden /> {t('crm.duplicates')}
+                </Link>
+              </Button>
+            )}
+            {can('clients.write') && (
+              <Button onClick={() => setAdding(true)}>
+                <UserPlus aria-hidden /> {t('desk.add_client')}
+              </Button>
+            )}
+          </>
         }
       />
       <search>
@@ -107,6 +116,7 @@ export default function ClientsPage() {
           );
         }}
       </Loaded>
+      {adding && <NewClient onClose={() => setAdding(false)} />}
     </>
   );
 }

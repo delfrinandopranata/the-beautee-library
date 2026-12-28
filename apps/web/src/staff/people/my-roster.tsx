@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
+import { addDays } from '@tbl/domain';
+import { CalendarPlus } from 'lucide-react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Badge, Loaded } from '@/components/ui';
+import { Badge, Button, Failed, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { dateOr } from '@/lib/dates';
+import { addToCalendar } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { List, Row, Section, useToday } from '../stock/parts.tsx';
@@ -13,6 +17,43 @@ interface MyDay {
   leave: 'requested' | 'approved' | null;
   /** The hours in each outlet. `branch` is empty for the outlet the person is in now. */
   shifts: { branch: string | null; closed: boolean; changed: boolean; entries: Entry[] }[];
+}
+
+/** Hands the shifts of four weeks to the calendar app of this device. */
+function ToCalendar({ from }: { from: string }) {
+  const { t, localDate } = useI18n();
+  const branch = useBranch();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [said, setSaid] = useState<'sent' | 'none' | 'refused' | null>(null);
+  const add = async () => {
+    setBusy(true);
+    setFailed(null);
+    setSaid(null);
+    try {
+      const file = await get<{ shifts: number; name: string; ics: string }>(`/v1/branches/${branch.id}/my-roster/calendar?from=${from}`);
+      setSaid(file.shifts === 0 ? 'none' : addToCalendar(file) ? 'sent' : 'refused');
+    } catch (e) {
+      setFailed(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-4 grid justify-items-start gap-3">
+      <Button variant="outline" busy={busy} onClick={add}>
+        <CalendarPlus aria-hidden /> {t('people.shifts_calendar')}
+      </Button>
+      <div role="status" className="empty:absolute">
+        {said && (
+          <Note tone={said === 'sent' ? 'success' : 'attention'} title={t(`people.shifts_${said}`)}>
+            {t(said === 'sent' ? 'people.shifts_sent_hint' : 'people.shifts_span', { from: localDate(from, 'short'), to: localDate(addDays(from, 27), 'short') })}
+          </Note>
+        )}
+      </div>
+      {failed !== null && <Failed error={failed} />}
+    </div>
+  );
 }
 
 /** The hours someone is planned for, week by week, in every outlet they work in. */
@@ -89,6 +130,7 @@ export function MyRoster() {
           </List>
         )}
       </Loaded>
+      <ToCalendar key={from} from={from} />
     </Section>
   );
 }
