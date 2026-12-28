@@ -4,6 +4,7 @@ import { Ellipsis, MonitorSmartphone, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { NewTab } from '@/components/new-tab';
 import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Menu, MenuItem, Note, Sheet } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { ApiFailure, get } from '@/lib/api';
@@ -152,7 +153,7 @@ function WalkIns({ onVisit }: { onVisit(id: string): void }) {
         <h2>{t('desk.queue')}</h2>
         {slug && (
           <a className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4" href={`/queue/${slug}`} target="_blank" rel="noreferrer">
-            <MonitorSmartphone className="size-5" aria-hidden /> {t('desk.queue_board')}
+            <MonitorSmartphone className="size-5" aria-hidden /> {t('desk.queue_board')} <NewTab />
           </a>
         )}
       </div>

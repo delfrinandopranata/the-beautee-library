@@ -2,6 +2,7 @@ import { CalendarPlus, Copy, MapPin, Phone, Share2 } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { NewTab } from '@/components/new-tab';
 import { Button, Loading, Note } from '@/components/ui';
 import { StateBadge, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
@@ -173,7 +174,7 @@ export function VisitView({
           <p className="flex flex-wrap gap-x-5">
             {v.branch.mapUrl && (
               <a className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4" href={v.branch.mapUrl} target="_blank" rel="noreferrer">
-                <MapPin className="size-5" aria-hidden /> {t('account.map')}
+                <MapPin className="size-5" aria-hidden /> {t('account.map')} <NewTab />
               </a>
             )}
             {contact && <ContactLink branch={v.branch} code={v.code} />}

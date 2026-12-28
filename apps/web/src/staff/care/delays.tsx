@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { MessageCircle, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
+import { NewTab } from '@/components/new-tab';
 import { Badge, Button, Choices, Empty, Loaded, Note, Sheet } from '@/components/ui';
 import type { VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
@@ -216,7 +217,7 @@ function Contact({ client, starts }: { client: NonNullable<Options['client']>; s
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <a href={`https://wa.me/${digits}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
-              <MessageCircle aria-hidden /> {t('care.delay.whatsapp')}
+              <MessageCircle aria-hidden /> {t('care.delay.whatsapp')} <NewTab />
             </a>
           </Button>
           <Button asChild variant="outline">

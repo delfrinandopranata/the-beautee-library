@@ -1,4 +1,5 @@
 import { MessageCircle, Phone } from 'lucide-react';
+import { NewTab } from '@/components/new-tab';
 import { useI18n } from '@/lib/i18n';
 
 export const contactLink = 'inline-flex min-h-11 items-center gap-2 underline underline-offset-4';
@@ -12,7 +13,7 @@ export function PhoneLinks({ phone }: { phone: string }) {
         <Phone className="size-5" aria-hidden /> <span className="tabular">{phone}</span>
       </a>
       <a className={contactLink} href={`https://wa.me/${dial(phone)}`} target="_blank" rel="noreferrer">
-        <MessageCircle className="size-5" aria-hidden /> WhatsApp
+        <MessageCircle className="size-5" aria-hidden /> WhatsApp <NewTab />
       </a>
     </>
   );
