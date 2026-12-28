@@ -290,3 +290,4 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Opening the installed app | On a device where the team works it opens in the workspace | It opened on the page for guests, and the link to the workspace stands at the bottom | None | TBL-019 |
 | History of changes on a wide screen | The links of a change stand beside its text, and the filters share one line | Each change took two lines at every width | None | TBL-076 |
 | Stations and equipment on a wide screen | The kinds stand in two columns | One long column with an empty middle | None | TBL-059 |
+| Alerts while the app is closed | The server sends an empty message through the browser's own push service, only to devices that turned alerts on. It signs with a key that it makes itself. Clients get theirs after the quiet hours of the outlet | Alerts only came while the app was open in the background | None | TBL-019 |

@@ -62,6 +62,7 @@ const BEYOND: Record<string, Record<string, unknown>> = {
   'POST /v1/setup': { branch: { name: 'A', slug: 'abc', timeZone: 'Asia/Jakarta' } },
   'POST /v1/branches': { timeZone: 'Asia/Jakarta' },
   'PUT /v1/branches/:branchId/time-zone': { timeZone: 'Asia/Jakarta' },
+  'PUT /v1/me/alerts': { endpoint: 'https://fcm.googleapis.com/fcm/send/a' },
   'POST /v1/branches/:branchId/journals': {
     entries: [
       { account: '1000', debit: 1, credit: 0 },

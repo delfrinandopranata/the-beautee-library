@@ -40,6 +40,6 @@ Everything that a native shell would replace is in `apps/web/src/lib/device.ts`:
 | Clipboard | The link, code or details stay on the screen and can be selected |
 | Share menu | The link is copied instead. Without a share menu only Copy is shown |
 | Calendar file | The visit written out, with a button to copy it. It is also offered after a file was sent, because a browser never tells whether a calendar opened |
-| Alerts | Every notice stays in the app. Alerts only work while the app is open in the background, because there is no push service |
+| Alerts | Every notice stays in the app. After a yes, the server also alerts the device while the app is closed, within about five minutes. Where the browser or the server cannot do that, alerts come while the app is open in the background, and the page says so |
 
 Tests: `tests/e2e/site-gap-device.spec.ts` and `tests/e2e/site-gap-offline.spec.ts`.

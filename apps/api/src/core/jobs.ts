@@ -48,6 +48,11 @@ const waiting: { name: string; run: (ctx: Ctx) => Promise<void> }[] = [];
 export function betweenTurns(name: string, run: (ctx: Ctx) => Promise<void>): void {
   waiting.push({ name, run });
 }
+const closing: typeof waiting = [];
+/** A task for the end of every run, also a busy one, because it passes on what the events have just left behind. Only a tight day skips it. */
+export function afterEvents(name: string, run: (ctx: Ctx) => Promise<void>): void {
+  closing.push({ name, run });
+}
 const ROOM_UNTIL = 0.6;
 const FEW_EVENTS = 5;
 
@@ -139,7 +144,7 @@ export async function runScheduled(env: Env, exec: { waitUntil(p: Promise<unknow
   const eligible = jobs.filter((j) => j.essential || !tight);
   const job = eligible[Math.floor(at / cadence(cron)) % Math.max(1, eligible.length)];
   const room = used < ROOM_UNTIL && delivered < FEW_EVENTS;
-  for (const task of [...(job ? [job] : []), ...(room ? waiting.filter((x) => x.name !== job?.name) : [])]) {
+  for (const task of [...(job ? [job] : []), ...(room ? waiting.filter((x) => x.name !== job?.name) : []), ...(tight ? [] : closing)]) {
     try {
       await task.run(ctx);
     } catch (error) {
@@ -156,5 +161,5 @@ export const jobList = (): { name: string; essential: boolean }[] => jobs.map(({
 
 /** Run every job once. Used by tests and by the operator console. */
 export async function runAllJobs(ctx: Ctx): Promise<void> {
-  for (const j of jobs) await j.run(ctx);
+  for (const j of [...jobs, ...closing]) await j.run(ctx);
 }

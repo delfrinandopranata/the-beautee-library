@@ -1,5 +1,6 @@
 import type { App } from '../../core/router.ts';
 import { accountRoutes } from '../accounts.ts';
+import { alertRoutes } from '../alerts.ts';
 import { frontDeskRoutes } from '../frontdesk.ts';
 import { inboxRoutes } from '../inbox.ts';
 import { partyRoutes } from '../parties.ts';
@@ -19,5 +20,6 @@ export function deskArea(app: App): void {
   accountRoutes(app);
   preferenceRoutes(app);
   inboxRoutes(app);
+  alertRoutes(app);
   reminderRoutes(app);
 }
