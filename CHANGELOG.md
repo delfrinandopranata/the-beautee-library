@@ -2,6 +2,12 @@
 
 What changes for the people who use the app. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every single choice is in the [decision log](docs/delivery/DECISIONS.md).
 
+## [Unreleased]
+
+### Added
+
+- Links that open a new tab show an arrow and say so to screen readers.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

@@ -27,6 +27,7 @@ The documents follow [Diátaxis](https://diataxis.fr): four kinds, one for each 
 - [States of a visit, payment, chair and photo](reference/STATES.md)
 - [Figures in the reports](reference/REPORTING.md)
 - [Limits of the free plan](reference/CLOUDFLARE.md)
+- [Accessibility checklist](reference/ACCESSIBILITY.md)
 - [Colours, type and components](reference/DESIGN-SYSTEM.md)
 
 ## Explanation: understand why

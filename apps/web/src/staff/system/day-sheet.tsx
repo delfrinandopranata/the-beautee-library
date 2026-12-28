@@ -134,6 +134,7 @@ function Paper({ calendar: c }: { calendar: Calendar }) {
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard */}
         <section className="overflow-x-auto" aria-label={t('system.sheet_paper')} tabIndex={0}>
           <table className="w-full border-collapse sm:table-fixed print:table-fixed text-left text-sm [&_td]:h-9 [&_td]:border [&_td]:border-input [&_th]:border [&_th]:border-input [&_th]:p-1.5 [&_th]:align-top">
+            <caption className="sr-only">{t('system.sheet_paper')}</caption>
             <thead>
               <tr>
                 <th scope="col" className="w-[4.25rem]">

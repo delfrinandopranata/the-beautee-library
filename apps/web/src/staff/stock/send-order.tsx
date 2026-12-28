@@ -1,6 +1,7 @@
 import { Copy, Mail, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { NewTab } from '@/components/new-tab';
 import { Button, Field, Sheet, Textarea } from '@/components/ui';
 import { copyText } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
@@ -66,7 +67,7 @@ export function SendOrder({ o, onClose }: { o: Order; onClose(): void }) {
           {phone && (
             <Button asChild variant="outline">
               <a href={`https://wa.me/${dial(phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
-                <MessageCircle aria-hidden /> {t('stock.send_whatsapp')}
+                <MessageCircle aria-hidden /> {t('stock.send_whatsapp')} <NewTab />
               </a>
             </Button>
           )}

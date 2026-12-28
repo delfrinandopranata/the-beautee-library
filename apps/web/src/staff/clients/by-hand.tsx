@@ -3,6 +3,7 @@ import { Mail, MessageCircle, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { NewTab } from '@/components/new-tab';
 import { Badge, Button, Empty, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -111,7 +112,7 @@ function PassOn({ item, onClose }: { item: Item; onClose(): void }) {
               </a>
             ) : (
               <a href={`https://wa.me/${dial(item.phone)}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
-                <MessageCircle aria-hidden /> {t('crm.by_hand_whatsapp')}
+                <MessageCircle aria-hidden /> {t('crm.by_hand_whatsapp')} <NewTab />
               </a>
             )}
           </Button>

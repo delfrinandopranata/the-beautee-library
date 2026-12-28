@@ -1,6 +1,7 @@
 import { CircleCheck, CircleDashed } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { NewTab } from '@/components/new-tab';
 import { Button, Confirm, Field, Input, Loaded, Note, Sheet } from '@/components/ui';
 import type { MessageKey } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n';
@@ -44,7 +45,7 @@ function List({ launch: d }: { launch: Launch }) {
           action={
             <Button asChild variant="outline">
               <a href={`/?branch=${d.slug}`} target="_blank" rel="noreferrer">
-                {t('settings.see_site')}
+                {t('settings.see_site')} <NewTab />
               </a>
             </Button>
           }

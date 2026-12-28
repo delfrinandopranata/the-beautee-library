@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Mail, MessageCircle, Phone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/chrome';
+import { NewTab } from '@/components/new-tab';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Button, Empty, Failed, Field, Loaded, Loading, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -119,7 +120,7 @@ function Compose({ item, onClose }: { item: Item; onClose(): void }) {
             ) : (
               <Button asChild>
                 <a href={href} target="_blank" rel="noreferrer">
-                  {email ? <Mail aria-hidden /> : <MessageCircle aria-hidden />} {t(email ? 'desk.message_mail' : 'desk.message_whatsapp')}
+                  {email ? <Mail aria-hidden /> : <MessageCircle aria-hidden />} {t(email ? 'desk.message_mail' : 'desk.message_whatsapp')} <NewTab />
                 </a>
               </Button>
             )}
