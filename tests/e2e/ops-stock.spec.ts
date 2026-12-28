@@ -1,4 +1,4 @@
-import { camera } from './camera.ts';
+import { camera, ean13, printed } from './camera.ts';
 import { bookVisit, colleague, enter, joins, ownService, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -151,6 +151,23 @@ test('a product price can start on a later day, and be cancelled before it does'
   await page.getByRole('button', { name: 'Cancel the new price' }).click();
   await expect(page.getByText('The current price stays')).toBeVisible();
   await expect(page.getByText(/^Rp60\.000 from /)).toHaveCount(0);
+  await context.close();
+});
+
+test('a phone whose browser reads no barcodes scans a pack all the same', async ({ browser }) => {
+  const [barcode, sku] = ['8990001112227', 'E2E-IPHONE'];
+  await (await api('stock')).post('/v1/stock/products', { sku, barcode, name: 'Krim tanpa pembaca', kind: 'backbar', baseUnit: 'ml', packSize: 100, price: null });
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  const refused: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && refused.push(m.text()));
+  await printed(page, [ean13(barcode)]);
+  await page.goto('/team/stock');
+  await page.getByRole('button', { name: 'Scan with the camera' }).click();
+  await expect(page.getByRole('heading', { name: 'Krim tanpa pembaca' })).toBeVisible();
+  // The reader stops with the camera, and nothing it did was refused.
+  await expect.poll(() => page.workers().length).toBe(0);
+  expect(refused).toEqual([]);
   await context.close();
 });
 

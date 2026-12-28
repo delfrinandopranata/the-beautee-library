@@ -496,6 +496,9 @@ test('TBL-019 a phone turned sideways keeps text and buttons clear of its camera
   await page.goto(`/book?pick=${salon().service.brows}..&step=time`);
   await expect(page.getByRole('radiogroup', { name: 'Start time' })).toBeVisible();
   await clear();
+  // What the bar says starts where the page starts.
+  const [title, total] = [await page.getByRole('heading', { level: 1 }).boundingBox(), await page.locator('[data-dock] .tabular').first().boundingBox()];
+  expect(total?.x).toBe(title?.x);
   // The bar itself still reaches both edges.
   expect(await page.locator('[data-dock]').boundingBox()).toMatchObject({ x: 0, width: 874 });
   await page.goto('/');

@@ -3,48 +3,26 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Note, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
+import { type CodeReader, codeReader, hasCamera, type What } from './code-reader.ts';
 
-/** Not in every browser, and not yet in TypeScript's own list. */
-interface Detector {
-  detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
-}
-interface DetectorClass {
-  new (options: { formats: string[] }): Detector;
-  getSupportedFormats(): Promise<string[]>;
-}
-/** What is printed on packs. A QR code there leads to a website, not to a product. */
-const CODES = { pack: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'], qr: ['qr_code'] };
-type What = keyof typeof CODES;
 const WORDS = {
   pack: { how: 'stock.scan_how', denied: 'stock.scan_denied', missing: 'stock.scan_missing' },
   qr: { how: 'stock.scan_qr_how', denied: 'stock.scan_qr_denied', missing: 'stock.scan_qr_missing' },
 } as const;
 
-const detectorClass = () => (globalThis as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
-let formats: Promise<string[]> | null = null;
-/** The kinds of code this device can read, or none. The device reads them itself, so no picture is stored or sent. */
-function readable(): Promise<string[]> {
-  formats ??= (async () => {
-    const found = detectorClass();
-    if (!found || !navigator.mediaDevices?.getUserMedia) return [];
-    return await found.getSupportedFormats();
-  })().catch(() => []);
-  return formats;
-}
-
-/** Read a barcode, or a QR code, with the camera of a phone. Where the browser can't, there is no button and typing or a scanner still works. */
+/** Read a barcode, or a QR code, with the camera of a phone. Without a camera there is no button, and typing or a scanner still works. */
 export function ScanButton({ onCode, what = 'pack', className }: { onCode(code: string): void; what?: What; className?: string }) {
   const { t } = useI18n();
-  const [kinds, setKinds] = useState<string[]>([]);
+  const [able, setAble] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let here = true;
-    readable().then((all) => here && setKinds(all.filter((f) => CODES[what].includes(f))));
+    hasCamera(what).then((yes) => here && setAble(yes));
     return () => {
       here = false;
     };
   }, [what]);
-  if (kinds.length === 0) return null;
+  if (!able) return null;
   return (
     <>
       <Button variant="outline" className={className} onClick={() => setOpen(true)}>
@@ -52,7 +30,6 @@ export function ScanButton({ onCode, what = 'pack', className }: { onCode(code: 
       </Button>
       {open && (
         <Scanner
-          kinds={kinds}
           what={what}
           onClose={() => setOpen(false)}
           onCode={(code) => {
@@ -66,7 +43,7 @@ export function ScanButton({ onCode, what = 'pack', className }: { onCode(code: 
   );
 }
 
-function Scanner({ kinds, what, onCode, onClose }: { kinds: string[]; what: What; onCode(code: string): void; onClose(): void }) {
+function Scanner({ what, onCode, onClose }: { what: What; onCode(code: string): void; onClose(): void }) {
   const { t } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<'denied' | 'missing' | null>(null);
@@ -76,28 +53,33 @@ function Scanner({ kinds, what, onCode, onClose }: { kinds: string[]; what: What
   });
   useEffect(() => {
     let stream: MediaStream | null = null;
+    let reader: CodeReader | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let over = false;
     const stop = () => {
       over = true;
       clearTimeout(timer);
       for (const track of stream?.getTracks() ?? []) track.stop();
+      reader?.close();
+    };
+    const lost = (e: unknown) => {
+      if (over) return;
+      stop();
+      setProblem(e instanceof DOMException && e.name === 'NotAllowedError' ? 'denied' : 'missing');
     };
     const start = async () => {
-      const Found = detectorClass();
-      if (!Found) return;
-      const detector = new Found({ formats: kinds });
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 } } });
       const picture = video.current;
       if (over || !picture) return stop();
       picture.srcObject = stream;
       await picture.play();
+      const eyes = await codeReader(what);
+      reader = eyes;
+      if (over) return stop();
       let last = '';
       const look = async () => {
-        // A frame that can't be read is followed by the next one.
-        const [hit] = await detector.detect(picture).catch(() => []);
+        const code = (await eyes.read(picture)).trim();
         if (over) return;
-        const code = hit?.rawValue.trim() ?? '';
         // Not every kind of barcode can check itself, so the same code has to be read twice in a row.
         if (code && code === last) {
           stop();
@@ -106,17 +88,13 @@ function Scanner({ kinds, what, onCode, onClose }: { kinds: string[]; what: What
           return;
         }
         last = code;
-        timer = setTimeout(look, 150);
+        timer = setTimeout(() => look().catch(lost), 150);
       };
       await look();
     };
-    start().catch((e: unknown) => {
-      if (over) return;
-      stop();
-      setProblem(e instanceof DOMException && e.name === 'NotAllowedError' ? 'denied' : 'missing');
-    });
+    start().catch(lost);
     return stop;
-  }, [kinds]);
+  }, [what]);
   return (
     <Sheet open side="center" onOpenChange={onClose} title={t('stock.scan')} description={problem ? undefined : t(WORDS[what].how)}>
       {problem ? (
