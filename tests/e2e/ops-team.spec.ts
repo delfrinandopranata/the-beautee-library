@@ -1,5 +1,5 @@
 import { addDays, toLocal } from '../../packages/domain/src/index.ts';
-import { colleague, enter } from './care-scene.ts';
+import { type Colleague, colleague, enter } from './care-scene.ts';
 import { as, BASE, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { api, at, book, day, now } from './ops-helpers.ts';
@@ -7,11 +7,20 @@ import { api, at, book, day, now } from './ops-helpers.ts';
 const outlet = () => `/v1/branches/${salon().branch}`;
 const weekStart = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 
+/** One run of the background work takes a part of the queue, which other tests fill as well. So it runs until this person has the news. */
+const heard = (who: Colleague, kind: string) =>
+  expect
+    .poll(async () => {
+      await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+      return (await who.api.get('/v1/me/notices?limit=50')).items.some((n: { kind: string }) => n.kind === kind);
+    })
+    .toBe(true);
+
 test('leave is asked for, approved by a manager and its visit goes to someone else', async ({ page, browser }) => {
   const away = await colleague('Lina Cuti');
   const other = await colleague('Wulan Ganti');
   const visit = await book(at(21, '10:00'), 'cut', away.staffId, 'Dewi Kartika');
-  await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+  await heard(away, 'team_visit_new');
   await enter(page, away.api);
   await page.goto('/team/time');
   await page.getByRole('button', { name: 'Ask for leave' }).click();
@@ -49,7 +58,8 @@ test('leave is asked for, approved by a manager and its visit goes to someone el
   await desk.getByRole('dialog').getByRole('button', { name: 'Give to this person' }).click();
   await expect(row).toHaveCount(0);
   // The one who takes the visit over is told, and so is the one who gave it away.
-  await fetch(`${BASE}/cdn-cgi/handler/scheduled`);
+  await heard(other, 'team_visit_new');
+  await heard(away, 'team_visit_given');
   const taker = await browser.newPage();
   await enter(taker, other.api);
   await taker.goto('/team');
