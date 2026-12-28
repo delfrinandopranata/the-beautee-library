@@ -284,6 +284,27 @@ test('TBL-079: a rejected expense is corrected and sent again, and stays on the 
   await finance.getByRole('dialog').getByRole('button', { name: 'Save payment' }).click();
   await expect(bill).toHaveCount(0);
   await expect(finance.getByRole('listitem').filter({ hasText: what }).filter({ hasText: 'Paid on' })).toHaveCount(1);
+  // Another category hides it, its own brings it back.
+  const rent = `Kategori lain ${Date.now()}`;
+  const { id } = await (await person('finance')).post(`${outlet()}/expenses`, {
+    date: today(),
+    account: '6200',
+    supplier: '',
+    description: rent,
+    amount: 70_000,
+    paidFrom: '1010',
+    reference: '',
+  });
+  await (await person('owner')).post(`${outlet()}/expenses/${id}/decide`, { approve: true, version: 1 });
+  await finance.reload();
+  const categories = finance.getByRole('radiogroup', { name: 'Expenses shown' });
+  const paid = finance.getByRole('listitem').filter({ hasText: what }).filter({ hasText: 'Paid on' });
+  await categories.getByRole('radio', { name: /^Wages/ }).click();
+  await expect(finance.getByRole('listitem').filter({ hasText: rent })).toBeVisible();
+  await expect(paid).toHaveCount(0);
+  await checkPage(finance);
+  await categories.getByRole('radio', { name: 'All categories' }).click();
+  await expect(paid).toHaveCount(1);
   await finance.getByRole('button', { name: `Record again: ${what}` }).click();
   await expect(finance.getByRole('dialog').getByLabel('Amount')).toHaveValue(/500/);
   await manager.context().close();

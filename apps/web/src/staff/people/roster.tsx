@@ -279,6 +279,7 @@ const planned = (p: RosterPerson, c: Cell | undefined) => (c && !(p.lastDay && p
 function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
   const { t, localDate } = useI18n();
   const branch = useBranch();
+  const today = useToday();
   const start = cell.entries.filter((e) => e.kind !== 'off');
   const [mode, setMode] = useState<'work' | 'off'>(start.length ? 'work' : 'off');
   const [entries, setEntries] = useState<EntryDraft[]>(() => (start.length ? start.map(draft) : [usualShift()]));
@@ -295,7 +296,38 @@ function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
     return [{ id: p.id, label: `${p.name}, ${work.length ? work.join(', ') : t('people.day_off')}` }];
   });
   const [second, setSecond] = useState('');
-  const swap = () => save.run({ path: `/v1/branches/${branch.id}/roster/swap`, body: { date: cell.date, first: person.id, second } });
+  const [back, setBack] = useState('');
+  const taker = people.find((p) => p.id === second);
+  // Days of this week on which the other person works and this one is free, so that they can give a shift in return.
+  const returns =
+    taker &&
+    own.length > 0 &&
+    planned(
+      taker,
+      taker.days.find((d) => d.date === cell.date),
+    ).length === 0
+      ? person.days.filter(
+          (d) =>
+            d.date >= today &&
+            d.date !== cell.date &&
+            d.leave !== 'approved' &&
+            !(person.lastDay && person.lastDay < d.date) &&
+            planned(person, d).length === 0 &&
+            planned(
+              taker,
+              taker.days.find((x) => x.date === d.date),
+            ).some((e) => e.kind === 'work'),
+        )
+      : [];
+  const theirs = (date: string) =>
+    planned(
+      taker ?? person,
+      taker?.days.find((x) => x.date === date),
+    )
+      .filter((e) => e.kind === 'work')
+      .map(span)
+      .join(', ');
+  const swap = () => save.run({ path: `/v1/branches/${branch.id}/roster/swap`, body: { date: cell.date, first: person.id, second, back: back || null } });
   const send = (list: Entry[]) =>
     save.run({
       path: `/v1/branches/${branch.id}/team/${person.id}/exceptions`,
@@ -341,7 +373,13 @@ function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
         {others.length > 0 && (
           <section className="grid gap-3 border-t border-border pt-5">
             <Field label={t('people.swap')} hint={t('people.swap_hint')} optional>
-              <Select value={second} onChange={(e) => setSecond(e.target.value)}>
+              <Select
+                value={second}
+                onChange={(e) => {
+                  setSecond(e.target.value);
+                  setBack('');
+                }}
+              >
                 <option value="">{t('people.swap_choose')}</option>
                 {others.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -350,6 +388,18 @@ function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
                 ))}
               </Select>
             </Field>
+            {taker && returns.length > 0 && (
+              <Field label={t('people.swap_back')} hint={t('people.swap_back_hint', { name: person.name })} optional>
+                <Select value={back} onChange={(e) => setBack(e.target.value)}>
+                  <option value="">{t('people.swap_back_none')}</option>
+                  {returns.map((d) => (
+                    <option key={d.date} value={d.date}>
+                      {localDate(d.date)}, {theirs(d.date)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             {second && (
               <Button variant="outline" className="justify-self-start" busy={save.busy} onClick={swap}>
                 {t('people.swap_do')}

@@ -47,16 +47,24 @@ interface Data {
   more: boolean;
   /** Everything approved in the period, also what the list does not show. */
   spent: number;
+  byAccount: { account: string; amount: number }[];
   accounts: { code: string; nameId: string; nameEn: string }[];
 }
 
 export default function Expenses() {
-  const { t, money } = useI18n();
+  const { t, money, pick } = useI18n();
   const { can } = useSession();
   const [range, setRange] = useMonthRange();
   const [adding, setAdding] = useState<{ from?: Expense } | null>(null);
-  const shown = useShown(100, `${range.from}:${range.to}`);
-  const query = useOutletQuery<Data>(`expenses:${range.from}:${range.to}`, `expenses?from=${range.from}&to=${range.to}`, { shown: shown.n });
+  const period = `${range.from}:${range.to}`;
+  const [only, setOnly] = useState({ period, account: '' });
+  // Other dates start with every category again.
+  const account = only.period === period ? only.account : '';
+  const shown = useShown(100, `${period}:${account}`);
+  const query = useOutletQuery<Data>(`expenses:${period}:${account}`, `expenses?from=${range.from}&to=${range.to}${account ? `&account=${account}` : ''}`, {
+    shown: shown.n,
+    group: `expenses:${period}:`,
+  });
   return (
     <>
       <PageHeader
@@ -88,7 +96,23 @@ export default function Expenses() {
               )}
               {can('ledger.read') && <BillsToPay />}
               {decided.length > 0 && (
-                <Section title={t('fin.approved_total', { amount: money(d.spent) })}>
+                <Section title={t('fin.approved_total', { amount: money(account ? (d.byAccount.find((x) => x.account === account)?.amount ?? 0) : d.spent) })}>
+                  {d.byAccount.length > 1 && (
+                    <Choices
+                      layout="chips"
+                      label={t('fin.shown_expenses')}
+                      className="mb-4"
+                      value={account || 'all'}
+                      onValue={(v) => setOnly({ period, account: v === 'all' ? '' : v })}
+                      options={[
+                        { value: 'all', label: t('fin.all_categories') },
+                        ...d.byAccount.map((x) => {
+                          const a = d.accounts.find((y) => y.code === x.account);
+                          return { value: x.account, label: a ? pick({ id: a.nameId, en: a.nameEn }) : x.account, hint: money(x.amount) };
+                        }),
+                      ]}
+                    />
+                  )}
                   <List>
                     {decided.map((e) => (
                       <Item

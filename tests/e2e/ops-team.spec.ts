@@ -101,6 +101,12 @@ test('TBL-031: someone sees their own coming shifts, and a changed day leads to 
   await expect(page).toHaveURL(new RegExp(`week=${day(9)}`));
   const row = shifts.getByRole('listitem').filter({ hasText: 'this day only' });
   await expect(row).toContainText('11:00–15:00');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add 4 weeks to calendar' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^shifts-\d{4}-\d\d-\d\d\.ics$/);
+  await expect(page.getByText('The calendar file was sent to this device')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText('The calendar file was sent to this device').scrollIntoViewIfNeeded();
   await checkPage(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await checkPage(page);
@@ -243,6 +249,21 @@ test.describe('as manager', () => {
     await expect(row('Oki Tukar')).toContainText('10:00–14:00');
     await expect(row('Nina Tukar')).toContainText('Day off');
     await checkPage(page);
+    // Oki gives the shift back, and takes one of Nina's on another day of that week.
+    const other = weekStart(date) === date ? day(25) : weekStart(date);
+    await manager.post(`${outlet()}/team/${one.staffId}/exceptions`, { date: other, entries: [{ kind: 'work', starts: 660, ends: 900 }] });
+    await manager.post(`${outlet()}/team/${two.staffId}/exceptions`, { date: other, entries: [{ kind: 'off', starts: 0, ends: 1440 }] });
+    await page.reload();
+    await page.getByRole('button', { name: /^Edit: Oki Tukar/ }).click();
+    await sheet.getByLabel('Swap this day with someone').selectOption({ label: 'Nina Tukar, Day off' });
+    await sheet.getByLabel('Shift given in return').selectOption(other);
+    await sheet.getByLabel('Shift given in return').scrollIntoViewIfNeeded();
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Swap hours' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(row('Nina Tukar')).toContainText('10:00–14:00');
+    await page.goto(`/team/roster?week=${weekStart(date)}&day=${other}`);
+    await expect(row('Oki Tukar')).toContainText('11:00–15:00');
     await page.setViewportSize({ width: 1280, height: 800 });
     await checkPage(page);
   });

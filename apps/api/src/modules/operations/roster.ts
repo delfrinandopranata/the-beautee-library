@@ -1,4 +1,4 @@
-import { addDays, dayBounds, isLocalDate } from '@tbl/domain';
+import { addDays, clock, dayBounds, isLocalDate } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
@@ -6,6 +6,7 @@ import { guard, insertMany, sql } from '../../core/db.ts';
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, localDate, obj, read, write } from '../../core/router.ts';
 import { type BranchRow, getBranch } from '../branches.ts';
+import { calendarFile, placeOf } from '../calendar-file.ts';
 import { bumpSchedule, flag } from '../scheduling-writes.ts';
 import { selfStaff } from './attendance.ts';
 import { datesBetween, doubleBooked, loadRosters, personClaims, type Rosters, settle, uncovered } from './cover.ts';
@@ -45,13 +46,15 @@ async function replaceHours(
   }
   const [start, end] = [dayBounds(from, b.time_zone).start, dayBounds(to, b.time_zone).end];
   const visits = uncovered(target, b.id, await personClaims(ctx, b.id, [...ids], start, end));
-  const news = await tellHours(ctx, b, ids, before, target, { kind, from, to }, dates);
+  // Single days are told one by one, because the days between them stay as they are.
+  const about = kind === 'shift_day' ? dates.map((d) => ({ from: d, to: d, dates: [d] })) : [{ from, to, dates }];
+  const news = (await Promise.all(about.map((a) => tellHours(ctx, b, ids, before, target, { kind, from: a.from, to: a.to }, a.dates)))).flat();
   const list = JSON.stringify(ids);
   return {
     visits,
     write: [
       guard('date_past', sql`${end} > ${ctx.now}`),
-      sql`DELETE FROM roster_exceptions WHERE branch_id = ${b.id} AND date BETWEEN ${from} AND ${to} AND staff_id IN (SELECT value FROM json_each(${list}))`,
+      sql`DELETE FROM roster_exceptions WHERE branch_id = ${b.id} AND date IN (SELECT value FROM json_each(${JSON.stringify(dates)})) AND staff_id IN (SELECT value FROM json_each(${list}))`,
       ...insertMany(
         'roster_exceptions',
         ['id', 'branch_id', 'staff_id', 'date', 'kind', 'starts', 'ends', 'note'],
@@ -67,6 +70,41 @@ async function replaceHours(
       ...news,
     ],
   };
+}
+
+/** Two shifts that people trade lie at most this far apart. */
+const MOST_DAYS_BETWEEN = 31;
+
+/** How far ahead a calendar file goes. */
+const CALENDAR_DAYS = 28;
+
+/** The own hours of some days in every outlet someone works in, with their leave and the days an outlet is closed. */
+async function ownDays(ctx: Ctx, staffId: string, from: string, count: number) {
+  if (!isLocalDate(from)) throw invalid('invalid_date');
+  const to = addDays(from, count - 1);
+  const r = await loadRosters(ctx, [staffId], from, to);
+  const [outlets, closures, away] = (await ctx.db.many([
+    sql`SELECT b.id, b.name, b.address, b.city, b.time_zone, s.last_day AS lastDay FROM assignments a JOIN branches b ON b.id = a.branch_id JOIN staff s ON s.id = a.resource_id WHERE a.resource_id = ${staffId} AND a.active = 1 ORDER BY b.name`,
+    sql`SELECT branch_id AS branchId, date_from AS dateFrom, date_to AS dateTo FROM branch_closures WHERE date_to >= ${from} AND date_from <= ${to}`,
+    sql`SELECT date_from AS dateFrom, date_to AS dateTo, state FROM leave_requests WHERE staff_id = ${staffId} AND state IN ('requested','approved') AND date_to >= ${from} AND date_from <= ${to}`,
+  ])) as [
+    (Pick<BranchRow, 'id' | 'name' | 'address' | 'city' | 'time_zone'> & { lastDay: string | null })[],
+    { branchId: string; dateFrom: string; dateTo: string }[],
+    { dateFrom: string; dateTo: string; state: string }[],
+  ];
+  const covers = (date: string) => (x: { dateFrom: string; dateTo: string }) => x.dateFrom <= date && date <= x.dateTo;
+  return datesBetween(from, to).map((date) => ({
+    date,
+    leave: away.find(covers(date))?.state ?? null,
+    shifts: outlets
+      .filter((o) => !(o.lastDay && o.lastDay < date))
+      .flatMap((outlet) => {
+        const { rows, changed } = entriesOn(r.rules, r.exceptions, staffId, outlet.id, date);
+        if (rows.length === 0) return [];
+        const entries = rows.map(({ kind, starts, ends }) => ({ kind, starts, ends })).sort((x, y) => x.starts - y.starts);
+        return [{ outlet, changed, entries, closed: closures.some((c) => c.branchId === outlet.id && covers(date)(c)) }];
+      }),
+  }));
 }
 
 export function rosterRoutes(app: App): void {
@@ -157,35 +195,50 @@ export function rosterRoutes(app: App): void {
     query: () => z.object({ from: localDate }),
     handler: async (ctx, { params, query }) => {
       const staffId = selfStaff(need(ctx, 'time.own', params.branchId));
-      if (!isLocalDate(query.from)) throw invalid('invalid_date');
-      const to = addDays(query.from, 6);
-      const r = await loadRosters(ctx, [staffId], query.from, to);
-      const [outlets, closures, away] = (await ctx.db.many([
-        sql`SELECT b.id, b.name, s.last_day AS lastDay FROM assignments a JOIN branches b ON b.id = a.branch_id JOIN staff s ON s.id = a.resource_id WHERE a.resource_id = ${staffId} AND a.active = 1 ORDER BY b.name`,
-        sql`SELECT branch_id AS branchId, date_from AS dateFrom, date_to AS dateTo FROM branch_closures WHERE date_to >= ${query.from} AND date_from <= ${to}`,
-        sql`SELECT date_from AS dateFrom, date_to AS dateTo, state FROM leave_requests WHERE staff_id = ${staffId} AND state IN ('requested','approved') AND date_to >= ${query.from} AND date_from <= ${to}`,
-      ])) as [
-        { id: string; name: string; lastDay: string | null }[],
-        { branchId: string; dateFrom: string; dateTo: string }[],
-        { dateFrom: string; dateTo: string; state: string }[],
-      ];
-      const covers = (date: string) => (x: { dateFrom: string; dateTo: string }) => x.dateFrom <= date && date <= x.dateTo;
       let planned = 0;
-      const days = datesBetween(query.from, to).map((date) => {
-        const leave = away.find(covers(date))?.state ?? null;
-        const shifts = outlets
-          .filter((o) => !(o.lastDay && o.lastDay < date))
-          .flatMap((o) => {
-            const { rows, changed } = entriesOn(r.rules, r.exceptions, staffId, o.id, date);
-            const closed = closures.some((c) => c.branchId === o.id && covers(date)(c));
-            if (!closed && leave !== 'approved') planned += plannedMinutes(rows);
-            if (rows.length === 0) return [];
-            const entries = rows.map(({ kind, starts, ends }) => ({ kind, starts, ends })).sort((x, y) => x.starts - y.starts);
-            return [{ branch: o.id === params.branchId ? null : o.name, closed, changed, entries }];
-          });
-        return { date, leave, shifts };
-      });
+      const days = (await ownDays(ctx, staffId, query.from, 7)).map(({ date, leave, shifts }) => ({
+        date,
+        leave,
+        shifts: shifts.map(({ outlet, closed, changed, entries }) => {
+          if (!closed && leave !== 'approved') planned += plannedMinutes(entries);
+          return { branch: outlet.id === params.branchId ? null : outlet.name, closed, changed, entries };
+        }),
+      }));
       return { days, planned };
+    },
+  });
+
+  read(app, {
+    path: '/v1/branches/:branchId/my-roster/calendar',
+    tag: 'time',
+    summary: 'Calendar file with the own shifts of four weeks. It holds times and outlets only, no visits or clients',
+    access: 'staff',
+    params: branchParam,
+    query: () => z.object({ from: localDate }),
+    handler: async (ctx, { params, query }) => {
+      const staffId = selfStaff(need(ctx, 'time.own', params.branchId));
+      const en = ctx.locale === 'en';
+      const events = (await ownDays(ctx, staffId, query.from, CALENDAR_DAYS)).flatMap(({ date, leave, shifts }) =>
+        shifts
+          .filter((s) => !s.closed && leave !== 'approved')
+          .flatMap(({ outlet, entries }) => {
+            const start = dayBounds(date, outlet.time_zone).start;
+            const breaks = entries.filter((e) => e.kind === 'break').map((e) => `${clock(e.starts)}–${clock(e.ends)}`);
+            return entries
+              .filter((e) => e.kind === 'work')
+              .map((e, n) => ({
+                id: `shift-${staffId}-${outlet.id}-${date}-${n}`,
+                sequence: ctx.now,
+                starts: start + e.starts * 60,
+                ends: start + e.ends * 60,
+                zone: outlet.time_zone,
+                title: `${en ? 'Shift' : 'Jadwal kerja'}, The Beautee Library ${outlet.name}`,
+                note: breaks.length ? `${en ? 'Break' : 'Istirahat'} ${breaks.join(', ')}` : '',
+                place: placeOf(outlet),
+              }));
+          }),
+      );
+      return { shifts: events.length, name: `shifts-${query.from}.ics`, ics: calendarFile(ctx.now, 'Shifts', events) };
     },
   });
 
@@ -223,36 +276,56 @@ export function rosterRoutes(app: App): void {
   write(app, {
     path: '/v1/branches/:branchId/roster/swap',
     tag: 'team',
-    summary: 'Two people trade their hours of one day. Someone who is free takes over the shift',
+    summary: 'Two people trade their hours of one day, or each takes a shift of the other on two different days. Someone who is free takes over the shift',
     access: 'staff',
     params: branchParam,
-    body: () => obj({ date: localDate, first: id, second: id }),
+    body: () => obj({ date: localDate, first: id, second: id, back: localDate.nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'roster.manage', params.branchId);
-      if (!isLocalDate(body.date)) throw invalid('invalid_date');
-      if (body.first === body.second) throw invalid('invalid_reference');
+      if (![body.date, body.back ?? body.date].every(isLocalDate)) throw invalid('invalid_date');
+      if (body.first === body.second || body.back === body.date) throw invalid('invalid_reference');
       const b = await getBranch(ctx, params.branchId);
       const ids = [body.first, body.second];
-      const people = await ctx.db.all<{ id: string; lastDay: string | null; leave: number }>(sql`
-        SELECT s.id, s.last_day AS lastDay, EXISTS (SELECT 1 FROM leave_requests l WHERE l.staff_id = s.id AND l.state = 'approved' AND ${body.date} BETWEEN l.date_from AND l.date_to) AS leave
-        FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${b.id} AND a.active = 1
-        WHERE s.status = 'active' AND s.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+      const dates = [body.date, ...(body.back ? [body.back] : [])].sort();
+      const [from = body.date, to = from] = [dates[0], dates.at(-1)];
+      if (Date.parse(to) - Date.parse(from) > MOST_DAYS_BETWEEN * 86_400_000) throw invalid('range_too_long');
+      const [people, away] = (await ctx.db.many([
+        sql`SELECT s.id, s.last_day AS lastDay FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${b.id} AND a.active = 1
+          WHERE s.status = 'active' AND s.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+        sql`SELECT staff_id AS staffId, date_from AS dateFrom, date_to AS dateTo FROM leave_requests
+          WHERE state = 'approved' AND staff_id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND date_to >= ${from} AND date_from <= ${to}`,
+      ])) as [{ id: string; lastDay: string | null }[], { staffId: string; dateFrom: string; dateTo: string }[]];
       if (people.length !== 2) throw notFound();
-      const target = await loadRosters(ctx, ids, addDays(body.date, -1), addDays(body.date, 1));
-      const hours = (staffId: string) => entriesOn(target.rules, target.exceptions, staffId, b.id, body.date).rows.filter((e) => e.kind !== 'off');
-      const next = [
-        { staffId: body.first, entries: hours(body.second) },
-        { staffId: body.second, entries: hours(body.first) },
-      ];
-      if (next.every((n) => n.entries.length === 0)) throw conflict('nothing_to_change');
+      const target = await loadRosters(ctx, ids, addDays(from, -1), addDays(to, 1));
+      const hours = (staffId: string, date: string) => entriesOn(target.rules, target.exceptions, staffId, b.id, date).rows.filter((e) => e.kind !== 'off');
+      const next = dates.flatMap((date) => [
+        { staffId: body.first, date, entries: hours(body.second, date) },
+        { staffId: body.second, date, entries: hours(body.first, date) },
+      ]);
+      if (body.back) {
+        // Each gives one shift and takes one, so whoever takes a shift has to be free that day.
+        const [given, taken] = [
+          { from: hours(body.first, body.date), to: hours(body.second, body.date) },
+          { from: hours(body.second, body.back), to: hours(body.first, body.back) },
+        ];
+        if (given.to.length || taken.to.length) throw conflict('swap_busy');
+        if (!given.from.length || !taken.from.length) throw conflict('nothing_to_swap');
+      } else if (next.every((n) => n.entries.length === 0)) throw conflict('nothing_to_swap');
       // Whoever takes over hours has to be there.
-      if (next.some((n) => n.entries.length && people.some((p) => p.id === n.staffId && (p.leave || (p.lastDay && p.lastDay < body.date))))) throw conflict('swap_away');
-      const rows = next.flatMap((n) => dayRows(b.id, n.staffId, body.date, n.entries));
-      const { visits, write } = await replaceHours(ctx, b, ids, [body.date], target, rows, 'shift_day');
+      const absent = (staffId: string, date: string) =>
+        away.some((a) => a.staffId === staffId && a.dateFrom <= date && date <= a.dateTo) || people.some((p) => p.id === staffId && p.lastDay !== null && p.lastDay < date);
+      if (next.some((n) => n.entries.length && absent(n.staffId, n.date))) throw conflict('swap_away');
+      const rows = next.flatMap((n) => dayRows(b.id, n.staffId, n.date, n.entries));
+      const { visits, write } = await replaceHours(ctx, b, ids, dates, target, rows, 'shift_day');
       return {
         body: { affected: visits },
-        write,
-        audit: ids.map((target) => ({ action: 'roster.swap', target, branchId: b.id, detail: { date: body.date, affected: visits.length } })),
+        write: [guard('date_past', sql`${dayBounds(from, b.time_zone).end} > ${ctx.now}`), ...write],
+        audit: ids.map((target) => ({
+          action: 'roster.swap',
+          target,
+          branchId: b.id,
+          detail: { date: body.date, ...(body.back ? { back: body.back } : {}), affected: visits.length },
+        })),
       };
     },
   });

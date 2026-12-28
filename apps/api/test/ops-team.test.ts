@@ -152,6 +152,50 @@ describe('rosters', () => {
     expect(of(rani).planned).toBe(minutes(of(rani)));
     expect(of(rani).planned).toBeGreaterThan(0);
   });
+
+  it('two people trade shifts on different days, and the days between stay as they are', async () => {
+    const { rani, mira } = w.staff;
+    const set = (who: string, n: number, entries: object[]) => w.manager.post(b(`team/${who}/exceptions`), { date: day(n), entries });
+    const off = [{ kind: 'off', starts: 0, ends: 1440 }];
+    const early = [{ kind: 'work', starts: 540, ends: 900 }];
+    const late = [{ kind: 'work', starts: 720, ends: 1080 }];
+    await set(rani, 36, early);
+    await set(mira, 36, off);
+    await set(rani, 37, late);
+    await set(mira, 37, early);
+    await set(rani, 38, off);
+    await set(mira, 38, late);
+    const trade = (back: number | null, first = rani, second = mira) => w.manager.post(b('roster/swap'), { date: day(36), first, second, back: back && day(back) });
+    const seen = async () => {
+      const { people } = (await w.manager.get(b(`roster?from=${day(36)}`))).body;
+      return [rani, mira].map((id) =>
+        people
+          .find((p: any) => p.id === id)
+          .days.slice(0, 3)
+          .map((d: any) => d.entries.map((e: any) => (e.kind === 'work' ? e.starts : 0))[0]),
+      );
+    };
+    expect(await seen()).toEqual([
+      [540, 720, 0],
+      [0, 540, 720],
+    ]);
+    expect((await trade(37)).body.code).toBe('swap_busy');
+    expect((await trade(36)).status).toBe(422);
+    expect((await trade(80)).status).toBe(422);
+    const id = await book(36, '10:00', rani);
+    const news = () => sql("SELECT params FROM notifications WHERE user_id = ? AND kind = 'shift_day' ORDER BY id DESC LIMIT 2", w.rani.userId);
+    const done = await trade(38);
+    expect(done.body.affected.map((v: any) => v.id)).toEqual([id]);
+    expect(await seen()).toEqual([
+      [0, 720, 720],
+      [540, 540, 0],
+    ]);
+    expect((await news()).map((n) => JSON.parse(n.params).from).sort()).toEqual([day(36), day(38)]);
+    expect((await trade(38)).body.code).toBe('swap_busy');
+    // And back again, which gives the visit its person back.
+    expect((await trade(38, mira, rani)).body.affected).toEqual([]);
+    expect(await open(id)).toHaveLength(0);
+  });
 });
 
 describe('own hours', () => {
@@ -191,6 +235,24 @@ describe('own hours', () => {
     expect(closed.planned).toBe(seen.planned - 270);
     await sql("DELETE FROM branch_closures WHERE id = 'clo_own'");
     expect((await w.rani.get(b(`my-roster?from=2027-02-30`))).status).toBe(422);
+  });
+
+  it('hands over four weeks of own shifts as a calendar file, without leave, closed days or anyone else', async () => {
+    const file = async (from: string) => (await w.rani.get(b(`my-roster/calendar?from=${from}`))).body;
+    const compact = (n: number) => day(n).replaceAll('-', '');
+    const first = await file(day(40));
+    // Day 40 is 10:00 to 15:00 with a break, and day 41 is free.
+    expect(first.ics).toContain(`DTSTART;TZID=Asia/Jakarta:${compact(40)}T100000\r\nDTEND;TZID=Asia/Jakarta:${compact(40)}T150000`);
+    expect(first.ics).toContain('12:00–12:30');
+    expect(first.ics).not.toContain(`:${compact(41)}T`);
+    expect(first.ics).not.toContain(w.staff.mira);
+    expect(first.ics.match(/BEGIN:VEVENT/g)).toHaveLength(first.shifts);
+    expect(first.ics.match(/BEGIN:VTIMEZONE/g)).toHaveLength(1);
+    expect(first.ics.split('\r\n').every((l: string) => new TextEncoder().encode(l).length <= 75)).toBe(true);
+    await sql("INSERT INTO branch_closures (id, branch_id, date_from, date_to) VALUES ('clo_cal', ?, ?, ?)", w.branch, day(40), day(40));
+    expect((await file(day(40))).shifts).toBe(first.shifts - 1);
+    await sql("DELETE FROM branch_closures WHERE id = 'clo_cal'");
+    expect((await w.rani.get(b('my-roster/calendar?from=2027-02-30'))).status).toBe(422);
   });
 
   it('someone hears when their hours change, once per day that is still unread, and not when nothing changes', async () => {

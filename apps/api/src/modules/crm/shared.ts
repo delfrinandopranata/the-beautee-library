@@ -31,7 +31,7 @@ export const marketingOk = (column: string) =>
   `COALESCE((SELECT granted FROM consents WHERE client_id = ${column} AND purpose = 'marketing' ORDER BY at DESC, rowid DESC LIMIT 1),0) = 1`;
 
 /**
- * A client belongs to an outlet through a visit, a waiting list entry, or because the desk found them there by their full phone number.
+ * A client belongs to an outlet through a visit, a waiting list entry, or because the desk wrote them down there or found them by their full phone number.
  * The plus sign keeps the lookup on the client's own few visits instead of all visits of the outlet.
  */
 export const seenAt = (column: string, branchId: string): Statement =>

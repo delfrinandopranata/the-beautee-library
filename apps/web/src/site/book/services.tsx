@@ -70,13 +70,18 @@ function Menu({ catalog: c, title, onChoose }: { catalog: Catalog; title: string
               .filter((s) => s.categoryId === k.id)
               .map((s) => (
                 <li key={s.id} className="border-b border-border last:border-0">
-                  <button type="button" onClick={() => onChoose(s.id)} className="group block w-full py-3 text-left">
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="min-w-0 font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
-                      <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
-                      <span className="tabular ml-auto">{price(s)}</span>
+                  <button type="button" onClick={() => onChoose(s.id)} className="group flex w-full items-center gap-3 py-3 text-left">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full border border-input bg-card text-primary transition-colors group-hover:bg-secondary">
+                      <Plus className="size-4" aria-hidden />
                     </span>
-                    <span className="text-muted-foreground">{duration(t, s.minutes)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="min-w-0 font-bold group-hover:underline group-hover:underline-offset-4">{pick(s.name)}</span>
+                        <span aria-hidden className="mb-1 min-w-4 flex-1 self-end border-b-2 border-dotted border-input" />
+                        <span className="tabular ml-auto">{price(s)}</span>
+                      </span>
+                      <span className="text-muted-foreground">{duration(t, s.minutes)}</span>
+                    </span>
                   </button>
                 </li>
               ))}

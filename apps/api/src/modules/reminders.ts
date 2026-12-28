@@ -1,4 +1,3 @@
-import { toLocal, zoneOffset } from '@tbl/domain';
 import * as z from 'zod';
 import type { Ctx } from '../core/context.ts';
 import { newId } from '../core/crypto.ts';
@@ -6,6 +5,7 @@ import { insertMany, type SqlValue, type Statement, sql } from '../core/db.ts';
 import { type Delivery, every, type OutboxEvent, onEvent } from '../core/jobs.ts';
 import { type App, id, read } from '../core/router.ts';
 import { getBranch } from './branches.ts';
+import { calendarFile, placeOf } from './calendar-file.ts';
 import { formsToFill, readiness } from './care/readiness.ts';
 import { notice } from './notices.ts';
 import { clientVisit, freedHolds, type VisitRow } from './visits.ts';
@@ -265,82 +265,6 @@ every('expire_holds', true, async (ctx) => {
   ]);
 });
 
-// ---- Calendar file ----
-
-const escaped = (s: string) => s.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
-/** Lines longer than 75 octets continue on the next line after a space. */
-function fold(line: string): string {
-  const out: string[] = [];
-  let part = '';
-  let size = 0;
-  for (const ch of line) {
-    const n = new TextEncoder().encode(ch).length;
-    if (size + n > 74) {
-      out.push(part);
-      part = ' ';
-      size = 1;
-    }
-    part += ch;
-    size += n;
-  }
-  return [...out, part].join('\r\n');
-}
-const stamp = (at: number, zone: string) => {
-  const { date, minute } = toLocal(at, zone);
-  return `${date.replaceAll('-', '')}T${String(Math.floor(minute / 60)).padStart(2, '0')}${String(minute % 60).padStart(2, '0')}00`;
-};
-const offset = (seconds: number) => {
-  const m = Math.abs(seconds) / 60;
-  return `${seconds < 0 ? '-' : '+'}${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`;
-};
-
-/** One event per visit. The identifier never changes and the sequence rises, so calendars update the entry they have. */
-export function visitCalendar(v: {
-  id: string;
-  code: string;
-  version: number;
-  starts: number;
-  ends: number;
-  cancelled: boolean;
-  now: number;
-  zone: string;
-  title: string;
-  note: string;
-  place: string;
-}): string {
-  const shift = offset(zoneOffset(v.starts, v.zone));
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//The Beautee Library//Visits//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    'BEGIN:VTIMEZONE',
-    `TZID:${v.zone}`,
-    'BEGIN:STANDARD',
-    'DTSTART:19700101T000000',
-    `TZOFFSETFROM:${shift}`,
-    `TZOFFSETTO:${shift}`,
-    'END:STANDARD',
-    'END:VTIMEZONE',
-    'BEGIN:VEVENT',
-    `UID:${v.id}@the-beautee-library`,
-    `SEQUENCE:${v.version}`,
-    `DTSTAMP:${new Date(v.now * 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
-    `DTSTART;TZID=${v.zone}:${stamp(v.starts, v.zone)}`,
-    `DTEND;TZID=${v.zone}:${stamp(v.ends, v.zone)}`,
-    `SUMMARY:${escaped(v.title)}`,
-    `DESCRIPTION:${escaped(v.note)}`,
-    ...(v.place ? [`LOCATION:${escaped(v.place)}`] : []),
-    `STATUS:${v.cancelled ? 'CANCELLED' : 'CONFIRMED'}`,
-    'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  ]
-    .map(fold)
-    .join('\r\n');
-}
-
 export function reminderRoutes(app: App): void {
   read(app, {
     path: '/v1/visits/:id/calendar',
@@ -354,19 +278,19 @@ export function reminderRoutes(app: App): void {
       const en = ctx.locale === 'en';
       return {
         name: `${v.code}.ics`,
-        ics: visitCalendar({
-          id: v.id,
-          code: v.code,
-          version: v.version,
-          starts: v.starts,
-          ends: v.ends,
-          cancelled: ['cancelled', 'expired', 'no_show'].includes(v.state),
-          now: ctx.now,
-          zone: b.time_zone,
-          title: `The Beautee Library ${b.name}`,
-          note: en ? `Booking code ${v.code}. Open your visit page to change the time.` : `Kode pemesanan ${v.code}. Buka halaman kunjungan untuk mengubah jadwal.`,
-          place: [b.name, b.address, b.city].filter(Boolean).join(', '),
-        }),
+        ics: calendarFile(ctx.now, 'Visits', [
+          {
+            id: v.id,
+            sequence: v.version,
+            starts: v.starts,
+            ends: v.ends,
+            cancelled: ['cancelled', 'expired', 'no_show'].includes(v.state),
+            zone: b.time_zone,
+            title: `The Beautee Library ${b.name}`,
+            note: en ? `Booking code ${v.code}. Open your visit page to change the time.` : `Kode pemesanan ${v.code}. Buka halaman kunjungan untuk mengubah jadwal.`,
+            place: placeOf(b),
+          },
+        ]),
       };
     },
   });

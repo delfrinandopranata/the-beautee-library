@@ -213,6 +213,26 @@ describe('TBL-079 expenses', () => {
     await expect(sql('UPDATE expenses SET amount = 1 WHERE id = ?', id)).rejects.toThrow('invoice_immutable');
   });
 
+  it('adds up expenses by category, and lists one of them with everything that still waits', async () => {
+    const make = async (extra: object, approve = true) => {
+      const { id } = ok(await w.finance.post(url(w, 'expenses'), bill(extra)));
+      if (approve) ok(await w.owner.post(url(w, `expenses/${id}/decide`), { approve: true, version: 1 }));
+      return id as string;
+    };
+    const list = async (more = '') => ok(await w.finance.get(url(w, `expenses?from=${day(0)}&to=${day(0)}${more}`)));
+    const of = (l: any, account: string) => l.byAccount.find((x: any) => x.account === account)?.amount ?? 0;
+    const before = await list();
+    const [power, rent, waits] = [await make({ amount: 100_000 }), await make({ account: '6200', amount: 900_000 }), await make({ amount: 5_000 }, false)];
+    const all = await list();
+    expect([of(all, '6200') - of(before, '6200'), of(all, '6100') - of(before, '6100'), all.spent - before.spent]).toEqual([900_000, 100_000, 1_000_000]);
+    const ids = (await list('&account=6200')).expenses.map((e: any) => e.id);
+    expect(ids).toEqual(expect.arrayContaining([rent, waits]));
+    expect(ids).not.toContain(power);
+    // The totals stay those of the whole period.
+    expect((await list('&account=6200')).spent).toBe(all.spent);
+    ok(await w.finance.post(url(w, `expenses/${waits}/decide`), { approve: false, version: 1 }));
+  });
+
   it('tells the sender why it was rejected, and lets the sender take it back', async () => {
     const id = ok(await w.manager.post(url(w, 'expenses'), bill())).id;
     const decide = (c: typeof w.owner, body: object, of = id) => c.post(url(w, `expenses/${of}/decide`), { approve: false, version: 1, ...body });

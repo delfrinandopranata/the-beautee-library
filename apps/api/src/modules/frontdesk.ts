@@ -85,7 +85,7 @@ export function frontDeskRoutes(app: App): void {
       const columns = `c.id, c.name, c.phone, c.user_id IS NOT NULL AS account, (SELECT COUNT(*) FROM visits WHERE client_id = c.id AND branch_id = ?1) AS visits,
         (SELECT MAX(starts) FROM visits WHERE client_id = c.id AND branch_id = ?1 AND state = 'completed') AS lastVisit`;
       const live = 'c.merged_into IS NULL AND c.anonymized_at IS NULL';
-      const known = 'EXISTS (SELECT 1 FROM visits WHERE client_id = c.id AND branch_id = ?1)';
+      const known = '(EXISTS (SELECT 1 FROM visits WHERE client_id = c.id AND branch_id = ?1) OR EXISTS (SELECT 1 FROM client_outlets WHERE client_id = c.id AND branch_id = ?1))';
       const forms = phoneForms(q);
       const find = (where: string, ...args: string[]): Promise<Found[]> =>
         ctx.db.all<Found>({ sql: `SELECT ${columns} FROM clients c WHERE ${live} AND ${where} ORDER BY visits DESC, c.name LIMIT 10`, args: [p.branchId, ...args] });

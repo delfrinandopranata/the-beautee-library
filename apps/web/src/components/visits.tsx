@@ -76,7 +76,8 @@ export function TimeChoices({
       <Choices
         layout="chips"
         label={label}
-        className="tabular"
+        // Equal columns, so that the times stand in rows and nothing moves when the tick appears.
+        className="tabular grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] sm:max-w-2xl [&>button]:justify-center [&>button]:gap-1 [&>button]:px-2 [&>button>span]:flex-none"
         value={value === null ? null : String(value)}
         onValue={(v) => onValue(Number(v))}
         options={shown.map((s) => ({ value: String(s), label: time(s, zone) }))}
