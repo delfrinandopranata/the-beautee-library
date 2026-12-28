@@ -223,7 +223,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
             onHold={hold}
           />
         )}
-        {step === 'details' && held && <Details held={held} outlet={b} policy={c.policy} onLost={lost} />}
+        {step === 'details' && held && <Details held={held} outlet={b} catalog={c} plan={plan} onLost={lost} />}
       </div>
       <Summary
         catalog={c}
