@@ -120,6 +120,29 @@ test('a product is added, ordered, approved by someone else and received in part
   await boss.close();
 });
 
+test('product prices go up together, with the new price shown first', async ({ browser }) => {
+  const keeper = await api('stock');
+  for (const [i, price] of [50_000, 80_000].entries())
+    await keeper.post('/v1/stock/products', { sku: `E2E-NAIK-${i}`, barcode: '', name: `Serum naik ${i}`, kind: 'retail', baseUnit: 'pc', packSize: 1, price });
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/team/stock');
+  await page.getByRole('button', { name: 'Change prices' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('How much').fill('12');
+  // Other tests sell the other products at their price.
+  await sheet.getByRole('checkbox', { name: 'All products' }).click();
+  await sheet.getByRole('button', { name: 'Change prices' }).click();
+  await expect(sheet.getByText('Choose products whose price changes.')).toBeVisible();
+  for (const i of [0, 1]) await sheet.getByRole('checkbox', { name: `Serum naik ${i}` }).click();
+  await expect(sheet.getByText('Rp80.000 becomes Rp90.000')).toBeVisible();
+  await checkPage(page);
+  await sheet.getByRole('button', { name: 'Change 2 prices' }).click();
+  await expect(page.getByText('2 prices changed')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Serum naik 1/ })).toContainText('Rp90.000');
+  await context.close();
+});
+
 test('the keeper starts at the shelf and orders what is used up, once', async ({ browser }) => {
   await (await api('stock')).post('/v1/stock/suppliers', { name: 'Toko Rak Kosong', contact: '', terms: '' });
   const id = await newProduct('Masker habis', 'E2E-LOW', 0);

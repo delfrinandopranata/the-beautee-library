@@ -1,12 +1,13 @@
-import { addDays, dayBounds, lowestPrice, movedPrice, PRICE_STEPS, type PriceMove } from '@tbl/domain';
+import { addDays, dayBounds, lowestPrice, movedPrice, type PriceMove } from '@tbl/domain';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Button, Checkbox, Choices, Field, Input, MoneyInput, Select, Sheet } from '@/components/ui';
+import { Button, Checkbox, Choices, Field, Input, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { usePrice } from '@/site/public/catalog.ts';
-import { NumberInput, useToday } from '../stock/parts.tsx';
+import { usePriceMove } from '../price-move.tsx';
+import { useToday } from '../stock/parts.tsx';
 import { MENU_KEYS, type Menu, type MenuService, timeline, type Version } from './data.ts';
 
 interface Line {
@@ -38,29 +39,21 @@ function lineOf(s: MenuService, move: PriceMove, extras: boolean, outlets: Reado
 
 /** Raise or lower many prices together. Every new price is on the screen before anything changes. */
 export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) {
-  const { t, pick, date, money, currency } = useI18n();
+  const { t, pick, date } = useI18n();
   const { session } = useSession();
   const b = useBranch();
   const today = useToday();
   const price = usePrice();
-  const steps = PRICE_STEPS[currency];
-  const [way, setWay] = useState<'up' | 'down'>('up');
-  const [by, setBy] = useState<PriceMove['by']>('percent');
-  const [share, setShare] = useState<number | null>(null);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [round, setRound] = useState(steps[0] ?? 1);
+  const { move, sized, fields } = usePriceMove();
   const [extras, setExtras] = useState(true);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [day, setDay] = useState(addDays(today, 1));
   const [tried, setTried] = useState(false);
 
-  const size = by === 'percent' ? share : amount;
-  const sized = size !== null && size > 0 && (by === 'amount' || size <= 90);
-  const move: PriceMove = { by, value: sized ? (way === 'up' ? size : -size) : 0, round };
   const outlets = new Set((session?.branches ?? []).map((x) => x.id));
   const groups = menu.categories
-    .map((c) => ({ c, lines: menu.services.filter((s) => s.categoryId === c.id).flatMap((s) => lineOf(s, move, extras && by === 'percent', outlets)) }))
+    .map((c) => ({ c, lines: menu.services.filter((s) => s.categoryId === c.id).flatMap((s) => lineOf(s, move, extras && move.by === 'percent', outlets)) }))
     .filter((g) => g.lines.length > 0);
   const chosen = groups.flatMap((g) => g.lines).filter((l) => !l.out && !l.same && !left.has(l.s.id));
   const dated = when === 'now' || (/^\d{4}-\d{2}-\d{2}$/.test(day) && day > today && day <= addDays(today, 730));
@@ -98,33 +91,8 @@ export function PricesSheet({ menu, onClose }: { menu: Menu; onClose(): void }) 
       }
     >
       <div className="grid gap-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('menu.prices_way')}>
-            <Select value={way} onChange={(e) => setWay(e.target.value as 'up' | 'down')}>
-              <option value="up">{t('menu.prices_up')}</option>
-              <option value="down">{t('menu.prices_down')}</option>
-            </Select>
-          </Field>
-          <Field label={t('menu.prices_by')}>
-            <Select value={by} onChange={(e) => setBy(e.target.value as PriceMove['by'])}>
-              <option value="percent">{t('menu.prices_percent')}</option>
-              <option value="amount">{t('menu.prices_amount')}</option>
-            </Select>
-          </Field>
-          <Field label={t('menu.prices_value')} error={tried && !sized ? t(by === 'percent' ? 'menu.prices_need' : 'menu.prices_need_amount') : undefined}>
-            {by === 'percent' ? <NumberInput value={share} onValue={setShare} unit="%" /> : <MoneyInput value={amount} onValue={setAmount} />}
-          </Field>
-          <Field label={t('menu.prices_round')}>
-            <Select value={round} onChange={(e) => setRound(Number(e.target.value))}>
-              {steps.map((n) => (
-                <option key={n} value={n}>
-                  {money(n)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {by === 'percent' && <Checkbox label={t('menu.prices_options')} checked={extras} onCheckedChange={(on) => setExtras(on === true)} />}
+        {fields(tried)}
+        {move.by === 'percent' && <Checkbox label={t('menu.prices_options')} checked={extras} onCheckedChange={(on) => setExtras(on === true)} />}
         <section className="grid gap-4">
           <h3>{t('menu.prices_services')}</h3>
           {groups.map(({ c, lines }) => {

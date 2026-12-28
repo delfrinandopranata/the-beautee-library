@@ -60,6 +60,59 @@ const refusal = async (p: Promise<unknown>) =>
     (e: any) => e.code ?? e.message,
   );
 
+describe('prices of many products', () => {
+  it('change together, or not at all when one of them changed meanwhile', async () => {
+    const a = await product({ kind: 'retail', baseUnit: 'pc', packSize: 1, price: 50_000 });
+    const b = await product({ kind: 'retail', baseUnit: 'pc', packSize: 1, price: 80_000 });
+    const inside = await product();
+    const move = (products: object[], who = w.stock) => who.post('/v1/stock/products/prices', { products });
+    const prices = async () => (await sql('SELECT price, version FROM products WHERE id IN (?, ?) ORDER BY price', a, b)).map((p) => [p.price, p.version]);
+    expect((await move([{ id: a, version: 1, price: 55_000 }], w.desk)).status).toBe(403);
+    expect(
+      (
+        await move([
+          { id: a, version: 1, price: 55_000 },
+          { id: b, version: 1, price: 88_000 },
+        ])
+      ).body,
+    ).toEqual({ changed: 2 });
+    expect(await prices()).toEqual([
+      [55_000, 2],
+      [88_000, 2],
+    ]);
+    expect(
+      (
+        await move([
+          { id: a, version: 2, price: 60_000 },
+          { id: b, version: 1, price: 90_000 },
+        ])
+      ).body.code,
+    ).toBe('stale_version');
+    expect(
+      (
+        await move([
+          { id: a, version: 2, price: 60_000 },
+          { id: inside, version: 1, price: 90_000 },
+        ])
+      ).body.code,
+    ).toBe('stale_version');
+    expect(
+      (
+        await move([
+          { id: a, version: 2, price: 60_000 },
+          { id: a, version: 2, price: 70_000 },
+        ])
+      ).status,
+    ).toBe(422);
+    expect((await move([{ id: a, version: 2, price: 0 }])).status).toBe(422);
+    expect(await prices()).toEqual([
+      [55_000, 2],
+      [88_000, 2],
+    ]);
+    expect(await sql("SELECT target FROM audit WHERE action = 'product.reprice' ORDER BY id")).toEqual([{ target: a }, { target: b }]);
+  });
+});
+
 describe('products', () => {
   it('finds barcodes, refuses doubles and fixes the unit once stock exists', async () => {
     const id = await product({ barcode: '899100200' });

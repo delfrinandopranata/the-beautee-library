@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { can, need, needAnywhere } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
-import { forbidden, notFound } from '../../core/errors.ts';
+import { forbidden, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, lazy, localDate, money, obj, page, read, required, text, version, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { ACCOUNT } from '../finance/ledger.ts';
@@ -159,6 +159,37 @@ export function productRoutes(app: App): void {
           }),
         ],
         audit: { action: 'product.create', target: productId, detail: { kind: b.kind, price: b.price } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/stock/products/prices',
+    tag: 'stock',
+    summary: 'Give many products new prices in one step. All change together or none does',
+    access: 'staff',
+    body: () =>
+      obj({
+        products: z
+          .array(obj({ id, version, price: money.min(1) }))
+          .min(1)
+          .max(500),
+      }),
+    handler: async (ctx, { body }) => {
+      needAnywhere(ctx, 'stock.manage');
+      if (new Set(body.products.map((p) => p.id)).size !== body.products.length) throw invalid('invalid_input');
+      const list = JSON.stringify(body.products);
+      return {
+        body: { changed: body.products.length },
+        write: [
+          guard(
+            'stale_version',
+            sql`(SELECT COUNT(*) FROM json_each(${list}) j JOIN products p ON p.id = j.value ->> 'id' AND p.version = j.value ->> 'version' AND p.kind = 'retail' AND p.status = 'active') = ${body.products.length}`,
+          ),
+          sql`UPDATE products SET price = (SELECT j.value ->> 'price' FROM json_each(${list}) j WHERE j.value ->> 'id' = products.id), version = version + 1
+            WHERE id IN (SELECT value ->> 'id' FROM json_each(${list}))`,
+        ],
+        audit: body.products.map((p) => ({ action: 'product.reprice', target: p.id, detail: { price: p.price } })),
       };
     },
   });

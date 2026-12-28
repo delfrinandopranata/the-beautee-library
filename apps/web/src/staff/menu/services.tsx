@@ -132,7 +132,7 @@ function Line({ s }: { s: MenuService }) {
         <>
           {v && (
             <span className="tabular block">
-              {price(v)}, {duration(t, v.minutes)}
+              {price(v)}, <span className="whitespace-nowrap">{duration(t, v.minutes)}</span>
             </span>
           )}
           {s.branchIds.length === 0 ? (
