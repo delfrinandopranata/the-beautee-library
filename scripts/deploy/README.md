@@ -18,7 +18,7 @@ commands, and no other branch does. They are set in the Worker under Settings, B
 Cloudflare deploys to the connected Worker, whatever name `wrangler.jsonc` gives the
 environment. The test site uses the database `beautee-preview`.
 
-Production is the Worker `beautee-library` with the database `beautee-production`. Its deploy
+Production is the Worker `beautee` with the database `beautee-production`. Its deploy
 command is `node scripts/deploy/deploy.mjs production`. No push starts it: its build trigger
 listens to `production-release`, a branch name that is not used. Each release is started for one
 exact commit that has passed its checks and runs on the test site, after the owner says so.
@@ -26,6 +26,12 @@ exact commit that has passed its checks and runs on the test site, after the own
 The Free plan allows five cron schedules for the whole account, shared with every other Worker in
 it. A deploy fails at its last step when no schedule is free, after the migrations have run.
 Count them before the first deploy of a new Worker.
+
+A Worker's name is the first part of its `workers.dev` address. To change the address, rename the
+Worker in Cloudflare and change `name` in `wrangler.jsonc`. Do not deploy under a new name: that
+makes a second Worker without the stored `SESSION_PEPPER`, which locks every account out, and with
+a schedule of its own. A new address signs everyone out once, and links sent or printed with the
+old one stop working.
 
 ## One-time account setup
 
@@ -37,7 +43,7 @@ Count them before the first deploy of a new Worker.
 The first deploy uses the build variable `SESSION_PEPPER`, or creates a value if there is none, and
 later deploys never replace it. Cloudflare never shows the stored secret again, and without it
 nobody can sign in. For production the value is already set as a build variable of
-`beautee-library`. Copy it to a safe place outside Cloudflare, then delete the variable. See
+`beautee`. Copy it to a safe place outside Cloudflare, then delete the variable. See
 `docs/operations/RECOVERY.md`.
 Set the build variable `SMOKE_URL` when a custom domain is in use.
 
