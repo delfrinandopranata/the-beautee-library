@@ -3,7 +3,8 @@ import { toLocal } from '@tbl/domain';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Empty, Loaded, Note, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Choices, Empty, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -122,16 +123,13 @@ function Choose({ v, onClose }: { v: Visit; onClose(): void }) {
   const query = useQuery({ queryKey: ['reassign', branch.id, v.id, v.staffId], queryFn: () => get<{ people: { id: string; name: string }[] }>(path) });
   const save = useAction({ refresh: [['reassign']], success: 'people.reassigned', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('people.choose_person')}
       description={t('people.at_time', { date: date(v.starts, branch.timeZone, 'full'), time: time(v.starts, branch.timeZone) })}
-      footer={
-        <Button busy={save.busy} disabled={!to} onClick={() => save.run({ path, body: { toStaffId: to, version: v.version } })}>
-          {t('people.give_visit')}
-        </Button>
-      }
+      action={query.data?.people.length ? t('people.give_visit') : null}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => save.run({ path, body: { toStaffId: to, version: v.version } })}
     >
       <Loaded query={query} rows={2}>
         {({ people }) =>
@@ -150,12 +148,18 @@ function Choose({ v, onClose }: { v: Visit; onClose(): void }) {
           ) : (
             <>
               <p className="mb-3 text-muted-foreground">{t('people.free_people')}</p>
-              <Choices label={t('people.choose_person')} value={to} onValue={setTo} options={people.map((p) => ({ value: p.id, label: p.name }))} />
+              <Choices
+                label={t('people.choose_person')}
+                value={to}
+                onValue={setTo}
+                needed={!to && t('common.wrong.choose')}
+                options={people.map((p) => ({ value: p.id, label: p.name }))}
+              />
               <p className="mt-4 text-muted-foreground">{t('people.client_is_told')}</p>
             </>
           )
         }
       </Loaded>
-    </Sheet>
+    </FormSheet>
   );
 }

@@ -1,6 +1,7 @@
 import { UsersRound } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Choices, Field, Note, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Choices, Field, Note, Textarea } from '@/components/ui';
 import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -31,22 +32,15 @@ export function Handoff({ w }: { w: Work }) {
       <Button variant="outline" onClick={() => setOpen(true)}>
         <UsersRound aria-hidden /> {t('care.handoff.action')}
       </Button>
-      <Sheet
-        open={open}
-        onOpenChange={setOpen}
-        title={t('care.handoff.title')}
-        description={t(w.supervisor ? 'care.handoff.hint_supervisor' : 'care.handoff.hint')}
-        footer={
-          <Button
-            busy={act.busy}
-            disabled={!item || !to}
-            onClick={() => item && act.run({ path: `${carePath(b.id, w.id)}/handoff`, body: { itemId: item.id, fromStaffId: item.staffId, toStaffId: to, note: note.trim() } })}
-          >
-            {t('care.handoff.action')}
-          </Button>
-        }
-      >
-        <div className="grid gap-6">
+      {open && (
+        <FormSheet
+          title={t('care.handoff.title')}
+          description={t(w.supervisor ? 'care.handoff.hint_supervisor' : 'care.handoff.hint')}
+          action={item?.colleagues.length ? t('care.handoff.action') : null}
+          busy={act.busy}
+          onClose={() => setOpen(false)}
+          onSave={() => item && act.run({ path: `${carePath(b.id, w.id)}/handoff`, body: { itemId: item.id, fromStaffId: item.staffId, toStaffId: to, note: note.trim() } })}
+        >
           {items.length > 1 && (
             <div className="grid gap-2">
               <p className="font-bold">{t('care.handoff.service')}</p>
@@ -68,6 +62,7 @@ export function Handoff({ w }: { w: Work }) {
                 label={t('care.handoff.to')}
                 value={to}
                 onValue={setTo}
+                needed={!to && t('common.wrong.choose')}
                 options={item.colleagues.map((c) => ({ value: c.id, label: c.name, hint: c.onShift ? undefined : t('care.handoff.off_shift') }))}
               />
             </div>
@@ -77,8 +72,8 @@ export function Handoff({ w }: { w: Work }) {
           <Field label={t('care.handoff.note')} hint={t('care.handoff.note_hint')} optional>
             <Textarea maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
-        </div>
-      </Sheet>
+        </FormSheet>
+      )}
     </>
   );
 }

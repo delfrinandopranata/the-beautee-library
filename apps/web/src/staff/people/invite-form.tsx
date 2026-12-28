@@ -1,5 +1,6 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
-import { Button, Checkbox, Field, Input, Select, Sheet } from '@/components/ui';
+import { type ReactNode, useState } from 'react';
+import { FormSheet } from '@/components/form-sheet';
+import { Button, Checkbox, Field, Group, Input, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -65,27 +66,21 @@ export function InviteForm({
   const invite = useAction<{ token: string; expiresAt: number }>({ refresh: [['access']], success: 'people.invite_made', onDone: setMade });
   const owner = session?.user?.kind === 'staff' && session.user.owner;
   const zone = branch?.timeZone ?? 'Asia/Jakarta';
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (roles.length) invite.run({ path: '/v1/access/invites', body: { name, handle, roles, staffId: staffId || null } });
-  };
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('people.invite')}
       description={made ? undefined : t('people.invite_hint')}
-      footer={
-        made ? (
+      action={made ? null : t('people.make_link')}
+      extra={
+        made && (
           <Button variant="outline" onClick={onClose}>
             {t('common.close')}
           </Button>
-        ) : (
-          <Button type="submit" form="invite" busy={invite.busy} disabled={roles.length === 0}>
-            {t('people.make_link')}
-          </Button>
         )
       }
+      busy={invite.busy}
+      onClose={onClose}
+      onSave={() => invite.run({ path: '/v1/access/invites', body: { name, handle, roles, staffId: staffId || null } })}
     >
       {made ? (
         <OneTimeLink
@@ -93,7 +88,7 @@ export function InviteForm({
           hint={t('people.invite_link_hint', { name, date: date(made.expiresAt, zone), time: time(made.expiresAt, zone) })}
         />
       ) : (
-        <form id="invite" onSubmit={submit} className="grid gap-5">
+        <>
           {notice}
           {!person && unlinked.length > 0 && (
             <Field label={t('people.on_list_already')} hint={t('people.on_list_already_hint')}>
@@ -120,9 +115,11 @@ export function InviteForm({
           <Field label={t('common.email')} hint={t('people.email_hint')}>
             <Input required type="email" autoComplete="off" value={handle} onChange={(e) => setHandle(e.target.value)} />
           </Field>
-          <RolePicker value={roles} onValue={setRoles} allRoles={owner === true} />
-        </form>
+          <Group label={t('people.roles')} needed={!roles.length && t('people.role_needed')}>
+            <RolePicker value={roles} onValue={setRoles} allRoles={owner === true} />
+          </Group>
+        </>
       )}
-    </Sheet>
+    </FormSheet>
   );
 }

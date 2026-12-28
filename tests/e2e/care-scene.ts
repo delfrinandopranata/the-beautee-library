@@ -7,12 +7,15 @@ import { code, newSecret, PASSWORD, proof, Visitor } from './salon.ts';
 
 /** Arrange what a treatment screen starts from, through the same API that the app uses. */
 export async function person(role: RoleName): Promise<Visitor> {
+  if (here && (role === 'desk' || role === 'manager')) return here[role];
   const v = new Visitor(BASE);
   const saved = JSON.parse(readFileSync(resolve(AUTH, `${role}.json`), 'utf8')) as { cookies: { name: string; value: string }[] };
   for (const c of saved.cookies) v.cookies.set(c.name, c.value);
   return v.open();
 }
-export const outlet = () => `/v1/branches/${salon().branch}`;
+/** Where this file's tests work: the shared outlet, unless a test moved to one of its own with `inTheMorning`. */
+let here: Morning | null = null;
+export const outlet = () => `/v1/branches/${here?.id ?? salon().branch}`;
 
 export interface Colleague {
   staffId: string;
@@ -35,7 +38,7 @@ export async function joins(name: string, handle: string, role: string, branchId
 /** A practitioner of our own with every skill, a chair and a basin, so these tests never compete with others for time. */
 export async function colleague(name: string): Promise<Colleague> {
   const owner = await person('owner');
-  const { branch, service } = salon();
+  const { branch, service } = here ? { branch: here.id, service: here.service } : salon();
   const handle = `${name.toLowerCase().replace(/\W+/g, '-')}-${Date.now()}@example.test`;
   const staffId = (await owner.post(`${outlet()}/team`, { name, slug: handle.split('@')[0] })).id as string;
   await owner.put(`${outlet()}/team/${staffId}/skills`, { skills: Object.values(service).map((serviceId) => ({ serviceId, validFrom: '2024-01-01' })) });
@@ -86,7 +89,87 @@ export async function ownService(who: Colleague, nameEn: string, minutes: number
   return s.id;
 }
 /** One of the shared services by name, or a service of the test's own by id. */
-const serviceId = (s: string) => (salon().service as Record<string, string>)[s] ?? s;
+const serviceId = (s: string) => (here?.service ?? (salon().service as Record<string, string>))[s] ?? s;
+
+interface Morning {
+  id: string;
+  desk: Visitor;
+  manager: Visitor;
+  /** A practitioner with every service of this outlet. */
+  me: Colleague;
+  service: Record<string, string>;
+}
+const STEP: Record<string, string> = { hands_on: 'Hands-on', processing: 'Processing', cleanup: 'Clean-up' };
+/**
+ * An outlet in a part of the world where it is about eight in the morning. A visit cannot pass midnight, so a test
+ * that needs a second visit hours later has no room for it at the shared outlet once it is evening in Jakarta.
+ */
+async function morningOutlet(name: string): Promise<Morning> {
+  const owner = await person('owner');
+  const mark = crypto.randomUUID().slice(0, 8);
+  // From eight hours ahead of UTC at midnight down to eleven behind, then from the other side of the date line.
+  const ahead = 8 - new Date().getUTCHours();
+  const offset = ahead < -11 ? ahead + 24 : ahead;
+  // These names count the other way round: Etc/GMT-8 is eight hours ahead.
+  const timeZone = offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+  const { id } = await owner.post('/v1/branches', { name: `Pagi ${mark}`, slug: `pagi-${mark}`, timeZone });
+  const path = `/v1/branches/${id}`;
+  const week = [0, 1, 2, 3, 4, 5, 6];
+  await owner.put(`${path}/hours`, { hours: week.map((weekday) => ({ weekday, opens: 0, closes: 1440 })) });
+  const { categories } = await owner.get('/v1/catalog/manage');
+  const stage = (kind: string, minutes: number, ...needs: string[]) => ({ kind, nameId: 'Tahap', nameEn: STEP[kind] ?? kind, minutes, needs: needs.map((k) => ({ kind: k })) });
+  const service: Record<string, string> = {};
+  for (const [key, price, stages, options] of [
+    ['cut', 180_000, [stage('hands_on', 45, 'person', 'chair'), stage('cleanup', 10, 'chair')], []],
+    ['brows', 120_000, [stage('hands_on', 20, 'person', 'chair'), stage('cleanup', 5, 'chair')], []],
+    [
+      'colour',
+      650_000,
+      [stage('hands_on', 30, 'person', 'chair'), stage('processing', 30, 'chair'), stage('hands_on', 20, 'person', 'chair'), stage('cleanup', 10, 'chair')],
+      [{ key: 'gloss', nameId: 'Kilau rambut', nameEn: 'Gloss', priceDelta: 120_000, minutesDelta: 0 }],
+    ],
+  ] as const) {
+    const s = await owner.post('/v1/services', {
+      slug: `pagi-${key}-${mark}`,
+      categoryId: categories[0].id,
+      branchIds: [id],
+      content: {
+        nameId: `Pagi ${key} ${mark}`,
+        nameEn: `Morning ${key} ${mark}`,
+        priceType: 'fixed',
+        priceMin: price,
+        priceMax: price,
+        rebookDays: 21,
+        aftercareId: '',
+        aftercareEn: '',
+        stages,
+        options,
+      },
+    });
+    await owner.post(`/v1/services/${s.id}/publish`, { versionId: s.versionId });
+    service[key] = s.id;
+  }
+  const hire = async (who: string) => {
+    const slug = `${who.toLowerCase().replace(/\W+/g, '-')}-${mark}`;
+    const staffId = (await owner.post(`${path}/team`, { name: who, slug })).id as string;
+    await owner.put(`${path}/team/${staffId}/skills`, { skills: Object.values(service).map((serviceId) => ({ serviceId, validFrom: '2024-01-01' })) });
+    await owner.put(`${path}/team/${staffId}/roster`, { from: '2024-01-01', rules: week.map((weekday) => ({ weekday, kind: 'work', starts: 0, ends: 1440 })) });
+    return { staffId, name: who, ...(await joins(who, `${slug}@example.test`, 'practitioner', id, staffId)) };
+  };
+  for (const n of [1, 2, 3]) await owner.post(`${path}/units`, { kind: 'chair', name: `Kursi pagi ${n}` });
+  const [desk, manager] = [await joins('Dini Pagi', `dini-${mark}@example.test`, 'reception', id), await joins('Hana Pagi', `hana-${mark}@example.test`, 'manager', id)];
+  return { id, desk: desk.api, manager: manager.api, me: await hire(name), service };
+}
+/** Run one test at an outlet of its own where the day has just begun. Everything in this file then works there. */
+export async function inTheMorning(name: string, run: (at: Morning) => Promise<void>) {
+  const place = await morningOutlet(name);
+  here = place;
+  try {
+    await run(place);
+  } finally {
+    here = null;
+  }
+}
 
 export interface Visit {
   id: string;
@@ -99,6 +182,7 @@ export interface Visit {
  */
 export const soon = (minutes = 0) => {
   const from = (m: number) => Math.ceil((Date.now() / 1000 + m * 60 + 5) / 900) * 900;
+  if (here) return from(minutes);
   const midnight = Math.ceil((from(0) + 7 * 3600) / 86_400) * 86_400 - 7 * 3600;
   return Math.max(from(0), Math.min(from(minutes), midnight - 75 * 60));
 };

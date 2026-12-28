@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Sheet, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Choices, Confirm, Empty, Field, Input, Loaded, Note, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -265,26 +266,17 @@ function Decide({ count, onClose }: { count: Count; onClose(): void }) {
   const save = useAction({ refresh: [['stock', branch.id]], onDone: onClose });
   const decide = (approve: boolean) => save.run({ path: `/v1/branches/${branch.id}/stock/counts/${count.id}/decide`, body: { approve, reason } });
   return (
-    <Sheet
-      open
+    <FormSheet
       wide
-      onOpenChange={onClose}
       title={t(open ? 'stock.review_count' : 'stock.see_differences')}
       description={open ? t('stock.review_count_hint') : t(`stock.count_state.${count.state}`)}
-      footer={
-        open && (
-          <>
-            <Button variant="outline" busy={save.busy} disabled={!reason.trim()} onClick={() => decide(false)}>
-              {t('stock.count_again')}
-            </Button>
-            <Button busy={save.busy} disabled={!reason.trim()} onClick={() => decide(true)}>
-              {t('stock.accept_count')}
-            </Button>
-          </>
-        )
-      }
+      action={open ? t('stock.accept_count') : null}
+      other={open && { action: t('stock.count_again'), onSave: () => decide(false) }}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() => decide(true)}
     >
-      <List className="mb-5">
+      <List>
         {count.differences.map((l) => {
           const d = l.counted - l.expected;
           return (
@@ -308,12 +300,12 @@ function Decide({ count, onClose }: { count: Count; onClose(): void }) {
         })}
       </List>
       {open ? (
-        <Field label={t('stock.explain')} hint={t('stock.explain_hint')}>
+        <Field label={t('stock.explain')} hint={t('stock.explain_hint')} needed={!reason.trim() && t('common.wrong.missing')}>
           <Textarea maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
       ) : (
         count.reason && <p className="whitespace-pre-line">{count.reason}</p>
       )}
-    </Sheet>
+    </FormSheet>
   );
 }

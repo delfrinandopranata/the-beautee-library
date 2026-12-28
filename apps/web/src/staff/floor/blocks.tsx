@@ -1,12 +1,12 @@
 import { toInstant } from '@tbl/domain';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Button, Confirm, Field, Input, Note, Select, Sheet } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Confirm, Field, Input, Note, Select, Sheet } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { type Block, type Lane, visitLists } from './data.ts';
-import { onSubmit } from './lookup.tsx';
 
 const minutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
 
@@ -34,76 +34,68 @@ export function BlockDialog({ open, onOpenChange, lanes, date }: { open: boolean
   const kind = lane && lane.kind !== 'person' && can('equipment.manage') && (f.repair || !can('visits.override')) ? 'maintenance' : 'manual';
   const order = f.from < f.until;
   const set = (change: Partial<typeof f>) => setF({ ...f, ...change });
+  if (!open) return null;
   return (
-    <Sheet
-      open={open}
-      onOpenChange={onOpenChange}
+    <FormSheet
       side="center"
       title={t('desk.block')}
       description={t('desk.block_hint')}
-      footer={
-        <Button type="submit" form="block-form" busy={save.busy} disabled={!order}>
-          {t('desk.block_save')}
-        </Button>
+      action={lanes.length ? t('desk.block_save') : null}
+      busy={save.busy}
+      onClose={() => onOpenChange(false)}
+      onSave={() =>
+        save.run({
+          path: `/v1/branches/${b.id}/blocks`,
+          body: {
+            resourceId: f.resourceId,
+            kind,
+            starts: toInstant(f.date, minutes(f.from), b.timeZone),
+            ends: toInstant(f.date, minutes(f.until), b.timeZone),
+            reason: f.reason.trim(),
+          },
+        })
       }
     >
-      <form
-        id="block-form"
-        className="grid gap-4"
-        onSubmit={onSubmit(() =>
-          save.run({
-            path: `/v1/branches/${b.id}/blocks`,
-            body: {
-              resourceId: f.resourceId,
-              kind,
-              starts: toInstant(f.date, minutes(f.from), b.timeZone),
-              ends: toInstant(f.date, minutes(f.until), b.timeZone),
-              reason: f.reason.trim(),
-            },
-          }),
-        )}
-      >
-        {!lanes.length && <Note tone="attention">{t('desk.block_nothing')}</Note>}
-        <Field label={t('desk.block_what')}>
-          <Select required value={f.resourceId} onChange={(e) => set({ resourceId: e.target.value })}>
-            <option value="">{t('desk.choose')}</option>
-            {[...new Set(lanes.map((l) => l.kind))].map((k) => (
-              <optgroup key={k} label={t(`desk.kind.${k}` as 'desk.kind.person')}>
-                {lanes
-                  .filter((l) => l.kind === k)
-                  .map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
+      {!lanes.length && <Note tone="attention">{t('desk.block_nothing')}</Note>}
+      <Field label={t('desk.block_what')}>
+        <Select required value={f.resourceId} onChange={(e) => set({ resourceId: e.target.value })}>
+          <option value="">{t('desk.choose')}</option>
+          {[...new Set(lanes.map((l) => l.kind))].map((k) => (
+            <optgroup key={k} label={t(`desk.kind.${k}` as 'desk.kind.person')}>
+              {lanes
+                .filter((l) => l.kind === k)
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </Select>
+      </Field>
+      <Field label={t('common.date')}>
+        <Input type="date" required value={f.date} onChange={(e) => set({ date: e.target.value })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label={t('desk.from')}>
+          <Input type="time" required value={f.from} onChange={(e) => set({ from: e.target.value })} />
+        </Field>
+        <Field label={t('desk.until')} error={order ? undefined : t('error.hours_order')} needed={!order && t('error.hours_order')}>
+          <Input type="time" required value={f.until} onChange={(e) => set({ until: e.target.value })} />
+        </Field>
+      </div>
+      {lane && lane.kind !== 'person' && can('equipment.manage') && can('visits.override') && (
+        <Field label={t('desk.block_kind')}>
+          <Select value={f.repair ? 'maintenance' : 'manual'} onChange={(e) => set({ repair: e.target.value === 'maintenance' })}>
+            <option value="manual">{t('desk.block.manual')}</option>
+            <option value="maintenance">{t('desk.block.maintenance')}</option>
           </Select>
         </Field>
-        <Field label={t('common.date')}>
-          <Input type="date" required value={f.date} onChange={(e) => set({ date: e.target.value })} />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t('desk.from')}>
-            <Input type="time" required value={f.from} onChange={(e) => set({ from: e.target.value })} />
-          </Field>
-          <Field label={t('desk.until')} error={order ? undefined : t('error.hours_order')}>
-            <Input type="time" required value={f.until} onChange={(e) => set({ until: e.target.value })} />
-          </Field>
-        </div>
-        {lane && lane.kind !== 'person' && can('equipment.manage') && can('visits.override') && (
-          <Field label={t('desk.block_kind')}>
-            <Select value={f.repair ? 'maintenance' : 'manual'} onChange={(e) => set({ repair: e.target.value === 'maintenance' })}>
-              <option value="manual">{t('desk.block.manual')}</option>
-              <option value="maintenance">{t('desk.block.maintenance')}</option>
-            </Select>
-          </Field>
-        )}
-        <Field label={t('common.reason')} hint={t('desk.block_reason_hint')}>
-          <Input required maxLength={200} value={f.reason} onChange={(e) => set({ reason: e.target.value })} />
-        </Field>
-      </form>
-    </Sheet>
+      )}
+      <Field label={t('common.reason')} hint={t('desk.block_reason_hint')} needed={!f.reason.trim() && t('common.wrong.missing')}>
+        <Input required maxLength={200} value={f.reason} onChange={(e) => set({ reason: e.target.value })} />
+      </Field>
+    </FormSheet>
   );
 }
 

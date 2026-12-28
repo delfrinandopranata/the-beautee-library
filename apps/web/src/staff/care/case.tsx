@@ -3,8 +3,9 @@ import { addDays, toLocal } from '@tbl/domain';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet, SmallForm } from '@/components/form-sheet';
 import { LoadedPage } from '@/components/page';
-import { Badge, Button, Checkbox, Empty, Facts, Field, Input, Loaded, MoneyInput, Note, Select, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Checkbox, Empty, Facts, Field, Group, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { StateBadge, TimeChoices, type VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
@@ -106,18 +107,14 @@ function Detail({ c, path, back }: { c: Case; path: string; back: React.ReactNod
                 ))}
               </ol>
             )}
-            <Field label={t('care.case.note_new')}>
-              <Textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
-            </Field>
-            <Button
-              variant="outline"
-              className="justify-self-start"
-              busy={add.busy}
-              disabled={!note.trim()}
-              onClick={() => add.run({ path: `${path}/notes`, body: { body: note.trim() } })}
-            >
-              {t('care.case.note_add')}
-            </Button>
+            <SmallForm className="grid gap-3" onSave={() => add.run({ path: `${path}/notes`, body: { body: note.trim() } })}>
+              <Field label={t('care.case.note_new')} needed={!note.trim() && t('common.wrong.missing')}>
+                <Textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+              <Button type="submit" variant="outline" className="justify-self-start" busy={add.busy}>
+                {t('care.case.note_add')}
+              </Button>
+            </SmallForm>
           </Section>
         </div>
         <div className="grid content-start gap-10">
@@ -302,64 +299,57 @@ function Redo({ c, path, onClose }: { c: Case; path: string; onClose(): void }) 
     f();
   };
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('care.redo.action')}
       description={t('care.redo.hint')}
-      footer={
-        <Button
-          busy={act.busy}
-          disabled={start === null || !items.length}
-          onClick={() => act.run({ path: `${path}/redo`, body: { start, itemIds: items, staffId, version: c.version } })}
-        >
-          {t('care.redo.confirm')}
-        </Button>
-      }
+      action={t('care.redo.confirm')}
+      busy={act.busy}
+      disabled={items.length > 0 && !q.data?.slots.length}
+      onClose={onClose}
+      onSave={() => act.run({ path: `${path}/redo`, body: { start, itemIds: items, staffId, version: c.version } })}
     >
-      <div className="grid gap-6">
-        <fieldset>
-          <legend className="font-bold">{t('care.redo.what')}</legend>
-          {c.items.map((i) => (
-            <Checkbox
-              key={i.id}
-              label={pick(i.title)}
-              checked={items.includes(i.id)}
-              onCheckedChange={(on) => change(() => setItems((l) => c.items.filter((x) => (x.id === i.id ? on === true : l.includes(x.id))).map((x) => x.id)))}
-            />
-          ))}
-        </fieldset>
-        {usual && (
+      <Group label={t('care.redo.what')} needed={!items.length && t('care.redo.needed')}>
+        {c.items.map((i) => (
           <Checkbox
-            label={t('care.redo.same_person', { name: c.items.find((i) => i.staffId === usual)?.staff ?? '' })}
-            checked={!anyone}
-            onCheckedChange={(on) => change(() => setAnyone(on !== true))}
+            key={i.id}
+            label={pick(i.title)}
+            checked={items.includes(i.id)}
+            onCheckedChange={(on) => change(() => setItems((l) => c.items.filter((x) => (x.id === i.id ? on === true : l.includes(x.id))).map((x) => x.id)))}
           />
-        )}
-        <Field label={t('common.date')}>
-          <Input type="date" min={today} className="max-w-52" value={date} onChange={(e) => e.target.value && change(() => setDate(e.target.value))} />
-        </Field>
-        {items.length > 0 && (
-          <Loaded query={q} rows={2}>
-            {(d) =>
-              d.slots.length ? (
+        ))}
+      </Group>
+      {usual && (
+        <Checkbox
+          label={t('care.redo.same_person', { name: c.items.find((i) => i.staffId === usual)?.staff ?? '' })}
+          checked={!anyone}
+          onCheckedChange={(on) => change(() => setAnyone(on !== true))}
+        />
+      )}
+      <Field label={t('common.date')}>
+        <Input type="date" min={today} className="max-w-52" value={date} onChange={(e) => e.target.value && change(() => setDate(e.target.value))} />
+      </Field>
+      {items.length > 0 && (
+        <Loaded query={q} rows={2}>
+          {(d) =>
+            d.slots.length ? (
+              <Group label={t('common.time')} needed={start === null && t('desk.need_time')}>
                 <TimeChoices label={t('common.time')} starts={d.slots.map((s) => s.start)} zone={d.timeZone} value={start} onValue={setStart} />
-              ) : (
-                <Empty title={t('care.redo.full')}>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {d.next.map((x) => (
-                      <Button key={x} variant="outline" onClick={() => change(() => setDate(x))}>
-                        {localDate(x, 'medium')}
-                      </Button>
-                    ))}
-                  </div>
-                </Empty>
-              )
-            }
-          </Loaded>
-        )}
-      </div>
-    </Sheet>
+              </Group>
+            ) : (
+              <Empty title={t('care.redo.full')}>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {d.next.map((x) => (
+                    <Button key={x} variant="outline" onClick={() => change(() => setDate(x))}>
+                      {localDate(x, 'medium')}
+                    </Button>
+                  ))}
+                </div>
+              </Empty>
+            )
+          }
+        </Loaded>
+      )}
+    </FormSheet>
   );
 }
 
@@ -368,22 +358,19 @@ function Credit({ c, path, onClose }: { c: Case; path: string; onClose(): void }
   const [amount, setAmount] = useState<number | null>(null);
   const act = useCareAction({ success: 'care.credit.done', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       side="center"
       title={t('care.credit.action')}
       description={t('care.credit.hint')}
-      footer={
-        <Button busy={act.busy} disabled={!amount} onClick={() => act.run({ path: `${path}/credit`, body: { amount, version: c.version } })}>
-          {t('care.credit.confirm')}
-        </Button>
-      }
+      action={t('care.credit.confirm')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() => act.run({ path: `${path}/credit`, body: { amount, version: c.version } })}
     >
-      <Field label={t('common.amount')}>
+      <Field label={t('common.amount')} needed={!amount && t('common.wrong.missing')}>
         <MoneyInput value={amount} onValue={setAmount} />
       </Field>
-    </Sheet>
+    </FormSheet>
   );
 }
 
@@ -392,21 +379,22 @@ function Resolve({ c, path, onClose }: { c: Case; path: string; onClose(): void 
   const [outcome, setOutcome] = useState('');
   const act = useCareAction({ success: 'care.case.closed', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       side="center"
       title={t('care.case.resolve')}
-      footer={
-        <Button busy={act.busy} disabled={!outcome.trim()} onClick={() => act.run({ path: `${path}/resolve`, body: { outcome: outcome.trim(), version: c.version } })}>
-          {t('care.case.resolve')}
-        </Button>
-      }
+      action={t('care.case.resolve')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() => act.run({ path: `${path}/resolve`, body: { outcome: outcome.trim(), version: c.version } })}
     >
-      <Field label={t('care.case.outcome')} hint={t(c.origin === 'review' ? 'care.case.outcome_hint' : 'care.case.outcome_shared')}>
+      <Field
+        label={t('care.case.outcome')}
+        hint={t(c.origin === 'review' ? 'care.case.outcome_hint' : 'care.case.outcome_shared')}
+        needed={!outcome.trim() && t('common.wrong.missing')}
+      >
         <Textarea rows={4} maxLength={1000} value={outcome} onChange={(e) => setOutcome(e.target.value)} />
       </Field>
-    </Sheet>
+    </FormSheet>
   );
 }
 
@@ -415,21 +403,18 @@ function Reopen({ c, path, onClose }: { c: Case; path: string; onClose(): void }
   const [reason, setReason] = useState('');
   const act = useCareAction({ success: 'care.case.reopened', onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       side="center"
       title={t('care.case.reopen')}
       description={t('care.case.reopen_hint')}
-      footer={
-        <Button busy={act.busy} disabled={!reason.trim()} onClick={() => act.run({ path: `${path}/reopen`, body: { reason: reason.trim(), version: c.version } })}>
-          {t('care.case.reopen')}
-        </Button>
-      }
+      action={t('care.case.reopen')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() => act.run({ path: `${path}/reopen`, body: { reason: reason.trim(), version: c.version } })}
     >
-      <Field label={t('care.case.reopen_why')}>
+      <Field label={t('care.case.reopen_why')} needed={!reason.trim() && t('common.wrong.missing')}>
         <Textarea rows={4} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
-    </Sheet>
+    </FormSheet>
   );
 }

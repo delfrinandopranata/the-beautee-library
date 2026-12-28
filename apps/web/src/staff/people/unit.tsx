@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays, daysBetween, toInstant, toLocal } from '@tbl/domain';
-import { type FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { FormSheet } from '@/components/form-sheet';
 import { LoadedPage, Missing } from '@/components/page';
-import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Select, Sheet, Textarea } from '@/components/ui';
+import { Badge, Button, Checkbox, Choices, Confirm, Empty, Field, Input, Select, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useGoOn } from '@/lib/go';
 import { useI18n } from '@/lib/i18n';
@@ -198,85 +198,79 @@ function LogForm({ u, logs, fault, onClose }: { u: Unit; logs: Log[]; fault: boo
   const before = logs.find((l) => l.topic === topic && l.nextDue && (l.kind === 'check' || l.kind === 'service'));
   const every = before?.nextDue ? daysBetween(toLocal(before.at, branch.timeZone).date, before.nextDue) : 0;
   const nextDue = typed ?? (every > 0 && !fault && !failed && kind !== 'repair' ? addDays(today, every) : '');
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    save.run({
-      path: `/v1/branches/${branch.id}/equipment/${u.id}/logs`,
-      body: {
-        kind,
-        topic: fault ? 'general' : topic,
-        note,
-        reading,
-        passed: kind === 'check' ? passed === 'yes' : null,
-        nextDue: nextDue || null,
-        backInUse: u.condition === 'fault' && kind !== 'fault' && !failed && back,
-      },
-    });
-  };
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={fault ? t('ops.report_fault') : t('ops.write_log')}
       description={fault ? t('ops.report_fault_hint') : undefined}
-      footer={
-        <Button type="submit" form="log" busy={save.busy} disabled={kind === 'check' && passed === null}>
-          {fault ? t('ops.report_fault') : t('ops.save_log')}
-        </Button>
+      action={fault ? t('ops.report_fault') : t('ops.save_log')}
+      busy={save.busy}
+      onClose={onClose}
+      onSave={() =>
+        save.run({
+          path: `/v1/branches/${branch.id}/equipment/${u.id}/logs`,
+          body: {
+            kind,
+            topic: fault ? 'general' : topic,
+            note,
+            reading,
+            passed: kind === 'check' ? passed === 'yes' : null,
+            nextDue: nextDue || null,
+            backInUse: u.condition === 'fault' && kind !== 'fault' && !failed && back,
+          },
+        })
       }
     >
-      <form id="log" onSubmit={submit} className="grid gap-5">
-        {!fault && (
-          <>
-            <Choices<Log['kind']>
-              layout="chips"
-              label={t('ops.what_done')}
-              value={kind}
-              onValue={setKind}
-              options={(['check', 'service', 'repair'] as const).map((k) => ({ value: k, label: t(`ops.log.${k}`) }))}
+      {!fault && (
+        <>
+          <Choices<Log['kind']>
+            layout="chips"
+            label={t('ops.what_done')}
+            value={kind}
+            onValue={setKind}
+            options={(['check', 'service', 'repair'] as const).map((k) => ({ value: k, label: t(`ops.log.${k}`) }))}
+          />
+          <Field label={t('ops.about')}>
+            <Select value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
+              {(['general', 'safety', 'calibration'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {t(`ops.topic.${k}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </>
+      )}
+      <Field label={fault ? t('ops.what_wrong') : t('ops.what_found')}>
+        <Textarea required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      {!fault && (
+        <>
+          {topic === 'calibration' && (
+            <Field label={t('ops.reading')} optional hint={t('ops.reading_hint')}>
+              <Input maxLength={80} value={reading} onChange={(e) => setReading(e.target.value)} />
+            </Field>
+          )}
+          {kind === 'check' && (
+            <Choices<'yes' | 'no'>
+              label={t('ops.result')}
+              value={passed}
+              onValue={setPassed}
+              needed={!passed && t('common.wrong.choose')}
+              options={[
+                { value: 'yes', label: t('ops.passed'), hint: t('ops.passed_hint') },
+                { value: 'no', label: t('ops.failed'), hint: t('ops.failed_hint') },
+              ]}
             />
-            <Field label={t('ops.about')}>
-              <Select value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
-                {(['general', 'safety', 'calibration'] as const).map((k) => (
-                  <option key={k} value={k}>
-                    {t(`ops.topic.${k}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </>
-        )}
-        <Field label={fault ? t('ops.what_wrong') : t('ops.what_found')}>
-          <Textarea required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-        {!fault && (
-          <>
-            {topic === 'calibration' && (
-              <Field label={t('ops.reading')} optional hint={t('ops.reading_hint')}>
-                <Input maxLength={80} value={reading} onChange={(e) => setReading(e.target.value)} />
-              </Field>
-            )}
-            {kind === 'check' && (
-              <Choices<'yes' | 'no'>
-                label={t('ops.result')}
-                value={passed}
-                onValue={setPassed}
-                options={[
-                  { value: 'yes', label: t('ops.passed'), hint: t('ops.passed_hint') },
-                  { value: 'no', label: t('ops.failed'), hint: t('ops.failed_hint') },
-                ]}
-              />
-            )}
-            <Field label={t('ops.next_due')} optional hint={kind === 'repair' || failed ? t('ops.next_due_kept') : t('ops.next_due_hint')}>
-              <Input type="date" min={today} value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
-            </Field>
-            {u.condition === 'fault' && !failed && (
-              <Checkbox label={t('ops.back_in_use')} hint={t('ops.back_in_use_hint')} checked={back} onCheckedChange={(v) => setBack(v === true)} />
-            )}
-          </>
-        )}
-      </form>
-    </Sheet>
+          )}
+          <Field label={t('ops.next_due')} optional hint={kind === 'repair' || failed ? t('ops.next_due_kept') : t('ops.next_due_hint')}>
+            <Input type="date" min={today} value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
+          </Field>
+          {u.condition === 'fault' && !failed && (
+            <Checkbox label={t('ops.back_in_use')} hint={t('ops.back_in_use_hint')} checked={back} onCheckedChange={(v) => setBack(v === true)} />
+          )}
+        </>
+      )}
+    </FormSheet>
   );
 }
 

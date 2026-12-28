@@ -2,7 +2,7 @@ import { ArrowDownToLine, ArrowUpFromLine, CircleCheck, Hourglass } from 'lucide
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
-import { FormSheet } from '@/components/form-sheet';
+import { FormSheet, SmallForm } from '@/components/form-sheet';
 import { Badge, Button, Choices, Field, Input, Loaded, MoneyInput, Note, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
@@ -11,7 +11,7 @@ import { More } from '../more.tsx';
 import { useShown } from '../shown.ts';
 import { LinkRow, List, Row, Section } from '../stock/parts.tsx';
 import { CashCount } from './cash-count.tsx';
-import { onSubmit, useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
+import { useMoneyKeys, useOutletPath, useOutletQuery } from './data.ts';
 import { AloneBadge } from './ending.tsx';
 
 interface Account {
@@ -112,8 +112,14 @@ function Opening({ last, first }: { last: number; first: boolean }) {
   const moved = opening !== null && opening !== last;
   return (
     <Section title={t('pos.open_drawer')}>
-      <form className="grid max-w-md gap-5" onSubmit={onSubmit(() => open.run({ path: at('drawers'), body: { opening, difference } }))}>
-        <CashCount label={t('pos.float')} hint={first ? t('pos.float_first') : t('pos.float_hint', { amount: money(last) })} value={opening} onValue={setOpening} />
+      <SmallForm className="grid max-w-md gap-5" onSave={() => open.run({ path: at('drawers'), body: { opening, difference } })}>
+        <CashCount
+          label={t('pos.float')}
+          hint={first ? t('pos.float_first') : t('pos.float_hint', { amount: money(last) })}
+          value={opening}
+          onValue={setOpening}
+          needed={opening === null && t('common.wrong.missing')}
+        />
         {moved && (
           <div className="grid gap-2">
             <p className="font-bold" aria-hidden>
@@ -131,11 +137,11 @@ function Opening({ last, first }: { last: number; first: boolean }) {
           </div>
         )}
         <div>
-          <Button type="submit" busy={open.busy} disabled={opening === null}>
+          <Button type="submit" busy={open.busy}>
             {t('pos.open_drawer')}
           </Button>
         </div>
-      </form>
+      </SmallForm>
     </Section>
   );
 }
@@ -276,20 +282,20 @@ function Difference({ current: c, alone }: { current: Current; alone: boolean })
     >
       {c.note && <Note className="mb-4">{c.note}</Note>}
       {can('drawer.approve') ? (
-        <form className="grid max-w-md gap-4" onSubmit={onSubmit(() => send(true))}>
-          <Field label={t('pos.difference_note')}>
+        <SmallForm className="grid max-w-md gap-4" onSave={(again) => send(!again)}>
+          <Field label={t('pos.difference_note')} needed={!note.trim() && t('common.wrong.missing')}>
             <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
           {c.mine && !alone && <Note tone="attention">{t('error.second_person_required')}</Note>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" busy={close.busy} disabled={!note.trim() || (c.mine && !alone)}>
+            <Button type="submit" busy={close.busy} disabled={c.mine && !alone}>
               {t('pos.accept_difference')}
             </Button>
-            <Button variant="outline" busy={close.busy} disabled={!note.trim()} onClick={() => send(false)}>
+            <Button type="submit" name="other" variant="outline" busy={close.busy}>
               {t('pos.count_again')}
             </Button>
           </div>
-        </form>
+        </SmallForm>
       ) : (
         <Badge tone="attention" icon={Hourglass}>
           {t('pos.waits_other')}

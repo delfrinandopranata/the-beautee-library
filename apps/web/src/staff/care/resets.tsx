@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, SprayCan, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
-import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Sheet, Switch, Textarea } from '@/components/ui';
+import { FormSheet } from '@/components/form-sheet';
+import { Badge, Button, Checkbox, Choices, Empty, Field, Input, Loaded, Switch, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
@@ -173,27 +174,20 @@ function Broken({ r, onClose }: { r: Reset; onClose(): void }) {
   const [note, setNote] = useState('');
   const act = useCareAction({ success: 'care.reset.reported', refresh: [['calendar', b.id]], onDone: onClose });
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       side="center"
       title={t('care.reset.problem_title', { unit: r.name })}
       description={t('care.reset.problem_hint')}
-      footer={
-        <Button
-          variant="destructive"
-          busy={act.busy}
-          disabled={!note.trim()}
-          onClick={() => act.run({ path: `/v1/branches/${b.id}/resets/${r.id}/problem`, body: { note: note.trim() } })}
-        >
-          {t('care.reset.report')}
-        </Button>
-      }
+      action={t('care.reset.report')}
+      busy={act.busy}
+      destructive
+      onClose={onClose}
+      onSave={() => act.run({ path: `/v1/branches/${b.id}/resets/${r.id}/problem`, body: { note: note.trim() } })}
     >
-      <Field label={t('care.reset.problem_note')}>
+      <Field label={t('care.reset.problem_note')} needed={!note.trim() && t('common.wrong.missing')}>
         <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-    </Sheet>
+    </FormSheet>
   );
 }
 
@@ -204,20 +198,24 @@ function HoldBack({ d, onClose }: { d: Resets; onClose(): void }) {
   const act = useCareAction({ success: 'care.reset.added', onDone: onClose });
   const free = d.units.filter((u) => u.condition !== 'fault' && !d.open.some((r) => r.resourceId === u.id));
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       side="center"
       title={t('care.reset.add')}
       description={t('care.reset.add_hint')}
-      footer={
-        <Button busy={act.busy} disabled={!unit} onClick={() => act.run({ path: `/v1/branches/${b.id}/resets`, body: { resourceId: unit } })}>
-          {t('care.reset.add_action')}
-        </Button>
-      }
+      action={free.length ? t('care.reset.add_action') : null}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() => act.run({ path: `/v1/branches/${b.id}/resets`, body: { resourceId: unit } })}
     >
-      <Choices layout="chips" label={t('care.units')} value={unit} onValue={setUnit} options={free.map((u) => ({ value: u.id, label: u.name }))} />
-    </Sheet>
+      <Choices
+        layout="chips"
+        label={t('care.units')}
+        value={unit}
+        onValue={setUnit}
+        needed={!unit && t('common.wrong.choose')}
+        options={free.map((u) => ({ value: u.id, label: u.name }))}
+      />
+    </FormSheet>
   );
 }
 
@@ -228,57 +226,47 @@ function PlanEditor({ plan, onClose }: { plan: Resets['plans'][number]; onClose(
   const [tasks, setTasks] = useState(plan.tasks.map((x, i) => ({ key: i, labelId: x.label_id, labelEn: x.label_en })));
   const act = useCareAction({ onDone: onClose });
   const set = (key: number, part: object) => setTasks((l) => l.map((x) => (x.key === key ? { ...x, ...part } : x)));
-  const ready = tasks.length > 0 && tasks.every((x) => x.labelId.trim() && x.labelEn.trim());
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       wide
       title={t('care.reset.list_for', { unit: t(`care.unit.${plan.kind}`).toLowerCase() })}
-      footer={
-        <Button
-          busy={act.busy}
-          disabled={!ready}
-          onClick={() =>
-            act.run({
-              method: 'PUT',
-              path: `/v1/branches/${b.id}/reset-plans/${plan.kind}`,
-              body: { mandatory, tasks: tasks.map(({ labelId, labelEn }) => ({ labelId, labelEn })) },
-            })
-          }
-        >
-          {t('common.save')}
-        </Button>
+      action={t('common.save')}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() =>
+        act.run({
+          method: 'PUT',
+          path: `/v1/branches/${b.id}/reset-plans/${plan.kind}`,
+          body: { mandatory, tasks: tasks.map(({ labelId, labelEn }) => ({ labelId, labelEn })) },
+        })
       }
     >
-      <div className="grid gap-5">
-        <Switch label={t('care.reset.mandatory')} hint={t('care.reset.mandatory_hint')} checked={mandatory} onCheckedChange={setMandatory} />
-        {tasks.map((x, i) => (
-          <fieldset key={x.key} className="grid items-end gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_1fr_auto]">
-            <legend className="sr-only">{t('care.reset.task', { n: i + 1 })}</legend>
-            <Field label={t('care.in_indonesian')}>
-              <Input maxLength={160} value={x.labelId} onChange={(e) => set(x.key, { labelId: e.target.value })} />
-            </Field>
-            <Field label={t('care.in_english')}>
-              <Input maxLength={160} value={x.labelEn} onChange={(e) => set(x.key, { labelEn: e.target.value })} />
-            </Field>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t('care.reset.remove_task', { n: i + 1 })}
-              disabled={tasks.length === 1}
-              onClick={() => setTasks((l) => l.filter((y) => y.key !== x.key))}
-            >
-              <Trash2 aria-hidden />
-            </Button>
-          </fieldset>
-        ))}
-        {tasks.length < 12 && (
-          <Button variant="outline" className="justify-self-start" onClick={() => setTasks((l) => [...l, { key: Math.max(...l.map((x) => x.key)) + 1, labelId: '', labelEn: '' }])}>
-            <Plus aria-hidden /> {t('care.reset.add_task')}
+      <Switch label={t('care.reset.mandatory')} hint={t('care.reset.mandatory_hint')} checked={mandatory} onCheckedChange={setMandatory} />
+      {tasks.map((x, i) => (
+        <fieldset key={x.key} className="grid items-end gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_1fr_auto]">
+          <legend className="sr-only">{t('care.reset.task', { n: i + 1 })}</legend>
+          <Field label={t('care.in_indonesian')} needed={!x.labelId.trim() && t('common.wrong.missing')}>
+            <Input maxLength={160} value={x.labelId} onChange={(e) => set(x.key, { labelId: e.target.value })} />
+          </Field>
+          <Field label={t('care.in_english')} needed={!x.labelEn.trim() && t('common.wrong.missing')}>
+            <Input maxLength={160} value={x.labelEn} onChange={(e) => set(x.key, { labelEn: e.target.value })} />
+          </Field>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('care.reset.remove_task', { n: i + 1 })}
+            disabled={tasks.length === 1}
+            onClick={() => setTasks((l) => l.filter((y) => y.key !== x.key))}
+          >
+            <Trash2 aria-hidden />
           </Button>
-        )}
-      </div>
-    </Sheet>
+        </fieldset>
+      ))}
+      {tasks.length < 12 && (
+        <Button variant="outline" className="justify-self-start" onClick={() => setTasks((l) => [...l, { key: Math.max(...l.map((x) => x.key)) + 1, labelId: '', labelEn: '' }])}>
+          <Plus aria-hidden /> {t('care.reset.add_task')}
+        </Button>
+      )}
+    </FormSheet>
   );
 }

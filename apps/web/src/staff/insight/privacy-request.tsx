@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
+import { SmallForm } from '@/components/form-sheet';
 import { Badge, Button, Checkbox, Choices, Facts, Field, Loaded, Note, Sheet, Textarea } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -136,15 +137,18 @@ function Body({ r, onClose }: { r: Detail; onClose(): void }) {
         <section className="grid gap-3">
           <h3>{t('privacy.check_identity')}</h3>
           <p className="text-muted-foreground">{t('privacy.check_identity_hint')}</p>
-          <Choices
-            label={t('privacy.check_identity')}
-            value={how}
-            onValue={(v) => setHow(v)}
-            options={HOW.map((x) => ({ value: x, label: t(`privacy.how.${x}`), disabled: x === 'signed_in' && !r.account }))}
-          />
-          <Button className="justify-self-start" disabled={!how} busy={act.busy} onClick={() => act.run({ path: `${base}/verify`, body: { how, version: r.version } })}>
-            {t('privacy.identity_ok')}
-          </Button>
+          <SmallForm className="grid gap-3" onSave={() => act.run({ path: `${base}/verify`, body: { how, version: r.version } })}>
+            <Choices
+              label={t('privacy.check_identity')}
+              value={how}
+              onValue={(v) => setHow(v)}
+              needed={!how && t('common.wrong.choose')}
+              options={HOW.map((x) => ({ value: x, label: t(`privacy.how.${x}`), disabled: x === 'signed_in' && !r.account }))}
+            />
+            <Button type="submit" className="justify-self-start" busy={act.busy}>
+              {t('privacy.identity_ok')}
+            </Button>
+          </SmallForm>
         </section>
       )}
 
@@ -182,44 +186,48 @@ function Body({ r, onClose }: { r: Detail; onClose(): void }) {
             </>
           )}
           {r.kind === 'correction' && <p className="text-muted-foreground">{t('privacy.correct_hint')}</p>}
-          <Field label={t('privacy.outcome')} hint={t('privacy.outcome_hint')} optional>
-            <Textarea maxLength={500} value={outcome} onChange={(e) => setOutcome(e.target.value)} />
-          </Field>
-          {r.kind === 'deletion' && (
-            <div>
-              {loses && <Checkbox label={t('privacy.forfeits')} checked={forfeits} onCheckedChange={(on) => setForfeits(on === true)} />}
-              <Checkbox label={t('privacy.erase_sure', { name: r.client })} checked={sure} onCheckedChange={(on) => setSure(on === true)} />
-            </div>
-          )}
-          <Button
-            className="justify-self-start"
-            variant={r.kind === 'deletion' ? 'destructive' : 'default'}
-            disabled={r.kind === 'deletion' && (!sure || (loses && !forfeits) || Boolean(r.effect?.blockers.length))}
-            busy={end.busy}
-            onClick={() => end.run({ path: `${base}/complete`, body: { outcome: outcome.trim(), forfeits, version: r.version } })}
-          >
-            {t(r.kind === 'deletion' ? 'privacy.erase_do' : 'privacy.mark_done')}
-          </Button>
+          <SmallForm className="grid gap-4" onSave={() => end.run({ path: `${base}/complete`, body: { outcome: outcome.trim(), forfeits, version: r.version } })}>
+            <Field label={t('privacy.outcome')} hint={t('privacy.outcome_hint')} optional>
+              <Textarea maxLength={500} value={outcome} onChange={(e) => setOutcome(e.target.value)} />
+            </Field>
+            {r.kind === 'deletion' && (
+              <div>
+                {loses && (
+                  <Checkbox label={t('privacy.forfeits')} needed={!forfeits && t('booking.need_terms')} checked={forfeits} onCheckedChange={(on) => setForfeits(on === true)} />
+                )}
+                <Checkbox
+                  label={t('privacy.erase_sure', { name: r.client })}
+                  needed={!sure && t('booking.need_terms')}
+                  checked={sure}
+                  onCheckedChange={(on) => setSure(on === true)}
+                />
+              </div>
+            )}
+            <Button
+              type="submit"
+              className="justify-self-start"
+              variant={r.kind === 'deletion' ? 'destructive' : 'default'}
+              // What has to be finished first stands above.
+              disabled={r.kind === 'deletion' && Boolean(r.effect?.blockers.length)}
+              busy={end.busy}
+            >
+              {t(r.kind === 'deletion' ? 'privacy.erase_do' : 'privacy.mark_done')}
+            </Button>
+          </SmallForm>
         </section>
       )}
 
       {!closed && (
         <section className="grid gap-3 border-t border-border pt-5">
           {declining ? (
-            <>
-              <Field label={t('privacy.decline_why')} hint={t('privacy.decline_hint')}>
+            <SmallForm className="grid gap-3" onSave={() => end.run({ path: `${base}/decline`, body: { reason: reason.trim(), version: r.version } })}>
+              <Field label={t('privacy.decline_why')} hint={t('privacy.decline_hint')} needed={reason.trim().length < 5 && t('common.wrong.short', { n: 5 })}>
                 <Textarea maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
               </Field>
-              <Button
-                variant="outline"
-                className="justify-self-start"
-                disabled={reason.trim().length < 5}
-                busy={end.busy}
-                onClick={() => end.run({ path: `${base}/decline`, body: { reason: reason.trim(), version: r.version } })}
-              >
+              <Button type="submit" variant="outline" className="justify-self-start" busy={end.busy}>
                 {t('privacy.decline')}
               </Button>
-            </>
+            </SmallForm>
           ) : (
             <Button variant="ghost" className="justify-self-start" onClick={() => setDeclining(true)}>
               {t('privacy.decline')}

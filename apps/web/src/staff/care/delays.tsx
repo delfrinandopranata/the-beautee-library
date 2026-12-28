@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { MessageCircle, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/chrome';
+import { FormSheet } from '@/components/form-sheet';
 import { NewTab } from '@/components/new-tab';
-import { Badge, Button, Choices, Empty, Loaded, Note, Sheet } from '@/components/ui';
+import { Badge, Button, Choices, Empty, Loaded, Note } from '@/components/ui';
 import type { VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -149,29 +150,19 @@ function Recover({ delay, later, onClose }: { delay: Delay; later: Clash; onClos
   const all = q.data ? [...(q.data.sameTime ? [q.data.sameTime] : []), ...q.data.times] : [];
   const chosen = all.find((_, i) => String(i) === pick);
   return (
-    <Sheet
-      open
-      onOpenChange={onClose}
+    <FormSheet
       title={t('care.delay.for', { code: later.code })}
       description={t('care.delay.for_hint')}
-      footer={
-        all.length > 0 &&
-        q.data?.state === 'confirmed' && (
-          <Button
-            busy={act.busy}
-            disabled={!chosen}
-            onClick={() =>
-              chosen &&
-              q.data &&
-              act.run({
-                path: `/v1/branches/${b.id}/visits/${later.visitId}/move`,
-                body: { start: chosen.start, version: q.data.version, staffIds: chosen.staffIds, pins: chosen.pins, reason: t('care.delay.reason') },
-              })
-            }
-          >
-            {t('care.delay.confirm')}
-          </Button>
-        )
+      action={all.length > 0 && q.data?.state === 'confirmed' ? t('care.delay.confirm') : null}
+      busy={act.busy}
+      onClose={onClose}
+      onSave={() =>
+        chosen &&
+        q.data &&
+        act.run({
+          path: `/v1/branches/${b.id}/visits/${later.visitId}/move`,
+          body: { start: chosen.start, version: q.data.version, staffIds: chosen.staffIds, pins: chosen.pins, reason: t('care.delay.reason') },
+        })
       }
     >
       <Loaded query={q}>
@@ -189,6 +180,7 @@ function Recover({ delay, later, onClose }: { delay: Delay; later: Clash; onClos
                   label={t('care.delay.choices')}
                   value={pick}
                   onValue={setPick}
+                  needed={!chosen && t('common.wrong.choose')}
                   options={all.map((c, i) => ({
                     value: String(i),
                     label: c.start === o.starts ? t('care.delay.same_time', { time: time(c.start, b.timeZone) }) : t('care.delay.new_time', { time: time(c.start, b.timeZone) }),
@@ -200,7 +192,7 @@ function Recover({ delay, later, onClose }: { delay: Delay; later: Clash; onClos
           </div>
         )}
       </Loaded>
-    </Sheet>
+    </FormSheet>
   );
 }
 

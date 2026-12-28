@@ -2,6 +2,12 @@
 
 What changes for the people who use the app. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every single choice is in the [decision log](docs/delivery/DECISIONS.md).
 
+## [Unreleased]
+
+### Changed
+
+- More sheets of the workspace say what is missing. Their button stayed off before: treatments, complaints, the cash drawer, stock counts and shelves, the roster, invitations, the queue, blocked time, saved reports and requests about personal data.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

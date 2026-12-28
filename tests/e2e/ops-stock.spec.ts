@@ -243,7 +243,11 @@ test('a counted difference changes the stock only after someone else accepts it'
   await manager.getByRole('button', { name: 'Check differences' }).first().click();
   const sheet = manager.getByRole('dialog');
   await expect(sheet.getByText('35 ml missing')).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Accept and adjust stock' })).toBeDisabled();
+  for (const answer of ['Accept and adjust stock', 'Ask for a new count']) {
+    await sheet.getByRole('button', { name: answer }).click();
+    await expect(sheet.getByLabel('Explanation')).toBeFocused();
+    await expect(sheet.getByLabel('Explanation')).toHaveAccessibleDescription(/Fill this in\.$/);
+  }
   await sheet.getByLabel('Explanation').fill('Tumpah saat dibuka');
   await checkPage(manager);
   await sheet.getByRole('button', { name: 'Accept and adjust stock' }).click();
