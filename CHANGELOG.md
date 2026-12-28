@@ -8,6 +8,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 - The booking form and the care forms list the parts that are still missing, and each one leads to its field.
 
+### Changed
+
+- The waiting list form, for guests and at reception, names what is missing. Its button stayed off without saying why.
+
 ### Fixed
 
 - Creating an account, choosing a password, a review, changing many prices, categories, options and products: after sending, the page goes to the field with a mistake. It only showed a message, sometimes out of view.

@@ -228,9 +228,19 @@ test('a forgotten password is replaced with a code from reception (TBL-042)', as
 test('a guest joins the waiting list with permission (TBL-038)', async ({ page }) => {
   const s = salon();
   await page.goto(`/waitlist?branch=${s.branch}&service=${s.service.brows}&date=${day(27)}`);
+  const missing = page.getByRole('group', { name: 'Complete these parts first' });
+  await page.getByRole('button', { name: 'Join the list' }).click();
+  await expect(missing).toBeFocused();
+  await expect(missing.getByRole('button')).toHaveText(['Name', 'Phone number', 'Permission to contact']);
+  await expect(page.getByText('Fill this in.')).toHaveCount(2);
+  await checkPage(page);
+  await missing.getByRole('button', { name: 'Name', exact: true }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await page.getByLabel('Name', { exact: true }).fill('Puspa Tunggu');
   await page.getByLabel('Phone number').fill(phone());
-  await expect(page.getByRole('button', { name: 'Join the list' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Join the list' }).click();
+  await expect(missing).toHaveCount(0);
+  await expect(page.getByLabel('The salon may contact me about free times')).toBeFocused();
   await page.getByLabel('The salon may contact me about free times').click();
   await checkPage(page);
   await page.getByRole('button', { name: 'Join the list' }).click();

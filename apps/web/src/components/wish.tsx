@@ -1,3 +1,4 @@
+import { Missing } from '@/components/mistakes';
 import { Field, Input, Select } from '@/components/ui';
 import { type MessageKey, useI18n } from '@/lib/i18n';
 
@@ -23,6 +24,12 @@ const dayName = (n: number) => `2024-01-0${n === 0 ? 7 : n}`;
 export const wishProblem = (w: WishValue): MessageKey | null =>
   !w.dateFrom || !w.dateTo || w.dateFrom > w.dateTo ? 'error.date_order' : w.weekdays.length === 0 ? 'wish.need_day' : null;
 
+/** The dates and the days, each as a part of the form around them. */
+export const wishParts = (w: WishValue, t: (key: MessageKey) => string) => [
+  { place: 'wish-dates', label: t('wish.from'), wrong: wishProblem(w) === 'error.date_order' },
+  { place: 'wish-days', label: t('wish.days'), wrong: wishProblem(w) === 'wish.need_day' },
+];
+
 const partOf = (w: WishValue) => PARTS.find((p) => p.from === w.minuteFrom && p.to === w.minuteTo);
 
 export function WishFields({ value: w, onValue, min }: { value: WishValue; onValue(w: WishValue): void; min: string }) {
@@ -30,7 +37,7 @@ export function WishFields({ value: w, onValue, min }: { value: WishValue; onVal
   const problem = wishProblem(w);
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div id="wish-dates" className="grid gap-4 sm:grid-cols-2">
         <Field label={t('wish.from')}>
           <Input
             type="date"
@@ -59,7 +66,7 @@ export function WishFields({ value: w, onValue, min }: { value: WishValue; onVal
           ))}
         </Select>
       </Field>
-      <fieldset className="grid gap-2">
+      <fieldset id="wish-days" aria-describedby={problem === 'wish.need_day' ? 'wish-days-error' : undefined} className="grid gap-2">
         <legend className="mb-1.5 font-bold">{t('wish.days')}</legend>
         <div className="flex flex-wrap gap-2">
           {WEEK.map((d) => (
@@ -77,7 +84,7 @@ export function WishFields({ value: w, onValue, min }: { value: WishValue; onVal
             </label>
           ))}
         </div>
-        {problem === 'wish.need_day' && <p className="text-sm font-bold text-destructive">{t(problem)}</p>}
+        {problem === 'wish.need_day' && <Missing id="wish-days-error">{t(problem)}</Missing>}
       </fieldset>
     </div>
   );
