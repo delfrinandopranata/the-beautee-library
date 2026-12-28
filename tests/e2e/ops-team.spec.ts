@@ -229,6 +229,20 @@ test.describe('as manager', () => {
     await expect(page.getByRole('button', { name: /Change Citra Jadwal/ }).nth(weekday)).toContainText('this day only');
   });
 
+  test('TBL-031: days with the same hours share one line in the usual week', async ({ page }) => {
+    const who = await colleague('Sinar Minggu');
+    const owner = await member('owner');
+    const work = (weekday: number, starts: number, ends: number) => ({ weekday, kind: 'work', starts, ends });
+    await page.goto(`/team/people/${who.staffId}`);
+    const line = (days: string) => page.getByRole('term').filter({ hasText: new RegExp(`^${days}$`) });
+    await expect(line('Every day')).toBeVisible();
+    await owner.put(`${outlet()}/team/${who.staffId}/roster`, { from: day(0), rules: [...[1, 2, 3, 4].map((d) => work(d, 540, 1080)), work(5, 600, 900)] });
+    await page.reload();
+    await expect(line('Monday–Thursday')).toBeVisible();
+    await expect(line('Friday')).toBeVisible();
+    await expect(line('Saturday–Sunday')).toBeVisible();
+    await checkPage(page);
+  });
   test('two people swap a day in the roster (TBL-031)', async ({ page }) => {
     const [one, two] = [await colleague('Nina Tukar'), await colleague('Oki Tukar')];
     const manager = await member('manager');

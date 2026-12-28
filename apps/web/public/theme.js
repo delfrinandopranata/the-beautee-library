@@ -1,5 +1,9 @@
 // Runs before first paint so a chosen appearance does not flash.
 (() => {
+  // Someone who works here opens the installed app in the workspace, not on the page for guests.
+  try {
+    if (location.pathname === '/' && location.search === '?source=app' && localStorage.getItem('tbl.opens') === 'team') history.replaceState(null, '', '/team');
+  } catch {}
   let choice = null;
   try {
     choice = localStorage.getItem('tbl.theme');

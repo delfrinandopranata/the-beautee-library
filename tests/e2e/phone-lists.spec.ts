@@ -18,7 +18,7 @@ const sideways = (page: Page) =>
 
 test('accounts are found by name or sign-in name, and a team member by name (TBL-076)', async ({ page }) => {
   const mark = Date.now();
-  await Promise.all(['Wening', 'Yuana', 'Zahra'].map((n) => colleague(`${n} Cari ${mark}`)));
+  await Promise.all(['Wening', 'Yuana', 'Zahra', 'Utari', 'Vina', 'Tiwi', 'Sekar'].map((n) => colleague(`${n} Cari ${mark}`)));
   for (const [path, list] of [
     ['access', 'Accounts'],
     ['people', 'Team members'],

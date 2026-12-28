@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bell as BellIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AlertChoice, useAlerts, useNoticeAlert } from '@/components/alerts';
 import { type Notice, useNoticeText } from '@/components/notices';
 import { Button, Loaded, Note, Sheet } from '@/components/ui';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { markIcon } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
@@ -47,6 +48,9 @@ function Notices() {
   const unread = inbox.data?.unread ?? 0;
   const waiting = desk.data?.waiting ?? 0;
   const count = unread + waiting;
+  useEffect(() => markIcon(count), [count]);
+  // Someone who signs out or locks the screen leaves no number on the icon of a shared tablet.
+  useEffect(() => () => markIcon(0), []);
   // Said and shown alike, so that voice control finds the button by what is on it.
   const shown = count > 99 ? '99+' : String(count);
   const close = () => {

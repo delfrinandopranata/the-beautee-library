@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { LoadedPage, Missing } from '@/components/page';
 import { Badge, Button, Choices, Confirm, Facts, Field, Input, Note, Sheet, Switch } from '@/components/ui';
-import { useI18n } from '@/lib/i18n';
+import { type MessageKey, useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { BackLink, List, Row, Section, useToday } from '../stock/parts.tsx';
@@ -223,27 +223,40 @@ function Week({ rules }: { rules: Rule[] }) {
   const later = [...new Set(rules.filter((r) => r.validFrom > today).map((r) => r.validFrom))].sort()[0];
   const shown = now.length ? now : rules.filter((r) => r.validFrom === later);
   if (shown.length === 0) return <p className="text-muted-foreground">{t('people.no_week')}</p>;
+  // Days in a row with the same hours share one line, like the opening hours on the site.
+  const lines: { days: number[]; rules: Rule[]; same: string }[] = [];
+  for (const d of WEEK) {
+    const day = shown.filter((r) => r.weekday === d).sort((a, b) => a.starts - b.starts);
+    const same = day.map((r) => `${r.kind} ${r.starts} ${r.ends}`).join();
+    const last = lines.at(-1);
+    if (last?.same === same) last.days.push(d);
+    else lines.push({ days: [d], rules: day, same });
+  }
+  const named = (days: number[]) =>
+    days.length === 7
+      ? t('people.every_day')
+      : [days[0], days.length > 1 && days.at(-1)]
+          .filter((d) => typeof d === 'number')
+          .map((d) => t(`people.day.${d}` as MessageKey))
+          .join('–');
   return (
     <>
       {now.length === 0 && later && <p className="mb-2 font-bold">{t('people.week_from', { date: localDate(later, 'full') })}</p>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
-        {WEEK.map((d) => {
-          const day = shown.filter((r) => r.weekday === d);
-          return (
-            <div key={d} className="contents">
-              <dt className="text-muted-foreground">{t(`people.day.${d}`)}</dt>
-              <dd className="tabular">
-                {day.length === 0
-                  ? t('people.day_off')
-                  : day.map((r) => (
-                      <span key={r.id} className={r.kind === 'work' ? 'block font-bold' : 'block text-sm text-muted-foreground'}>
-                        {r.kind === 'work' ? span(r) : t(`people.span.${r.kind}`, { span: span(r) })}
-                      </span>
-                    ))}
-              </dd>
-            </div>
-          );
-        })}
+        {lines.map((l) => (
+          <div key={l.days[0]} className="contents">
+            <dt className="text-muted-foreground">{named(l.days)}</dt>
+            <dd className="tabular">
+              {l.rules.length === 0
+                ? t('people.day_off')
+                : l.rules.map((r) => (
+                    <span key={r.id} className={r.kind === 'work' ? 'block font-bold' : 'block text-sm text-muted-foreground'}>
+                      {r.kind === 'work' ? span(r) : t(`people.span.${r.kind}`, { span: span(r) })}
+                    </span>
+                  ))}
+            </dd>
+          </div>
+        ))}
       </dl>
       {now.length > 0 && later && <p className="mt-3 text-muted-foreground">{t('people.week_changes', { date: localDate(later, 'full') })}</p>}
     </>

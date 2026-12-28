@@ -285,3 +285,8 @@ Made while closing known limits. Each can be undone by reverting the commit that
 | Arrivals on a phone | The button that marks someone as arrived stands beside the visit | It stood below, so four visits filled the screen | None | TBL-015, TBL-041 |
 | Notes in high contrast colours | A note has an edge | Its text ran into the page, as on the chosen booking time | None | TBL-015 |
 | How the salon reaches a client, in the account | The five answers are chips, as when booking | Each took a full line, so the page was longer than two screens | None | TBL-042, TBL-015 |
+| A person's usual week | Days in a row with the same hours share one line | Seven lines, also when every day was the same | None | TBL-051 |
+| The icon of the installed app | It carries the number of new notices for the team, and its long-press menu opens the client's visits and the workspace | No number, and the entry for visits opened the account page | None | TBL-019 |
+| Opening the installed app | On a device where the team works it opens in the workspace | It opened on the page for guests, and the link to the workspace stands at the bottom | None | TBL-019 |
+| History of changes on a wide screen | The links of a change stand beside its text, and the filters share one line | Each change took two lines at every width | None | TBL-076 |
+| Stations and equipment on a wide screen | The kinds stand in two columns | One long column with an empty middle | None | TBL-059 |
