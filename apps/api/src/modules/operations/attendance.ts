@@ -6,7 +6,7 @@ import { type Guard, guard, insert, type Statement, sql } from '../../core/db.ts
 import { conflict, forbidden, invalid, notFound } from '../../core/errors.ts';
 import { type App, id, instant, lazy, localDate, obj, read, required, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { notice } from '../notices.ts';
+import { notice, settled, tellApprovers } from '../notices.ts';
 import { loadRosters } from './cover.ts';
 import { type ClockEntry, type ClockKind, effective, entriesOn, nextKinds, plannedMinutes, workDays } from './hours.ts';
 import { branchParam, oneParam } from './products.ts';
@@ -269,6 +269,7 @@ export function attendanceRoutes(app: App): void {
                   requested_by: actor.userId,
                   created_at: ctx.now,
                 }),
+                ...(await tellApprovers(ctx, 'time.manage', { kind: 'hours_waits', key: `hours_waits:${requestId}`, branchId: b.id, params: { staffId } })),
               ]),
         ],
         audit: { action: forOther ? 'clock.correct' : 'clock.request', target: staffId, branchId: b.id, detail: { action: body.action, kind, at } },
@@ -297,6 +298,7 @@ export function attendanceRoutes(app: App): void {
           guard('already_decided', sql`(SELECT state FROM clock_requests WHERE id = ${r.id}) = 'requested'`),
           sql`UPDATE clock_requests SET state = ${body.approve ? 'approved' : 'declined'}, decided_by = ${actor.userId}, decided_at = ${ctx.now} WHERE id = ${r.id}`,
           ...(body.approve ? [...(await daysOpen(ctx, b.id, b.time_zone, r.staff_id, r, r.original_at)), ...correctionWrites(ctx, b.id, r, r.requested_by)] : []),
+          settled(ctx, `hours_waits:${r.id}`),
           ...(r.user_id
             ? [notice(ctx, { audience: 'staff', userId: r.user_id }, { kind: body.approve ? 'clock_approved' : 'clock_declined', key: `clock:${r.id}`, branchId: b.id })]
             : []),

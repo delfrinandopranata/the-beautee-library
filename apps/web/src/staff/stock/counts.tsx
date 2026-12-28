@@ -22,6 +22,8 @@ interface Count {
   decidedBy: string | null;
   counted: number;
   mine: boolean;
+  /** How many lots differ. The differences themselves are only sent to who may see them. */
+  different: number;
   differences: { lotId: string; name: string; lot: string; expected: number; counted: number; cost: number | null; baseUnit: Unit; packSize: number }[];
 }
 interface SheetLot {
@@ -82,7 +84,7 @@ export default function Counts() {
                   detail={
                     <>
                       {t('stock.count_by', { name: c.countedBy ?? '', n: c.counted })}
-                      <span className="block">{c.differences.length ? t('stock.count_differences', { n: c.differences.length }) : t('stock.count_matches')}</span>
+                      <span className="block">{c.different ? t('stock.count_differences', { n: c.different }) : t('stock.count_matches')}</span>
                       {c.decidedBy && <span className="block">{t('stock.decided_by', { name: c.decidedBy })}</span>}
                       {c.reason && <span className="block whitespace-pre-line">{c.reason}</span>}
                     </>
@@ -91,8 +93,7 @@ export default function Counts() {
                     <>
                       <Badge tone={c.state === 'submitted' ? 'attention' : c.state === 'approved' ? 'success' : 'neutral'}>{t(`stock.count_state.${c.state}`)}</Badge>
                       {c.state === 'submitted' && can('stock.approve') && !c.mine && <Button onClick={() => setDeciding(c)}>{t('stock.review_count')}</Button>}
-                      {/* Someone who has to count again must not see what the system expects. */}
-                      {c.differences.length > 0 && (c.state === 'approved' || (c.state === 'rejected' && can('stock.approve'))) && (
+                      {c.differences.length > 0 && c.state !== 'submitted' && (
                         <Button variant="outline" onClick={() => setDeciding(c)}>
                           {t('stock.see_differences')}
                         </Button>

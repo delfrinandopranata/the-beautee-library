@@ -5,7 +5,7 @@ import { newId } from '../../core/crypto.ts';
 import { guard, insert, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, localDate, money, obj, read, required, shown, text, version, write } from '../../core/router.ts';
-import { answer } from '../notices.ts';
+import { answer, settled, tellApprovers } from '../notices.ts';
 import { payments, STANDING } from './bills.ts';
 import { branchParams, itemParams, needAny, outlet, periodGuard } from './common.ts';
 import { ACCOUNT, journalWrites } from './ledger.ts';
@@ -95,6 +95,12 @@ export function expenseRoutes(app: App): void {
             created_by: actor.id,
             created_at: ctx.now,
           }),
+          ...(await tellApprovers(ctx, 'expenses.approve', {
+            kind: 'expense_waits',
+            key: `expense_waits:${expenseId}`,
+            branchId: params.branchId,
+            params: { amount: body.amount },
+          })),
         ],
         audit: { action: 'expense.submit', target: expenseId, branchId: params.branchId, detail: { amount: body.amount, account: body.account } },
       };
@@ -149,6 +155,7 @@ export function expenseRoutes(app: App): void {
                 ],
               })
             : []),
+          settled(ctx, `expense_waits:${params.id}`),
           ...answer(ctx, x.created_by, {
             kind: body.approve ? 'expense_approved' : 'expense_rejected',
             key: `expense:${params.id}`,

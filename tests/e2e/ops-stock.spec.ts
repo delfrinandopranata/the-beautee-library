@@ -179,7 +179,15 @@ test('a counted difference changes the stock only after someone else accepts it'
 
   const boss = await browser.newContext(as('manager'));
   const manager = await boss.newPage();
-  await manager.goto('/team/counts');
+  // News of it leads whoever may decide to the count.
+  await manager.goto('/team');
+  await manager.getByRole('button', { name: 'Notices' }).click();
+  await manager
+    .getByRole('dialog')
+    .getByRole('button', { name: /A stock count shows differences/ })
+    .first()
+    .click();
+  await expect(manager).toHaveURL(/\/team\/counts$/);
   await manager.getByRole('button', { name: 'Check differences' }).first().click();
   const sheet = manager.getByRole('dialog');
   await expect(sheet.getByText('35 ml missing')).toBeVisible();

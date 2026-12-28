@@ -1,12 +1,12 @@
 import { toLocal } from '@tbl/domain';
 import * as z from 'zod';
-import { need, staff } from '../../core/context.ts';
+import { can, need, staff } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
 import { guard, insert, json, sql } from '../../core/db.ts';
 import { conflict, invalid, notFound } from '../../core/errors.ts';
 import { type App, cut, id, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { answer, settled, tellStockKeepers } from '../notices.ts';
+import { answer, settled, tellApprovers, tellStockKeepers } from '../notices.ts';
 import { postMoves } from './posting.ts';
 import { branchParam, oneParam, quantity } from './products.ts';
 import { costOf, type Move, moveWrites } from './stock.ts';
@@ -254,7 +254,8 @@ export function transferRoutes(app: App): void {
     params: branchParam,
     handler: async (ctx, { params }) => {
       const actor = need(ctx, 'stock.manage', params.branchId);
-      const rows = await ctx.db.all<{ lines: string; countedById: string }>(sql`
+      const approves = can(ctx, 'stock.approve', params.branchId);
+      const rows = await ctx.db.all<{ state: string; lines: string; countedById: string }>(sql`
         SELECT c.id, c.state, c.reason, c.lines, c.created_at AS createdAt, c.decided_at AS decidedAt, c.counted_by AS countedById, u.name AS countedBy, d.name AS decidedBy
         FROM stock_counts c LEFT JOIN users u ON u.id = c.counted_by LEFT JOIN users d ON d.id = c.decided_by
         WHERE c.branch_id = ${params.branchId} ORDER BY c.state = 'submitted' DESC, c.created_at DESC LIMIT 20`);
@@ -265,7 +266,9 @@ export function transferRoutes(app: App): void {
           ...r,
           counted: json<CountLine[]>(lines, []).length,
           mine: countedById === actor.userId,
-          differences: (diffs[i] ?? []).map((l) => {
+          different: diffs[i]?.length ?? 0,
+          // Counting is blind: who counted, or may have to count again, does not learn here what was expected.
+          differences: (r.state === 'approved' || (approves && (r.state === 'rejected' || countedById !== actor.userId)) ? (diffs[i] ?? []) : []).map((l) => {
             const n = lots.find((x) => x.id === l.lotId);
             return { ...l, name: n?.name ?? '', lot: n?.code ?? '', baseUnit: n?.baseUnit ?? 'pc', packSize: n?.packSize ?? 1 };
           }),
@@ -321,6 +324,7 @@ export function transferRoutes(app: App): void {
             created_at: ctx.now,
             decided_at: differences ? null : ctx.now,
           }),
+          ...(differences ? await tellApprovers(ctx, 'stock.approve', { kind: 'count_waits', key: `count_waits:${countId}`, branchId: params.branchId }) : []),
         ],
         audit: { action: 'count.submit', target: countId, branchId: params.branchId, detail: { lines: lines.length, differences } },
       };
@@ -372,6 +376,7 @@ export function transferRoutes(app: App): void {
             : []),
           sql`UPDATE stock_counts SET state = ${body.approve ? 'approved' : 'rejected'}, decided_by = ${actor.userId}, decided_at = ${ctx.now}, reason = trim(reason || char(10) || ${body.reason}, char(10) || ' ') WHERE id = ${params.id}`,
           ...(body.approve ? [...moveWrites(ctx, moves), ...(await postMoves(ctx, params.branchId, { type: 'stock_count', id: params.id }, moves))] : []),
+          settled(ctx, `count_waits:${params.id}`),
           ...answer(ctx, `staff:${c.counted_by}`, { kind: body.approve ? 'count_approved' : 'count_rejected', key: `count:${params.id}`, branchId: params.branchId }),
         ],
         audit: { action: body.approve ? 'count.approve' : 'count.reject', target: params.id, branchId: params.branchId, detail: { differences: moves.length } },

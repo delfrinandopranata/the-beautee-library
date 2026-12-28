@@ -9,6 +9,7 @@ import { versionsById } from './catalog.ts';
 import { SUGGESTED_POLICY } from './defaults.ts';
 import { claimWrites, history, type PricedItem, placeAt, priceItem, revisionGuard } from './engine.ts';
 import { visitPackages } from './finance/prepaid-rules.ts';
+import { tellApprovers } from './notices.ts';
 
 export interface VisitRow {
   id: string;
@@ -310,7 +311,7 @@ export const lostFee = (reason: 'client' | 'salon' | 'no_show', due: number, mov
  * When the salon cancels, the client owes nothing. Late, that forgoes a fee, so someone who may waive fees has to agree.
  * Whoever holds that permission agrees by cancelling. For anyone else the visit is cancelled and the money waits.
  */
-export function forgone(ctx: Ctx, v: { id: string; branch_id: string }, fee: number): { waits: boolean; write: Statement[] } {
+export async function forgone(ctx: Ctx, v: { id: string; branch_id: string }, fee: number): Promise<{ waits: boolean; write: Statement[] }> {
   if (fee <= 0) return { waits: false, write: [] };
   const waits = !can(ctx, 'visits.override', v.branch_id);
   return {
@@ -326,6 +327,7 @@ export function forgone(ctx: Ctx, v: { id: string; branch_id: string }, fee: num
         decided_by: waits ? null : ctx.actor.id,
         decided_at: waits ? null : ctx.now,
       }),
+      ...(waits ? await tellApprovers(ctx, 'visits.override', { kind: 'waiver_waits', key: `waiver_waits:${v.id}`, branchId: v.branch_id, visitId: v.id }) : []),
     ],
   };
 }
@@ -347,7 +349,7 @@ export async function closeVisit(
   // A client who cancels online follows the time they see. Staff answer for a move that they made.
   const moved = ctx.actor.kind === 'staff' && !how.exempt ? ((await ctx.db.one<{ fee: number }>({ sql: `SELECT ${movedFee('?')} AS fee`, args: [v.id] }))?.fee ?? 0) : 0;
   const lost = lostFee(how.reason, cancelOutcome({ ...terms, reason: 'client' }).fee, moved);
-  const waiver = forgone(ctx, v, lost);
+  const waiver = await forgone(ctx, v, lost);
   if (waiver.waits) outcome.refundable = 0;
   const deposit = (kind: 'released' | 'withheld', amount: number) =>
     amount > 0 ? [insert('deposit_events', { id: newId('dep'), visit_id: v.id, kind, amount, actor: ctx.actor.id })] : [];

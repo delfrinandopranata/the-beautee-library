@@ -41,6 +41,10 @@ describe('a late cancellation recorded as the salon’s own', () => {
     expect(list.waivers).toMatchObject([{ id, amount: FEE, requestedBy: 'desk', note: 'Rani sakit' }]);
     expect(list.stranded).toEqual([]);
     expect(ok(await w.manager.get(url(w, 'reports/attention'))).items).toContainEqual(expect.objectContaining({ kind: 'waivers', n: 1 }));
+    // Who may decide in this outlet hears of it, and is no longer asked once it is decided.
+    const asked = async (c: Client) =>
+      ok(await c.get('/v1/me/notices')).items.filter((x: { kind: string; visitId: string; unread: boolean }) => x.kind === 'waiver_waits' && x.visitId === id && x.unread).length;
+    expect([await asked(w.manager), await asked(w.owner), await asked(w.desk), await asked(elsewhere)]).toEqual([1, 1, 0, 0]);
     // Reception can neither agree with itself nor free the money another way.
     expect((await decide(w.desk, id, 'approve')).status).toBe(403);
     expect((await decide(elsewhere, id, 'approve')).status).toBe(403);
@@ -48,6 +52,7 @@ describe('a late cancellation recorded as the salon’s own', () => {
     const k = key();
     expect(ok(await decide(w.manager, id, 'approve', k))).toEqual({ fee: 0, refundable: 50_000, withheld: 0 });
     ok(await decide(w.manager, id, 'approve', k));
+    expect(await asked(w.owner)).toBe(0);
     // Reception hears the answer once, although the request was repeated.
     const told = ok(await w.desk.get('/v1/me/notices')).items;
     expect(told.filter((x: { kind: string }) => x.kind === 'fee_waived')).toMatchObject([{ visitId: id }]);
