@@ -6,7 +6,7 @@ import { ok, past, refusal, system, url } from './insight-helpers.ts';
 
 /**
  * Every text column that is no reference, no fixed choice and no id, by what happens to it when a client is erased.
- * The reasons are in docs/platform/SECURITY.md. A new column fails the first test until it is placed here and there.
+ * The reasons are in docs/explanation/SECURITY.md. A new column fails the first test until it is placed here and there.
  */
 const ERASED = `birthday_consents.document care_grants.purpose care_notes.body care_notes.reason case_notes.body cases.summary cases.outcome client_merges.reason
   client_notes.body client_preferences.value client_tags.tag clients.name clients.phone clients.email clients.source day_logs.exceptions day_logs.handover deposit_reviews.reason

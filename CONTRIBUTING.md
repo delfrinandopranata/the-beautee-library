@@ -4,7 +4,7 @@ Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). A sec
 
 ## Make a change
 
-1. Install with `pnpm install --frozen-lockfile` and start with `pnpm dev`. The [code map](docs/engineering/CODE-MAP.md) says where things are and which rules hold.
+1. Install with `pnpm install --frozen-lockfile` and start with `pnpm dev`. The [code map](docs/reference/CODE-MAP.md) says where things are and which rules hold.
 2. Work on a branch. Write the test with the change.
 3. Run `pnpm check` and `pnpm test`, and the browser tests of the pages you touched with `pnpm e2e`.
 4. Add one row to the [decision log](docs/delivery/DECISIONS.md) when behaviour changes.

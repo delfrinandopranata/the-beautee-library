@@ -1,32 +1,54 @@
-# Project documents
+# Documents
 
-[Home](../README.md) · [Launch prompt](../CLAUDE-PROMPT.md) · [Master plan](../MASTER-PLAN.md) · [Reference code](../reference/README.md) · [Brand assets](../assets/README.md)
+[Home](../README.md) · [How to contribute](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md)
 
-- [Starting in a new repository](delivery/BOOTSTRAP.md)
-- [Decision log](delivery/DECISIONS.md)
-- [Delivery backlog](delivery/DELIVERY-BACKLOG.md)
-- [Session handoff](delivery/HANDOFF.md)
-- [Delivery status](delivery/STATUS.md)
-- [What counts as verified](delivery/VERIFICATION.md)
-- [Visual identity and shadcn/ui](design/DESIGN-SYSTEM.md)
-- [Interaction, accessibility and localization](design/EXPERIENCE.md)
-- [Pilot and production evidence](operations/RELEASE.md)
-- [Capacity and working without the app](operations/CAPACITY.md)
-- [Backup and recovery](operations/RECOVERY.md)
-- [Rehearsal on a private staging day](operations/REHEARSAL.md)
-- [Staff training guide](operations/TRAINING.md)
-- [Daily operations](operations/RUNBOOK.md)
-- [HTTP contract](platform/API.md)
-- [Runtime and boundaries](platform/ARCHITECTURE.md)
-- [Cloudflare Free operating plan](platform/CLOUDFLARE.md)
-- [Data design](platform/DATABASE.md)
-- [Access, privacy and recovery](platform/SECURITY.md)
-- [Threat model](platform/THREAT-MODEL.md)
-- [Launch scope](product/SCOPE.md)
-- [Booking engine](product/BOOKING.md)
-- [Client care and consent](product/CLIENT-CARE.md)
-- [Salon checkout and reconciliation](product/FINANCE.md)
-- [Owner reporting dictionary](product/REPORTING.md)
-- [State transitions and ownership](product/STATES.md)
+The documents follow [Diátaxis](https://diataxis.fr): four kinds, one for each need. A page belongs to one kind and links to the others.
 
-[Outlet example](../specs/example-outlet.json) · [API example](../specs/openapi.json) · [Test matrix](../specs/acceptance.csv) · [Review scope](../qa/REVIEW.md)
+## Tutorials: learn by doing
+
+- [Your first guest on a salon of your own](tutorials/FIRST-SALON.md)
+- [Staff training, in Indonesian](tutorials/TRAINING.md)
+
+## How-to guides: get something done
+
+- [Run the salon day, and follow a problem to its cause](how-to/RUNBOOK.md)
+- [Work without the app](how-to/WITHOUT-THE-APP.md)
+- [Back up and recover](how-to/RECOVERY.md)
+- [Rehearse on a private staging day](how-to/REHEARSAL.md)
+- [Release and roll back](how-to/RELEASE.md)
+- [Deploy to Cloudflare](../scripts/deploy/README.md)
+
+## Reference: look something up
+
+- [Commands](reference/COMMANDS.md)
+- [Code map and rules](reference/CODE-MAP.md)
+- [HTTP interface](reference/API.md)
+- [Data](reference/DATABASE.md)
+- [States of a visit, payment, chair and photo](reference/STATES.md)
+- [Figures in the reports](reference/REPORTING.md)
+- [Limits of the free plan](reference/CLOUDFLARE.md)
+- [Colours, type and components](reference/DESIGN-SYSTEM.md)
+
+## Explanation: understand why
+
+- [Parts of the app and how data flows](explanation/ARCHITECTURE.md)
+- [Booking](explanation/BOOKING.md)
+- [Client care and consent](explanation/CLIENT-CARE.md)
+- [Money, from bill to closing](explanation/FINANCE.md)
+- [Access, privacy and recovery](explanation/SECURITY.md)
+- [Threat model](explanation/THREAT-MODEL.md)
+- [Interaction, accessibility and languages](explanation/EXPERIENCE.md)
+- [A busy day against the free plan](explanation/CAPACITY.md)
+- [What is in the first launch](explanation/SCOPE.md)
+
+## Records of the project
+
+These say what was decided, built and proven. They are not documentation of the app.
+
+- [Decisions](delivery/DECISIONS.md)
+- [Backlog](delivery/DELIVERY-BACKLOG.md), [status](delivery/STATUS.md) and [what counts as verified](delivery/VERIFICATION.md)
+- [Session handoff](delivery/HANDOFF.md) and [starting in a new repository](delivery/BOOTSTRAP.md)
+- [Master plan](../MASTER-PLAN.md), [launch prompt](../CLAUDE-PROMPT.md), [reference code](../reference/README.md), [brand assets](../assets/README.md) and [review scope](../qa/REVIEW.md)
+- [Outlet example](../specs/example-outlet.json), [API example](../specs/openapi.json) and [test matrix](../specs/acceptance.csv)
+
+Evidence recorded before 28 December 2026 names the older folders `operations`, `platform`, `product`, `design` and `engineering`. The files kept their names.

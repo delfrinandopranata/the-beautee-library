@@ -15,7 +15,7 @@ const { values, args } = cli({
   options: { out: { type: 'string', value: 'folder', about: 'Where to save it (default private-exports)' }, ...PASSPHRASE.options },
   environment: PASSPHRASE.environment,
   examples: ['node scripts/recovery/backup.mjs production --passphrase-file ~/beautee-passphrase'],
-  docs: 'docs/operations/RECOVERY.md',
+  docs: 'docs/how-to/RECOVERY.md',
 });
 const [place] = args;
 const folder = resolve(root, values.out ?? 'private-exports');

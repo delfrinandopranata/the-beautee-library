@@ -1,6 +1,4 @@
-# Capacity and working without the app
-
-## A busy day against the free plan
+# A busy day against the free plan
 
 `node scripts/load/busy-day.mjs` replays a day against the app on this computer and reads the app's own counters. It takes about two minutes and needs no account. The full result is in [busy-day.json](../delivery/evidence/busy-day.json).
 
@@ -33,9 +31,9 @@ What this means:
 - **The test site shares the account's daily allowance.** It counts its own use separately. It has no schedule, because the Free plan allows five per account, so reminders and other background jobs do not run there and its System page says that they are quiet. Do not run load tests against it. The scripts refuse to.
 - The replay starts with an almost empty database. Run it again after a change to a busy screen. It fails when less than half of any daily limit is left.
 
-The limits come from the operating plan in [CLOUDFLARE.md](../platform/CLOUDFLARE.md). Check them in the dashboard before launch.
+The limits come from the operating plan in [CLOUDFLARE.md](../reference/CLOUDFLARE.md). Check them in the dashboard before launch.
 
-### What the app does by itself
+## What the app does by itself
 
 The System page (`/team/operations`) shows today's use, what is left and the past 14 days. The Cloudflare dashboard has the final figures.
 
@@ -46,23 +44,4 @@ The System page (`/team/operations`) shows today's use, what is left and the pas
 | 95% | Online booking and the waiting list pause until the next day. The desk, the till and existing visits carry on | Print the day sheet and take new requests by phone |
 | 100% | Cloudflare refuses requests until 07:00 WIB | Work from the day sheet |
 
-## When the app stops
-
-The same steps serve for a lost internet line, a spent allowance and a fault. They are printed on every day sheet in the language of the reader.
-
-**Before opening, every day:** open Day sheet in the team app and print it. It lists every visit with time, service, person, place, price and deposit, has empty lines for handwriting, and shows no phone numbers.
-
-**While the app is away**
-
-1. Serve the visits on the sheet at their times. Tick who arrived.
-2. Do not promise new times. A client may have booked online a moment before the line went down. Write the request down and say that the salon will confirm.
-3. Take cash, or check QRIS and transfers in the merchant app. Write down the amount and the reference.
-
-**When it is back**
-
-4. Look at what was already saved, then enter the rest one by one. A time that is taken is refused, so call that client.
-5. Keep the sheet locked away until the day is closed, then shred it.
-
-A screen that was already open keeps showing the last calendar and can still be printed. A page that is opened while the line is down stays empty, so do not rely on it.
-
-This was tested in a browser on 24 December 2026 by `tests/e2e/system-sheet.spec.ts`: the sheet stays readable and printable after the connection is cut, an online booking made meanwhile appears afterwards, a free paper request is entered, and one for a taken time is refused without changing the first. Nobody has tried it with staff and a real printer yet. The [rehearsal](REHEARSAL.md) includes that.
+When the app cannot be used, the team follows [working without the app](../how-to/WITHOUT-THE-APP.md).

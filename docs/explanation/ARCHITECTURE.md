@@ -1,17 +1,16 @@
 # Runtime and boundaries
 
-Use a modular TypeScript application with a single domain API and role-specific entry points. Suggested layout below. Check the live repository before creating paths. Pin compatible versions and commit a lockfile. The included reference code has no dependency on the production framework.
+One domain API serves every screen, and each role has its own way in. The parts are kept apart so that a rule exists once, whoever calls it:
 
 ```text
-apps/web         public pages, client PWA, staff and admin routes
-apps/api         Hono on Workers with versioned REST commands
-packages/ui      shadcn/ui components, Tailwind tokens, stories
-packages/domain  availability, policy, money, state machines
-packages/data    Drizzle, D1 migrations and indexed queries
-packages/i18n    locale dictionaries and message templates
-packages/testing fixtures, Playwright, Vitest and contract cases
-infra            Wrangler environments, migrations and release checks
+apps/web         pages for clients and the team, installable on a phone
+apps/api         Worker with versioned commands under /v1, and the scheduled jobs
+packages/domain  availability, policy, money and states, without any input or output
+packages/data    D1 migrations and the triggers that protect the data
+packages/i18n    every visible word in Indonesian and English
 ```
+
+The [code map](../reference/CODE-MAP.md) has the details of each.
 
 Start with React, Vite, TanStack Query, schema validation, standard web forms and server-authoritative decisions. Keep role bundles separate to minimize mobile downloads. Serve static files directly. Use server logic for authentication, command validation, scoped reads and appointment state changes. Public caching keys include locale, outlet and published version. Sensitive responses use no-store. Keep appointment detail, consultation and payment data out of the service worker.
 

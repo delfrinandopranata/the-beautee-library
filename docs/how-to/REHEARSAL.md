@@ -18,7 +18,7 @@ A half day in which the team runs the salon with pretend clients, before the fir
 
 Before starting:
 
-- [ ] Everyone has passed their part of the [training guide](TRAINING.md)
+- [ ] Everyone has passed their part of the [training guide](../tutorials/TRAINING.md)
 - [ ] The badge at the top of the team app says that this is the test site or this computer. **Stop if it shows no badge.**
 - [ ] Every person signs in with their own account. Nobody shares one.
 - [ ] Pretend clients are called "Latihan 1" to "Latihan 5". Their phone numbers are +62 812 0000 0001 to 0005. No message is sent to them.

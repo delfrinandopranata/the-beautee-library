@@ -175,7 +175,7 @@ else {
       first: { type: 'boolean', about: 'With --profile, look at the first request only' },
     },
     examples: ['node scripts/perf/routes.mjs', 'node scripts/perf/routes.mjs --profile calendar --first'],
-    docs: 'docs/operations/CAPACITY.md',
+    docs: 'docs/explanation/CAPACITY.md',
   });
   const file = values.bundle ? resolve(values.bundle) : bundle();
   const out = mkdtempSync(resolve(tmpdir(), 'tbl-perf-'));

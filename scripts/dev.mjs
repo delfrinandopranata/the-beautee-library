@@ -16,8 +16,8 @@ const { values } = cli({
     state: { type: 'string', value: 'folder', about: 'Keep the database in this folder (default apps/api/.wrangler/state)' },
     fresh: { type: 'boolean', about: 'Empty that database first' },
   },
-  examples: ['pnpm dev   # http://localhost:5173, with live reload', 'pnpm dev --port 8801 --state /tmp/salon --fresh'],
-  docs: 'docs/engineering/CODE-MAP.md',
+  examples: ['pnpm dev   # http://localhost:5173, with live reload', 'pnpm dev --port 8801 --state /tmp/salon/db --fresh'],
+  docs: 'docs/reference/CODE-MAP.md',
 });
 const wrong = (message) => {
   console.error(`${message}\nSee pnpm dev --help`);

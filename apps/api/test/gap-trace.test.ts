@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error The text of the runbook, so that the steps in it are the steps tested here.
-import RUNBOOK from '../../../docs/operations/RUNBOOK.md?raw';
+import RUNBOOK from '../../../docs/how-to/RUNBOOK.md?raw';
 import { dispatch } from '../src/core/jobs.ts';
 import { openDay, pass } from './care-helpers.ts';
 import { openDrawer } from './finance-helpers.ts';

@@ -12,4 +12,4 @@ Only the newest version in the [changelog](CHANGELOG.md).
 
 ## How the app protects data
 
-[Access, privacy and recovery](docs/platform/SECURITY.md) and the [threat model](docs/platform/THREAT-MODEL.md) describe it.
+[Access, privacy and recovery](docs/explanation/SECURITY.md) and the [threat model](docs/explanation/THREAT-MODEL.md) describe it.

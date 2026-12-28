@@ -11,7 +11,7 @@ To take part, read [how to contribute](CONTRIBUTING.md), the [code of conduct](C
 
 ## Develop the app
 
-The app is in `apps/api` (Cloudflare Worker and D1), `apps/web` (React) and `packages`. The [code map](docs/engineering/CODE-MAP.md) says where things are. Use Node 24 and pnpm 10. No Cloudflare account or production secret is needed.
+The app is in `apps/api` (Cloudflare Worker and D1), `apps/web` (React) and `packages`. The [code map](docs/reference/CODE-MAP.md) says where things are. Use Node 24 and pnpm 10. No Cloudflare account or production secret is needed.
 
 ```sh
 pnpm install --frozen-lockfile

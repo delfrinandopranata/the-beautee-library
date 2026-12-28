@@ -16,7 +16,7 @@ const {
   options: PASSPHRASE.options,
   environment: PASSPHRASE.environment,
   examples: ['node scripts/recovery/unseal.mjs private-exports/beautee.backup private-exports/restore.sql'],
-  docs: 'docs/operations/RECOVERY.md',
+  docs: 'docs/how-to/RECOVERY.md',
 });
 try {
   const { header, plain } = open(readFileSync(file), passphrase(values['passphrase-file']));

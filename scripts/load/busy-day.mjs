@@ -263,7 +263,7 @@ if (isMain(import.meta.url)) {
       out: { type: 'string', value: 'file', about: 'Where the result goes (default docs/delivery/evidence/busy-day.json)' },
     },
     examples: ['node scripts/load/busy-day.mjs --out /tmp/busy-day.json'],
-    docs: 'docs/operations/CAPACITY.md',
+    docs: 'docs/explanation/CAPACITY.md',
     refusal: LOCAL_ONLY,
   });
   try {
