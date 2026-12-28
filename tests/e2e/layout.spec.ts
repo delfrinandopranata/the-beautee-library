@@ -435,6 +435,19 @@ test.describe('the team with other needs', () => {
     await page.goto('/team/calendar');
     expect(await style(page.getByRole('main').getByRole('link', { name: 'New visit' }), 'border-top-width')).toBe('2px');
 
+    // A note has an edge too, since its colour is gone.
+    await page.goto('/team/till-settings');
+    expect(
+      await style(
+        page
+          .getByRole('main')
+          .locator('div', { has: page.locator('> svg') })
+          .filter({ hasText: 'Automatic confirmation is off' })
+          .last(),
+        'border-top-width',
+      ),
+    ).toBe('1px');
+
     // The knob of a switch stands out, and the switch itself shows whether it is on.
     await page.goto('/team/gallery');
     const knob = page.getByRole('switch').first().locator('span');

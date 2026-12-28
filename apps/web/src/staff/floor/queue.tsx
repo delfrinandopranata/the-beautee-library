@@ -106,7 +106,7 @@ function Expected({ onVisit }: { onVisit(id: string): void }) {
                     <button
                       type="button"
                       onClick={() => onVisit(v.id)}
-                      className="grid min-w-0 flex-1 basis-56 grid-cols-[3.75rem_1fr] gap-x-3 rounded-md py-1 text-left hover:bg-secondary"
+                      className="grid min-w-0 flex-1 basis-48 grid-cols-[3.75rem_1fr] gap-x-3 rounded-md py-1 text-left hover:bg-secondary"
                     >
                       <span className="tabular text-lg font-bold">{time(v.starts, b.timeZone)}</span>
                       <span className="min-w-0">

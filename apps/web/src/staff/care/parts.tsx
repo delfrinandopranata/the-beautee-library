@@ -28,7 +28,7 @@ export function Line({ title, detail, end, children }: { title: ReactNode; detai
   return (
     <li className="grid gap-3 px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-44">
+        <div className="min-w-0 flex-1 basis-40">
           <div className="font-bold">{title}</div>
           {detail && <div className="text-muted-foreground">{detail}</div>}
         </div>

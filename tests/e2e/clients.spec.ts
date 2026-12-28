@@ -297,7 +297,7 @@ test('turns points into credit for a visit that is not paid yet (TBL-082)', asyn
     await tick();
     expect((await manager.get(`${outlet()}/clients/${v.clientId}/points`)).points).toBe(18);
   }).toPass();
-  const next = await bookVisit('cut', who.staffId, `Indah Lagi ${stamp()}`, 60);
+  const next = await bookVisit('cut', who.staffId, `Indah Lagi ${stamp()}`);
   const from = await clientOf(next);
   const p = await manager.get(`${outlet()}/merge-preview?from=${from}&into=${v.clientId}`);
   await manager.post(`${outlet()}/merges`, { from, into: v.clientId, fromVersion: p.from.version, intoVersion: p.into.version, reason: 'Orang yang sama' });

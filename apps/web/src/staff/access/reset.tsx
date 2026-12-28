@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { PasswordInput } from '@/components/password.tsx';
 import { Button, Choices, Failed, Field, Input, Loaded } from '@/components/ui';
 import { ApiFailure, ask } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -65,7 +66,7 @@ function Recover({ onToken }: { onToken(t: string): void }) {
         <Input type="email" autoComplete="username" required value={handle} onChange={(e) => setHandle(e.target.value)} />
       </Field>
       <Field label={t('staff.setup_key')} hint={t('staff.setup_key_hint')}>
-        <Input type="password" autoComplete="off" required minLength={16} value={key} onChange={(e) => setKey(e.target.value)} />
+        <PasswordInput autoComplete="off" required minLength={16} value={key} onChange={(e) => setKey(e.target.value)} />
       </Field>
       <Button type="submit" size="lg" busy={action.busy}>
         {t('common.next')}
@@ -152,7 +153,7 @@ function Replace({ token, handle }: { token: string; handle: string }) {
         <Input value={handle} readOnly autoComplete="username" />
       </Field>
       <Field label={t('staff.password')} error={failed('bad_password') ? t('error.bad_password') : undefined}>
-        <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Authenticator handle={handle} salon={session?.salon ?? ''} secret={secret} code={code} onCode={setCode} error={failed('bad_totp') ? t('error.bad_totp') : undefined} />
       <Button type="submit" size="lg" busy={working}>

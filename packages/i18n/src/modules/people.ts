@@ -383,7 +383,7 @@ export const people = define({
     'people.cancel_link_of': 'Batalkan tautan untuk {name}',
     'people.unused': '{n} akun tidak dipakai selama sebulan',
     'people.unused_hint': '{names}. Tutup akun yang tidak diperlukan lagi.',
-    'people.unplaced': '{n} orang punya peran di outlet tanpa ada di daftar timnya',
+    'people.unplaced': '{n} orang punya peran di cabang tanpa ada di daftar timnya',
     'people.unplaced_hint': '{names}. Pastikan mereka masih bekerja di sana, lalu tambahkan ke daftar tim atau ubah perannya.',
     'people.unplaced_one': '{name} ({outlets})',
     'people.review': 'Tinjauan akses',

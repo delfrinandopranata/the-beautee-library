@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
+import { PasswordInput } from '@/components/password.tsx';
 import { Button, Empty, Failed, Field, Input, TabPanel, Tabs } from '@/components/ui';
 import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -115,7 +116,7 @@ function SignIn({ next }: { next: string | null }) {
         <Input type="email" autoComplete="username" required value={handle} onChange={(e) => setHandle(e.target.value)} />
       </Field>
       <Field label={t('account.password')}>
-        <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Button type="submit" size="lg" busy={door.working}>
         {t('account.sign_in')}

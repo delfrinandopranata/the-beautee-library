@@ -11,6 +11,15 @@ test('a team member signs in with an authenticator and signs out', async ({ page
   await checkPage(page);
   await page.getByLabel('Email').fill(me.handle);
   await page.getByLabel('Password').fill(me.password);
+  const look = page.getByRole('button', { name: 'Show what is typed' });
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'password');
+  await look.click();
+  await expect(look).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'text');
+  await expect(page.getByLabel('Password')).toHaveValue(me.password);
+  await checkPage(page);
+  await look.click();
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'password');
   await page.getByLabel('Authenticator code').fill('000000');
   await page.getByRole('button', { name: 'Sign in to the workspace' }).click();
   await expect(page.getByRole('alert')).toBeVisible();

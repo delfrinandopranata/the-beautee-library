@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
+import { PasswordInput } from '@/components/password.tsx';
 import { Button, Failed, Field, Input } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { passwordProof } from '@/lib/password';
@@ -36,7 +37,7 @@ export function SignIn({ onDone }: { onDone(): Promise<void> }) {
         <Input type="email" autoComplete="username" required value={handle} onChange={(e) => setHandle(e.target.value)} />
       </Field>
       <Field label={t('staff.password')}>
-        <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Field label={t('staff.code')} hint={t('staff.code_hint')}>
         <Input autoComplete="one-time-code" required value={second} onChange={(e) => setSecond(e.target.value)} className="tabular" />

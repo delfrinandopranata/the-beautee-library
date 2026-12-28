@@ -622,3 +622,15 @@ test.describe('till settings', () => {
     await checkPage(page);
   });
 });
+
+test.describe('till settings for finance', () => {
+  test.use(as('finance'));
+  test('TBL-063: someone who cannot change the till settings reads them as text', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/team/till-settings');
+    await expect(page.getByText('A manager or the owner changes these settings.')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+    await checkPage(page);
+  });
+});

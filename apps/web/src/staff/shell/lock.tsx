@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Button, Failed, Field, Input } from '@/components/ui';
+import { PasswordInput } from '@/components/password.tsx';
+import { Button, Failed, Field } from '@/components/ui';
 import { ApiFailure, get, send } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { stretch } from '@/lib/password';
@@ -134,7 +135,7 @@ function LockScreen({ onOpen }: { onOpen(): void }) {
       <form onSubmit={submit} className="grid gap-5">
         {error !== null && <Failed error={error} />}
         <Field label={t('staff.password')}>
-          <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Button type="submit" size="lg" busy={working}>
           {t('care.lock.open')}

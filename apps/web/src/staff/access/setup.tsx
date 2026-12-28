@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { PasswordInput } from '@/components/password.tsx';
 import { Button, Failed, Field, Input, Loading, Select } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -86,7 +87,7 @@ export default function Setup() {
     <AccessFrame title={t('staff.setup')} description={t('staff.setup_hint')}>
       <form onSubmit={submit} className="grid gap-5">
         <Field label={t('staff.setup_key')} hint={t('staff.setup_key_hint')}>
-          <Input type="password" autoComplete="off" minLength={16} {...bind('setupToken')} />
+          <PasswordInput autoComplete="off" minLength={16} {...bind('setupToken')} />
         </Field>
         <h2 className="mt-4">{t('staff.setup_salon')}</h2>
         <Field label={t('staff.salon_name')}>
