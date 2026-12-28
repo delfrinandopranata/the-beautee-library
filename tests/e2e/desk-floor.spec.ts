@@ -532,6 +532,18 @@ test('an offer moves the visit someone already has instead of booking a second o
   });
   const { slots } = await desk.get(`${outlet()}/waitlist/${id}/times?date=${day(35)}`);
   await desk.post(`${outlet()}/waitlist/${id}/offer`, { start: slots[0].start, version: 1, skipReason: 'agreed_by_phone' });
+  // On a phone everything that can be done with an offer stands on one line.
+  const team = await browser.newContext({ ...as('desk'), viewport: { width: 390, height: 844 }, baseURL: BASE });
+  await team.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
+  const list = await team.newPage();
+  await list.goto('/team/waitlist');
+  const row = list.getByRole('listitem').filter({ hasText: name });
+  await expect(row.getByRole('link', { name: 'Client accepts' })).toBeVisible();
+  const tops = await row.locator('button, a').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(tops).toHaveLength(3);
+  expect(new Set(tops).size).toBe(1);
+  await checkPage(list);
+  await team.close();
   await messageFor(name, 'waitlist_offer');
   const { items } = await desk.get(`${outlet()}/handoffs?shown=200`);
   const { link } = await desk.post(`${outlet()}/handoffs/${items.find((n: { client: string; kind: string }) => n.client === name && n.kind === 'waitlist_offer').id}/compose`, {});
