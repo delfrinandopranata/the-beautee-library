@@ -159,12 +159,29 @@ describe('a client id from another outlet', () => {
 
 describe('what applies in every outlet', () => {
   const member365 = { kind: 'membership', nameId: 'Anggota', nameEn: 'Member', price: 500_000, periodDays: 365, serviceDiscountBps: 1000, termsId: 'Syarat', termsEn: 'Terms' };
+  it('a draft of a package is only changed by someone who manages it wherever it is meant for', async () => {
+    const pack = { kind: 'package', nameId: 'Paket', nameEn: 'Package', price: 300_000, serviceIds: [w.service.cut], visits: 3, validDays: 90 };
+    const id = ok(await w.owner.post('/v1/plans', { ...pack, branchIds: [w.branch, w.other] })).id;
+    const change = (c: Client, extra: object) => c.put(`/v1/plans/${id}`, { ...pack, branchIds: [w.branch], ...extra });
+    expect((await change(w.manager, {})).status).toBe(403);
+    expect((await change(w.owner, { serviceIds: ['svc_none'] })).status).toBe(422);
+    ok(await change(w.owner, { visits: 5 }));
+    ok(await change(w.manager, { visits: 6 }));
+    expect(ok(await w.manager.get('/v1/plans')).packages.find((p: any) => p.id === id)).toMatchObject({ visits: 6, branchIds: [w.branch], state: 'draft' });
+    expect((await w.owner.put(`/v1/plans/${id}`, member365)).status).toBe(404);
+  });
+
   it('a membership plan is created and changed only by someone who manages plans in all of them', async () => {
     expect((await w.manager.post('/v1/plans', member365)).status).toBe(403);
     const id = ok(await w.owner.post('/v1/plans', member365)).id;
     const state = (c: Client, s: string) => c.post(`/v1/plans/${id}/state`, { kind: 'membership', state: s });
     expect((await state(w.manager, 'active')).status).toBe(403);
+    // A draft is corrected in place, and what has been on sale is not.
+    expect((await w.manager.put(`/v1/plans/${id}`, { ...member365, price: 1 })).status).toBe(403);
+    ok(await w.owner.put(`/v1/plans/${id}`, { ...member365, price: 450_000 }));
+    expect(ok(await w.owner.get('/v1/plans')).memberships.find((m: any) => m.id === id).price).toBe(450_000);
     ok(await state(w.owner, 'active'));
+    expect((await w.owner.put(`/v1/plans/${id}`, member365)).body.code).toBe('plan_on_sale');
     expect((await state(w.manager, 'retired')).status).toBe(403);
     expect(ok(await w.manager.get('/v1/plans')).everywhere).toBe(false);
     const all = await member('allplans', [

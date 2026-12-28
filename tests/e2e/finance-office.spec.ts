@@ -357,9 +357,27 @@ test.describe('prepaid value', () => {
     await checkPage(page);
     await sheet.getByRole('button', { name: 'Save draft' }).click();
     const row = page.getByRole('listitem').filter({ hasText: name });
+    // A draft can still be corrected.
+    await row.getByRole('button', { name: `Edit: ${name}` }).click();
+    await expect(sheet.getByLabel('Number of visits')).toHaveValue('3');
+    await expect(sheet.getByRole('checkbox', { name: 'Haircut' })).toBeChecked();
+    await sheet.getByLabel('Package price').fill('450000');
+    await checkPage(page);
+    await sheet.getByRole('button', { name: 'Save draft' }).click();
+    await expect(row).toContainText('Rp450.000');
     await row.getByRole('button', { name: 'Start selling' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Start selling' }).click();
     await expect(row).toContainText('On sale');
+    await expect(row.getByRole('button', { name: `Edit: ${name}` })).toHaveCount(0);
+    const next = `Dearer haircuts ${Date.now()}`;
+    // The next one starts from it, and the one on sale stays as it is.
+    await row.getByRole('button', { name: `Make a similar one: ${name}` }).click();
+    await sheet.getByLabel('Name in English').fill(next);
+    await sheet.getByLabel('Name in Indonesian').fill(next);
+    await sheet.getByLabel('Package price').fill('600000');
+    await sheet.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: next })).toContainText('Rp600.000');
+    await expect(row).toContainText('Rp450.000');
     // Messages fade in and out, so measure colours once they are gone.
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
     await checkPage(page);

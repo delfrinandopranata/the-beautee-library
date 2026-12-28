@@ -24,7 +24,7 @@ interface Dataset {
   permission: Permission;
   dimensions: Record<string, string>;
   measures: Record<string, Measure>;
-  from: (b: BranchRow, r: Range, title: Title) => Statement;
+  from: (b: BranchRow, r: Range, title: Title, dimensions: readonly string[]) => Statement;
 }
 /** The name on the bill or booking, in the language of the reader. */
 type Title = 'title_id' | 'title_en';
@@ -33,13 +33,29 @@ const MONTH = "strftime('%Y-%m', at, 'unixepoch')";
 const WEEKDAY = "strftime('%w', at, 'unixepoch')";
 
 /**
+ * Sales per person. A line that several people did or sold is split by the weights on the bill. What does not divide
+ * goes to the first of them, so the parts always add up to the line. The line and its bill count for each of them.
+ */
+function perPerson(sales: Statement): Statement {
+  const part = (column: string) =>
+    `q.${column} * (x.value ->> 'weight') / q.whole + CASE x.key WHEN 0 THEN q.${column} - (SELECT SUM(q.${column} * (y.value ->> 'weight') / q.whole) FROM json_each(q.team) y) ELSE 0 END AS ${column}`;
+  return compose(
+    `SELECT q.date, q.kind, q.item, ${part('net')}, ${part('tax')}, ${part('discount')}, q.qty, q.bill, s.name AS staff FROM (
+      SELECT *, (SELECT SUM(z.value ->> 'weight') FROM json_each(team) z) AS whole FROM (
+        SELECT *, CASE WHEN (SELECT SUM(w.value ->> 'weight') FROM json_each(people) w) > 0 THEN people ELSE '[{"weight":1}]' END AS team FROM (`,
+    sales,
+    `))) q JOIN json_each(q.team) x LEFT JOIN staff s ON s.id = x.value ->> 'staffId' WHERE x.value ->> 'weight' > 0 OR x.key = 0`,
+  );
+}
+
+/**
  * Everything a custom report may use. A definition only names entries of this list, so no text from a
  * request ever becomes part of a query. No client fields exist here.
  */
 export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
   sales: {
     permission: 'reports.sales',
-    dimensions: { day: 'date', month: 'substr(date,1,7)', kind: 'kind', item: 'item' },
+    dimensions: { day: 'date', month: 'substr(date,1,7)', kind: 'kind', item: 'item', staff: "COALESCE(staff,'')" },
     measures: {
       net: { sql: 'SUM(net)', unit: 'money' },
       tax: { sql: 'SUM(tax)', unit: 'money' },
@@ -48,18 +64,20 @@ export const DATASETS: Record<'sales' | 'visits' | 'products', Dataset> = {
       bills: { sql: 'COUNT(DISTINCT bill)', unit: 'count' },
     },
     // Returns are rows of their own on the date of the credit note. A cancelled sale is left out as a whole.
-    from: (b, r, title) =>
-      compose(
+    from: (b, r, title, dimensions) => {
+      const sales = compose(
         `SELECT i.business_date AS date, l.kind, l.${title} AS item, `,
-        sql`l.earned AS net, l.tax, l.discount, l.qty, i.id AS bill
+        sql`l.earned AS net, l.tax, l.discount, l.qty, i.id AS bill, l.staff AS people
         FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id WHERE i.branch_id = ${b.id} AND i.business_date BETWEEN ${r.from} AND ${r.to} AND i.state NOT IN ('draft','void') AND l.kind IN ('service','product')
       UNION ALL SELECT f.business_date, l.kind, `,
         `l.${title}`,
-        sql`, -json_extract(x.value,'$.amount'), -json_extract(x.value,'$.tax'), 0, 0, NULL
+        sql`, -json_extract(x.value,'$.amount'), -json_extract(x.value,'$.tax'), 0, 0, NULL, l.staff
         FROM refunds f JOIN json_each(f.lines) x JOIN invoice_lines l ON l.id = json_extract(x.value,'$.lineId')
         WHERE f.branch_id = ${b.id} AND f.business_date BETWEEN ${r.from} AND ${r.to} AND f.state = 'succeeded' AND l.kind IN ('service','product')
           AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.id = f.invoice_id AND i.state = 'void')`,
-      ),
+      );
+      return dimensions.includes('staff') ? perPerson(sales) : sales;
+    },
   },
   visits: {
     permission: 'reports.capacity',
@@ -112,6 +130,8 @@ const definition = lazy(() =>
   }),
 );
 export type Definition = z.output<ReturnType<typeof definition>>;
+/** A saved view that follows the calendar. Its dates are those of the day that it was saved, for whoever cannot read the name. */
+const follows = lazy(() => z.enum(['today', 'week', 'month', 'last_month', 'quarter', 'half', 'year']).nullable().default(null));
 
 /** Every outlet and measure is checked again on every run, so a saved view never carries access with it. */
 async function plan(ctx: Ctx, d: Definition) {
@@ -130,10 +150,12 @@ async function run(ctx: Ctx, d: Definition, limit: number) {
   const { set, branches } = await plan(ctx, d);
   const dims = d.dimensions.map((k, i) => `${set.dimensions[k]} AS d${i}`).join(', ');
   const sums = d.measures.map((k, i) => `${set.measures[k]?.sql} AS m${i}`).join(', ');
-  const order = d.dimensions.map((_, i) => `d${i}`).join(', ');
+  const by = d.dimensions.map((_, i) => `d${i}`).join(', ');
+  // Days and weekdays follow each other. A list of names starts with the largest, which also decides what is left out of a long one.
+  const order = d.dimensions.length === 1 && !['day', 'month', 'weekday'].includes(d.dimensions[0] ?? '') ? `m0 IS NULL, m0 DESC, ${by}` : by;
   const title = ctx.locale === 'en' ? 'title_en' : 'title_id';
   const results = await ctx.db.many(
-    branches.map((b) => compose(`SELECT ${dims}, ${sums} FROM (`, set.from(b, rangeOf(b, d, 366), title), `) GROUP BY ${order} ORDER BY ${order} LIMIT ${limit + 1}`)),
+    branches.map((b) => compose(`SELECT ${dims}, ${sums} FROM (`, set.from(b, rangeOf(b, d, 366), title, d.dimensions), `) GROUP BY ${by} ORDER BY ${order} LIMIT ${limit + 1}`)),
   );
   const rows = (results as Record<string, string | number | null>[][]).flatMap((list, n) =>
     list.map((x) => ({
@@ -230,7 +252,13 @@ export function customRoutes(app: App): void {
         sql`SELECT id, name, definition, version, updated_at, created_at FROM saved_reports WHERE user_id = ${me.userId} ORDER BY name COLLATE NOCASE LIMIT 50`,
       );
       return {
-        items: rows.map((r) => ({ id: r.id, name: r.name, definition: json<Definition | null>(r.definition, null), version: r.version, updatedAt: r.updated_at ?? r.created_at })),
+        items: rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          definition: json<(Definition & { period?: string | null }) | null>(r.definition, null),
+          version: r.version,
+          updatedAt: r.updated_at ?? r.created_at,
+        })),
       };
     },
   });
@@ -240,7 +268,7 @@ export function customRoutes(app: App): void {
     tag: 'reports',
     summary: 'Save a view',
     access: 'staff',
-    body: () => obj({ name: required(60), definition: definition() }),
+    body: () => obj({ name: required(60), definition: definition(), period: follows() }),
     handler: async (ctx, { body }) => {
       const me = staff(ctx);
       await plan(ctx, body.definition);
@@ -250,7 +278,7 @@ export function customRoutes(app: App): void {
         body: { id: reportId, version: 1 },
         write: [
           guard('too_many_reports', sql`(SELECT COUNT(*) FROM saved_reports WHERE user_id = ${me.userId}) < 50`),
-          sql`INSERT INTO saved_reports (id, user_id, name, definition, created_at) VALUES (${reportId}, ${me.userId}, ${body.name}, ${JSON.stringify(body.definition)}, ${ctx.now})`,
+          sql`INSERT INTO saved_reports (id, user_id, name, definition, created_at) VALUES (${reportId}, ${me.userId}, ${body.name}, ${JSON.stringify({ ...body.definition, period: body.period })}, ${ctx.now})`,
         ],
         audit: { action: 'report.save', target: reportId, branchId: body.definition.branchIds[0] ?? null },
       };
@@ -268,7 +296,7 @@ export function customRoutes(app: App): void {
     summary: 'Change a saved view',
     access: 'staff',
     params: () => z.object({ id }),
-    body: () => obj({ name: required(60), definition: definition(), version }),
+    body: () => obj({ name: required(60), definition: definition(), period: follows(), version }),
     handler: async (ctx, { params, body }) => {
       await own(ctx, params.id);
       await plan(ctx, body.definition);
@@ -276,7 +304,7 @@ export function customRoutes(app: App): void {
         body: { id: params.id, version: body.version + 1 },
         write: [
           guard('stale_version', sql`(SELECT version FROM saved_reports WHERE id = ${params.id}) = ${body.version}`),
-          sql`UPDATE saved_reports SET name = ${body.name}, definition = ${JSON.stringify(body.definition)}, updated_at = ${ctx.now}, version = version + 1 WHERE id = ${params.id}`,
+          sql`UPDATE saved_reports SET name = ${body.name}, definition = ${JSON.stringify({ ...body.definition, period: body.period })}, updated_at = ${ctx.now}, version = version + 1 WHERE id = ${params.id}`,
         ],
         audit: { action: 'report.save', target: params.id, branchId: body.definition.branchIds[0] ?? null },
       };

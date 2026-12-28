@@ -38,11 +38,15 @@ interface MembershipPlan {
 interface Data {
   packages: PackagePlan[];
   memberships: MembershipPlan[];
-  services: { id: string; nameId: string; nameEn: string }[];
+  /** `offered`: still on the menu. A plan can cover a service that no longer is. */
+  services: { id: string; nameId: string; nameEn: string; offered: boolean }[];
   branches: { id: string; name: string }[];
   /** Whether this person manages plans in every outlet. A membership counts in all of them. */
   everywhere: boolean;
 }
+
+/** A draft that is changed, or an earlier plan whose contents a new one starts from. */
+type Form = { kind: 'package'; from?: PackagePlan; copy?: boolean } | { kind: 'membership'; from?: MembershipPlan; copy?: boolean };
 
 export default function Plans() {
   const { t, pick, money, number } = useI18n();
@@ -50,7 +54,7 @@ export default function Plans() {
   const query = useQuery({ queryKey: ['money', branch.id, 'plans'], queryFn: () => get<Data>('/v1/plans') });
   const { session } = useSession();
   const manages = (id: string) => session?.branches.some((b) => b.id === id && b.permissions.includes('plans.manage')) ?? false;
-  const [adding, setAdding] = useState<'package' | 'membership' | null>(null);
+  const [adding, setAdding] = useState<Form | null>(null);
   return (
     <>
       <PageHeader title={t('fin.plans')} description={t('fin.plans_lead')} />
@@ -62,7 +66,7 @@ export default function Plans() {
       <Loaded query={query}>
         {(d) => (
           <>
-            <Section title={t('fin.packages')} action={<Button onClick={() => setAdding('package')}>{t('fin.new_package')}</Button>}>
+            <Section title={t('fin.packages')} action={<Button onClick={() => setAdding({ kind: 'package' })}>{t('fin.new_package')}</Button>}>
               {d.packages.length ? (
                 <List>
                   {d.packages.map((p) => (
@@ -70,6 +74,7 @@ export default function Plans() {
                       key={p.id}
                       kind="package"
                       plan={p}
+                      onForm={(copy) => setAdding({ kind: 'package', from: p, copy })}
                       locked={!p.branchIds.every(manages)}
                       detail={
                         <>
@@ -99,7 +104,7 @@ export default function Plans() {
             <Section
               title={t('fin.memberships')}
               hint={d.everywhere ? undefined : t('fin.memberships_everywhere')}
-              action={d.everywhere && <Button onClick={() => setAdding('membership')}>{t('fin.new_membership')}</Button>}
+              action={d.everywhere && <Button onClick={() => setAdding({ kind: 'membership' })}>{t('fin.new_membership')}</Button>}
             >
               {d.memberships.length ? (
                 <List>
@@ -108,6 +113,7 @@ export default function Plans() {
                       key={m.id}
                       kind="membership"
                       plan={m}
+                      onForm={(copy) => setAdding({ kind: 'membership', from: m, copy })}
                       locked={!d.everywhere}
                       detail={t('fin.member_benefit', { price: money(m.price), days: m.periodDays, rate: percent(m.serviceDiscountBps, number) })}
                     />
@@ -117,8 +123,8 @@ export default function Plans() {
                 <Empty title={t('fin.no_memberships')}>{t('fin.no_memberships_hint')}</Empty>
               )}
             </Section>
-            {adding === 'package' && <PackageForm data={d} onClose={() => setAdding(null)} />}
-            {adding === 'membership' && <MembershipForm onClose={() => setAdding(null)} />}
+            {adding?.kind === 'package' && <PackageForm data={d} from={adding.from} copy={adding.copy} onClose={() => setAdding(null)} />}
+            {adding?.kind === 'membership' && <MembershipForm from={adding.from} copy={adding.copy} onClose={() => setAdding(null)} />}
           </>
         )}
       </Loaded>
@@ -131,17 +137,20 @@ function Plan({
   plan: p,
   locked,
   detail,
+  onForm,
 }: {
   kind: 'package' | 'membership';
   plan: { id: string; nameId: string; nameEn: string; price: number; state: State; sold: number };
   /** Decided by someone who manages every outlet where the plan counts. */
   locked: boolean;
   detail: React.ReactNode;
+  onForm(copy: boolean): void;
 }) {
   const { t, pick, money } = useI18n();
   const [ask, setAsk] = useState<'active' | 'retired' | null>(null);
   const run = useAction({ refresh: useMoneyKeys(), onDone: () => setAsk(null) });
   const name = pick({ id: p.nameId, en: p.nameEn });
+  const drop = p.state === 'draft';
   return (
     <Row
       title={name}
@@ -155,10 +164,20 @@ function Plan({
         <>
           <span className="tabular font-bold">{money(p.price)}</span>
           <Badge tone={p.state === 'active' ? 'success' : 'neutral'}>{t(`fin.plan.${p.state}`)}</Badge>
+          {!locked && p.state === 'draft' && (
+            <Button variant="outline" onClick={() => onForm(false)} aria-label={`${t('common.edit')}: ${name}`}>
+              {t('common.edit')}
+            </Button>
+          )}
+          {!locked && p.state !== 'draft' && (
+            <Button variant="outline" onClick={() => onForm(true)} aria-label={`${t('fin.plan_again')}: ${name}`}>
+              {t('fin.plan_again')}
+            </Button>
+          )}
           {!locked && p.state === 'draft' && <Button onClick={() => setAsk('active')}>{t('fin.start_selling')}</Button>}
           {!locked && p.state !== 'retired' && (
             <Button variant="outline" onClick={() => setAsk('retired')}>
-              {t('fin.stop_selling')}
+              {t(p.state === 'draft' ? 'fin.plan_discard' : 'fin.stop_selling')}
             </Button>
           )}
         </>
@@ -168,9 +187,9 @@ function Plan({
         open={ask !== null}
         onOpenChange={(o) => !o && setAsk(null)}
         destructive={ask === 'retired'}
-        title={t(ask === 'retired' ? 'fin.stop_title' : 'fin.start_title', { name })}
-        body={t(ask === 'retired' ? 'fin.stop_body' : 'fin.start_body')}
-        action={t(ask === 'retired' ? 'fin.stop_selling' : 'fin.start_selling')}
+        title={t(ask === 'active' ? 'fin.start_title' : drop ? 'fin.plan_discard_title' : 'fin.stop_title', { name })}
+        body={t(ask === 'active' ? 'fin.start_body' : drop ? 'fin.plan_discard_body' : 'fin.stop_body')}
+        action={t(ask === 'active' ? 'fin.start_selling' : drop ? 'fin.plan_discard' : 'fin.stop_selling')}
         busy={run.busy}
         onConfirm={() => run.run({ path: `/v1/plans/${p.id}/state`, body: { kind, state: ask } })}
       />
@@ -179,6 +198,8 @@ function Plan({
 }
 
 const whole = (v: string, max: number) => (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= max ? Number(v) : null);
+/** A draft is changed in place. Anything else becomes a new draft. */
+const target = (from: { id: string } | undefined, copy: boolean) => (from && !copy ? { method: 'PUT' as const, path: `/v1/plans/${from.id}` } : { path: '/v1/plans' });
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 4);
 
 function Names({ id, en, onChange }: { id: string; en: string; onChange(v: { nameId?: string; nameEn?: string }): void }) {
@@ -195,10 +216,20 @@ function Names({ id, en, onChange }: { id: string; en: string; onChange(v: { nam
   );
 }
 
-function PackageForm({ data: d, onClose }: { data: Data; onClose(): void }) {
+function PackageForm({ data: d, from: p, copy = false, onClose }: { data: Data; from?: PackagePlan | undefined; copy?: boolean | undefined; onClose(): void }) {
   const { t, pick, money } = useI18n();
   const branch = useBranch();
-  const [x, setX] = useState({ nameId: '', nameEn: '', price: null as number | null, visits: '', validDays: '', serviceIds: [] as string[], branchIds: [branch.id] });
+  const [x, setX] = useState({
+    nameId: p?.nameId ?? '',
+    nameEn: p?.nameEn ?? '',
+    price: p?.price ?? null,
+    visits: String(p?.visits ?? ''),
+    validDays: String(p?.validDays ?? ''),
+    // A new package does not start with a service that is no longer sold.
+    serviceIds: p?.serviceIds.filter((id) => !copy || d.services.some((s) => s.id === id && s.offered)) ?? [],
+    branchIds: p?.branchIds ?? [branch.id],
+  });
+  const services = d.services.filter((s) => s.offered || x.serviceIds.includes(s.id));
   const set = (change: Partial<typeof x>) => setX({ ...x, ...change });
   const save = useAction({ refresh: useMoneyKeys(), success: 'fin.plan_saved', onDone: onClose });
   const visits = whole(x.visits, 100);
@@ -206,19 +237,19 @@ function PackageForm({ data: d, onClose }: { data: Data; onClose(): void }) {
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((v) => v !== id) : [...list, id]);
   return (
     <FormSheet
-      title={t('fin.new_package')}
+      title={t(p && !copy ? 'fin.plan_edit' : 'fin.new_package')}
       description={t('fin.plan_hint')}
       action={t('fin.save_draft')}
       busy={save.busy}
       disabled={!x.nameId.trim() || !x.nameEn.trim() || !x.price || !visits || !validDays || !x.serviceIds.length || !x.branchIds.length}
       onClose={onClose}
-      onSave={() => save.run({ path: '/v1/plans', body: { kind: 'package', ...x, nameId: x.nameId.trim(), nameEn: x.nameEn.trim(), visits, validDays } })}
+      onSave={() => save.run({ ...target(p, copy), body: { kind: 'package', ...x, nameId: x.nameId.trim(), nameEn: x.nameEn.trim(), visits, validDays } })}
     >
       <Names id={x.nameId} en={x.nameEn} onChange={set} />
       <fieldset>
         <legend className="font-bold">{t('fin.covers')}</legend>
-        {d.services.length === 0 && <p>{t('fin.no_services')}</p>}
-        {d.services.map((s) => (
+        {services.length === 0 && <p>{t('fin.no_services')}</p>}
+        {services.map((s) => (
           <Checkbox
             key={s.id}
             label={pick({ id: s.nameId, en: s.nameEn })}
@@ -248,15 +279,24 @@ function PackageForm({ data: d, onClose }: { data: Data; onClose(): void }) {
   );
 }
 
-function MembershipForm({ onClose }: { onClose(): void }) {
-  const { t } = useI18n();
-  const [x, setX] = useState({ nameId: '', nameEn: '', price: null as number | null, period: '30', rate: '', termsId: '', termsEn: '' });
+function MembershipForm({ from: m, copy = false, onClose }: { from?: MembershipPlan | undefined; copy?: boolean | undefined; onClose(): void }) {
+  const { t, number } = useI18n();
+  const [x, setX] = useState({
+    nameId: m?.nameId ?? '',
+    nameEn: m?.nameEn ?? '',
+    price: m?.price ?? null,
+    period: String(m?.periodDays ?? 30),
+    rate: m ? number(m.serviceDiscountBps / 100) : '',
+    termsId: m?.termsId ?? '',
+    termsEn: m?.termsEn ?? '',
+  });
+  const periods = [...new Set(['30', '90', '180', '365', x.period])].sort((a, b) => Number(a) - Number(b));
   const set = (change: Partial<typeof x>) => setX({ ...x, ...change });
   const save = useAction({ refresh: useMoneyKeys(), success: 'fin.plan_saved', onDone: onClose });
   const bps = toBps(x.rate);
   return (
     <FormSheet
-      title={t('fin.new_membership')}
+      title={t(m && !copy ? 'fin.plan_edit' : 'fin.new_membership')}
       description={t('fin.plan_hint')}
       action={t('fin.save_draft')}
       busy={save.busy}
@@ -264,7 +304,7 @@ function MembershipForm({ onClose }: { onClose(): void }) {
       onClose={onClose}
       onSave={() =>
         save.run({
-          path: '/v1/plans',
+          ...target(m, copy),
           body: {
             kind: 'membership',
             nameId: x.nameId.trim(),
@@ -284,7 +324,7 @@ function MembershipForm({ onClose }: { onClose(): void }) {
         label={t('fin.term')}
         value={x.period}
         onValue={(period) => set({ period })}
-        options={['30', '90', '180', '365'].map((d) => ({ value: d, label: t('fin.days', { n: d }) }))}
+        options={periods.map((d) => ({ value: d, label: t('fin.days', { n: d }) }))}
       />
       <Field label={t('fin.term_price')} hint={t('fin.term_price_hint')}>
         <MoneyInput value={x.price} onValue={(price) => set({ price })} />
