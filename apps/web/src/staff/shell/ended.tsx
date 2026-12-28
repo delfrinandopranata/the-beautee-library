@@ -27,7 +27,7 @@ export function Ended() {
             e.preventDefault();
             (e.target as HTMLElement).querySelector('input')?.focus();
           }}
-          className="fixed inset-0 z-[60] overflow-y-auto bg-background text-foreground outline-none"
+          className="fixed inset-0 z-[60] overflow-y-auto bg-background px-side text-foreground outline-none"
         >
           <div className="mx-auto w-full max-w-lg px-5 pb-16 pt-[max(1rem,env(safe-area-inset-top))]">
             <div className="flex items-center justify-between pb-10">

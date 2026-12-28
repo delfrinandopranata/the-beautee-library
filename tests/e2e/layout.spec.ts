@@ -477,6 +477,32 @@ test('TBL-015 a form says what is wrong under the field and in the language of t
   await expect(email).not.toHaveAttribute('aria-invalid');
 });
 
+test('TBL-019 a phone turned sideways keeps text and buttons clear of its camera', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'Only Chromium can pretend to have a camera cut-out.');
+  await page.setViewportSize({ width: 874, height: 402 });
+  const device = await page.context().newCDPSession(page);
+  await device.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 62, right: 62, bottom: 20 } });
+  const clear = async () => {
+    const [left, right] = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('h1, h2, a, button, input, select, p')]
+        .filter((e) => (e as HTMLElement).checkVisibility({ visibilityProperty: true }) && !e.closest('.sr-only'))
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 1);
+      return [Math.min(...boxes.map((r) => r.left)), Math.max(...boxes.map((r) => r.right))];
+    });
+    expect(left).toBeGreaterThanOrEqual(62);
+    expect(right).toBeLessThanOrEqual(874 - 62);
+  };
+  await page.goto(`/book?pick=${salon().service.brows}..&step=time`);
+  await expect(page.getByRole('radiogroup', { name: 'Start time' })).toBeVisible();
+  await clear();
+  // The bar itself still reaches both edges.
+  expect(await page.locator('[data-dock]').boundingBox()).toMatchObject({ x: 0, width: 874 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await clear();
+});
+
 test('TBL-021 the bar under a service keeps its price whole and never covers the end of the page', async ({ page }) => {
   await inIndonesian(page);
   for (const width of [213, 320, 360, 390]) {

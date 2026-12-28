@@ -59,7 +59,7 @@ test('adds a client who has not booked, and offers whoever already has the numbe
   const name = `Kirana Baru ${stamp()}`;
   const phone = `+62 817 ${String(Date.now()).slice(-8)}`;
   await page.goto('/team/clients');
-  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.getByRole('button', { name: 'New client' }).click();
   const sheet = page.getByRole('dialog', { name: 'New client' });
   await sheet.getByLabel('Phone').fill(phone);
   await sheet.getByLabel('Name').fill(name);
@@ -69,7 +69,9 @@ test('adds a client who has not booked, and offers whoever already has the numbe
   const profile = page.url();
 
   await page.getByRole('link', { name: 'All clients' }).click();
-  await page.getByRole('button', { name: 'Add a new client' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkQuiet(page);
+  await page.getByRole('button', { name: 'New client' }).click();
   await sheet.getByLabel('Phone').fill(phone.replace('+62 ', '0'));
   await expect(sheet.getByText('Is it the same person?')).toBeVisible();
   await sheet.getByRole('button', { name }).click();

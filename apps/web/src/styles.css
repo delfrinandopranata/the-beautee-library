@@ -168,6 +168,8 @@
     /* Long email addresses and codes break instead of widening the page. */
     overflow-wrap: break-word;
     overflow-x: clip;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
   h1,
   h2,
@@ -226,6 +228,17 @@
 }
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
+}
+/* Clear of the camera and the round corners when a phone is turned sideways. */
+@utility px-side {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Bars across the whole screen keep their colour up to the edges, and their content clear of the camera. */
+.fixed.inset-x-0:not([role="dialog"]) {
+  border-left: env(safe-area-inset-left, 0px) solid transparent;
+  border-right: env(safe-area-inset-right, 0px) solid transparent;
 }
 
 /*

@@ -43,7 +43,7 @@ export default function ClientMode() {
           onEscapeKeyDown={(e) => e.preventDefault()}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
-          className="fixed inset-0 z-40 overflow-y-auto bg-background text-foreground outline-none"
+          className="fixed inset-0 z-40 overflow-y-auto bg-background px-side text-foreground outline-none"
         >
           <div className="mx-auto grid max-w-2xl gap-8 px-5 pb-28 pt-6 max-[20rem]:pb-8">
             <div className="flex items-center justify-between gap-4">
