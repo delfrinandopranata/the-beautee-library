@@ -53,4 +53,6 @@ pnpm e2e                 # browser tests against a fresh local salon
 E2E_BROWSERS=all pnpm e2e  # also the guest flow in Firefox and WebKit, when installed
 ```
 
+Every command of ours follows the [Command Line Interface Guidelines](https://clig.dev) and explains itself with `--help`. New ones declare their arguments with `cli()` from `scripts/cli.mjs`, which gives them the help, the message for a mistake and its exit code. A command ends with 0 when it worked, 1 when it failed and 2 when it was started the wrong way. Results go to standard output, everything else to standard error. A secret is read from a file or the environment, never from an option.
+
 To look at a populated salon: `node scripts/dev.mjs --port 8801 --state /tmp/salon --fresh`, then `node tests/e2e/salon.ts http://localhost:8801 /tmp/salon/auth`. Sign-in details are written to `/tmp/salon/auth/logins.json`. Never run `salon.ts` against a deployed environment.

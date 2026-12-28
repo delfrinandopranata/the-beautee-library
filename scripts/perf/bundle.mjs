@@ -6,12 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 const api = fileURLToPath(new URL('../../apps/api', import.meta.url));
 
-/** The value after `--name`, if it was given. */
-export function option(name) {
-  const at = process.argv.indexOf(`--${name}`);
-  return at < 0 ? undefined : process.argv[at + 1];
-}
-
 export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? 0;

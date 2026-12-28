@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cli, isMain } from './cli.mjs';
 
 /** Files that hold secrets by their nature, whatever is written in them. Samples with invented values end in .example. */
 const FILES =
@@ -67,7 +68,8 @@ export function scan(root, allowed = ALLOWED) {
   return { files: files.length, found: found.filter((f) => !allowed.some((a) => a.file === f.file && a.kind === f.kind)) };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
+  cli({ command: 'node scripts/secret-scan.mjs', about: 'Look for keys, tokens and passwords in every tracked file. Prints the place of a find, never the find itself.' });
   const { files, found } = scan(fileURLToPath(new URL('..', import.meta.url)));
   for (const f of found) console.error(`${f.file}${f.line ? `:${f.line}` : ''}  ${f.kind}`);
   if (found.length) {

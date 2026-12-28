@@ -37,14 +37,14 @@ Private photos are not part of the database. They are switched off in every depl
 Someone signed in to the Cloudflare account with `wrangler login` runs this. The database cannot answer requests while it is exported, so do it outside opening hours.
 
 ```sh
-export BACKUP_PASSPHRASE='…'   # 20 characters or more, kept apart from the file
-node scripts/recovery/backup.mjs production
+# The file holds the passphrase, 20 characters or more. Keep it apart from the backups.
+node scripts/recovery/backup.mjs production --passphrase-file ~/beautee-passphrase
 ```
 
 The encrypted file goes to `private-exports/`, and the plain copy is deleted. Then check that it can be opened and restored:
 
 ```sh
-node scripts/recovery/drill.mjs --file private-exports/<file>.backup
+node scripts/recovery/drill.mjs --file private-exports/<file>.backup --passphrase-file ~/beautee-passphrase
 ```
 
 This restores the file into an empty database on that computer, compares every table with the file and looks for contradictions: upcoming visits without reserved time, double bookings, deposits that the books do not cover, unbalanced journals and a missing owner. It changes nothing online. It prints the times and the release to enter on the System page. Move the file to the agreed place and note the date.
@@ -80,7 +80,7 @@ Use this after lost or damaged data. For a faulty release, roll back the code in
 4. **Restore into a separate database first.** Create one and load the newest good export into it. This does not touch the live database. If wrangler offers to add the new database to the configuration, answer no.
 
    ```sh
-   node ../../scripts/recovery/unseal.mjs ../../private-exports/<file>.backup ../../private-exports/restore.sql
+   node ../../scripts/recovery/unseal.mjs ../../private-exports/<file>.backup ../../private-exports/restore.sql --passphrase-file ~/beautee-passphrase
    pnpm exec wrangler d1 create beautee-recovery
    pnpm exec wrangler d1 execute beautee-recovery --remote --file ../../private-exports/restore.sql
    ```

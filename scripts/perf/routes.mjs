@@ -1,7 +1,4 @@
 // Time the code of the busiest routes, without the database and without a Cloudflare account.
-//   node scripts/perf/routes.mjs                     bundle the API, then time it
-//   node scripts/perf/routes.mjs --bundle <file.js>  time a bundle that already exists
-//   add --profile "calendar" to list where one route spends its time, and --first for its first request only
 // "First" is the first request of a new process, "usual" the median once the code is warm. A Worker on the
 // free plan is often cold, so both matter. Numbers are only comparable on the same machine.
 import { spawnSync } from 'node:child_process';
@@ -10,7 +7,8 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { bundle, median, option } from './bundle.mjs';
+import { cli, WRONG_USE } from '../cli.mjs';
+import { bundle, median } from './bundle.mjs';
 import { openDatabase } from './d1.mjs';
 
 const BASE = 'http://localhost:1';
@@ -111,7 +109,7 @@ function routesOf({ salon, visits, sale }) {
   ];
 }
 
-async function measure(file, out, name) {
+async function measure(file, out, name, ...more) {
   const scene = JSON.parse(readFileSync(resolve(out, 'scene.json'), 'utf8'));
   const [, who, method, path, body] = routesOf(scene).find((r) => r[0] === name);
   const own = resolve(out, `run-${process.pid}.sqlite`);
@@ -132,8 +130,8 @@ async function measure(file, out, name) {
   await warmNode(db);
   const times = [];
   const { Session } = await import('node:inspector/promises');
-  const session = option('profile') ? new Session() : null;
-  const cold = process.argv.includes('--first');
+  const session = more.includes('--profile') ? new Session() : null;
+  const cold = more.includes('--first');
   const rounds = cold ? 1 : name === 'desk booking' ? 40 : 200;
   const from = Math.floor(rounds / 2);
   for (let n = 0; n < rounds; n++) {
@@ -166,9 +164,20 @@ async function measure(file, out, name) {
 
 const mode = process.argv[2];
 if (mode === '--prepare') await prepare(process.argv[3], process.argv[4]);
-else if (mode === '--measure') await measure(process.argv[3], process.argv[4], process.argv[5]);
+else if (mode === '--measure') await measure(...process.argv.slice(3));
 else {
-  const file = option('bundle') ? resolve(option('bundle')) : bundle();
+  const { values } = cli({
+    command: 'node scripts/perf/routes.mjs',
+    about: 'Time the code of the busiest routes, without the database.',
+    options: {
+      bundle: { type: 'string', value: 'file.js', about: 'Time this bundle and build none' },
+      profile: { type: 'string', value: 'route', about: 'List where this route spends its time' },
+      first: { type: 'boolean', about: 'With --profile, look at the first request only' },
+    },
+    examples: ['node scripts/perf/routes.mjs', 'node scripts/perf/routes.mjs --profile calendar --first'],
+    docs: 'docs/operations/CAPACITY.md',
+  });
+  const file = values.bundle ? resolve(values.bundle) : bundle();
   const out = mkdtempSync(resolve(tmpdir(), 'tbl-perf-'));
   const child = (...args) => {
     const r = spawnSync(process.execPath, ['--disallow-code-generation-from-strings', '--no-warnings', fileURLToPath(import.meta.url), ...args], { encoding: 'utf8' });
@@ -177,9 +186,12 @@ else {
   };
   child('--prepare', file, out);
   const names = routesOf(JSON.parse(readFileSync(resolve(out, 'scene.json'), 'utf8'))).map((r) => r[0]);
-  const only = option('profile');
-  if (only) {
-    for (const [name, ms] of JSON.parse(child('--measure', file, out, only, '--profile', only, ...(process.argv.includes('--first') ? ['--first'] : []))).top)
+  const only = values.profile;
+  if (only && !names.includes(only)) {
+    console.error(`Unknown route "${only}". Use ${names.join(', ')}.`);
+    process.exitCode = WRONG_USE;
+  } else if (only) {
+    for (const [name, ms] of JSON.parse(child('--measure', file, out, only, '--profile', ...(values.first ? ['--first'] : []))).top)
       console.log(`${ms.toFixed(3).padStart(8)} ms  ${name}`);
   } else {
     console.log('Milliseconds of code per request, without the database\n\nroute                 first    usual');

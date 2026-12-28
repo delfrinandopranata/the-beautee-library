@@ -1,8 +1,8 @@
 // Refuse a build whose environment points at another environment's database.
 import { readFileSync } from 'node:fs';
+import { cli, isMain } from './cli.mjs';
+import { ENVIRONMENTS } from './deploy/config.mjs';
 
-const target = process.argv[2];
-const allowPlaceholder = process.argv.includes('--allow-placeholder');
 const path = process.env.WRANGLER_CONFIG ?? new URL('../apps/api/wrangler.jsonc', import.meta.url);
 
 export function parseJsonc(text) {
@@ -49,8 +49,20 @@ export function check(config, name, placeholderOk = false) {
   return problems;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const problems = check(parseJsonc(readFileSync(path, 'utf8')), target, allowPlaceholder);
+if (isMain(import.meta.url)) {
+  const {
+    values,
+    args: [target],
+  } = cli({
+    command: 'pnpm guard:env',
+    about: "Refuse a build whose environment points at another environment's Worker or database.",
+    args: [{ name: 'environment', about: 'Which settings to check', choices: ENVIRONMENTS }],
+    options: { 'allow-placeholder': { type: 'boolean', about: 'Accept a database id that is not set yet' } },
+    environment: [['WRANGLER_CONFIG', 'Another configuration file to check']],
+    examples: ['pnpm guard:env preview'],
+    docs: 'scripts/deploy/README.md',
+  });
+  const problems = check(parseJsonc(readFileSync(path, 'utf8')), target, values['allow-placeholder']);
   if (problems.length) {
     for (const p of problems) console.error(`✗ ${p}`);
     process.exit(1);

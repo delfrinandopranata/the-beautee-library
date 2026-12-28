@@ -1,16 +1,32 @@
-// Usage: node scripts/deploy/deploy.mjs <preview|production> [--rehearse]
-// --rehearse does everything that needs no Cloudflare account.
+// Builds, checks, migrates and publishes the app. A rehearsal does everything that needs no Cloudflare account.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { inspect, parseJsonc, planSecrets, readDeployOutput, readSecretList } from './config.mjs';
+import { createInterface } from 'node:readline/promises';
+import { cli } from '../cli.mjs';
+import { ENVIRONMENTS, inspect, parseJsonc, planSecrets, readDeployOutput, readSecretList } from './config.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const args = process.argv.slice(2);
-const rehearse = args.includes('--rehearse');
-const target = args.find((a) => !a.startsWith('--'));
+const { values, args } = cli({
+  command: 'node scripts/deploy/deploy.mjs',
+  about: 'Build, check, migrate and publish the app to Cloudflare.',
+  args: [{ name: 'environment', about: 'Where to publish', choices: ENVIRONMENTS }],
+  options: {
+    rehearse: { type: 'boolean', about: 'Do everything that needs no Cloudflare account, and publish nothing' },
+    yes: { type: 'boolean', short: 'y', about: 'Publish to production from a terminal without the question' },
+  },
+  environment: [
+    ['SETUP_TOKEN', 'Needed for the first deploy, opens /setup'],
+    ['SESSION_PEPPER', 'Used once, when the Worker has none yet'],
+    ['SMOKE_URL', 'Address to check afterwards, when Wrangler names none'],
+  ],
+  examples: ['node scripts/deploy/deploy.mjs preview --rehearse', 'node scripts/deploy/deploy.mjs preview'],
+  docs: 'scripts/deploy/README.md',
+});
+const rehearse = Boolean(values.rehearse);
+const [target] = args;
 const scratch = mkdtempSync(join(tmpdir(), 'beautee-deploy-'));
 const outputFile = join(scratch, 'wrangler.ndjson');
 process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
@@ -74,6 +90,14 @@ const { problems, pending } = inspect(config, target);
 if (problems.length) stop(problems.join('\n'));
 for (const item of pending) console.warn(`Not set up yet: ${item}`);
 if (pending.length && !rehearse) stop('finish the account setup in scripts/deploy/README.md first.');
+
+// Cloudflare's builds have no terminal and go on without a question.
+if (target === 'production' && !rehearse && !values.yes && process.stdin.isTTY) {
+  const ask = createInterface({ input: process.stdin, output: process.stderr });
+  const answer = await ask.question('This changes the live site that clients use. Type production to go on: ');
+  ask.close();
+  if (answer.trim() !== 'production') stop('nothing was published.');
+}
 
 const sha = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
 if (!rehearse && run('git', ['status', '--porcelain'], { capture: true }).trim()) {

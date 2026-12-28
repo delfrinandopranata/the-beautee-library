@@ -1,24 +1,29 @@
-// Usage: BACKUP_PASSPHRASE=… node scripts/recovery/backup.mjs <preview|production> [--out folder]
 // Saves the whole database as one encrypted file. Requests wait while Cloudflare exports, so run it after closing time.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { cli } from '../cli.mjs';
+import { ENVIRONMENTS } from '../deploy/config.mjs';
 import { root } from '../local/server.mjs';
-import { passphrase, seal } from './lib.mjs';
+import { PASSPHRASE, passphrase, seal } from './lib.mjs';
 
-const args = process.argv.slice(2);
-const place = args[0];
-const at = args.indexOf('--out');
-const folder = resolve(root, at < 0 ? 'private-exports' : args[at + 1]);
-if (!['preview', 'production'].includes(place)) {
-  console.error('Usage: node scripts/recovery/backup.mjs <preview|production> [--out folder]');
-  process.exit(1);
-}
+const { values, args } = cli({
+  command: 'node scripts/recovery/backup.mjs',
+  about: 'Save the whole database as one encrypted file. Requests wait meanwhile, so run it after closing time.',
+  args: [{ name: 'environment', about: 'Which database', choices: ENVIRONMENTS }],
+  options: { out: { type: 'string', value: 'folder', about: 'Where to save it (default private-exports)' }, ...PASSPHRASE.options },
+  environment: PASSPHRASE.environment,
+  examples: ['node scripts/recovery/backup.mjs production --passphrase-file ~/beautee-passphrase'],
+  docs: 'docs/operations/RECOVERY.md',
+});
+const [place] = args;
+const folder = resolve(root, values.out ?? 'private-exports');
 
 const scratch = mkdtempSync(join(tmpdir(), 'beautee-backup-'));
 try {
-  const secret = passphrase();
+  const secret = passphrase(values['passphrase-file']);
+  console.error('Exporting the database. This can take a minute.');
   const plain = join(scratch, 'export.sql');
   const done = spawnSync('pnpm', ['--filter', './apps/api', 'exec', 'wrangler', 'd1', 'export', 'DB', '--remote', '--env', place, '--skip-confirmation', '--output', plain], {
     cwd: root,
