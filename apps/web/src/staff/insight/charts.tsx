@@ -14,8 +14,8 @@ export interface BarRow {
   missing?: string;
 }
 
-/** A list this long is shown whole. A longer one starts with its first rows. */
-const WHOLE = 12;
+/** A list this long is shown whole, such as two weeks by day. A longer one starts with its first rows. */
+const WHOLE = 15;
 const FIRST = 10;
 
 /** The first rows of a long list, and the button that shows the rest. The caller puts the rows that matter most first. */

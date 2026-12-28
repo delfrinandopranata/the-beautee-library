@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { as } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
-import { colleague } from './relations-scene.ts';
+import { colleague, finished } from './relations-scene.ts';
 
 test.use({ ...as('owner'), viewport: { width: 390, height: 844 } });
 test.beforeEach(async ({ page }) => {
@@ -84,4 +84,27 @@ test('the top bar keeps to one line on a small phone, also with several outlets 
   const top = page.getByRole('banner');
   await expect(top.getByLabel('Outlet')).toBeVisible();
   expect((await top.boundingBox())?.height).toBeLessThan(80);
+});
+
+test('the first client is in view on a small phone, and the list can be narrowed (TBL-080)', async ({ page }) => {
+  await finished(await colleague('Rapi Daftar'), 'Klien Terlihat');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/team/clients');
+  await expect(page.getByRole('main').getByRole('listitem').first()).toBeInViewport();
+  await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('New');
+  await expect(page.getByText(/first visit/i).first()).toBeVisible();
+  await checkPage(page);
+  // A name that is chosen in a filter is not cut off.
+  await page.goto('/team/history');
+  const about = page.getByLabel('About', { exact: true });
+  const who = page.getByLabel('Person', { exact: true });
+  expect((await who.boundingBox())?.y).toBeGreaterThan((await about.boundingBox())?.y ?? 0);
+  await checkPage(page);
+  // Every colleague that a test adds brings places of their own, and theirs are found by name.
+  for (const name of ['Tambah Kursi', 'Tambah Meja', 'Tambah Ruang']) await colleague(name);
+  await page.goto('/team/equipment');
+  await page.getByLabel('Search by name').fill('rapi daftar');
+  await expect(page.getByRole('link', { name: /Tambah Kursi/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Kursi Rapi Daftar/ }).first()).toBeVisible();
+  await checkPage(page);
 });
