@@ -84,6 +84,43 @@ test('TBL-060 a complaint gets an owner, a corrective visit that is not a sale, 
   await page.getByRole('dialog').getByLabel('Outcome').fill('Dirapikan tanpa biaya');
   await page.getByRole('dialog').getByRole('button', { name: 'Settle complaint' }).click();
   await expect(page.getByText('Dirapikan tanpa biaya')).toBeVisible();
+  await expect(page.getByText(/^Settled by /)).toBeVisible();
+  await checkScreen(page);
+
+  await page.getByRole('button', { name: 'Open again' }).click();
+  await page.getByRole('dialog').getByLabel('Why is it open again?').fill('Masih tidak rata');
+  await checkScreen(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Open again' }).click();
+  await expect(page.getByText('In progress')).toBeVisible();
+  const notes = page.getByRole('listitem');
+  await expect(notes.filter({ hasText: 'Dirapikan tanpa biaya' })).toBeVisible();
+  await expect(notes.filter({ hasText: 'Masih tidak rata' })).toBeVisible();
+});
+
+test('TBL-060 reception hears how a complaint it wrote down was settled', async ({ page }) => {
+  const v = await bookVisit('cut', me.staffId, 'Ratih Kusuma');
+  await startVisit(me.api, v);
+  await finishVisit(me.api, v);
+  const { id } = await (await person('desk')).post(`${outlet()}/cases`, { visitCode: v.code, summary: 'Warna tidak sesuai' });
+  // A manager finds the complaint through the bell.
+  await page.goto('/team');
+  await page.getByRole('button', { name: 'Notices' }).click();
+  await page.getByText(`There is a complaint about visit ${v.code}. Nobody has it yet.`).click();
+  await expect(page).toHaveURL(new RegExp(`/team/cases/${id}$`));
+  await page.getByRole('button', { name: 'Settle complaint' }).click();
+  await page.getByRole('dialog').getByLabel('Outcome').fill('Diwarnai ulang hari Kamis');
+  await page.getByRole('dialog').getByRole('button', { name: 'Settle complaint' }).click();
+  await expect(page.getByText('Diwarnai ulang hari Kamis')).toBeVisible();
+
+  await enter(page, await person('desk'));
+  await page.goto('/team');
+  await page.getByRole('button', { name: 'Notices' }).click();
+  await page.getByText(`The complaint about visit ${v.code} that you recorded is settled.`).click();
+  await expect(page.getByRole('tab', { name: 'Settled' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('listitem').filter({ hasText: v.code })).toContainText('Diwarnai ulang hari Kamis');
+  await checkScreen(page);
+  await page.getByRole('tab', { name: 'Open' }).click();
+  await expect(page.getByRole('tab', { name: 'Open' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('TBL-055 access to a record is given for a purpose and a time, and ends when told', async ({ page, browser }) => {

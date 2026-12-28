@@ -77,7 +77,7 @@ export async function exportOf(ctx: Ctx, clientId: string) {
             + (SELECT COUNT(*) FROM start_overrides o JOIN visits v ON v.id = o.visit_id WHERE v.client_id = ${clientId})
             + (SELECT COUNT(*) FROM case_notes n JOIN cases k ON k.id = n.case_id WHERE k.client_id = ${clientId} AND n.body <> '') AS n`,
     sql`SELECT p.kind, p.state, p.created_at FROM photos p LEFT JOIN visits v ON v.id = p.visit_id WHERE (p.client_id = ${clientId} OR v.client_id = ${clientId}) AND p.state NOT IN ('withdrawn','deleted') ORDER BY p.created_at DESC LIMIT 200`,
-    sql`SELECT v.code AS visit, r.rating, r.body AS text, r.display_name, CASE WHEN r.private = 1 THEN 'private' ELSE r.state END AS state, r.created_at FROM reviews r JOIN visits v ON v.id = r.visit_id WHERE r.client_id = ${clientId} ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
+    sql`SELECT v.code AS visit, r.rating, r.body AS text, r.display_name, CASE WHEN r.private = 1 THEN 'private' ELSE r.state END AS state, r.created_at, r.reply AS answer FROM reviews r JOIN visits v ON v.id = r.visit_id WHERE r.client_id = ${clientId} ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
     sql`SELECT v.code AS visit, k.summary, k.state, k.outcome, k.created_at, k.resolved_at FROM cases k JOIN visits v ON v.id = k.visit_id WHERE k.client_id = ${clientId} ORDER BY k.created_at DESC LIMIT 200`,
     sql`SELECT p.id, q.name_id, q.name_en, p.visits, p.price, p.state, p.expires_at FROM packages p JOIN package_plans q ON q.id = p.plan_id WHERE p.client_id = ${clientId} LIMIT 200`,
     sql`SELECT q.name_id, q.name_en, p.price, p.state, p.starts_at, p.ends_at FROM memberships p JOIN membership_plans q ON q.id = p.plan_id WHERE p.client_id = ${clientId} LIMIT 200`,

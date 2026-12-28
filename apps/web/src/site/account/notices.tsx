@@ -27,7 +27,7 @@ const target = (n: Notice) =>
     : n.kind === 'waitlist_offer' && n.params.offerId
       ? `/offer/${n.params.offerId}`
       : n.visitId
-        ? `/visits/${n.visitId}${n.kind === 'visit_feedback' ? '?review' : ''}`
+        ? `/visits/${n.visitId}${n.kind === 'visit_feedback' || n.kind === 'review_answered' ? '?review' : ''}`
         : null;
 
 function Inbox() {
@@ -79,11 +79,13 @@ function Inbox() {
                                 ? 'account.offer_see'
                                 : n.kind === 'visit_feedback'
                                   ? 'crm.review_write'
-                                  : n.kind === 'package_ending' || n.kind === 'package_continued'
-                                    ? 'account.pack_see'
-                                    : PREPAID.test(n.kind)
-                                      ? 'fin.my_prepaid'
-                                      : 'account.visit_see',
+                                  : n.kind === 'review_answered'
+                                    ? 'crm.answer_see'
+                                    : n.kind === 'package_ending' || n.kind === 'package_continued'
+                                      ? 'account.pack_see'
+                                      : PREPAID.test(n.kind)
+                                        ? 'fin.my_prepaid'
+                                        : 'account.visit_see',
                             )}
                           </Link>
                         </p>

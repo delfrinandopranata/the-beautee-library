@@ -7,6 +7,7 @@ import { conflict, notFound } from '../../core/errors.ts';
 import { onEvent } from '../../core/jobs.ts';
 import { type App, cut, id, lazy, obj, read, required, shown, text, write } from '../../core/router.ts';
 import { consentWrites } from '../booking.ts';
+import { tellManagers } from '../notices.ts';
 import { tellClient } from '../reminders.ts';
 import { clientVisit } from '../visits.ts';
 import { compose } from './shared.ts';
@@ -30,6 +31,8 @@ interface ReviewRow {
   display_name: string;
   state: 'pending' | 'approved' | 'hidden';
   created_at: number;
+  reply: string;
+  replied_at: number | null;
 }
 
 /** Withdraw from publication without touching the text the salon may still answer. */
@@ -46,7 +49,7 @@ export function reviewRoutes(app: App): void {
     handler: async (ctx, { params }) => {
       const v = await clientVisit(ctx, params.id);
       const [r, decision] = await Promise.all([
-        ctx.db.one<ReviewRow>(sql`SELECT id, rating, body, private, display_name, state, created_at FROM reviews WHERE visit_id = ${v.id}`),
+        ctx.db.one<ReviewRow>(sql`SELECT id, rating, body, private, display_name, state, created_at, reply, replied_at FROM reviews WHERE visit_id = ${v.id}`),
         ctx.db.one<{ reason: string; note: string }>(
           sql`SELECT d.reason, d.note FROM review_decisions d JOIN reviews r ON r.id = d.review_id WHERE r.visit_id = ${v.id} AND r.state = 'hidden' ORDER BY d.at DESC, d.id DESC LIMIT 1`,
         ),
@@ -62,6 +65,7 @@ export function reviewRoutes(app: App): void {
               state: r.state,
               at: r.created_at,
               hidden: r.state === 'hidden' ? decision : null,
+              reply: r.reply ? { body: r.reply, at: r.replied_at ?? r.created_at } : null,
             }
           : null,
       };
@@ -80,6 +84,7 @@ export function reviewRoutes(app: App): void {
       if (v.state !== 'completed' || !v.client_id) throw conflict('visit_not_completed');
       if ((v.completed_at ?? 0) <= ctx.now - OPEN_DAYS * 86_400) throw conflict('review_closed');
       const reviewId = newId('rev');
+      const caseId = newId('cas');
       return {
         status: 201,
         body: { id: reviewId, public: body.publish },
@@ -101,8 +106,9 @@ export function reviewRoutes(app: App): void {
           ...(body.rating <= 3
             ? [
                 sql`INSERT INTO cases (id, branch_id, visit_id, client_id, summary, origin, created_by, created_at)
-                    SELECT ${newId('cas')}, ${v.branch_id}, ${v.id}, ${v.client_id}, ${body.body || `${body.rating}/5`}, 'review', ${ctx.actor.id || 'guest'}, ${ctx.now}
+                    SELECT ${caseId}, ${v.branch_id}, ${v.id}, ${v.client_id}, ${body.body || `${body.rating}/5`}, 'review', ${ctx.actor.id || 'guest'}, ${ctx.now}
                     WHERE NOT EXISTS (SELECT 1 FROM cases WHERE visit_id = ${v.id} AND origin = 'review')`,
+                ...(await tellManagers(ctx, { kind: 'case_new', key: `case_new:${caseId}:0`, branchId: v.branch_id, visitId: v.id, params: { caseId } })),
               ]
             : []),
         ],
@@ -162,6 +168,8 @@ export function reviewRoutes(app: App): void {
           `SELECT r.id, r.rating, r.body, r.display_name AS displayName, r.state, r.private = 1 AS private, r.created_at AS at, v.code, v.starts, c.id AS clientId, c.name AS client,
             (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff,
             (SELECT k.state FROM cases k WHERE k.visit_id = r.visit_id AND k.origin = 'review' LIMIT 1) AS caseState,
+            (SELECT k.id FROM cases k WHERE k.visit_id = r.visit_id AND k.origin = 'review' LIMIT 1) AS caseId,
+            r.reply, r.replied_at AS repliedAt, (SELECT u.name FROM users u WHERE 'staff:' || u.id = r.replied_by) AS repliedBy,
             (SELECT json_object('reason', d.reason, 'note', d.note, 'at', d.at, 'by', u.name) FROM review_decisions d LEFT JOIN users u ON 'staff:' || u.id = d.actor WHERE d.review_id = r.id ORDER BY d.at DESC, d.id DESC LIMIT 1) AS decision
           FROM reviews r JOIN visits v ON v.id = r.visit_id JOIN clients c ON c.id = r.client_id WHERE ${where} AND `,
           sql`r.branch_id = ${params.branchId} ORDER BY r.created_at `,
@@ -207,6 +215,43 @@ export function reviewRoutes(app: App): void {
           sql`UPDATE reviews SET state = ${body.to}, moderated_by = ${ctx.actor.id} WHERE id = ${params.id}`,
         ],
         audit: { action: `review.${body.to}`, target: params.id, branchId: params.branchId, detail: body.to === 'hidden' ? { reason: body.reason } : {} },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/reviews/:id/reply',
+    tag: 'reviews',
+    summary: 'Answer a review. The client reads it, and so does everyone while the review is on the public page. An empty answer takes it back',
+    access: 'staff',
+    params: () => z.object({ branchId: id, id }),
+    // `seen` is the time of the answer on the screen, so two people never overwrite each other unnoticed.
+    body: () => obj({ body: text(1000), seen: z.number().int().nullable().default(null) }),
+    handler: async (ctx, { params, body }) => {
+      need(ctx, 'reviews.moderate', params.branchId);
+      const r = await ctx.db.one<{ id: string; visit_id: string; client_id: string; reply: string; user_id: string | null }>(
+        sql`SELECT r.id, r.visit_id, r.client_id, r.reply, c.user_id FROM reviews r JOIN clients c ON c.id = r.client_id WHERE r.id = ${params.id} AND r.branch_id = ${params.branchId}`,
+      );
+      if (!r) throw notFound();
+      const at = body.body ? ctx.now : null;
+      // Correcting a word is not news.
+      const first = body.body !== '' && r.reply === '';
+      return {
+        body: { reply: body.body, repliedAt: at },
+        write: [
+          guard('stale_version', sql`(SELECT replied_at FROM reviews WHERE id = ${r.id}) IS ${body.seen}`),
+          sql`UPDATE reviews SET reply = ${body.body}, replied_at = ${at}, replied_by = ${body.body ? ctx.actor.id : null} WHERE id = ${r.id}`,
+          ...(first
+            ? await tellClient(ctx, r.client_id, {
+                kind: 'review_answered',
+                key: `review_answered:${r.id}:${ctx.now}`,
+                branchId: params.branchId,
+                visitId: r.visit_id,
+                byHand: !r.user_id,
+              })
+            : []),
+        ],
+        audit: { action: body.body ? 'review.reply' : 'review.unreply', target: r.id, branchId: params.branchId },
       };
     },
   });
@@ -264,7 +309,7 @@ async function publicReviews(ctx: Ctx, slug: string, limit: number) {
   if (!b) throw notFound();
   const [items, totals, hidden] = (await ctx.db.many([
     compose(
-      `SELECT r.rating, r.body, r.display_name AS name, r.created_at AS at,
+      `SELECT r.rating, r.body, r.display_name AS name, r.created_at AS at, r.reply,
         (SELECT json_group_array(json_object('id', i.title_id, 'en', i.title_en)) FROM visit_items i WHERE i.visit_id = r.visit_id) AS services
       FROM reviews r WHERE r.private = 0 AND r.state = 'approved' AND ${publishOk('r')} AND `,
       sql`r.branch_id = ${b.id} ORDER BY r.created_at DESC, r.id DESC LIMIT ${limit + 1}`,
@@ -275,7 +320,11 @@ async function publicReviews(ctx: Ctx, slug: string, limit: number) {
         FROM reviews r WHERE r.private = 0 AND r.state = 'hidden' AND ${publishOk('r')} AND `,
       sql`r.branch_id = ${b.id}) GROUP BY reason`,
     ),
-  ])) as [{ rating: number; body: string; name: string; at: number; services: string }[], { state: string; rating: number; n: number }[], { reason: string; n: number }[]];
+  ])) as [
+    { rating: number; body: string; name: string; at: number; reply: string; services: string }[],
+    { state: string; rating: number; n: number }[],
+    { reason: string; n: number }[],
+  ];
   // Hiding words never lifts the average: the rating keeps counting.
   const counted = totals.filter((t) => t.state !== 'pending');
   const n = counted.reduce((a, t) => a + t.n, 0);

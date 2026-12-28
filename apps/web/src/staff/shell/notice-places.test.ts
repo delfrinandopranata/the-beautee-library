@@ -11,6 +11,11 @@ describe('where a notice leads', () => {
     expect(placeOf(n('refund_declined'), 'a', all)).toBe('/team/refunds');
     expect(placeOf(n('fee_kept', {}, 'vis_1'), 'a', all)).toBe('/team/calendar?visit=vis_1');
   });
+  it('opens the complaint, not the visit it is about, and its outcome for the desk', () => {
+    expect(placeOf(n('case_new', { caseId: 'c' }, 'vis_1'), 'a', all)).toBe('/team/cases/c');
+    expect(placeOf(n('case_new', { caseId: 'c' }, 'vis_1'), 'a', (p) => p === 'cases.open')).toBeNull();
+    expect(placeOf(n('complaint_done', { caseId: 'c' }, 'vis_1'), 'a', (p) => p === 'cases.open')).toBe('/team/cases?tab=resolved');
+  });
   it('leads nowhere without the permission, in another outlet, or for a kind without a page', () => {
     expect(placeOf(n('order_approved', { orderId: 'o' }), 'a', () => false)).toBeNull();
     expect(placeOf(n('order_approved', { orderId: 'o' }), 'b', all)).toBeNull();

@@ -254,6 +254,10 @@ export const careWork = define({
     'notice.visit_running_late': 'Kunjungan {code} mundur dan mengenai tamu berikutnya. Pilih jalan keluarnya.',
     'notice.unit_ready': '{unit} yang Anda laporkan rusak sudah bisa dipakai lagi.',
     'notice.unit_fault': '{unit} dilaporkan rusak dan dikeluarkan dari kalender.',
+    'notice.case_new': 'Ada keluhan tentang kunjungan {code}. Belum ada penanggung jawabnya.',
+    'notice.case_note': 'Ada catatan baru pada keluhan tentang kunjungan {code}.',
+    'notice.case_reopened': 'Keluhan tentang kunjungan {code} dibuka lagi. Anda penanggung jawabnya.',
+    'notice.complaint_done': 'Keluhan tentang kunjungan {code} yang Anda catat sudah selesai.',
     'notice.case_assigned': 'Keluhan tentang kunjungan {code} diserahkan kepada Anda.',
   },
   en: {
@@ -508,6 +512,10 @@ export const careWork = define({
     'notice.visit_running_late': 'Visit {code} is running late and affects the next guest. Choose what to do.',
     'notice.unit_ready': '{unit}, which you reported broken, can be used again.',
     'notice.unit_fault': '{unit} was reported broken and taken off the calendar.',
+    'notice.case_new': 'There is a complaint about visit {code}. Nobody has it yet.',
+    'notice.case_note': 'There is a new note on the complaint about visit {code}.',
+    'notice.case_reopened': 'The complaint about visit {code} is open again. It is yours to handle.',
+    'notice.complaint_done': 'The complaint about visit {code} that you recorded is settled.',
     'notice.case_assigned': 'A complaint about visit {code} was given to you.',
   },
 });

@@ -150,7 +150,7 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       at("UPDATE legal_holds SET note = ''", 'client_id', ' AND released_at IS NOT NULL'),
       theirs("UPDATE photos SET state = 'withdrawn', removed_at = unixepoch(), alt_id = '', alt_en = ''", 'visit_id', " AND state NOT IN ('withdrawn','deleted')"),
       at("UPDATE photos SET state = 'withdrawn', removed_at = unixepoch(), alt_id = '', alt_en = ''", 'client_id', " AND state NOT IN ('withdrawn','deleted')"),
-      at("UPDATE reviews SET body = '', display_name = '', private = 1, state = 'pending'", 'client_id'),
+      at("UPDATE reviews SET body = '', reply = '', display_name = '', private = 1, state = 'pending'", 'client_id'),
       // The reason a review was hidden stays. The database asks for some words next to it.
       compose(`UPDATE review_decisions SET note = '${GONE}' WHERE note <> '' AND review_id IN (SELECT id FROM reviews WHERE client_id IN (`, m, '))'),
       compose("UPDATE case_notes SET body = '' WHERE case_id IN (SELECT id FROM cases WHERE client_id IN (", m, '))'),
