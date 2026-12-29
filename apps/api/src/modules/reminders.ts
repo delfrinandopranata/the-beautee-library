@@ -43,7 +43,13 @@ export async function tellClient(
  * The practitioners booked for a visit, when they have an account. A visit may change hands before the news of the booking
  * went out. Both then say the same to whoever has it now, so the second is left out.
  */
-async function tellTeam(ctx: Ctx, event: OutboxEvent, v: VisitRow, kind: string | ((staffId: string) => string | null)): Promise<Statement[]> {
+async function tellTeam(
+  ctx: Ctx,
+  event: OutboxEvent,
+  v: VisitRow,
+  kind: string | ((staffId: string) => string | null),
+  extra: Record<string, SqlValue> = {},
+): Promise<Statement[]> {
   if (v.ends < ctx.now) return [];
   const people = await ctx.db.all<{ id: string; user_id: string; last: string | null }>(
     sql`SELECT DISTINCT s.id, s.user_id, (SELECT n.kind || ':' || COALESCE(json_extract(n.params, '$.starts'), '') FROM notifications n
@@ -57,7 +63,7 @@ async function tellTeam(ctx: Ctx, event: OutboxEvent, v: VisitRow, kind: string 
           notice(
             ctx,
             { audience: 'staff', userId: p.user_id },
-            { kind: which, key: `${event.id}:team:${p.user_id}`, branchId: v.branch_id, visitId: v.id, params: { starts: v.starts } },
+            { kind: which, key: `${event.id}:team:${p.user_id}`, branchId: v.branch_id, visitId: v.id, params: { starts: v.starts, ...extra } },
           ),
         ]
       : [];
@@ -214,6 +220,14 @@ onEvent('visit.arrived', async (ctx, event) => {
   const v = await theVisit(ctx, event);
   if (v?.state !== 'arrived') return { suppress: 'already_started' };
   return { write: [dropReminders(ctx, v.id), ...(await tellTeam(ctx, event, v, 'team_visit_arrived'))] };
+});
+
+/** A later word from the client, an arrival or another time makes this one old news. */
+onEvent('visit.late', async (ctx, event) => {
+  const v = await theVisit(ctx, event);
+  if (v?.state !== 'confirmed') return { suppress: 'not_confirmed' };
+  if (v.starts !== event.payload.starts || v.expected_at !== (event.payload.expected ?? null)) return { suppress: 'superseded' };
+  return { write: v.expected_at ? await tellTeam(ctx, event, v, 'team_visit_late', { expected: v.expected_at }) : await tellTeam(ctx, event, v, 'team_visit_on_time') };
 });
 
 /** The visit and the client's choice are checked again when the reminder is due, not when it was planned. */

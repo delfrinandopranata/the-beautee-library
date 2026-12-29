@@ -1,5 +1,5 @@
 import { dayBounds, toLocal } from '@tbl/domain';
-import { Plus, TriangleAlert } from 'lucide-react';
+import { ClockAlert, Plus, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { STATE_ICON } from '@/components/visits';
 import { cn } from '@/lib/cn';
@@ -307,12 +307,16 @@ export function DayGrid({
                 >
                   <span className="flex w-full items-center gap-1 font-bold">
                     {p.visit.attention ? <TriangleAlert className="size-4 shrink-0" aria-label={t('desk.needs_attention')} /> : <Icon className="size-4 shrink-0" aria-hidden />}
+                    {p.visit.expectedAt && <ClockAlert className="size-4 shrink-0" aria-hidden />}
                     <span className="truncate">{p.visit.client ?? p.visit.code}</span>
                   </span>
                   <span className={cn('tabular w-full truncate', minutes < 35 && 'sr-only')}>
                     {time(p.starts, timeZone)}–{time(p.ends, timeZone)}
                   </span>
                   <span className={cn('w-full truncate', minutes < 52 && 'sr-only')}>{title}</span>
+                  {p.visit.expectedAt && (
+                    <span className={cn('w-full truncate font-bold', minutes < 70 && 'sr-only')}>{t('desk.expected_at', { time: time(p.visit.expectedAt, timeZone) })}</span>
+                  )}
                   <span className="sr-only">{t(`visit.state.${p.visit.state}`)}</span>
                 </button>
               );

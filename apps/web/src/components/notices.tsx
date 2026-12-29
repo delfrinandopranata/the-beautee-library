@@ -56,6 +56,7 @@ export function useNoticeText() {
         : {}),
       form: own.forms ? ` ${translate(locale, 'notice.form_first')}` : '',
       ...(typeof own.amount === 'number' ? { amount: i18n.money(own.amount) } : {}),
+      ...(typeof own.expected === 'number' ? { expected: i18n.time(own.expected, zone) } : {}),
       ...(typeof own.expires === 'number' ? { expires: when(own.expires) } : {}),
     };
     return translate(locale, key ?? 'notice.other', params);

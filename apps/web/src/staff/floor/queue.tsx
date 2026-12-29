@@ -44,6 +44,7 @@ interface Arrival {
   starts: number;
   ends: number;
   arrivedAt: number | null;
+  expectedAt: number | null;
   client: string | null;
   titleId: string;
   titleEn: string;
@@ -118,6 +119,7 @@ function Expected({ onVisit }: { onVisit(id: string): void }) {
                           {v.staff ? `, ${v.staff}` : ''}
                         </span>
                         {late && <span className="block text-sm font-bold text-attention">{t('desk.late', { n: Math.floor((asOf - v.starts) / 60) })}</span>}
+                        {v.expectedAt && <span className="tabular block text-sm font-bold text-attention">{t('desk.expected_at', { time: time(v.expectedAt, b.timeZone) })}</span>}
                         {v.state === 'arrived' && v.arrivedAt && <span className="block text-sm">{t('desk.waiting_since', { time: time(v.arrivedAt, b.timeZone) })}</span>}
                         {v.state !== 'in_service' && <FormsLine readiness={v.readiness} />}
                       </span>

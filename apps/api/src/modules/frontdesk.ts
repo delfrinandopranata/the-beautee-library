@@ -200,7 +200,7 @@ export function frontDeskRoutes(app: App): void {
       const b = await getBranch(ctx, p.branchId);
       const today = dayBounds(toLocal(ctx.now, b.time_zone).date, b.time_zone);
       const rows = await ctx.db.all<{ id: string; client_id: string | null }>(sql`
-        SELECT v.id, v.client_id, v.code, v.state, v.starts, v.ends, v.arrived_at AS arrivedAt, v.version, c.name AS client,
+        SELECT v.id, v.client_id, v.code, v.state, v.starts, v.ends, v.arrived_at AS arrivedAt, CASE WHEN v.state = 'confirmed' THEN v.expected_at END AS expectedAt, v.version, c.name AS client,
           (SELECT title_id FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS titleId, (SELECT title_en FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS titleEn,
           (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff
         FROM visits v LEFT JOIN clients c ON c.id = v.client_id

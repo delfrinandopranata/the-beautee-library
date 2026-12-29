@@ -20,6 +20,8 @@ export interface CalendarVisit {
   partyId: string | null;
   seriesId: string | null;
   arrivedAt: number | null;
+  /** When a client who is running late says they will be there. */
+  expectedAt: number | null;
   client: string | null;
   attention: boolean;
 }
@@ -148,6 +150,7 @@ export interface VisitDetail {
   rebookDays: number | null;
   returnAsked: boolean;
   arrivedAt: number | null;
+  late: { expectedAt: number | null };
   startedAt: number | null;
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;
   outcomes: Record<'client' | 'salon' | 'no_show', Outcome>;

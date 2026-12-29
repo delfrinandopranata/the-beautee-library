@@ -100,6 +100,8 @@ export interface DayVisit {
   code: string;
   state: VisitState;
   client: string | null;
+  /** When a client who is running late says they will be there. */
+  expectedAt: number | null;
   starts: number;
   ends: number;
   services: Bilingual[];

@@ -43,6 +43,7 @@ export function Agenda({ calendar: c, visits, filtered, onVisit }: { calendar: C
                   </span>
                   <span className="block">{items.map((i) => pick({ id: i.titleId, en: i.titleEn })).join(', ')}</span>
                   <span className="block text-sm text-muted-foreground">{place ? t('desk.with_at', { staff: staff || t('desk.anyone'), place: place.name }) : staff}</span>
+                  {v.expectedAt && <span className="tabular block text-sm font-bold text-attention">{t('desk.expected_at', { time: time(v.expectedAt, timeZone) })}</span>}
                 </span>
               </button>
               <span className={cn('flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 min-[27rem]:pl-[4.5rem] sm:w-auto sm:pl-0', !arrive && 'pl-[4.5rem]')}>

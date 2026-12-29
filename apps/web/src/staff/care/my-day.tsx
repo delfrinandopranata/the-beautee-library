@@ -179,6 +179,7 @@ function Preparation({ visit: v, zone }: { visit: DayVisit; zone: string }) {
   const clean = v.buffer && v.state !== 'completed' ? t('care.day.buffer', { from: time(v.buffer.start, zone), to: time(v.buffer.end, zone) }) : '';
   return (
     <>
+      {v.expectedAt && <p className="tabular font-bold text-attention">{t('desk.expected_at', { time: time(v.expectedAt, zone) })}</p>}
       {v.units.length > 0 && <p className="text-muted-foreground">{v.units.join(', ')}</p>}
       {clean && <p className="tabular text-muted-foreground">{clean}</p>}
       {v.requestNote && <p className="max-w-prose break-words">{t('care.request', { note: v.requestNote })}</p>}

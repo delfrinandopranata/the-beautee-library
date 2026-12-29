@@ -47,7 +47,7 @@ export function dayRoutes(app: App): void {
       const { start, end } = dayBounds(date, b.time_zone);
       const me = actor.staffId;
       const [rows, items, units, notes, roster] = (await ctx.db.many([
-        sql`SELECT v.id, v.code, v.state, v.starts, v.ends, v.version, v.client_id, v.request_note, v.started_at, c.name AS client,
+        sql`SELECT v.id, v.code, v.state, v.starts, v.ends, v.version, v.client_id, v.request_note, v.started_at, v.expected_at, c.name AS client,
               (SELECT COUNT(*) FROM visit_changes g WHERE g.visit_id = v.id AND g.state = 'proposed') AS offers,
               -- Two people can work on one client at the same time. This person's own step comes first.
               CASE WHEN v.state = 'in_service' THEN (SELECT json_object('id', s.name_id, 'en', s.name_en, 'plannedMinutes', s.planned_minutes, 'handsOn', s.hands_on, 'startedAt', s.started_at, 'pausedAt', s.paused_at, 'pausedSeconds', s.paused_seconds)
@@ -65,7 +65,7 @@ export function dayRoutes(app: App): void {
             UNION ALL SELECT kind, starts, ends FROM roster_rules WHERE branch_id = ${b.id} AND staff_id = ${me} AND weekday = ${weekday(date)} AND valid_from <= ${date} AND (valid_to IS NULL OR valid_to >= ${date})
               AND NOT EXISTS (SELECT 1 FROM roster_exceptions WHERE branch_id = ${b.id} AND staff_id = ${me} AND date = ${date}) ORDER BY starts`,
       ])) as [
-        (Pick<VisitRow, 'id' | 'code' | 'state' | 'starts' | 'ends' | 'version' | 'client_id' | 'request_note' | 'started_at'> & {
+        (Pick<VisitRow, 'id' | 'code' | 'state' | 'starts' | 'ends' | 'version' | 'client_id' | 'request_note' | 'started_at' | 'expected_at'> & {
           client: string | null;
           offers: number;
           stage: string | null;
@@ -104,6 +104,7 @@ export function dayRoutes(app: App): void {
             code: v.code,
             state: v.state,
             client: v.client,
+            expectedAt: v.state === 'confirmed' ? v.expected_at : null,
             starts: own[0]?.starts ?? v.starts,
             ends,
             buffer: until > ends ? { start: ends, end: until } : null,

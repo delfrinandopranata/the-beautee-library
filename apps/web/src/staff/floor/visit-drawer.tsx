@@ -107,6 +107,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
         {v.state === 'held' && v.holdExpires && (
           <Note tone="attention">{t(v.deposit.required ? 'desk.held_deposit' : 'desk.held', { time: time(v.holdExpires, zone), amount: money(v.deposit.required) })}</Note>
         )}
+        {v.late.expectedAt && <Note tone="attention">{t('desk.expected_at', { time: time(v.late.expectedAt, zone) })}</Note>}
         {v.attention.map((a) => (
           <Flag key={a.id} id={a.id} reason={a.reason} />
         ))}
@@ -262,6 +263,8 @@ const HISTORY = [
   'redo_booked',
   'fee_waived',
   'fee_kept',
+  'late',
+  'on_time',
 ] as const;
 
 function History({ visit: v }: { visit: VisitDetail }) {
@@ -273,7 +276,13 @@ function History({ visit: v }: { visit: VisitDetail }) {
       <ol className="mt-1 grid gap-3 border-l-2 border-border pl-4">
         {v.history.map((e, n) => {
           const kind = HISTORY.find((k) => k === e.kind);
-          const { fromStarts, toStarts, reason, verified } = e.detail as { fromStarts?: number; toStarts?: number; reason?: string; verified?: Verified };
+          const { fromStarts, toStarts, reason, verified, expected } = e.detail as {
+            expected?: number | null;
+            fromStarts?: number;
+            toStarts?: number;
+            reason?: string;
+            verified?: Verified;
+          };
           return (
             <li key={`${e.at}-${String(n)}`}>
               <p className="font-bold">{t(kind ? `desk.history.${kind}` : 'desk.history.other')}</p>
@@ -285,6 +294,7 @@ function History({ visit: v }: { visit: VisitDetail }) {
                   })}
                 </p>
               )}
+              {kind === 'late' && expected && <p className="tabular">{t('desk.expected_at', { time: time(expected, timeZone) })}</p>}
               {kind === 'arrived' && verified && <p>{t(`desk.verified.${verified}`)}</p>}
               {kind === 'moved' && reason && <p>{reason === 'client' ? t('desk.history.by_client') : reason}</p>}
               <p className="tabular text-sm text-muted-foreground">
