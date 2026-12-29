@@ -7,6 +7,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 ### Added
 
 - Time to come back: under My visits, a client sees when each service they had is due again, and one tap looks for a time with the same person.
+- Send free times: while booking for a client who asks in a chat, reception turns the free times of a day into a message in the client's language, and copies it or opens it in WhatsApp.
 
 ## [0.23.0] - 2026-12-30
 
