@@ -4,6 +4,8 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-30
+
 ### Added
 
 - Time to come back: under My visits, a client sees when each service they had is due again, and one tap looks for a time with the same person.
