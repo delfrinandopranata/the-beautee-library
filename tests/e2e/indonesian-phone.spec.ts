@@ -91,7 +91,7 @@ test('TBL-098 a guest books, visits and reads the receipt in Indonesian', async 
 });
 
 test('TBL-098 the pages of a guest speak Indonesian', async ({ page }) => {
-  const who = await colleague(`Ningsih ${Date.now()}`);
+  const who = await colleague(`Ningsih ${Date.now().toString(36).slice(-5)}`);
   const v = await bookVisit('cut', who.staffId, 'Tamu Bahasa');
   const open = async (path: string) => {
     await page.goto(path);
@@ -141,7 +141,7 @@ test.describe('the team app', () => {
 });
 
 test('TBL-098 a practitioner works through a visit in Indonesian', async ({ page }) => {
-  const who = await colleague(`Wulandari ${Date.now()}`);
+  const who = await colleague(`Wulandari ${Date.now().toString(36).slice(-5)}`);
   const v = await bookVisit('cut', who.staffId, 'Tamu Kerja');
   await enter(page, who.api);
   await speakIndonesian(page);

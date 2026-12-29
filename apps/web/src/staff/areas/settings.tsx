@@ -16,6 +16,11 @@ export const settingsRoutes: StaffRoute[] = [
     nav: { group: 'settings', label: 'menu.title', icon: Scissors, order: 2 },
   },
   {
+    path: 'services/price-list',
+    component: lazy(() => import('../menu/price-list.tsx')),
+    permissions: ['catalog.manage'],
+  },
+  {
     path: 'services/:serviceId',
     component: lazy(() => import('../menu/editor.tsx')),
     permissions: ['catalog.manage'],

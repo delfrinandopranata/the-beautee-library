@@ -4,6 +4,16 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
+### Added
+
+- A price list to print, under Services and prices: the menu of the outlet in Indonesian, English or both, with durations and extras as wished. Choose a later date to print prices that are planned.
+
+### Fixed
+
+- Where the outlet adds a service charge to the bill, the client's menu now says so below the prices.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added

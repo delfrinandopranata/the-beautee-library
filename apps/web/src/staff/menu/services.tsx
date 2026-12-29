@@ -38,6 +38,11 @@ export default function ServicesPage() {
                   {t('menu.prices')}
                 </Button>
               )}
+              {query.data.services.some((s) => s.status === 'published') && (
+                <Button asChild variant="outline">
+                  <Link to="/team/services/price-list">{t('menu.paper')}</Link>
+                </Button>
+              )}
               {query.data.services.length > 0 && <AddLink label={t('menu.add')} />}
             </>
           )

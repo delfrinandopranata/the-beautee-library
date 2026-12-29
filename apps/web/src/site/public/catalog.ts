@@ -61,6 +61,8 @@ export interface Outlet {
   walkIns: boolean;
   taxInclusive: boolean;
   taxBps: number;
+  /** Added to the bill, except where prices already hold everything. */
+  serviceBps: number;
 }
 export interface Catalog {
   salon: string;
@@ -102,6 +104,14 @@ export function usePrice() {
   const { t, money, priceRange } = useI18n();
   return (s: Pick<Service, 'priceType' | 'priceMin' | 'priceMax'>) =>
     s.priceType === 'consultation' ? (s.priceMin > 0 ? t('site.price_from', { price: money(s.priceMin) }) : t('site.price_consult')) : priceRange(s.priceMin, s.priceMax);
+}
+
+/** Prices that hold the tax hold the service charge as well, so only the others need a word about it. */
+export function priceNotes(b: Pick<Outlet, 'taxBps' | 'taxInclusive' | 'serviceBps'>): { key: 'site.service_out' | 'site.tax_in' | 'site.tax_out'; rate: number }[] {
+  return [
+    ...(b.serviceBps > 0 && !b.taxInclusive ? [{ key: 'site.service_out' as const, rate: b.serviceBps / 100 }] : []),
+    ...(b.taxBps > 0 ? [{ key: b.taxInclusive ? ('site.tax_in' as const) : ('site.tax_out' as const), rate: b.taxBps / 100 }] : []),
+  ];
 }
 
 export function duration(t: T, minutes: number): string {

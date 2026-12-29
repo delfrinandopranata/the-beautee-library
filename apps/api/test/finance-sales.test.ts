@@ -164,6 +164,9 @@ describe('TBL-061 checkout', () => {
     ).toBe('qris_invalid');
     ok(await w.owner.put(url(w, 'finance-settings'), { serviceBps: 500, qrisPayload: '', qrisName: '', bankDetails: '', version: s.version }));
     await configure(w, { taxBps: 1000, taxInclusive: false });
+    // Whoever reads the menu or the price list on paper has to know what the bill adds.
+    expect(ok(await w.owner.get('/v1/catalog')).branch).toMatchObject({ serviceBps: 500, taxBps: 1000, taxInclusive: false });
+    expect(ok(await w.owner.get(url(w, 'settings')))).toMatchObject({ serviceBps: 500 });
     const d = await draft(w, { lines: [product(serum, 2)] });
     expect(d.totals).toMatchObject({ subtotal: 100_000, serviceCharge: 5000, tax: 10_500, total: 115_500 });
     await issue(w, d);

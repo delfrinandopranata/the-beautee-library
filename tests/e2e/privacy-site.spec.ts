@@ -5,7 +5,7 @@ import { agree, type Colleague, checkQuiet, client, clientOf, colleague, finishe
 
 let who: Colleague;
 test.beforeAll(async () => {
-  who = await colleague(`Laras Data ${Date.now()}`);
+  who = await colleague(`Laras Data ${Date.now().toString(36).slice(-5)}`);
 });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.getItem('tbl.locale') ?? localStorage.setItem('tbl.locale', 'en'));

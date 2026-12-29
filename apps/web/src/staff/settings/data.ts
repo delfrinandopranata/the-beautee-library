@@ -55,6 +55,7 @@ export interface Outlet {
   features: Record<Feature, boolean>;
   policies: Terms[];
   suggestedPolicy: Rules;
+  serviceBps: number;
 }
 export const STEPS = ['contact', 'hours', 'terms', 'services', 'places', 'people', 'accounts', 'online', 'wording', 'recovery'] as const;
 export type Step = (typeof STEPS)[number];
