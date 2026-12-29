@@ -55,6 +55,7 @@ export const notices = define({
     'notice.day_end': '{span} di {branch}. Kunjungan selesai: {visits}. Tidak datang: {missed}. Penjualan bersih: {amount}. Pesanan hari berikutnya: {next}.',
     'notice.day_end_open':
       '{span} di {branch}. Kunjungan selesai: {visits}. Belum ditutup: {open}. Tidak datang: {missed}. Penjualan bersih: {amount}. Pesanan hari berikutnya: {next}.',
+    'notice.task_new': 'Anda mendapat tugas baru di {branch}.',
     'notice.board_new': 'Ada catatan baru di papan tim {branch}.',
     'notice.team_visit_arrived': '{client} sudah datang untuk {service}.',
     'message.visit_confirmed':
@@ -187,6 +188,7 @@ export const notices = define({
     'notice.team_visit_on_time': '{client} will be on time for {service} after all, {when}.',
     'notice.day_end': '{span} at {branch}. Visits completed: {visits}. No-shows: {missed}. Net sales: {amount}. Booked for the next day: {next}.',
     'notice.day_end_open': '{span} at {branch}. Visits completed: {visits}. Not closed yet: {open}. No-shows: {missed}. Net sales: {amount}. Booked for the next day: {next}.',
+    'notice.task_new': 'You were given a new task at {branch}.',
     'notice.board_new': 'There is a new note on the team board of {branch}.',
     'notice.team_visit_arrived': '{client} has arrived for {service}.',
     'message.visit_confirmed':

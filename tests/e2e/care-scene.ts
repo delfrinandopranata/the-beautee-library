@@ -59,7 +59,7 @@ type Service = keyof ReturnType<typeof salon>['service'];
 /** A service that only this person does. A form that one test requires for it cannot hold up the visits of another. */
 export async function ownService(who: Colleague, nameEn: string, minutes: number): Promise<string> {
   const owner = await person('owner');
-  const { branch, service } = salon();
+  const { branch, service } = here ? { branch: here.id, service: here.service } : salon();
   const { categories } = await owner.get('/v1/catalog/manage');
   const stage = (kind: string, id: string, en: string, length: number, needs: string[]) => ({
     kind,
@@ -160,14 +160,24 @@ async function morningOutlet(name: string): Promise<Morning> {
   const [desk, manager] = [await joins('Dini Pagi', `dini-${mark}@example.test`, 'reception', id), await joins('Hana Pagi', `hana-${mark}@example.test`, 'manager', id)];
   return { id, desk: desk.api, manager: manager.api, me: await hire(name), service };
 }
+/** A whole file at an outlet of its own where the day has just begun. Call `morningOver` in `afterAll`. */
+export async function morningForAll(name: string): Promise<Morning> {
+  here = await morningOutlet(name);
+  await (await person('owner')).put(`${outlet()}/features`, { feature: 'photos', enabled: true });
+  return here;
+}
+export const morningOver = () => {
+  here = null;
+};
 /** Run one test at an outlet of its own where the day has just begun. Everything in this file then works there. */
 export async function inTheMorning(name: string, run: (at: Morning) => Promise<void>) {
+  const before = here;
   const place = await morningOutlet(name);
   here = place;
   try {
     await run(place);
   } finally {
-    here = null;
+    here = before;
   }
 }
 

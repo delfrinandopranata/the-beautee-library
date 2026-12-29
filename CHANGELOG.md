@@ -4,11 +4,17 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
-## [0.20.0] - 2026-12-29
+## [0.21.0] - 2026-12-29
 
 ### Added
 
 - Coming weeks: how full each of the next 28 days is, the visits already booked and what they are worth, and the days with the most free time. Each of those opens in the calendar.
+
+## [0.20.0] - 2026-12-29
+
+### Added
+
+- Tasks: a manager gives someone, or whoever gets to it first, something to do by a day, once or every day, week or month. Your own tasks of today stand above the page where you start.
 
 ## [0.19.0] - 2026-12-29
 
