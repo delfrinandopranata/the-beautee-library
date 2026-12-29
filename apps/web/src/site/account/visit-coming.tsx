@@ -19,7 +19,9 @@ export function Coming({ visit: v, onChanged }: { visit: ClientVisit; onChanged(
     <section aria-labelledby={title} className="grid gap-3">
       <div>
         <h2 id={title}>{t('account.coming')}</h2>
-        <p className="text-muted-foreground">{t('account.coming_hint')} {t(v.canChange ? 'account.coming_changed' : 'account.coming_changed_late')}</p>
+        <p className="text-muted-foreground">
+          {t('account.coming_hint')} {t(v.canChange ? 'account.coming_changed' : 'account.coming_changed_late')}
+        </p>
       </div>
       <Button className="justify-self-start" busy={say.busy} onClick={() => say.run({ path: `/v1/bookings/${v.id}/coming` })}>
         {t('account.coming_yes')}
