@@ -109,6 +109,25 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
         )}
         {v.coming.saidAt && !v.late.expectedAt && <p className="text-muted-foreground">{t('desk.coming')}</p>}
         {v.late.expectedAt && <Note tone="attention">{t('desk.expected_at', { time: time(v.late.expectedAt, zone) })}</Note>}
+        {v.leftBehind.length > 0 && (
+          <Note
+            tone="attention"
+            title={t('desk.found_waits')}
+            action={
+              <Button asChild variant="outline">
+                <Link to="/team/found">{t('desk.found_open')}</Link>
+              </Button>
+            }
+          >
+            <ul>
+              {v.leftBehind.map((f) => (
+                <li key={f.id} className="break-words">
+                  {f.place ? t('desk.found_line', { what: f.what, place: f.place }) : f.what}
+                </li>
+              ))}
+            </ul>
+          </Note>
+        )}
         {v.attention.map((a) => (
           <Flag key={a.id} id={a.id} reason={a.reason} />
         ))}

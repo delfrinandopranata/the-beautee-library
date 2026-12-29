@@ -79,6 +79,9 @@ export const notices = define({
     'message.package_ending':
       'Halo {client}, paket {service} Anda di The Beautee Library {branch} berlaku sampai {expires}. Kunjungan yang belum dipakai: {left}. Balas pesan ini jika ingin memesan jadwal sebelum itu.',
     'handoff.package_ending': 'Paket {service} berlaku sampai {expires}, sisa kunjungan {left}',
+    'notice.found_item': 'Ada barang Anda yang tertinggal di {branch}. Tanyakan di meja depan saat Anda datang.',
+    'message.found_item': 'Halo {client}, ada barang Anda yang tertinggal di The Beautee Library {branch}. Kami simpan sampai Anda datang. Balas pesan ini jika ingin tahu barangnya.',
+    'handoff.found_item': 'Kabar barang yang tertinggal',
     'notice.package_paused': 'Paket {service} Anda dijeda. Hari selama jeda ditambahkan ke masa berlakunya.',
     'message.package_paused':
       'Halo {client}, paket {service} Anda di The Beautee Library {branch} dijeda. Hari selama jeda ditambahkan ke masa berlakunya. Balas pesan ini jika ada pertanyaan.',
@@ -210,6 +213,9 @@ export const notices = define({
     'message.package_ending':
       'Hello {client}, your package {service} at The Beautee Library {branch} is valid until {expires}. Visits left: {left}. Reply to this message if you would like to book a time before then.',
     'handoff.package_ending': 'Package {service} valid until {expires}, visits left: {left}',
+    'notice.found_item': 'Something of yours was left at {branch}. Ask for it at the desk when you come.',
+    'message.found_item': 'Hello {client}, something of yours was left at The Beautee Library {branch}. We keep it until you come. Reply to this message if you would like to know what it is.',
+    'handoff.found_item': 'News of something left behind',
     'notice.package_paused': 'Your package {service} is paused. The paused days are added to its end.',
     'message.package_paused':
       'Hello {client}, your package {service} at The Beautee Library {branch} is paused. The paused days are added to its end. Reply to this message if you have a question.',

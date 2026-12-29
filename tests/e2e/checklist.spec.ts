@@ -55,7 +55,7 @@ test('guest pages follow the accessibility checklist (TBL-016)', async ({ page }
 test.describe('the team', () => {
   test.use(as('owner'));
   for (const [part, pages] of Object.entries({
-    'the day': 'calendar arrivals waitlist messages delays resets day-sheet open-close cases clients follow-up record-access counts',
+    'the day': 'calendar arrivals waitlist messages found delays resets day-sheet open-close cases clients follow-up record-access counts',
     money: 'till till-settings deposits drawer refunds prepaid plans settlements expenses ledger payouts commission',
     'the salon': 'services forms recipes marketing reviews board people roster attendance access security transfers stock stock-value purchases equipment reassign',
     'the office': 'overview reports/months reports/outlets outlet operations history privacy',
