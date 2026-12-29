@@ -4,11 +4,11 @@ import { useNavigate } from 'react-router';
 import { Button, Failed, Field, Input, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/lib/i18n';
+import { matches } from '@/lib/match';
 import { useBranch, useSession } from '@/lib/session';
 import { type FoundClient, useFind, useWelcome } from '../floor/lookup.tsx';
 import type { StaffRoute } from '../routes.tsx';
 import { lockNow } from './lock.tsx';
-import { matches } from './match.ts';
 
 type NavRoute = StaffRoute & { nav: NonNullable<StaffRoute['nav']> };
 type Go = (path: string, state?: unknown) => void;

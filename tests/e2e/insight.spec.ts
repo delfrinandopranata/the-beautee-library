@@ -278,7 +278,6 @@ test('names the services that take longer than planned, and leaves out times tha
   await checkPage(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await checkPage(page);
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   await change.getByRole('link', { name: /Haircut/ }).click();
   await expect(page).toHaveURL(new RegExp(`/team/services/${cut}`));
 });

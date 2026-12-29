@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Button, Checkbox, Choices, Field, Select } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, duration, type Service, usePrice } from '../public/catalog.ts';
+import { useFinder } from '../public/find.tsx';
 import { Leader } from '../public/parts.tsx';
 import { missingGroups, type Pick, type Plan, toggleOption, writePlan } from './plan.ts';
 
@@ -57,17 +58,19 @@ export function ChooseServices({ catalog: c, plan, onPlan }: { catalog: Catalog;
 function Menu({ catalog: c, title, onChoose }: { catalog: Catalog; title: string; onChoose(id: string): void }) {
   const { t, pick } = useI18n();
   const price = usePrice();
+  const menu = useFinder(c);
   const Heading = title ? 'h3' : 'h2';
   return (
     <div className="grid gap-8">
       {title && <h2>{title}</h2>}
-      {c.categories.map((k) => (
+      {menu.box}
+      {menu.categories.map((k) => (
         <section key={k.id} aria-labelledby={`b-${k.slug}`}>
           <Heading id={`b-${k.slug}`} className="border-b-2 border-foreground pb-1 text-[1.375rem]">
             {pick(k.name)}
           </Heading>
           <ul>
-            {c.services
+            {menu.services
               .filter((s) => s.categoryId === k.id)
               .map((s) => (
                 <li key={s.id} className="border-b border-border last:border-0">

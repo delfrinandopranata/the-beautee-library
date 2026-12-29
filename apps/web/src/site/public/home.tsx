@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, type Outlet, priceNotes, useCatalog } from './catalog.ts';
+import { useFinder } from './find.tsx';
 import { Leader, MenuLine, NotOpen, OpenNow, OutletFacts, OutletSwitch, SiteNotice } from './parts.tsx';
 import { PublicReviews } from './reviews.tsx';
 
@@ -51,6 +52,7 @@ export default function Home() {
 
 function Contents({ catalog: c }: { catalog: Catalog }) {
   const { t, pick, money, number } = useI18n();
+  const menu = useFinder(c);
   const b = c.branch;
   if (!b) return null;
   const at = `?branch=${b.slug}`;
@@ -75,14 +77,15 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
       </div>
       {!b.onlineBooking && <p className="max-w-prose">{t('site.booking_by_phone')}</p>}
       <div className="grid gap-12">
-        {c.categories.length > 1 && <Chapters categories={c.categories} />}
-        {c.categories.map((k) => (
+        {menu.box}
+        {menu.categories.length > 1 && <Chapters categories={menu.categories} />}
+        {menu.categories.map((k) => (
           <section key={k.id} id={k.slug} aria-labelledby={`h-${k.slug}`}>
             <h2 id={`h-${k.slug}`} className="border-b-2 border-foreground pb-2">
               {pick(k.name)}
             </h2>
             <ul>
-              {c.services
+              {menu.services
                 .filter((s) => s.categoryId === k.id)
                 .map((s) => (
                   <MenuLine key={s.id} service={s} to={`/services/${s.slug}${at}`} />
