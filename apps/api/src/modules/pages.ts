@@ -47,6 +47,7 @@ const COPY = {
     done: 'Dikerjakan oleh',
     outlets: 'Cabang',
     questions: 'Yang sering ditanyakan',
+    products: 'Produk di salon',
   },
   en: {
     services: 'Services',
@@ -71,6 +72,7 @@ const COPY = {
     done: 'Done by',
     outlets: 'Outlets',
     questions: 'Questions we often get',
+    products: 'Products at the salon',
   },
 } as const;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -139,6 +141,7 @@ function branchPage(origin: string, cat: Catalog, b: Branch, locale: Locale): Pa
     path: `/${b.slug}`,
     data: { '@context': 'https://schema.org', ...salonData(origin, cat.salon, b) },
     body: h`<h1>${cat.salon}, ${b.name}</h1>${b.address && h`<address>${b.address}${b.city && `, ${b.city}`}</address>`}
+${cat.notice && h`<p><strong>${cat.notice[locale]}</strong></p>`}
 ${b.onlineBooking && h`<p><a class="button" href="/book?branch=${b.slug}">${c.book}</a></p>`}
 <h2>${c.services}</h2>${cat.categories.map((k) => h`<h3>${k.name[locale]}</h3><ul class="menu">${cat.services.filter((s) => s.categoryId === k.id).map((s) => h`<li><a href="/s/${locale}/${b.slug}/${s.slug}">${s.name[locale]}</a><i></i><span>${price(s, locale, b.currency)}</span></li>`)}</ul>`)}
 ${cat.specialists.length > 0 && h`<h2>${c.people}</h2><ul>${cat.specialists.map((p) => h`<li><a href="/s/${locale}/${b.slug}/tim/${p.slug}">${p.name}</a>${p.title[locale] && `, ${p.title[locale]}`}</li>`)}</ul>`}
@@ -148,6 +151,7 @@ ${cat.specialists.length > 0 && h`<h2>${c.people}</h2><ul>${cat.specialists.map(
     })}</dl>
 ${(b.phone || b.email) && h`<h2>${c.contact}</h2><p>${b.phone && h`<a href="tel:${b.phone.replace(/[^\d+]/g, '')}">${b.phone}</a>`} ${b.email && h`<a href="mailto:${b.email}">${b.email}</a>`}</p>`}
 ${b.directions[locale] && h`<h2>${c.directions}</h2><p>${b.directions[locale]}</p>`}${b.accessibility[locale] && h`<h2>${c.access}</h2><p>${b.accessibility[locale]}</p>`}
+${cat.products.length > 0 && h`<h2>${c.products}</h2><ul class="menu">${cat.products.map((p) => h`<li><span>${p.name}</span><i></i><span>${formatMoney(p.price, b.currency)}</span></li>`)}</ul>`}
 ${cat.questions.length > 0 && h`<h2>${c.questions}</h2>${cat.questions.map((q) => h`<h3>${q.question[locale]}</h3><p>${q.answer[locale]}</p>`)}`}
 ${cat.policy && h`<h2>${c.terms}</h2><p>${cat.policy.terms[locale]}</p>`}
 ${cat.branches.length > 1 && h`<h2>${c.outlets}</h2><ul>${cat.branches.map((x) => h`<li><a href="/s/${locale}/${x.slug}">${x.name}</a></li>`)}</ul>`}`,

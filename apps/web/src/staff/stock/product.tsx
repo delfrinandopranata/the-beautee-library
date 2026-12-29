@@ -40,6 +40,7 @@ interface Detail {
     'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'nextPrice' | 'nextPriceAt' | 'lotTracked' | 'status' | 'version' | 'reorderAt' | 'ordered'
   > & {
     used: boolean;
+    shown: boolean;
   };
   lots: Lot[];
   moves: Move[];

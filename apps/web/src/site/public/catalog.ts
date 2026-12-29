@@ -1,8 +1,8 @@
-import type { Currency } from '@tbl/domain';
-import { setCurrency } from '@/lib/currency';
 import { useQuery } from '@tanstack/react-query';
+import type { Currency } from '@tbl/domain';
 import { useSearchParams } from 'react-router';
 import { get } from '@/lib/api';
+import { setCurrency } from '@/lib/currency';
 import { type Bilingual, type T, useI18n } from '@/lib/i18n';
 
 export interface Option {
@@ -71,6 +71,9 @@ export interface Catalog {
   categories: { id: string; slug: string; name: Bilingual }[];
   services: Service[];
   specialists: Specialist[];
+  /** The message of today. */
+  notice: Bilingual | null;
+  products: { id: string; name: string; unit: 'ml' | 'g' | 'pc'; size: number; price: number; available: boolean }[];
   questions: { question: Bilingual; answer: Bilingual }[];
   policy: { id: string; rules: { freeCancelMinutes: number; lateCancelFeeBps: number; noShowFeeBps: number; graceMinutes: number }; terms: Bilingual } | null;
 }

@@ -8,7 +8,7 @@ import { ApiFailure, ask, send, unanswered } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { type Catalog, type Outlet, useCatalog } from '../public/catalog.ts';
-import { NotOpen } from '../public/parts.tsx';
+import { NotOpen, SiteNotice } from '../public/parts.tsx';
 import { Details } from './details.tsx';
 import { missingGroups, type Plan, readPlan, writePlan } from './plan.ts';
 import { ChooseServices } from './services.tsx';
@@ -198,6 +198,7 @@ function Flow({ catalog: c, branch: b }: { catalog: Catalog; branch: Outlet }) {
       <div ref={heading} className="min-w-0 pb-28 lg:pb-0">
         <p className="mb-1 text-muted-foreground">{t('booking.step', { n, of: STEPS.length })}</p>
         <PageHeader title={t(`booking.title_${step}`)} />
+        {step !== 'details' && <SiteNotice catalog={c} className="mb-6" />}
         {notice && (
           <Note tone="attention" live className="mb-6">
             {notice}

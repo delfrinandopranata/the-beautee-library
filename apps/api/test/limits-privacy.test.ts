@@ -37,7 +37,7 @@ const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail
   waitlist.selections waitlist.weekdays birthday_consents.origin_client_id consents.origin_client_id team_notes.last_day sales_targets.month ledger_days.date`;
 /** The salon's own menu, settings, stock and team. */
 const SALON =
-  `accounts branch_closures branch_questions branches campaigns categories commission_rules finance_settings followup_rules form_templates membership_plans org package_plans policies products promotions recipes
+  `accounts branch_closures branch_notices branch_questions branches campaigns categories commission_rules finance_settings followup_rules form_templates membership_plans org package_plans policies products promotions recipes
   reset_plans resources roster_rules service_options service_requirements service_stages service_versions staff staff_skills suppliers`.split(/\s+/);
 const words = (s: string) => s.trim().split(/\s+/);
 
