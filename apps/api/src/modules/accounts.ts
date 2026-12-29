@@ -1,3 +1,4 @@
+import { addDays, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, client, need } from '../core/context.ts';
@@ -176,6 +177,59 @@ export function accountRoutes(app: App): void {
       const { rows, more } = cut(past, limit);
       const last = rows.at(-1);
       return { upcoming: query.cursor ? [] : upcoming.map(listed), past: rows.map(listed), next: more && last ? `${last.starts}.${last.id}` : null };
+    },
+  });
+
+  read(app, {
+    path: '/v1/me/again',
+    tag: 'account',
+    summary: 'When services of finished visits are due again, for what is still offered and not booked yet',
+    access: 'client',
+    handler: async (ctx) => {
+      const me = client(ctx);
+      // The last time counts for each service, wherever it was. After three months of silence the page stops asking.
+      const rows = await ctx.db.all<{
+        service_id: string;
+        title_id: string;
+        title_en: string;
+        staff_id: string | null;
+        options: string;
+        last: number;
+        due: number;
+        slug: string;
+        zone: string;
+        horizon: number;
+      }>(sql`
+        WITH had AS (SELECT i.service_id, i.title_id, i.title_en, i.staff_id, i.options, v.branch_id, COALESCE(v.completed_at, v.ends) AS last,
+            COALESCE(v.return_days, sv.rebook_days) AS days, ROW_NUMBER() OVER (PARTITION BY i.service_id ORDER BY v.starts DESC, i.seq) AS turn
+          FROM visits v CROSS JOIN visit_items i ON i.visit_id = v.id JOIN service_versions sv ON sv.id = i.service_version_id
+          WHERE v.client_id = ${me.clientId} AND v.state = 'completed' AND v.source <> 'corrective' AND v.starts > ${ctx.now - 460 * 86_400})
+        SELECT h.service_id, h.title_id, h.title_en, h.staff_id, h.options, h.last, h.last + h.days * 86400 AS due, b.slug, b.time_zone AS zone, b.horizon_days AS horizon
+        FROM had h JOIN branches b ON b.id = h.branch_id AND b.status = 'open' JOIN services s ON s.id = h.service_id AND s.status = 'published'
+          JOIN service_branches sb ON sb.service_id = h.service_id AND sb.branch_id = h.branch_id
+        WHERE h.turn = 1 AND h.days > 0 AND h.last + h.days * 86400 > ${ctx.now - 90 * 86_400}
+          AND NOT EXISTS (SELECT 1 FROM visits n JOIN visit_items ni ON ni.visit_id = n.id AND ni.service_id = h.service_id
+            WHERE n.client_id = ${me.clientId} AND ((n.state = 'confirmed' AND n.ends > ${ctx.now}) OR n.state IN ('arrived','in_service') OR (n.state = 'held' AND n.hold_expires > ${ctx.now})))
+        ORDER BY due, h.service_id LIMIT 5`);
+      return {
+        services: rows.map((r) => {
+          const today = toLocal(ctx.now, r.zone).date;
+          const day = toLocal(r.due, r.zone).date;
+          return {
+            serviceId: r.service_id,
+            title: { id: r.title_id, en: r.title_en },
+            staffId: r.staff_id,
+            optionIds: json<string[]>(r.options, []),
+            branchSlug: r.slug,
+            timeZone: r.zone,
+            last: r.last,
+            due: r.due,
+            late: day <= today,
+            // Where the booking page opens. Beyond what can be booked it chooses a day itself.
+            date: day > today && day <= addDays(today, r.horizon) ? day : '',
+          };
+        }),
+      };
     },
   });
 

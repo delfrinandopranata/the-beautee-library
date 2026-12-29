@@ -9,6 +9,7 @@ import { WishFields, WishText, type WishValue, wishProblem } from '@/components/
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
+import { writePlan } from '../book/plan.ts';
 import { bookAgain, Page, PasteLink, SignInNeeded, useClient, WhoIsHere } from './parts.tsx';
 
 interface Listed {
@@ -70,6 +71,7 @@ function Mine() {
                 <h2 className="mb-3">{t('account.upcoming')}</h2>
                 {upcoming.length ? <Rows visits={upcoming} /> : <Empty title={t('account.upcoming_empty')}>{t('account.upcoming_empty_hint')}</Empty>}
               </section>
+              <Again />
               <Waiting />
               {past.length > 0 && (
                 <section>
@@ -118,6 +120,52 @@ function Rows({ visits, past }: { visits: Listed[]; past?: boolean }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+interface Due {
+  serviceId: string;
+  title: Bilingual;
+  staffId: string | null;
+  optionIds: string[];
+  branchSlug: string;
+  timeZone: string;
+  last: number;
+  due: number;
+  /** The day has come. */
+  late: boolean;
+  date: string;
+}
+
+/** What the client had before and when it is good to have it again. Booking it goes through the normal search for a free time. */
+function Again() {
+  const { t, pick, date } = useI18n();
+  const q = useQuery({ queryKey: ['my-visits', 'again'], queryFn: () => get<{ services: Due[] }>('/v1/me/again') });
+  const services = q.data?.services ?? [];
+  if (!services.length) return <PartFailed query={q} part={t('account.again')} />;
+  return (
+    <section aria-labelledby="again">
+      <h2 id="again" className="mb-3">
+        {t('account.again')}
+      </h2>
+      <ul className="border-t border-border">
+        {services.map((s) => (
+          <li key={s.serviceId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-3">
+            <span className="grid min-w-0 flex-1 basis-60 gap-0.5">
+              <span className="font-bold">{pick(s.title)}</span>
+              <span className="text-muted-foreground">
+                {t(s.late ? 'account.again_now' : 'account.again_around', { last: date(s.last, s.timeZone, 'medium'), due: date(s.due, s.timeZone, 'medium') })}
+              </span>
+            </span>
+            <Button asChild variant="outline">
+              <Link to={`/book?${writePlan({ branch: s.branchSlug, picks: [s], date: s.date })}`} aria-label={t('account.again_book_label', { service: pick(s.title) })}>
+                {t('account.again_book')}
+              </Link>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
