@@ -1,7 +1,7 @@
-import { bookVisit, startVisit } from './care-scene.ts';
+import { bookVisit, enter, startVisit } from './care-scene.ts';
 import { as, salon } from './env.ts';
 import { storedValue } from './finance-scene.ts';
-import { expect, test } from './fixtures.ts';
+import { checkPage, expect, test } from './fixtures.ts';
 import { agree, asGuest, type Colleague, checkQuiet, clientOf, colleague, finished, outlet, paid, person, tick, tickUntil } from './relations-scene.ts';
 
 let who: Colleague;
@@ -295,6 +295,26 @@ test('hides the words of a review only with a reason, and keeps private feedback
   await page.goto(`/visit#${quiet.token}`);
   await expect(page.getByText('Maaf, kami hubungi Anda hari ini.')).toBeVisible();
   await checkQuiet(page);
+});
+
+test('shows a practitioner their own month with published words only (TBL-051, TBL-085)', async ({ page, browser }) => {
+  const s = stamp();
+  const v = await finished(who, `Sari Bulan ${s}`);
+  await asGuest(v, 'POST', 'review', { rating: 5, body: `Rapi dan ramah ${s}`, publish: true, displayName: 'Sari' });
+  await page.goto('/team/reviews');
+  const waiting = page.getByRole('listitem').filter({ hasText: `Rapi dan ramah ${s}` });
+  await waiting.getByRole('button', { name: 'Publish review' }).click();
+  await expect(waiting).toHaveCount(0);
+  const own = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await enter(own, who.api);
+  await own.goto('/team/my-month');
+  await expect(own.getByRole('heading', { name: 'My month' })).toBeVisible();
+  await expect(own.getByRole('definition').first()).toHaveText(/^[1-9]\d*Last month \d+$/);
+  const words = own.getByRole('listitem').filter({ hasText: `Rapi dan ramah ${s}` });
+  await expect(words.getByRole('img', { name: /5/ })).toBeVisible();
+  await expect(words).toContainText('Sari');
+  await checkPage(own);
+  await own.context().close();
 });
 
 test('turns points into credit for a visit that is not paid yet (TBL-082)', async ({ page }) => {

@@ -9,6 +9,7 @@ import { formRoutes } from '../care/forms.ts';
 import { historyRoutes } from '../care/history.ts';
 import { intakeRoutes } from '../care/intake.ts';
 import { lockRoutes } from '../care/lock.ts';
+import { monthRoutes } from '../care/month.ts';
 import { overrunRoutes } from '../care/overruns.ts';
 import { photoRoutes } from '../care/photos.ts';
 import { portfolioRoutes } from '../care/portfolio.ts';
@@ -23,6 +24,7 @@ export function careArea(app: App): void {
   intakeRoutes(app);
   clientSideRoutes(app);
   dayRoutes(app);
+  monthRoutes(app);
   stageRoutes(app);
   overrunRoutes(app);
   changeRoutes(app);

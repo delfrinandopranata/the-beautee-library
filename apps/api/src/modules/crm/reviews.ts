@@ -20,7 +20,7 @@ const OPEN_DAYS = 60;
 const ASK_AFTER = 2 * 3600;
 
 /** The newest answer about publishing this review. A general withdrawal covers every visit. */
-const publishOk = (r: string) =>
+export const publishOk = (r: string) =>
   `COALESCE((SELECT granted FROM consents k WHERE k.client_id = ${r}.client_id AND k.purpose = 'testimonial' AND (k.visit_id = ${r}.visit_id OR k.visit_id IS NULL) ORDER BY k.at DESC, k.rowid DESC LIMIT 1),0) = 1`;
 
 interface ReviewRow {
