@@ -1,26 +1,29 @@
 import type { Page } from '@playwright/test';
 import { checkPage, expect, test } from './fixtures.ts';
 
-/** The shared salon sells five services. This test alone sees a longer menu, so no other test meets the search. */
-async function longMenu(page: Page) {
+const FIVE = ['potong-rambut', 'warna-rambut', 'balayage', 'manikur-gel', 'rapikan-alis'];
+
+/** Other tests add services to the shared salon, so these pages see its first five and as many more as a test needs. */
+async function menu(page: Page, long: boolean) {
   await page.addInitScript(() => localStorage.setItem('tbl.locale', 'en'));
   await page.route(/\/v1\/catalog(\?|$)/, async (route) => {
     const r = await route.fetch();
     const c = await r.json();
-    const cut = c.services.find((s: { slug: string }) => s.slug === 'potong-rambut');
+    const five = c.services.filter((s: { slug: string }) => FIVE.includes(s.slug));
+    const cut = five.find((s: { slug: string }) => s.slug === 'potong-rambut');
     const more = [
       ['Creambath', 'Creambath', 40],
       ['Hair spa', 'Spa rambut', 75],
       ['Keratin', 'Keratin', 200],
     ].map(([en, id, minutes], n) => ({ ...cut, id: `${cut.id.slice(0, -1)}${n}x`, slug: `extra-${n}`, name: { id, en }, minutes }));
-    await route.fulfill({ response: r, json: { ...c, services: [...c.services, ...more] } });
+    await route.fulfill({ response: r, json: { ...c, services: long ? [...five, ...more] : five } });
   });
 }
 
 for (const width of [360, 1280])
   test(`a client finds a service by words and by time at ${width} px (TBL-041)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await longMenu(page);
+    await menu(page, true);
     await page.goto('/');
     const main = page.getByRole('main');
     const lines = main.locator('a[href^="/services/"]');
@@ -56,7 +59,7 @@ for (const width of [360, 1280])
   });
 
 test('a client finds a service while booking, and the next choice starts with the whole menu (TBL-041)', async ({ page }) => {
-  await longMenu(page);
+  await menu(page, true);
   await page.goto('/book');
   await page.getByLabel('Search services').fill('hairc');
   await expect(page.getByText('1 service fits')).toBeVisible();
@@ -69,6 +72,7 @@ test('a client finds a service while booking, and the next choice starts with th
 });
 
 test('a short menu has no search (TBL-041)', async ({ page }) => {
+  await menu(page, false);
   await page.goto('/');
   await expect(page.getByRole('main').locator('a[href^="/services/"]')).toHaveCount(5);
   await expect(page.getByRole('searchbox')).toHaveCount(0);

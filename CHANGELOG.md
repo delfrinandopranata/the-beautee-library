@@ -4,11 +4,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
-### Added
-
-- Finished by: while choosing a time, clients say when they have to be done, and only the times that fit stay. It is kept while they look at other days.
-
-## [0.21.0] - 2026-12-29
+## [0.22.0] - 2026-12-30
 
 ### Added
 
@@ -16,6 +12,13 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 - How long services take: the planned time of each service next to the time it really took, from the treatment steps. Services that are off by five minutes or more are named and open in the menu.
 - Taken together: which services clients combine in one visit, and how often one brings the other along.
 - Find a service: on a menu of eight services or more, clients search by words and by the time they have, on the home page and while booking.
+- Finished by: while choosing a time, clients say when they have to be done, and only the times that fit stay. It is kept while they look at other days.
+
+## [0.21.0] - 2026-12-29
+
+### Added
+
+- Left behind: a list of what clients leave at an outlet. Anyone in the team who works with clients writes it down, and reception says whose it is and closes it once it is handed back. That client gets a message that something of theirs is waiting, and their next visit shows it at the desk.
 
 ## [0.20.0] - 2026-12-29
 

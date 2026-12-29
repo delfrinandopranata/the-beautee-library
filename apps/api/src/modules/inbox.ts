@@ -79,6 +79,7 @@ const STILL_TRUE = `(CASE
     AND CASE n.kind WHEN 'membership_paused' THEN m.state = 'frozen' ELSE m.state = 'active' AND m.ends_at = json_extract(n.params, '$.expires') AND m.ends_at > unixepoch() END)
   WHEN n.kind IN ('credit_given','credit_given_until','credit_ending') THEN n.created_at > unixepoch() - 14 * 86400 AND EXISTS (SELECT 1 FROM credit_accounts a WHERE a.id = json_extract(n.params, '$.accountId')
     AND a.state = 'active' AND (a.expires_at IS NULL OR a.expires_at > unixepoch()) AND (SELECT SUM(amount) FROM credit_entries e WHERE e.account_id = a.id) = json_extract(n.params, '$.amount'))
+  WHEN n.kind = 'found_item' THEN EXISTS (SELECT 1 FROM found_items f WHERE f.id = json_extract(n.params, '$.itemId') AND f.client_id = n.client_id AND f.state = 'kept')
   ELSE n.created_at > unixepoch() - 14 * 86400 END)`;
 
 /** These messages say all there is to say, so they carry no private link. */
@@ -143,7 +144,7 @@ export function inboxRoutes(app: App): void {
       need(ctx, 'visits.write', params.branchId);
       const found = await ctx.db.all<NoticeRow & { contact: string }>({
         sql: `SELECT ${DETAIL}, c.contact FROM notifications n ${JOINS} JOIN clients c ON c.id = n.client_id
-          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE WHEN n.kind = 'visit_awaiting_deposit' THEN 0 WHEN n.kind IN ('visit_feedback','package_ending','credit_ending','membership_ending') THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned','late_returned','review_answered','credit_given','credit_given_until','package_ending','credit_ending','membership_ending') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
+          WHERE n.branch_id = ? AND n.audience = 'desk' AND n.handled_at IS NULL AND c.anonymized_at IS NULL AND c.contact IN ('whatsapp','phone','email') AND ${STILL_TRUE} ORDER BY CASE WHEN n.kind = 'visit_awaiting_deposit' THEN 0 WHEN n.kind IN ('visit_feedback','package_ending','credit_ending','membership_ending','found_item') THEN 2 ELSE 1 END, CASE WHEN n.kind IN ('refund_done','deposit_returned','late_returned','review_answered','credit_given','credit_given_until','package_ending','credit_ending','membership_ending','found_item') THEN n.created_at ELSE COALESCE(v.starts, 0) END, n.id LIMIT ?`,
         args: [params.branchId, query.shown + 1],
       });
       const { rows, more } = cut(found, query.shown);

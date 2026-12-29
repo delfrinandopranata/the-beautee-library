@@ -157,6 +157,8 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       at("UPDATE cases SET summary = '', outcome = ''", 'client_id'),
       at('DELETE FROM client_notes', 'client_id'),
       at('DELETE FROM client_tags', 'client_id'),
+      // The outlet may still have the thing. It stays on the list, without whose it was and without words that could say so.
+      at(`UPDATE found_items SET what = '${GONE}', note = '', client_id = NULL`, 'client_id'),
       at('DELETE FROM client_preferences', 'client_id'),
       at('DELETE FROM birthday_consents', 'client_id'),
       at('DELETE FROM referral_codes', 'client_id'),

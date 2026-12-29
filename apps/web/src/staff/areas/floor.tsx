@@ -1,4 +1,4 @@
-import { CalendarDays, ListOrdered, MessageSquareText, UserCheck } from 'lucide-react';
+import { CalendarDays, ListOrdered, MessageSquareText, Umbrella, UserCheck } from 'lucide-react';
 import { lazy } from 'react';
 import type { StaffRoute } from '../routes.tsx';
 
@@ -17,4 +17,5 @@ export const floorRoutes: StaffRoute[] = [
     permissions: WRITE,
     nav: { group: 'day', label: 'desk.messages', icon: MessageSquareText, order: 4 },
   },
+  { path: 'found', component: lazy(() => import('../floor/found.tsx')), permissions: ['resets.work'], nav: { group: 'day', label: 'desk.found', icon: Umbrella, order: 70 } },
 ];
