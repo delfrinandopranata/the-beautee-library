@@ -39,8 +39,7 @@ const untell = (itemId: string, clientId: string): Statement =>
 export const keptFor = (branchId: string, clientId: string | null): Statement =>
   sql`SELECT id, what, place FROM found_items WHERE client_id = ${clientId} AND branch_id = ${branchId} AND state = 'kept' ORDER BY found_on LIMIT 5`;
 
-const stillKept = (branchId: string, itemId: string) =>
-  guard('found_ended', sql`(SELECT state FROM found_items WHERE id = ${itemId} AND branch_id = ${branchId}) = 'kept'`);
+const stillKept = (branchId: string, itemId: string) => guard('found_ended', sql`(SELECT state FROM found_items WHERE id = ${itemId} AND branch_id = ${branchId}) = 'kept'`);
 
 async function getItem(ctx: Ctx, branchId: string, itemId: string) {
   const item = await ctx.db.one<{ id: string; client_id: string | null; state: string }>(
@@ -72,7 +71,12 @@ export function foundRoutes(app: App): void {
       const { rows, more } = cut(found, query.shown);
       return {
         more,
-        items: rows.map(({ clientId, client, note, ...f }) => ({ ...f, owned: clientId !== null, client: names && clientId ? { id: clientId, name: client } : null, note: names ? note : '' })),
+        items: rows.map(({ clientId, client, note, ...f }) => ({
+          ...f,
+          owned: clientId !== null,
+          client: names && clientId ? { id: clientId, name: client } : null,
+          note: names ? note : '',
+        })),
       };
     },
   });

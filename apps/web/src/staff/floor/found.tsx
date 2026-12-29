@@ -17,6 +17,8 @@ import { useToday } from './data.ts';
 import { type Person, PersonPicker } from './lookup.tsx';
 
 const SHOW = ['kept', 'ended'] as const;
+const HOW = ['returned', 'gone'] as const;
+type How = (typeof HOW)[number];
 interface FoundItem {
   id: string;
   what: string;
@@ -98,7 +100,7 @@ function Row({ item: f, onOwner, onEnd }: { item: FoundItem; onOwner(): void; on
         {f.state === 'kept' && f.place && <p>{t('desk.found_at', { place: f.place })}</p>}
         <p className="text-sm text-muted-foreground">{t('desk.found_by', { date: localDate(f.foundOn, 'short'), name: f.by })}</p>
         {f.endedAt && (
-          <p className="text-sm text-muted-foreground">{t(`desk.found_ended.${f.state as 'returned' | 'gone'}`, { date: date(f.endedAt, timeZone, 'short'), name: f.endedBy ?? '' })}</p>
+          <p className="text-sm text-muted-foreground">{t(`desk.found_ended.${f.state as How}`, { date: date(f.endedAt, timeZone, 'short'), name: f.endedBy ?? '' })}</p>
         )}
         {f.note && <p>{f.note}</p>}
         {f.client ? (
@@ -205,7 +207,7 @@ function OwnerSheet({ item: f, onClose }: { item: FoundItem; onClose(): void }) 
 function EndSheet({ item: f, onClose }: { item: FoundItem; onClose(): void }) {
   const { t } = useI18n();
   const b = useBranch();
-  const [state, setState] = useState<'returned' | 'gone' | null>(null);
+  const [state, setState] = useState<How | null>(null);
   const [note, setNote] = useState('');
   const end = useAction({ refresh: refresh(b.id), success: 'desk.found_closed', onDone: onClose });
   return (
@@ -218,12 +220,7 @@ function EndSheet({ item: f, onClose }: { item: FoundItem; onClose(): void }) {
       onSave={() => end.run({ path: `/v1/branches/${b.id}/found/${f.id}/end`, body: { state, note: note.trim() } })}
     >
       <Group label={t('desk.found_end_how')} needed={state === null && t('desk.found_end_need')}>
-        <Choices
-          label={t('desk.found_end_how')}
-          value={state}
-          onValue={setState}
-          options={(['returned', 'gone'] as const).map((s) => ({ value: s, label: t(`desk.found_how.${s}`) }))}
-        />
+        <Choices label={t('desk.found_end_how')} value={state} onValue={(v: How) => setState(v)} options={HOW.map((s) => ({ value: s, label: t(`desk.found_how.${s}`) }))} />
       </Group>
       <Field label={t('desk.found_note')} hint={t('desk.found_note_hint')} optional>
         <Input maxLength={200} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />

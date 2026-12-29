@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-29
+
+### Added
+
+- Left behind: a list of what clients leave at an outlet. Anyone in the team who works with clients writes it down, and reception says whose it is and closes it once it is handed back. That client gets a message that something of theirs is waiting, and their next visit shows it at the desk.
+
 ## [0.19.0] - 2026-12-29
 
 ### Added
