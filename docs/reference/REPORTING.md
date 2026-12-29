@@ -8,6 +8,7 @@ Filter every view by authorized outlet, local date range, currency and reporting
 | Net sales | Delivered service and product sales less allocated discounts and recognized returns. Exclude tax, tips and unapplied deposits |
 | Average ticket | Net sales divided by settled sale invoices. Avoid counting split tenders as multiple tickets |
 | Staff utilization | Union of hands-on minutes inside working windows divided by staffed minutes net of breaks and leave. Show overtime separately |
+| Busy hours | Booked hands-on minutes inside working windows divided by staffed minutes, by day of the week and hour of the outlet's clock, over all days of the range. An hour without anyone on duty has no value |
 | Chair occupancy | Union of occupied minutes divided by open chair minutes excluding scheduled downtime. Show cleaning time separately |
 | No-show rate | No-shows divided by completed visits plus no-shows for resolved visits scheduled in the period |
 | Waitlist conversion | Unique offers resulting in confirmed bookings divided by issued offers that have reached a decision or expiry |

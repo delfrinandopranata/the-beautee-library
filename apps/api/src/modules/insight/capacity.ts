@@ -5,7 +5,7 @@ import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { entriesOn, openMinutes, type RosterException, type RosterRule } from '../operations/hours.ts';
-import { rangeOf, rangeQuery, ratio } from './range.ts';
+import { type Range, rangeOf, rangeQuery, ratio } from './range.ts';
 
 const minutes = (list: readonly Interval[]) => Math.round(list.reduce((a, i) => a + i.end - i.start, 0) / 60);
 /** The parts of `a` that also lie in `b`. */
@@ -39,6 +39,44 @@ interface Unit {
   name: string;
 }
 const serving = (list: readonly Claim[]) => mergeIntervals(list.filter((x) => x.starts < x.done).map((x) => ({ start: x.starts, end: Math.min(x.ends, x.done) })));
+interface Slot {
+  weekday: number;
+  hour: number;
+  staffed: number;
+  booked: number;
+}
+/** Adds up rostered and booked time by day of the week and hour of the outlet's clock. */
+function weekSlots(r: Range, zone: string) {
+  const slots = new Map<number, Slot>();
+  const first = zoneOffset(r.start, zone);
+  // Where clocks do not change, the zone table is read once and not for every hour.
+  const steady = zoneOffset(r.end, zone) === first && zoneOffset((r.start + r.end) / 2, zone) === first;
+  const add = (kind: 'staffed' | 'booked', list: readonly Interval[]) => {
+    for (const i of list) {
+      for (let t = i.start; t < i.end; ) {
+        const wall = t + (steady ? first : zoneOffset(t, zone));
+        const hours = Math.floor(wall / 3600);
+        const next = Math.min(i.end, t + (hours + 1) * 3600 - wall);
+        // 1 January 1970 was a Thursday.
+        const weekday = (Math.floor(hours / 24) + 4) % 7;
+        const key = weekday * 24 + (hours % 24);
+        const slot = slots.get(key) ?? { weekday, hour: hours % 24, staffed: 0, booked: 0 };
+        slot[kind] += next - t;
+        slots.set(key, slot);
+        t = next;
+      }
+    }
+  };
+  return {
+    add,
+    // Less than a minute is no time that anyone could book.
+    list: () =>
+      [...slots.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, s]) => ({ ...s, staffed: Math.round(s.staffed / 60), booked: Math.round(s.booked / 60) }))
+        .filter((s) => s.staffed > 0),
+  };
+}
 const span = (x: { starts: number; ends: number }): Interval => ({ start: x.starts, end: x.ends });
 
 export function capacityRoutes(app: App): void {
@@ -124,6 +162,7 @@ export function capacityRoutes(app: App): void {
       const worked = group(stages);
       const blocked = group(blocks);
 
+      const week = weekSlots(r, b.time_zone);
       const staff = people.map((p) => {
         const shift = mergeIntervals(duty.get(p.id) ?? []);
         const off = mergeIntervals((blocked.get(p.id) ?? []).map(span));
@@ -131,12 +170,15 @@ export function capacityRoutes(app: App): void {
         const planned = serving(claimed.get(p.id) ?? []);
         const actual = mergeIntervals((worked.get(p.id) ?? []).map(span));
         const soFar = inside(window, past);
+        const taken = inside(planned, window);
+        week.add('staffed', window);
+        week.add('booked', taken);
         return {
           id: p.id,
           name: p.name,
           staffed: minutes(window),
           staffedSoFar: minutes(soFar),
-          booked: minutes(inside(planned, window)),
+          booked: minutes(taken),
           worked: minutes(inside(actual, soFar)),
           overtime: minutes(subtractIntervals(actual, window)),
           leave: minutes(inside(shift, (blocked.get(p.id) ?? []).filter((x) => x.kind === 'leave').map(span))),
@@ -184,6 +226,7 @@ export function capacityRoutes(app: App): void {
         },
         staff: staff.filter((s) => s.staffed || s.booked || s.worked || s.overtime || s.leave || s.blocked),
         chairs: places,
+        week: week.list(),
         lost: [
           { reason: 'unbooked', minutes: Math.max(0, total.staffed - total.booked) },
           { reason: 'break', minutes: pauses.get('break') ?? 0 },
