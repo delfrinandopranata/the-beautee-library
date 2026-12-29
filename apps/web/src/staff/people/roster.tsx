@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays } from '@tbl/domain';
-import { TriangleAlert } from 'lucide-react';
+import { Printer, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -16,6 +16,7 @@ import { useAction } from '@/lib/use-action';
 import { useToday } from '../stock/parts.tsx';
 import { draft, EntriesEditor, type EntryDraft, usualShift } from './entries.tsx';
 import { type Affected, AffectedVisits, clockText, type Entry, monday, useHours, WeekNav } from './parts.tsx';
+import { RosterPaper } from './roster-paper.tsx';
 
 interface Cell {
   date: string;
@@ -24,7 +25,7 @@ interface Cell {
   elsewhere: boolean;
   entries: Entry[];
 }
-interface RosterPerson {
+export interface RosterPerson {
   id: string;
   name: string;
   lastDay: string | null;
@@ -37,7 +38,7 @@ interface RosterDay {
   open: { starts: number; ends: number }[];
   cover: { starts: number; ends: number; people: number }[];
 }
-interface Roster {
+export interface Roster {
   dates: RosterDay[];
   people: RosterPerson[];
 }
@@ -70,11 +71,18 @@ export default function RosterPage() {
         title={t('people.roster')}
         description={t('people.roster_hint')}
         actions={
-          manage && (
-            <Button variant="outline" onClick={() => setCopying(true)}>
-              {t('people.copy_week')}
-            </Button>
-          )
+          <>
+            {query.data && query.data.people.length > 0 && (
+              <Button variant="outline" onClick={() => print()}>
+                <Printer aria-hidden /> {t('people.print_week')}
+              </Button>
+            )}
+            {manage && (
+              <Button variant="outline" onClick={() => setCopying(true)}>
+                {t('people.copy_week')}
+              </Button>
+            )}
+          </>
         }
       />
       <AffectedVisits visits={affected} onClose={() => setAffected([])} />
@@ -100,6 +108,7 @@ export default function RosterPage() {
             <>
               <OnPhone d={d} day={day} onDay={setPicked} onEdit={manage ? open : null} />
               <OnDesk d={d} today={today} onEdit={manage ? open : null} />
+              <RosterPaper d={d} from={from} asOf={Math.floor(query.dataUpdatedAt / 1000)} />
             </>
           );
         }}

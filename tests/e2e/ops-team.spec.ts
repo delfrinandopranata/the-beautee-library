@@ -258,6 +258,23 @@ test.describe('as manager', () => {
     await expect(line('Saturday–Sunday')).toBeVisible();
     await checkPage(page);
   });
+  test('the week is printed for the staff room, without what is private (TBL-031)', async ({ page }) => {
+    const one = await colleague('Rara Dinding');
+    const date = day(24);
+    await (await member('manager')).post(`${outlet()}/team/${one.staffId}/exceptions`, { date, entries: [{ kind: 'work', starts: 615, ends: 855 }] });
+    await page.goto(`/team/roster?week=${weekStart(date)}`);
+    await expect(page.getByRole('button', { name: 'Print the week' })).toBeVisible();
+    const paper = page.locator('[data-roster-paper]');
+    await expect(paper).toBeHidden();
+    await page.emulateMedia({ media: 'print' });
+    await expect(paper).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print the week' })).toBeHidden();
+    const row = paper.locator('tbody tr').filter({ hasText: 'Rara Dinding' });
+    await expect(row).toContainText('10:15–14:15');
+    await expect(paper).not.toContainText('this week');
+    await expect(paper.getByText(/^Printed from the roster of /)).toBeVisible();
+    await page.emulateMedia({ media: null });
+  });
   test('two people swap a day in the roster (TBL-031)', async ({ page }) => {
     const [one, two] = [await colleague('Nina Tukar'), await colleague('Oki Tukar')];
     const manager = await member('manager');

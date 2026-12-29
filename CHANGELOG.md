@@ -4,6 +4,13 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-29
+
+### Added
+
+- The roster of a week can be printed on one landscape page for the staff room.
+- Price labels for the shelf, under Products & stock, with the barcode for products that have one.
+
 ## [0.13.0] - 2026-12-29
 
 ### Added

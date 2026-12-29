@@ -129,6 +129,34 @@ test('product prices go up together, with the new price shown first', async ({ b
   await context.close();
 });
 
+test('price labels are printed for the chosen products, with bars that the till can read (TBL-071)', async ({ browser }) => {
+  const keeper = await api('stock');
+  const make = (sku: string, name: string, barcode: string) =>
+    keeper.post('/v1/stock/products', { sku, barcode, name, kind: 'retail', baseUnit: 'pc', packSize: 1, price: 65_000 });
+  await make('E2E-LABEL-1', 'Sisir label', '5901234123457');
+  await make('E2E-LABEL-2', 'Masker label dengan nama yang panjang sekali untuk rambut kering', '');
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 320, height: 640 } });
+  const page = await context.newPage();
+  await page.goto('/team/stock');
+  await page.getByRole('link', { name: 'Price labels' }).click();
+  await page.getByRole('checkbox', { name: /^All products/ }).click();
+  await expect(page.getByRole('button', { name: 'Print 0 labels' })).toBeDisabled();
+  for (const name of [/^Sisir label/, /^Masker label/]) await page.getByRole('checkbox', { name }).click();
+  const labels = page.getByRole('list', { name: 'Price labels' }).getByRole('listitem');
+  await expect(labels).toHaveCount(2);
+  const comb = labels.filter({ hasText: 'Sisir label' });
+  await expect(comb).toContainText('Rp65.000');
+  await expect(comb.locator('svg path')).toHaveCount(1);
+  await expect(labels.filter({ hasText: 'Masker label' }).locator('svg')).toHaveCount(0);
+  await checkPage(page);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button', { name: 'Print 2 labels' })).toBeHidden();
+  await expect(comb).toBeVisible();
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+  await context.close();
+});
+
 test('a product price can start on a later day, and be cancelled before it does', async ({ browser }) => {
   const keeper = await api('stock');
   for (const name of ['Serum nanti', 'Serum tetap'])
@@ -468,6 +496,8 @@ test('the other outlet hears that stock is coming, and the sender takes a mistak
   await there.api.put(`/v1/branches/${salon().second}/stock/products/${id}/reorder`, { qty: 1000 });
   await sender.getByRole('button', { name: 'Send stock' }).first().click();
   const form = sender.getByRole('dialog', { name: 'Send stock' });
+  // With only two outlets the other one is chosen already. Other tests may have opened a third.
+  await form.getByLabel('Send to').selectOption('');
   await form.getByRole('button', { name: 'Send stock' }).click();
   await expect(form.getByLabel('Send to')).toBeFocused();
   await expect(form.getByText('Add at least one product.')).toBeVisible();
