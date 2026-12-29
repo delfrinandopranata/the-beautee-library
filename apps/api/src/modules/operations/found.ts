@@ -31,9 +31,8 @@ const key = (itemId: string, clientId: string) => `found:${itemId}:${clientId}`;
 /** The client hears that something of theirs is here. What it is stays between them and the desk. */
 const tell = (ctx: Ctx, branchId: string, itemId: string, clientId: string) =>
   tellClient(ctx, clientId, { kind: 'found_item', key: key(itemId, clientId), branchId, params: { itemId }, byHand: true });
-/** The wrong client was chosen. Nobody should come for something that is not theirs. */
-const untell = (itemId: string, clientId: string): Statement =>
-  sql`DELETE FROM notifications WHERE event_id IN (${`${key(itemId, clientId)}:inbox`}, ${`${key(itemId, clientId)}:desk`})`;
+/** The wrong client was chosen. Nobody should come for something that is not theirs. The key may still name a record that was merged since. */
+const untell = (itemId: string): Statement => sql`DELETE FROM notifications WHERE event_id > ${`found:${itemId}:`} AND event_id < ${`found:${itemId};`}`;
 
 /** What an outlet keeps for a client, for whoever opens their visit. */
 export const keptFor = (branchId: string, clientId: string | null): Statement =>
@@ -139,7 +138,7 @@ export function foundRoutes(app: App): void {
               // Two colleagues may answer this at the same time. The second one sees what the first one chose.
               guard('stale_version', sql`(SELECT client_id FROM found_items WHERE id = ${p.id}) IS ${item.client_id}`),
               sql`UPDATE found_items SET client_id = ${body.clientId} WHERE id = ${p.id}`,
-              ...(item.client_id ? [untell(p.id, item.client_id)] : []),
+              ...(item.client_id ? [untell(p.id)] : []),
               ...(body.clientId ? await tell(ctx, p.branchId, p.id, body.clientId) : []),
             ],
         audit: { action: 'found.owner', target: p.id, branchId: p.branchId },

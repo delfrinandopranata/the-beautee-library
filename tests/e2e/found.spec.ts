@@ -22,7 +22,7 @@ test('a practitioner writes down what a client left, and reception hands it back
     await form.getByRole('button', { name: 'Save the item' }).click();
     await expect(form).toHaveCount(0);
     await expect(page.getByRole('listitem').filter({ hasText: 'Blue folding umbrella' })).toContainText('Nobody knows yet whose it is');
-    await expect(page.getByRole('button', { name: /^Close/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Hand back/ })).toHaveCount(0);
 
     const visit = await bookVisit('cut', me.staffId, 'Ratna Payung', 60);
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
@@ -50,8 +50,8 @@ test('a practitioner writes down what a client left, and reception hands it back
     await expect(drawer.getByText('Blue folding umbrella, kept in: Second drawer')).toBeVisible();
     await checkPage(front);
     await drawer.getByRole('link', { name: 'Open Left behind' }).click();
-    await row.getByRole('button', { name: 'Close: Blue folding umbrella' }).click();
-    const end = front.getByRole('dialog', { name: 'Close', exact: true });
+    await row.getByRole('button', { name: 'Hand back or remove: Blue folding umbrella' }).click();
+    const end = front.getByRole('dialog', { name: 'Hand back or remove' });
     await end.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(end.getByText('Choose what happened.').first()).toBeVisible();
     await end.getByRole('radio', { name: 'Handed back to its owner' }).click();

@@ -52,6 +52,15 @@ describe('things that clients leave behind (TBL-051)', () => {
     ok(await w.desk.post(`${path}/${f.id}/owner`, { clientId: g.clientId }));
     expect(await waiting()).toHaveLength(1);
 
+    // Two records of one person become one, and the news that moved along can still be taken back.
+    const twin = await known(4, 'Laras S');
+    const [from, into] = await sql('SELECT id, version FROM clients WHERE id IN (?, ?) ORDER BY id = ?', g.clientId, twin.clientId, twin.clientId);
+    ok(await w.manager.post(`/v1/branches/${w.branch}/merges`, { from: from.id, into: into.id, fromVersion: from.version, intoVersion: into.version, reason: 'Orang yang sama' }));
+    expect((await list(w.desk))[0].client.id).toBe(twin.clientId);
+    ok(await w.desk.post(`${path}/${f.id}/owner`, { clientId: null }));
+    expect(await waiting()).toEqual([]);
+    ok(await w.desk.post(`${path}/${f.id}/owner`, { clientId: twin.clientId }));
+
     const mine = await account('Tiara');
     const v = await known(3, 'Tamu');
     await sql('UPDATE visits SET client_id = ? WHERE id = ?', mine.clientId, v.id);
