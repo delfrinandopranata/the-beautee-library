@@ -7,6 +7,7 @@ The documents follow [Diátaxis](https://diataxis.fr): four kinds, one for each 
 ## Tutorials: learn by doing
 
 - [Your first guest on a salon of your own](tutorials/FIRST-SALON.md)
+- [Two guests, one place: see how booking behaves](tutorials/BOOKING-DEMO.md)
 - [Staff training, in Indonesian](tutorials/TRAINING.md)
 
 ## How-to guides: get something done

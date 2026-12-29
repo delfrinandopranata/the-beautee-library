@@ -113,6 +113,8 @@ test('a delivery without a price is saved as unknown, not as free', async ({ bro
   await expect(page.getByText(/no cost entered/).first()).toBeVisible();
   await expect(page.getByText(/^Rp\s?0$/)).toHaveCount(0);
   await everyLook(page, 'received');
+  // A page of the team locks itself after five minutes without a touch, and with it everyone who shares this sign-in.
+  await page.context().close();
 });
 
 test.describe('by hand', () => {

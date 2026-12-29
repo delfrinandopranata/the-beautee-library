@@ -401,6 +401,8 @@ test('TBL-024 a practitioner offers a picture, a manager publishes it and takes 
   await boss.getByRole('alertdialog').getByRole('button', { name: 'Take down' }).click();
   await expect(boss.getByText('No pictures yet')).toBeVisible();
   expect((await visitor.request.get(src)).status()).toBe(404);
+  // An open page of the team would lock the sign-in it shares with other tests after five minutes.
+  await Promise.all([own, boss, visitor].map((p) => p.context().close()));
 });
 
 test('TBL-024 without protected storage the screen says so and offers nothing that cannot work', async ({ browser }) => {
@@ -414,4 +416,5 @@ test('TBL-024 without protected storage the screen says so and offers nothing th
   await expect(page.getByText('Protected photo storage is not set up')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add picture' })).toHaveCount(0);
   await checkPage(page);
+  await page.context().close();
 });

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { toLocal } from '@tbl/domain';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DayPicker } from '@/components/day-picker';
 import { Button, Choices, Failed, Loading, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
@@ -8,6 +8,9 @@ import { ApiFailure, get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import type { ClientVisit } from './visit-view.tsx';
+
+/** Someone else has the time by now. Nothing was changed, so the visit is still where it was. */
+const TAKEN = ['slot_unavailable', 'resource_conflict', 'resource_blocked'];
 
 /** Choose another time. The current time stays reserved until the new one is confirmed. */
 export function MoveVisit({
@@ -31,9 +34,15 @@ export function MoveVisit({
   const [who, setWho] = useState<'same' | 'anyone'>('same');
   const chosen = [...new Set(v.items.flatMap((i) => (i.chosen && i.staff ? [i.staff] : [])))];
   const anyone = who === 'anyone';
+  const save = useAction<{ token: string }>({ success: null, quiet: true, onDone: (r) => onMoved(r.token) });
+  // The message is about the last try. It goes once something else is chosen, so it never seems to be about the new time.
+  const again = () => {
+    if (save.error) save.reset();
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: begin at the visit's own day each time it opens
   useEffect(() => {
     if (!open) return;
+    again();
     setDate(toLocal(v.starts, z).date);
     setStart(null);
     setWho('same');
@@ -44,13 +53,29 @@ export function MoveVisit({
     enabled: open && Boolean(date),
     staleTime: 10_000,
   });
-  const save = useAction<{ token: string }>({ success: null, quiet: true, onDone: (r) => onMoved(r.token) });
+  // The pressed button is off now and stands below the message, which may be scrolled out of view on a phone.
+  const outcome = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!save.error) return;
+    outcome.current?.focus({ preventScroll: true });
+    outcome.current?.scrollIntoView({ block: 'nearest' });
+  }, [save.error]);
+  const taken = save.error instanceof ApiFailure && TAKEN.includes(save.error.code);
   const submit = () =>
     save.runAsync({ path: `/v1/bookings/${v.id}/move`, body: { start, version: v.version, anyone } }).catch((e) => {
       if (!(e instanceof ApiFailure)) return;
       if (['stale_version', 'change_window_closed', 'link_invalid'].includes(e.code)) onChanged();
       else void times.refetch();
     });
+  const pickDay = (d: string) => {
+    again();
+    setDate(d);
+    setStart(null);
+  };
+  const pickTime = (s: number) => {
+    again();
+    setStart(s);
+  };
   const slots = times.data?.slots ?? [];
   const free = start !== null && slots.some((s) => s.start === start);
   return (
@@ -68,21 +93,25 @@ export function MoveVisit({
       }
     >
       <div className="grid gap-5">
-        {save.error && <Failed error={save.error} />}
-        <DayPicker
-          min={today}
-          value={date}
-          onValue={(d) => {
-            setDate(d);
-            setStart(null);
-          }}
-        />
+        {save.error && (
+          <div ref={outcome} tabIndex={-1} className="scroll-mt-4 outline-none">
+            {taken ? (
+              <Note tone="attention" live title={t('account.move_taken')}>
+                {t('account.move_kept', { date: day(v.starts, z), time: time(v.starts, z) })}
+              </Note>
+            ) : (
+              <Failed error={save.error} />
+            )}
+          </div>
+        )}
+        <DayPicker min={today} value={date} onValue={pickDay} />
         {chosen.length > 0 && (
           <Choices<'same' | 'anyone'>
             layout="chips"
             label={t('account.move_who')}
             value={who}
             onValue={(w) => {
+              again();
               setWho(w);
               setStart(null);
             }}
@@ -97,13 +126,13 @@ export function MoveVisit({
         ) : times.error ? (
           <Failed error={times.error} onRetry={() => times.refetch()} />
         ) : slots.length ? (
-          <TimeChoices label={t('account.free_times')} starts={slots.map((s) => s.start)} zone={z} near={v.starts} value={start} onValue={setStart} />
+          <TimeChoices label={t('account.free_times')} starts={slots.map((s) => s.start)} zone={z} near={v.starts} value={start} onValue={pickTime} />
         ) : (
           <Note live title={t('account.day_full')}>
             {times.data?.next.length ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {times.data.next.map((d) => (
-                  <Button key={d} variant="outline" onClick={() => setDate(d)}>
+                  <Button key={d} variant="outline" onClick={() => pickDay(d)}>
                     {localDate(d)}
                   </Button>
                 ))}

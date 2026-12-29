@@ -13,6 +13,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 ### Fixed
 
 - On a small phone, the top bar of the workspace took two lines for someone with several outlets.
+- A client who moves a visit to a time that someone else has just taken reads that the visit itself has not changed. The message goes once another time is chosen, and the keyboard goes on from it.
 - With thousands of client accounts, opening the ledger once could use up the day's free allowance, and online booking would then have paused. The ledger, the clean-up list, complaints, the price list and the desk's list of services now read only what they show.
 
 ## [0.5.0] - 2026-12-28
