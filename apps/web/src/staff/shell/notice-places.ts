@@ -7,6 +7,7 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   waiver: ['/team/deposits', ['visits.override']],
   leave: ['/team/time', ['time.own']],
   shift: ['/team/time?week={from}', ['time.own']],
+  expiry: ['/team/expiry-dates', ['branch.manage']],
   task: ['/team/tasks', ['branch.read']],
   board: ['/team/board', ['branch.read']],
   clock: ['/team/time', ['time.own']],

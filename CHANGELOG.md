@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-30
+
+### Added
+
+- Expiry dates: permits, contracts, insurance and certificates of an outlet or of someone in the team, with their last day. Managers and the owner are told ahead of time and on the last day.
+
 ## [0.22.0] - 2026-12-30
 
 ### Added

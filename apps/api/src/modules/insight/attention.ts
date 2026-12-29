@@ -127,6 +127,11 @@ function lists(ctx: Ctx, b: string): (readonly [string, Permission, Statement])[
         ") d JOIN resources r ON r.id = d.resourceId AND r.condition <> 'retired'",
       ),
     ],
+    [
+      'expiry',
+      'branch.manage',
+      sql`SELECT COUNT(*) AS n, NULL AS since FROM expiry_dates WHERE branch_id = ${b} AND removed_at IS NULL AND remind_on <= date(${ctx.now}, 'unixepoch')`,
+    ],
     ['reviews', 'reviews.moderate', sql`SELECT COUNT(*) AS n, MIN(created_at) AS since FROM reviews WHERE branch_id = ${b} AND state = 'pending' AND private = 0`],
     [
       'privacy',

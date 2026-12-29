@@ -1,4 +1,18 @@
-import { ArrowRightLeft, CalendarDays, ClipboardCheck, Clock, KeyRound, ListTodo, type LucideIcon, Megaphone, SquareUser, Timer, UserRound, Wrench } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  CalendarClock,
+  CalendarDays,
+  ClipboardCheck,
+  Clock,
+  KeyRound,
+  ListTodo,
+  type LucideIcon,
+  Megaphone,
+  SquareUser,
+  Timer,
+  UserRound,
+  Wrench,
+} from 'lucide-react';
 import { lazy } from 'react';
 import type { MessageKey } from '@/lib/i18n';
 import type { StaffRoute } from '../routes.tsx';
@@ -24,6 +38,7 @@ export const peopleRoutes: StaffRoute[] = [
     nav: nav('ops.equipment', Wrench, 6),
   },
   { path: 'equipment/:unitId', component: lazy(() => import('../people/unit.tsx')), permissions: ['equipment.manage', 'resets.work'] },
+  { path: 'expiry-dates', component: lazy(() => import('../people/expiry.tsx')), permissions: ['branch.manage'], nav: nav('people.expiry', CalendarClock, 6.5) },
   { path: 'access', component: lazy(() => import('../people/access.tsx')), permissions: ['access.manage'], nav: nav('people.access', KeyRound, 7) },
   { path: 'profile', component: lazy(() => import('../people/own-profile.tsx')), permissions: ['profile.own'], nav: nav('people.own_profile', SquareUser, 8) },
   { path: 'security', component: lazy(() => import('../people/security.tsx')), permissions: ['branch.read'] },

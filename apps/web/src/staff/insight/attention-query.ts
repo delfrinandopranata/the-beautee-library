@@ -18,6 +18,7 @@ export const PLACES = {
   counts: '/team/counts',
   faults: '/team/equipment',
   checks_due: '/team/equipment',
+  expiry: '/team/expiry-dates',
   waivers: '/team/deposits',
   reviews: '/team/reviews',
   privacy: '/team/privacy',
