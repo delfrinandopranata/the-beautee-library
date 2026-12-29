@@ -4,11 +4,17 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
-## [0.20.0] - 2026-12-29
+## [0.21.0] - 2026-12-29
 
 ### Added
 
 - Left behind: a list of what clients leave at an outlet. Anyone in the team who works with clients writes it down, and reception says whose it is and closes it once it is handed back. That client gets a message that something of theirs is waiting, and their next visit shows it at the desk.
+
+## [0.20.0] - 2026-12-29
+
+### Added
+
+- Tasks: a manager gives someone, or whoever gets to it first, something to do by a day, once or every day, week or month. Your own tasks of today stand above the page where you start.
 
 ## [0.19.0] - 2026-12-29
 

@@ -11,6 +11,7 @@ import { productRoutes } from '../operations/products.ts';
 import { purchaseRoutes } from '../operations/purchasing.ts';
 import { recipeRoutes } from '../operations/recipes.ts';
 import { rosterRoutes } from '../operations/roster.ts';
+import { taskRoutes } from '../operations/tasks.ts';
 import { transferRoutes } from '../operations/transfers.ts';
 import { usageRoutes } from '../operations/usage.ts';
 import { valueRoutes } from '../operations/value.ts';
@@ -31,4 +32,5 @@ export function operationsArea(app: App): void {
   dayRoutes(app);
   boardRoutes(app);
   foundRoutes(app);
+  taskRoutes(app);
 }
