@@ -76,7 +76,7 @@ function Report({ d }: { d: Ahead }) {
   const valued = d.days.every((x) => x.value !== null);
   return (
     <>
-      <dl className="mb-8 grid grid-cols-1 gap-x-6 gap-y-5 min-[20rem]:grid-cols-2 @3xl:grid-cols-4">
+      <dl className="mb-8 grid grid-cols-1 gap-x-6 gap-y-5 min-[20rem]:grid-cols-2 @3xl:grid-cols-3">
         {[
           { key: '7', label: t('insight.ahead_seven'), days: d.days.slice(0, 7) },
           { key: '28', label: t('insight.ahead_all'), days: d.days },
@@ -91,8 +91,9 @@ function Report({ d }: { d: Ahead }) {
           <dt className="font-bold">{t('insight.ahead_visits')}</dt>
           <dd className="tabular font-serif text-3xl">{number(sum(d.days, (x) => x.visits))}</dd>
         </div>
+        {/* A line of its own, because an amount in rupiah does not fit half a phone. */}
         {valued && (
-          <div>
+          <div className="col-span-full">
             <dt className="font-bold">{t('insight.ahead_value')}</dt>
             <dd className="tabular font-serif text-3xl">
               {priceRange(
