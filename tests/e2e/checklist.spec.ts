@@ -58,7 +58,7 @@ test.describe('the team', () => {
     'the day': 'calendar arrivals waitlist messages delays resets day-sheet open-close cases clients follow-up record-access counts',
     money: 'till till-settings deposits drawer refunds prepaid plans settlements expenses ledger payouts commission',
     'the salon': 'services forms recipes marketing reviews board tasks people roster attendance access security transfers stock stock-value purchases equipment reassign',
-    'the office': 'overview reports/months reports/outlets reports/ahead outlet operations history privacy',
+    'the office': 'overview reports/months reports/outlets reports/ahead reports/durations outlet operations history privacy',
   }))
     test(`pages for ${part} follow the accessibility checklist (TBL-016)`, async ({ page }) => {
       test.setTimeout(150_000);

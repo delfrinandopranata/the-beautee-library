@@ -12,6 +12,7 @@ import { attentionRoutes } from '../insight/attention.ts';
 import { capacityRoutes } from '../insight/capacity.ts';
 import { customRoutes } from '../insight/custom.ts';
 import '../insight/day-end.ts';
+import { durationRoutes } from '../insight/durations.ts';
 import { marginRoutes } from '../insight/margin.ts';
 import { monthRoutes } from '../insight/months.ts';
 import { outletReportRoutes } from '../insight/outlets.ts';
@@ -41,6 +42,7 @@ export function insightArea(app: App): void {
   recordRoutes(app);
   aheadRoutes(app);
   capacityRoutes(app);
+  durationRoutes(app);
   retentionRoutes(app);
   marginRoutes(app);
   customRoutes(app);
