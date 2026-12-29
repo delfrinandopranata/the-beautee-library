@@ -1,6 +1,7 @@
 import { Copy, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CancelReason, said, type Why } from '@/components/cancel-why';
 import { FormSheet } from '@/components/form-sheet';
 import { Button, Checkbox, Choices, Field, Input, Note, Sheet, Textarea } from '@/components/ui';
 import { ApiFailure } from '@/lib/api';
@@ -91,6 +92,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
   const [reason, setReason] = useState<Reason>('client');
   const [exempt, setExempt] = useState(false);
   const [note, setNote] = useState('');
+  const [why, setWhy] = useState<Why>('unsaid');
   const [changed, setChanged] = useState(false);
   // The fee that waits for a manager's decision.
   const waits = reason === 'salon' ? v.salonWaits : reason === 'client' ? v.clientWaits : 0;
@@ -105,6 +107,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
     setReason(initial);
     setExempt(false);
     setNote('');
+    setWhy('unsaid');
     setChanged(false);
     save.reset();
   }, [initial]);
@@ -115,7 +118,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
     try {
       await save.runAsync({
         path: `/v1/branches/${b.id}/visits/${v.id}/close`,
-        body: { reason, exempt, note: note.trim(), version: v.version, acceptFee: exempt ? 0 : outcome.fee },
+        body: { reason, exempt, note: note.trim(), version: v.version, acceptFee: exempt ? 0 : outcome.fee, ...(reason === 'client' ? said(why) : {}) },
       });
     } catch (e) {
       // The new amount is loaded and has to be confirmed again.
@@ -177,6 +180,7 @@ export function CloseDialog({ visit: v, reason: initial, onClose, onStale }: { v
       {can('visits.override') && outcome.fee > 0 && (
         <Checkbox label={t('desk.waive')} hint={t('desk.waive_hint')} checked={exempt} onCheckedChange={(x) => setExempt(x === true)} />
       )}
+      {reason === 'client' && v.state !== 'held' && <CancelReason label={t('desk.cancel_why')} value={why} onValue={setWhy} />}
       <Field label={t('common.note')} optional={!exempt} hint={t('desk.close_note_hint')} needed={exempt && !note.trim() && t('common.wrong.missing')}>
         <Textarea maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>

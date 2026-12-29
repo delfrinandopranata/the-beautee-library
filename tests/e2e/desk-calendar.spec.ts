@@ -137,6 +137,8 @@ test('reception finds a visit, shares its link, and sees the fee before cancelli
   const dialog = page.getByRole('dialog', { name: 'Cancel visit' });
   await expect(dialog.getByText('No fee')).toBeVisible();
   await checkPage(page);
+  await dialog.getByRole('radio', { name: 'Personal reasons' }).click();
+  await checkPage(page);
   await dialog.getByRole('button', { name: 'Cancel visit' }).click();
   await expect(page.getByText('Visit cancelled.')).toBeVisible();
   expect((await seen(a)).state).toBe('cancelled');

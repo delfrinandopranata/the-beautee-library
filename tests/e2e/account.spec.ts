@@ -93,6 +93,9 @@ test('the cost of cancelling and the other way out come first (TBL-037, TBL-043)
   const dialog = page.getByRole('dialog', { name: 'Cancel this visit?' });
   await expect(dialog.getByText('No cancellation fee')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Change the time' })).toBeVisible();
+  // Saying why is up to the client.
+  await expect(dialog.getByRole('radio', { name: 'Rather not say' })).toBeChecked();
+  await dialog.getByRole('radio', { name: 'The time no longer suits' }).click();
   await checkPage(page);
   await dialog.getByRole('button', { name: 'Cancel the visit' }).click();
   await expect(page.getByRole('heading', { name: 'This visit was cancelled' })).toBeVisible();

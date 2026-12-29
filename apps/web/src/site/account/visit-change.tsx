@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { toLocal } from '@tbl/domain';
 import { useEffect, useRef, useState } from 'react';
+import { CancelReason, said, type Why } from '@/components/cancel-why';
 import { DayPicker } from '@/components/day-picker';
 import { Button, Choices, Failed, Loading, Note, Sheet } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
@@ -155,6 +156,7 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
   const { fee, refundable, withheld } = v.cancellation;
   // A time that still waits for its deposit is given back. Nothing was agreed yet that could be cancelled.
   const waiting = v.state === 'held';
+  const [why, setWhy] = useState<Why>('unsaid');
   const save = useAction({
     success: waiting ? 'account.released' : 'account.cancelled',
     quiet: true,
@@ -182,7 +184,7 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
           <Button
             variant="destructive"
             busy={save.busy}
-            onClick={() => save.runAsync({ path: `/v1/bookings/${v.id}/cancel`, body: { version: v.version, acceptFee: fee } }).catch(onChanged)}
+            onClick={() => save.runAsync({ path: `/v1/bookings/${v.id}/cancel`, body: { version: v.version, acceptFee: fee, ...said(why) } }).catch(onChanged)}
           >
             {t(waiting ? 'account.release' : 'account.cancel_save')}
           </Button>
@@ -209,6 +211,7 @@ export function CancelDialog({ visit: v, open, onClose, onChanged, onMove }: { v
             {t('account.move_instead')}
           </Note>
         )}
+        {!waiting && <CancelReason label={t('account.why')} value={why} onValue={setWhy} />}
       </div>
     </Sheet>
   );

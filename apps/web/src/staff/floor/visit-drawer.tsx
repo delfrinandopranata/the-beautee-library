@@ -143,6 +143,8 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
         </div>
       </div>
 
+      {v.cancelWhy && <Note>{t('desk.cancelled_why', { why: t(`account.why.${v.cancelWhy}`) })}</Note>}
+
       <section className="grid gap-2">
         <h3>{t('desk.services')}</h3>
         <ul>
