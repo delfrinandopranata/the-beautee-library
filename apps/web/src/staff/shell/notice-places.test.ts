@@ -9,6 +9,8 @@ describe('where a notice leads', () => {
     expect(placeOf(n('sale_voided', { saleId: 'inv_1' }), 'a', all)).toBe('/team/till/inv_1');
     expect(placeOf(n('unit_fault', { unitId: 'u' }), 'a', all)).toBe('/team/equipment/u');
     expect(placeOf(n('refund_declined'), 'a', all)).toBe('/team/refunds');
+    expect(placeOf(n('payslip_paid', { periodId: 'p', statementId: 's' }), 'a', all)).toBe('/team/my-earnings?period=p&statement=s');
+    expect(placeOf(n('day_end', { from: '2026-12-29', to: '2026-12-29' }), 'a', all)).toBe('/team/overview?period=custom&from=2026-12-29&to=2026-12-29');
     expect(placeOf(n('board_new'), 'a', (p) => p === 'branch.read')).toBe('/team/board');
     expect(placeOf(n('fee_kept', {}, 'vis_1'), 'a', all)).toBe('/team/calendar?visit=vis_1');
   });

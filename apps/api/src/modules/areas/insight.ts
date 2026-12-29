@@ -10,6 +10,7 @@ import { reviewRoutes } from '../crm/reviews.ts';
 import { attentionRoutes } from '../insight/attention.ts';
 import { capacityRoutes } from '../insight/capacity.ts';
 import { customRoutes } from '../insight/custom.ts';
+import '../insight/day-end.ts';
 import { marginRoutes } from '../insight/margin.ts';
 import { overviewRoutes } from '../insight/overview.ts';
 import { recordRoutes } from '../insight/records.ts';

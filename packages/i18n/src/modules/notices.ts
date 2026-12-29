@@ -52,6 +52,9 @@ export const notices = define({
     'notice.team_visit_cancelled': 'Kunjungan {client} untuk {service} pada {when} dibatalkan.',
     'notice.team_visit_late': '{client} akan terlambat untuk {service}, tiba sekitar {expected}.',
     'notice.team_visit_on_time': '{client} akan datang tepat waktu untuk {service}, {when}.',
+    'notice.day_end': '{span} di {branch}. Kunjungan selesai: {visits}. Tidak datang: {missed}. Penjualan bersih: {amount}. Pesanan hari berikutnya: {next}.',
+    'notice.day_end_open':
+      '{span} di {branch}. Kunjungan selesai: {visits}. Belum ditutup: {open}. Tidak datang: {missed}. Penjualan bersih: {amount}. Pesanan hari berikutnya: {next}.',
     'notice.board_new': 'Ada catatan baru di papan tim {branch}.',
     'notice.team_visit_arrived': '{client} sudah datang untuk {service}.',
     'message.visit_confirmed':
@@ -182,6 +185,8 @@ export const notices = define({
     'notice.team_visit_cancelled': '{client}’s {service} on {when} was cancelled.',
     'notice.team_visit_late': '{client} is running late for {service} and will arrive around {expected}.',
     'notice.team_visit_on_time': '{client} will be on time for {service} after all, {when}.',
+    'notice.day_end': '{span} at {branch}. Visits completed: {visits}. No-shows: {missed}. Net sales: {amount}. Booked for the next day: {next}.',
+    'notice.day_end_open': '{span} at {branch}. Visits completed: {visits}. Not closed yet: {open}. No-shows: {missed}. Net sales: {amount}. Booked for the next day: {next}.',
     'notice.board_new': 'There is a new note on the team board of {branch}.',
     'notice.team_visit_arrived': '{client} has arrived for {service}.',
     'message.visit_confirmed':
