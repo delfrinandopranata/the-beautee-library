@@ -78,6 +78,16 @@ async function staysSmall(page: Page, target: string[]): Promise<boolean> {
   return violations.length > 0;
 }
 
+/**
+ * A message in the corner leaves after a few seconds, and one that starts to fade while the colours are being measured counts as
+ * too pale. One that stays is judged like everything else.
+ */
+const isLeaving = (page: Page, target: string[]) =>
+  page.evaluate((selector) => {
+    const e = document.querySelector(selector);
+    return e ? e.closest<HTMLElement>('[data-sonner-toast]')?.dataset.removed === 'true' : /data-(title|description|sonner)/.test(selector);
+  }, target.at(-1) ?? 'body');
+
 /** WCAG 2.2 AA rules plus a check that the page itself never scrolls sideways. */
 export async function checkPage(page: Page) {
   // A list is dimmed while the answer to a new filter is on its way.
@@ -97,7 +107,10 @@ export async function checkPage(page: Page) {
   const violations = [];
   for (const v of found.violations) {
     const nodes = [];
-    for (const n of v.nodes) if (v.id !== 'target-size' || (await staysSmall(page, n.target as string[]))) nodes.push(n);
+    for (const n of v.nodes) {
+      const target = n.target as string[];
+      if (v.id === 'target-size' ? await staysSmall(page, target) : v.id !== 'color-contrast' || !(await isLeaving(page, target))) nodes.push(n);
+    }
     if (nodes.length) violations.push({ ...v, nodes });
   }
   expect(
