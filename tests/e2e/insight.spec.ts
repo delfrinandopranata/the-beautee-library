@@ -156,3 +156,43 @@ test('TBL-013, TBL-087: the owner starts at the overview, and a phone shows what
     await checkPage(page);
   }
 });
+
+test('the message about the day says its figures and opens the overview of that day (TBL-086)', async ({ page }) => {
+  // It is written an hour after closing, so the answer is made up here. The server's own tests write a real one.
+  const date = day(-1);
+  await page.route('**/v1/me/notices?*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: 'ntc_day',
+            kind: 'day_end_open',
+            params: { from: date, to: date, visits: 12, missed: 1, open: 2, amount: 2_450_000, next: 9 },
+            at: Math.floor(Date.now() / 1000) - 600,
+            unread: true,
+            visitId: null,
+            branchId: salon().branch,
+            code: null,
+            starts: null,
+            service: null,
+            branch: 'Kemang',
+            timeZone: 'Asia/Jakarta',
+            client: null,
+          },
+        ],
+        unread: 1,
+        next: null,
+      },
+    }),
+  );
+  await page.goto('/team/reports/capacity');
+  await page.getByRole('button', { name: /^Notices/ }).click();
+  const note = page
+    .getByRole('dialog')
+    .getByRole('button', { name: /at Kemang\. Visits completed: 12\. Not closed yet: 2\. No-shows: 1\. Net sales: Rp2\.450\.000\. Booked for the next day: 9\./ });
+  await expect(note).toBeVisible();
+  await checkQuiet(page);
+  await note.click();
+  await expect(page).toHaveURL(new RegExp(`/team/overview\\?period=custom&from=${date}&to=${date}$`));
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+});

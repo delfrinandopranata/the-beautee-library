@@ -1,6 +1,6 @@
 import type { Notice } from '@/components/notices';
 
-/** The page an answer to a request leads to, and who may open it. An entry in braces is filled from the notice. */
+/** The page an answer to a request leads to, and who may open it. Entries in braces are filled from the notice. */
 const PLACES: Record<string, readonly [path: string, permissions: readonly string[]]> = {
   absence: ['/team/attendance', ['time.manage']],
   hours: ['/team/attendance', ['time.manage']],
@@ -9,6 +9,7 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   shift: ['/team/time?week={from}', ['time.own']],
   board: ['/team/board', ['branch.read']],
   clock: ['/team/time', ['time.own']],
+  day: ['/team/overview?period=custom&from={from}&to={to}', ['reports.sales']],
   payslip: ['/team/my-earnings?period={periodId}&statement={statementId}', ['payouts.own']],
   earning: ['/team/my-earnings', ['payouts.own']],
   refund: ['/team/refunds', ['pos.sell', 'ledger.read']],
@@ -35,5 +36,5 @@ export function placeOf(n: Pick<Notice, 'kind' | 'visitId' | 'branchId' | 'param
     return can('visits.read') ? `/team/calendar?visit=${n.visitId}` : can('care.read') || can('stages.work') ? `/team/care/${n.visitId}` : null;
   const [path, permissions] = PLACES[n.kind.split('_')[0] ?? ''] ?? [null, []];
   if (!path || n.branchId !== branchId || !permissions.some(can)) return null;
-  return path.replace(/\{(\w+)\}/, (_, key: string) => String(n.params[key] ?? ''));
+  return path.replace(/\{(\w+)\}/g, (_, key: string) => String(n.params[key] ?? ''));
 }

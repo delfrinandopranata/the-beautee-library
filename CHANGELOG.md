@@ -4,6 +4,16 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
+### Added
+
+- An hour after closing, whoever manages the outlet gets one message about the day: visits completed, no-shows, visits not closed yet, net sales and how many are booked for the next day. It opens the overview of that day.
+
+### Fixed
+
+- The message that an earnings statement is ready or paid now opens that statement.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added

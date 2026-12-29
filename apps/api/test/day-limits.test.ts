@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { every, runScheduled } from '../src/core/jobs.ts';
+import { every, jobList, runScheduled } from '../src/core/jobs.ts';
 import { DAILY_LIMITS, type Metric } from '../src/core/usage.ts';
 import { ok, openDay } from './care-helpers.ts';
 import { url } from './finance-helpers.ts';
@@ -14,7 +14,7 @@ every('probe-essential', true, async () => {
 every('probe-optional', false, async () => {
   ran.optional++;
 });
-const JOBS = 12;
+const JOBS = jobList().length;
 
 const utcDay = () => new Date(now() * 1000).toISOString().slice(0, 10);
 const used = (metric: Metric, value: number) =>
