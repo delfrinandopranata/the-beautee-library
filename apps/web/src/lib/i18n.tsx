@@ -41,7 +41,7 @@ const Context = createContext<I18n | null>(null);
 
 type Dictionary = Record<string, string>;
 const dictionaries: Partial<Record<Locale, Dictionary>> = {};
-const tags = { id: 'id-ID', en: 'en-ID' } as const;
+export const tags = { id: 'id-ID', en: 'en-ID' } as const;
 
 const site = { id: () => import('virtual:messages/id/site'), en: () => import('virtual:messages/en/site') };
 const team = { id: () => import('virtual:messages/id/team'), en: () => import('virtual:messages/en/team') };

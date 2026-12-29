@@ -123,12 +123,13 @@ export function branchRoutes(app: App): void {
     handler: async (ctx, { params: p }) => {
       need(ctx, 'branch.read', p.branchId);
       const b = await getBranch(ctx, p.branchId);
-      const [hours, closures, features, policies] = (await ctx.db.many([
+      const [hours, closures, features, policies, till] = (await ctx.db.many([
         sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${b.id} ORDER BY weekday, opens`,
         sql`SELECT id, date_from AS dateFrom, date_to AS dateTo, reason_id AS reasonId, reason_en AS reasonEn FROM branch_closures WHERE branch_id = ${b.id} AND date_to >= date('now','-1 day') ORDER BY date_from`,
         sql`SELECT feature, enabled FROM branch_features WHERE branch_id = ${b.id}`,
         sql`SELECT id, number, state, effective_at, rules, terms_id, terms_en FROM policies WHERE branch_id = ${b.id} ORDER BY number DESC LIMIT 20`,
-      ])) as [unknown[], unknown[], { feature: Feature; enabled: number }[], (Omit<PolicyRow, 'rules'> & { rules: string })[]];
+        sql`SELECT service_bps FROM finance_settings WHERE branch_id = ${b.id}`,
+      ])) as [unknown[], unknown[], { feature: Feature; enabled: number }[], (Omit<PolicyRow, 'rules'> & { rules: string })[], { service_bps: number }[]];
       return {
         id: b.id,
         slug: b.slug,
@@ -170,6 +171,7 @@ export function branchRoutes(app: App): void {
           termsEn: x.terms_en,
         })),
         suggestedPolicy: SUGGESTED_POLICY,
+        serviceBps: till[0]?.service_bps ?? 0,
       };
     },
   });

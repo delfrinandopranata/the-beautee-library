@@ -331,6 +331,54 @@ test.describe('the owner', () => {
     await expect(page.getByText('This service is no longer sold.', { exact: false })).toBeVisible();
   });
 
+  test('TBL-022 the price list prints the menu in two languages, also with prices that are only planned', async ({ page }) => {
+    const s = await service(page, 'Harga kertas', 70_000);
+    const later = addDays(today(), 40);
+    const { services } = await s.api.get('/v1/catalog/manage');
+    const now = services.find((x: { id: string }) => x.id === s.id);
+    await s.api.post(`/v1/services/${s.id}/versions`, {
+      version: now.version,
+      publishAt: Date.parse(`${later}T00:00:00+07:00`) / 1000,
+      content: {
+        nameId: 'Harga kertas',
+        nameEn: 'Paper price',
+        priceType: 'fixed',
+        priceMin: 75_000,
+        priceMax: 75_000,
+        stages: [{ kind: 'hands_on', nameId: 'Pengerjaan', nameEn: 'Hands-on work', minutes: 45, needs: [{ kind: 'person' }, { kind: 'chair' }] }],
+        options: [{ key: 'a', nameId: 'Rambut panjang', nameEn: 'Long hair', priceDelta: 20_000, minutesDelta: 0, stageKind: 'hands_on' }],
+      },
+    });
+    await page.goto('/team/services');
+    await page.getByRole('link', { name: 'Price list' }).click();
+    const paper = page.getByRole('article', { name: 'Price list' });
+    const line = paper.getByRole('listitem').filter({ hasText: 'Harga kertas' });
+    await expect(line).toContainText('Rp70.000');
+    await expect(line).toContainText('30');
+    await checkPage(page);
+    await page.getByLabel('Prices on').fill(later);
+    await expect(line.first()).toContainText('Rp75.000');
+    await expect(line.first()).toContainText('/ Paper price');
+    await expect(line.first()).toContainText('+Rp20.000');
+    await page.getByLabel('Show choices and what they add').click();
+    await expect(paper.getByText('+Rp20.000')).toHaveCount(0);
+    await page.getByLabel('Language on paper').selectOption('English');
+    await expect(paper.getByText('Paper price')).toBeVisible();
+    await expect(paper.getByText('Harga kertas')).toHaveCount(0);
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('button', { name: 'Print the price list' })).toBeHidden();
+    await expect(paper.getByText('Paper price')).toBeVisible();
+    await page.emulateMedia({ media: null });
+    // A narrow phone with the longest names.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByLabel('Language on paper').selectOption('Indonesian and English');
+    await checkPage(page);
+    await page.goto(`/team/services/${s.id}`);
+    await page.getByRole('button', { name: 'Stop selling' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Stop selling' }).click();
+    await expect(page.getByText('This service is no longer sold.', { exact: false })).toBeVisible();
+  });
+
   test('TBL-022 categories are added, renamed and put in order', async ({ page }) => {
     await page.goto('/team/services');
     await page.getByRole('button', { name: 'Categories' }).click();

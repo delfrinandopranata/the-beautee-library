@@ -146,9 +146,10 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
         args: [branch.id, today, today, branch.id, today, branch.id],
       },
       sql`SELECT rating, body, display_name AS name, created_at AS at FROM reviews WHERE branch_id = ${branch.id} AND state = 'approved' AND private = 0 AND body <> '' ORDER BY created_at DESC LIMIT 6`,
+      sql`SELECT service_bps FROM finance_settings WHERE branch_id = ${branch.id}`,
     ]),
   ]);
-  const [categories, hours, closures, features, specialists, testimonials] = rest as [
+  const [categories, hours, closures, features, specialists, testimonials, till] = rest as [
     { id: string; slug: string; name_id: string; name_en: string }[],
     unknown[],
     unknown[],
@@ -168,6 +169,7 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       photos: string;
     }[],
     unknown[],
+    { service_bps: number }[],
   ];
   const on = features.map((f) => f.feature);
   return {
@@ -195,6 +197,7 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       walkIns: on.includes('walk_ins'),
       taxInclusive: branch.tax_inclusive === 1,
       taxBps: branch.tax_bps,
+      serviceBps: till[0]?.service_bps ?? 0,
     },
     categories: categories.filter((c) => services.some((s) => s.category_id === c.id)).map((c) => ({ id: c.id, slug: c.slug, name: { id: c.name_id, en: c.name_en } })),
     services: services.map(publicService),

@@ -2,9 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { type Catalog, useCatalog } from './catalog.ts';
+import { type Catalog, type Outlet, priceNotes, useCatalog } from './catalog.ts';
 import { MenuLine, NotOpen, OpenNow, OutletFacts, OutletSwitch } from './parts.tsx';
 import { PublicReviews } from './reviews.tsx';
+
+/** What the bill adds to the prices above, in the words that the price list on paper uses too. */
+function PriceNotes({ outlet: b, className }: { outlet: Outlet; className: string }) {
+  const { t } = useI18n();
+  const lines = priceNotes(b).map((n) => t(n.key, { rate: n.rate }));
+  return lines.length > 0 && <p className={className}>{lines.join(' ')}</p>;
+}
 
 /** An open book: the photograph on the left page, the contents on the right. */
 export default function Home() {
@@ -78,7 +85,7 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
       ))}
       </div>
       {!c.services.length && <p className="max-w-prose text-muted-foreground">{t('site.menu_empty')}</p>}
-      {c.services.length > 0 && b.taxBps > 0 && <p className="-mt-8 text-sm text-muted-foreground">{t(b.taxInclusive ? 'site.tax_in' : 'site.tax_out', { rate: b.taxBps / 100 })}</p>}
+      {c.services.length > 0 && <PriceNotes outlet={b} className="-mt-8 text-sm text-muted-foreground" />}
       {c.specialists.length > 0 && (
         <section aria-labelledby="people">
           <h2 id="people">{t('site.people')}</h2>
