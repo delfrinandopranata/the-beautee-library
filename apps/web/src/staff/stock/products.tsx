@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Ban, CalendarClock, PackageOpen, ShoppingBasket, TriangleAlert, Truck } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Choices, Empty, Field, Input, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -43,6 +43,11 @@ export default function Products() {
         actions={
           can('stock.manage') && (
             <>
+              {priced.length > 0 && (
+                <Button asChild variant="outline">
+                  <Link to="/team/stock/labels">{t('stock.labels')}</Link>
+                </Button>
+              )}
               {priced.length > 1 && (
                 <Button variant="outline" onClick={() => setPricing(true)}>
                   {t('menu.prices')}

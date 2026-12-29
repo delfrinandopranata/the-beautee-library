@@ -11,6 +11,7 @@ const nav = (label: `stock.${'title' | 'purchases' | 'transfers' | 'counts' | 'r
 
 export const stockRoutes: StaffRoute[] = [
   { path: 'stock', component: lazy(() => import('../stock/products.tsx')), permissions: ['stock.read'], nav: nav('stock.title', Package, 1) },
+  { path: 'stock/labels', component: lazy(() => import('../stock/labels.tsx')), permissions: ['stock.read'] },
   { path: 'stock/:productId', component: lazy(() => import('../stock/product.tsx')), permissions: ['stock.read'] },
   { path: 'purchases', component: lazy(() => import('../stock/purchases.tsx')), permissions: ['stock.manage'], nav: nav('stock.purchases', ShoppingBasket, 2) },
   { path: 'purchases/:orderId', component: lazy(() => import('../stock/order.tsx')), permissions: ['stock.manage'] },
