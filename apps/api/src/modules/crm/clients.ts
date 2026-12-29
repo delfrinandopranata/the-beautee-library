@@ -1,3 +1,4 @@
+import { FOUND_BY } from '@tbl/domain';
 import * as z from 'zod';
 import { auditStatements } from '../../core/command.ts';
 import { can, need } from '../../core/context.ts';
@@ -91,10 +92,10 @@ export function clientRoutes(app: App): void {
     summary: 'Write down a client who has not booked yet. The record belongs to this outlet until they visit another one',
     access: 'staff',
     params: at,
-    body: () => obj({ contact: contact(), locale: z.enum(['id', 'en']) }),
+    body: () => obj({ contact: contact(), locale: z.enum(['id', 'en']), foundBy: z.enum(FOUND_BY).nullable().default(null) }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
-      const fresh = newClient(body.contact, 'reception', body.locale);
+      const fresh = newClient(body.contact, 'reception', body.locale, body.foundBy);
       return {
         status: 201,
         body: { id: fresh.id },
@@ -180,6 +181,7 @@ export function clientRoutes(app: App): void {
         locale: c.locale,
         contact: c.contact,
         source: c.source,
+        foundBy: c.found_by,
         createdAt: c.created_at,
         version: c.version,
         anonymized: c.anonymized_at !== null,
@@ -210,15 +212,16 @@ export function clientRoutes(app: App): void {
     summary: 'Correct contact details and the preferred channel for booking messages',
     access: 'staff',
     params: one,
-    body: () => contact().extend({ locale: z.enum(['id', 'en']), version }),
+    body: () => contact().extend({ locale: z.enum(['id', 'en']), foundBy: z.enum(FOUND_BY).nullable().optional(), version }),
     handler: async (ctx, { params, body }) => {
       need(ctx, 'clients.write', params.branchId);
       const c = live(await branchClient(ctx, params.branchId, params.id));
+      const foundBy = body.foundBy === undefined ? c.found_by : body.foundBy;
       return {
         body: { version: body.version + 1 },
         write: [
           guard('stale_version', sql`(SELECT version FROM clients WHERE id = ${c.id} AND merged_into IS NULL AND anonymized_at IS NULL) = ${body.version}`),
-          sql`UPDATE clients SET name = ${body.name}, phone = ${body.phone}, email = ${body.email}, contact = ${body.preference}, locale = ${body.locale}, version = version + 1 WHERE id = ${c.id}`,
+          sql`UPDATE clients SET name = ${body.name}, phone = ${body.phone}, email = ${body.email}, contact = ${body.preference}, locale = ${body.locale}, found_by = ${foundBy}, version = version + 1 WHERE id = ${c.id}`,
         ],
         audit: {
           action: 'client.update',
@@ -226,9 +229,13 @@ export function clientRoutes(app: App): void {
           branchId: params.branchId,
           // Which fields changed, never their content.
           detail: {
-            fields: [c.name !== body.name && 'name', c.phone !== body.phone && 'phone', c.email !== body.email && 'email', c.contact !== body.preference && 'contact'].filter(
-              Boolean,
-            ),
+            fields: [
+              c.name !== body.name && 'name',
+              c.phone !== body.phone && 'phone',
+              c.email !== body.email && 'email',
+              c.contact !== body.preference && 'contact',
+              c.found_by !== foundBy && 'found_by',
+            ].filter(Boolean),
           },
         },
       };

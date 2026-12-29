@@ -46,9 +46,9 @@ export function retentionRoutes(app: App): void {
         compose(
           'WITH ',
           started,
-          ' SELECT c.source, COUNT(*) AS size, ',
+          " SELECT c.source, COALESCE(c.found_by, 'unsaid') AS found, COUNT(*) AS size, ",
           columns,
-          ' FROM gap JOIN clients c ON c.id = gap.client_id GROUP BY c.source ORDER BY size DESC LIMIT 20',
+          ' FROM gap JOIN clients c ON c.id = gap.client_id GROUP BY c.source, found ORDER BY size DESC LIMIT 200',
         ),
         compose(
           sql`WITH v AS (SELECT id, client_id, COALESCE(arrived_at, starts) AS arrived, completed_at FROM visits WHERE branch_id = ${b.id} AND completed_at >= ${r.start} AND completed_at < ${r.end} AND state = 'completed' AND client_id IS NOT NULL AND source <> 'corrective')
@@ -67,7 +67,7 @@ export function retentionRoutes(app: App): void {
             GROUP BY source ORDER BY bookings DESC`,
       ])) as [
         ({ month: string; size: number } & Record<string, number>)[],
-        ({ source: string; size: number } & Record<string, number>)[],
+        ({ source: string; found: string; size: number } & Record<string, number>)[],
         { eligible: number; booked: number }[],
         { id: string; title_id: string; title_en: string; clients: number; again: number }[],
         { source: string; bookings: number; completed: number }[],
@@ -79,6 +79,16 @@ export function retentionRoutes(app: App): void {
           const small = observed > 0 && observed < SMALL_GROUP;
           return { days, observed, returned: small ? null : Number(c[`r${days}`] ?? 0), rate: small ? null : ratio(Number(c[`r${days}`] ?? 0), observed), small };
         });
+      /** The same clients, counted by one of the two things known about where they came from. */
+      const by = (field: 'source' | 'found') => {
+        const groups = new Map<string, Record<string, number>>();
+        for (const row of sources) {
+          const g = groups.get(row[field]) ?? {};
+          for (const n of ['size', ...WINDOWS.flatMap((d) => [`m${d}`, `r${d}`])]) g[n] = (g[n] ?? 0) + Number(row[n] ?? 0);
+          groups.set(row[field], g);
+        }
+        return [...groups].map(([key, g]) => ({ key, size: g.size ?? 0, returns: returns(g).filter((x) => x.days === 60) })).sort((a, z) => z.size - a.size);
+      };
       const all: Record<string, number> = {};
       for (const c of cohorts) for (const n of WINDOWS) for (const k of [`m${n}`, `r${n}`]) all[k] = (all[k] ?? 0) + Number(c[k] ?? 0);
       const k = rebooking[0] ?? { eligible: 0, booked: 0 };
@@ -90,7 +100,8 @@ export function retentionRoutes(app: App): void {
         firstVisits: cohorts.reduce((a, c) => a + c.size, 0),
         returns: returns(all),
         cohorts: cohorts.map((c) => ({ month: c.month, size: c.size, returns: returns(c) })),
-        sources: sources.map((c) => ({ source: c.source, size: c.size, returns: returns(c).filter((x) => x.days === 60) })),
+        sources: by('source').map(({ key, ...g }) => ({ source: key, ...g })),
+        found: by('found').map(({ key, ...g }) => ({ found: key, ...g })),
         rebooking: { ...k, rate: ratio(k.booked, k.eligible) },
         services: repeat.map((s) => ({
           id: s.id,

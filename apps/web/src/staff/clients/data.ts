@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { toLocal } from '@tbl/domain';
+import { type FoundBy, toLocal } from '@tbl/domain';
 import type { VisitState } from '@/components/visits';
 import { get } from '@/lib/api';
 import { type Bilingual, useI18n } from '@/lib/i18n';
@@ -29,6 +29,7 @@ export interface Profile {
   locale: 'id' | 'en';
   contact: Contact;
   source: string;
+  foundBy: FoundBy | 'unsaid' | null;
   createdAt: number;
   version: number;
   anonymized: boolean;

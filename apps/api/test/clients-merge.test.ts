@@ -84,6 +84,7 @@ describe('TBL-081 duplicates and merge', () => {
     const preview = ok(await w.manager.get(url(w, `merge-preview?from=${from.clientId}&into=${into.clientId}`)));
     const body = { from: from.clientId, into: into.clientId, fromVersion: preview.from.version, intoVersion: preview.into.version, reason: 'Orang yang sama' };
     expect((await w.desk.post(url(w, 'merges'), body)).status).toBe(403);
+    await sql("UPDATE clients SET found_by = CASE id WHEN ? THEN 'maps' ELSE 'unsaid' END WHERE id IN (?, ?)", from.clientId, from.clientId, into.clientId);
     const k = key();
     const first = await w.manager.post(url(w, 'merges'), body, k);
     expect(first.status).toBe(201);
@@ -95,6 +96,7 @@ describe('TBL-081 duplicates and merge', () => {
     }
     const p = ok(await w.manager.get(url(w, `clients/${into.clientId}`)));
     expect(p.marketing.granted).toBe(false);
+    expect(p.foundBy).toBe('maps');
     expect(await sql('SELECT client_id FROM invoices WHERE id = ?', from.saleId)).toEqual([{ client_id: into.clientId }]);
     expect(p.merges).toHaveLength(1);
     expect(p.merges[0].moved).toMatchObject({ visits: 1, invoices: 1 });

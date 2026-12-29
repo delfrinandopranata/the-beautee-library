@@ -28,8 +28,11 @@ describe('client account (TBL-042)', () => {
     const g = await guest();
     const v = (await bookOnline(w, g, at(4, '09:00'), cut())).body;
     const me = await account('Sari');
+    expect((await g.post(`/v1/bookings/${v.visitId}/found`, { by: 'friend' })).status).toBe(200);
     const k = key();
     expect((await me.post('/v1/me/visits/link', { token: v.token }, k)).body).toEqual({ linked: 1 });
+    // What the guest said about how they found the salon goes along.
+    expect((await sql('SELECT c.found_by FROM clients c JOIN visits v ON v.client_id = c.id WHERE v.id = ?', v.visitId))[0].found_by).toBe('friend');
     expect((await me.post('/v1/me/visits/link', { token: v.token }, k)).body).toEqual({ linked: 1 });
     expect((await visits(me)).upcoming.map((x: any) => x.code)).toEqual([v.code]);
     expect((await visits(me)).upcoming[0].items[0]).toMatchObject({ serviceId: w.service.cut, title: { en: 'Haircut' } });

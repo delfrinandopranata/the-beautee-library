@@ -82,7 +82,8 @@ function mergeWrites(ctx: { now: number; actor: { id: string }; locale: string }
       sql`UPDATE clients SET user_id = NULL, merged_into = ${into.id}, version = version + 1 WHERE id = ${from.id}`,
       sql`UPDATE clients SET merged_into = ${into.id} WHERE merged_into = ${from.id}`,
       sql`UPDATE clients SET user_id = COALESCE(user_id, ${from.user_id}), phone = CASE WHEN phone = '' THEN ${from.phone} ELSE phone END,
-          email = CASE WHEN email = '' THEN ${from.email} ELSE email END, version = version + 1 WHERE id = ${into.id}`,
+          email = CASE WHEN email = '' THEN ${from.email} ELSE email END,
+          found_by = CASE WHEN found_by IS NULL OR found_by = 'unsaid' THEN COALESCE(${from.found_by}, found_by) ELSE found_by END, version = version + 1 WHERE id = ${into.id}`,
     ],
   };
 }

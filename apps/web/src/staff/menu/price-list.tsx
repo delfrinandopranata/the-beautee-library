@@ -7,6 +7,7 @@ import { dateOr } from '@/lib/dates';
 import { type Bilingual, type T, tags, translate, useBothLanguages, useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { duration, priceNotes } from '@/site/public/catalog.ts';
+import { later } from '../floor/data.ts';
 import { useKept } from '../memory.ts';
 import { type Outlet, useOutlet } from '../settings/data.ts';
 import { BackLink, useToday } from '../stock/parts.tsx';
@@ -29,7 +30,7 @@ export default function PriceList() {
   const [times, setTimes] = useKept('price-list.times', true);
   const [extras, setExtras] = useKept('price-list.extras', true);
   const asked = dateOr(params.get('date'), today);
-  const date = asked < today ? today : asked;
+  const date = later(asked, today);
   return (
     <>
       <style>{'@media print { @page { size: A4; margin: 15mm } main { padding: 0 !important; max-width: none !important } }'}</style>

@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-29
+
+### Added
+
+- New clients are asked once how they heard about the salon, on the page of their first visit. Reception can write it down too, and the report on returning clients shows the answers.
+
 ## [0.12.0] - 2026-12-29
 
 ### Added

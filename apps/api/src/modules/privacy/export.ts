@@ -56,7 +56,7 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     promos,
     outlets,
   ] = (await ctx.db.many([
-    sql`SELECT c.name, c.phone, c.email, c.locale, c.contact, c.source, c.created_at, u.handle AS account, (SELECT code FROM referral_codes WHERE client_id = c.id) AS referral_code FROM clients c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ${clientId}`,
+    sql`SELECT c.name, c.phone, c.email, c.locale, c.contact, c.source, c.found_by, c.created_at, u.handle AS account, (SELECT code FROM referral_codes WHERE client_id = c.id) AS referral_code FROM clients c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ${clientId}`,
     sql`SELECT v.id, v.code, b.name AS outlet, b.time_zone, v.state, v.starts, v.ends, v.quote_total AS price, v.request_note AS request, v.home_note AS advice, v.cancel_why AS cancel_reason, v.source, v.created_at, v.completed_at,
             (SELECT COUNT(*) FROM visits o WHERE o.party_id = v.party_id AND o.id <> v.id) AS other_guests
           FROM visits v JOIN branches b ON b.id = v.branch_id WHERE v.client_id = ${clientId} ORDER BY v.starts DESC LIMIT ${LIMIT}`,
