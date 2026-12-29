@@ -29,6 +29,8 @@ const product = lazy(() =>
     packSize: z.number().int().min(1).max(1_000_000),
     price: money.nullable(),
     lotTracked: z.boolean().default(true),
+    /** On the website. Left out, it stays as it is. */
+    shown: z.boolean().optional(),
   }).refine((p) => p.kind !== 'retail' || p.price !== null, { path: ['price'], message: 'required' }),
 );
 
@@ -107,7 +109,7 @@ export function productRoutes(app: App): void {
       const costs = can(ctx, 'stock.manage', params.branchId);
       const before = Number(query.cursor ?? 0) || 9_999_999_999_999;
       const [found, lots, moves, elsewhere, due] = (await ctx.db.many([
-        sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, CASE WHEN next_price_at <= ${ctx.now} THEN next_price ELSE price END AS price, CASE WHEN next_price_at > ${ctx.now} THEN next_price END AS nextPrice, CASE WHEN next_price_at > ${ctx.now} THEN next_price_at END AS nextPriceAt, p.lot_tracked AS lotTracked, p.status, p.version,
+        sql`SELECT p.id, p.sku, p.barcode, p.name, p.kind, p.base_unit AS baseUnit, p.pack_size AS packSize, CASE WHEN next_price_at <= ${ctx.now} THEN next_price ELSE price END AS price, CASE WHEN next_price_at > ${ctx.now} THEN next_price END AS nextPrice, CASE WHEN next_price_at > ${ctx.now} THEN next_price_at END AS nextPriceAt, p.lot_tracked AS lotTracked, p.shown, p.status, p.version,
               (SELECT qty FROM reorder_points WHERE product_id = p.id AND branch_id = ${params.branchId}) AS reorderAt,
               EXISTS (SELECT 1 FROM lots WHERE product_id = p.id) AS used
             FROM products p WHERE p.id = ${params.id}`,
@@ -125,7 +127,7 @@ export function productRoutes(app: App): void {
       const more = moves.length > query.limit;
       const shown = moves.slice(0, query.limit);
       return {
-        product: { ...p, lotTracked: p.lotTracked === 1, used: p.used === 1, ordered: due.find((d) => d.productId === p.id)?.qty ?? 0 },
+        product: { ...p, lotTracked: p.lotTracked === 1, shown: p.shown === 1, used: p.used === 1, ordered: due.find((d) => d.productId === p.id)?.qty ?? 0 },
         lots: lots.map((l) => (costs ? l : { ...l, costPer1000: null })),
         moves: shown.map((m) => (costs ? m : { ...m, cost: null })),
         showsCost: costs,
@@ -160,6 +162,7 @@ export function productRoutes(app: App): void {
             pack_size: b.packSize,
             price: b.price,
             lot_tracked: b.lotTracked ? 1 : 0,
+            shown: b.shown && b.kind === 'retail' ? 1 : 0,
           }),
         ],
         audit: { action: 'product.create', target: productId, detail: { kind: b.kind, price: b.price } },
@@ -260,7 +263,8 @@ export function productRoutes(app: App): void {
           ),
           sql`UPDATE products SET sku = ${b.sku}, barcode = ${b.barcode}, name = ${b.name}, kind = ${b.kind}, base_unit = ${b.baseUnit}, pack_size = ${b.packSize}, price = ${b.price},
             next_price = CASE WHEN ${b.kind} = 'retail' AND next_price_at > ${ctx.now} THEN next_price END, next_price_at = CASE WHEN ${b.kind} = 'retail' AND next_price_at > ${ctx.now} THEN next_price_at END,
-            lot_tracked = ${b.lotTracked ? 1 : 0}, status = ${body.status}, version = version + 1 WHERE id = ${params.id}`,
+            lot_tracked = ${b.lotTracked ? 1 : 0}, shown = CASE WHEN ${b.kind} <> 'retail' THEN 0 ELSE COALESCE(${b.shown === undefined ? null : Number(b.shown)}, shown) END,
+            status = ${body.status}, version = version + 1 WHERE id = ${params.id}`,
         ],
         audit: { action: 'product.update', target: params.id, detail: { price: b.price, status: body.status } },
       };

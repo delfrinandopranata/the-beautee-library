@@ -10,6 +10,7 @@ import { SHOWN } from './care/portfolio-rules.ts';
 import { copyVersions, type StoredOption } from './catalog-copy.ts';
 import { listed, type QuestionsRow, questionsOf } from './questions.ts';
 import { bumpSchedule } from './scheduling-writes.ts';
+import { type NoticeRow, noticeOf, noticeOn } from './site-notice.ts';
 
 export const STAGE_KINDS = ['prep', 'hands_on', 'processing', 'rinse', 'cleanup'] as const;
 export const UNIT_KINDS = ['person', 'chair', 'basin', 'station', 'room', 'device'] as const;
@@ -127,7 +128,20 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
   const org = await ctx.db.one<{ name: string }>(sql`SELECT name FROM org`);
   const list = branches.map((b) => ({ id: b.id, slug: b.slug, name: b.name, city: b.city, address: b.address }));
   const branch = slugOrNull ? branches.find((b) => b.slug === slugOrNull) : branches[0];
-  if (!branch) return { salon: org?.name ?? '', branches: list, branch: null, categories: [], services: [], specialists: [], policy: null, questions: [], testimonials: [] };
+  if (!branch)
+    return {
+      salon: org?.name ?? '',
+      branches: list,
+      branch: null,
+      categories: [],
+      services: [],
+      specialists: [],
+      policy: null,
+      notice: null,
+      products: [],
+      questions: [],
+      testimonials: [],
+    };
   const today = toLocal(ctx.now, branch.time_zone).date;
   const [services, policy, rest] = await Promise.all([
     publishedServices(ctx, branch.id),
@@ -149,9 +163,16 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       sql`SELECT rating, body, display_name AS name, created_at AS at FROM reviews WHERE branch_id = ${branch.id} AND state = 'approved' AND private = 0 AND body <> '' ORDER BY created_at DESC LIMIT 6`,
       sql`SELECT service_bps FROM finance_settings WHERE branch_id = ${branch.id}`,
       questionsOf(branch.id),
+      noticeOf(branch.id),
+      // Only what this outlet has kept at some time, so that a client does not come for nothing.
+      sql`SELECT id, name, unit, size, price, usable >= size AS available FROM (
+          SELECT p.id, p.name, p.base_unit AS unit, p.pack_size AS size, CASE WHEN p.next_price_at <= ${ctx.now} THEN p.next_price ELSE p.price END AS price,
+            (SELECT SUM(CASE WHEN l.state = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= ${today}) THEN s.qty ELSE 0 END) FROM stock_levels s JOIN lots l ON l.id = s.lot_id WHERE s.branch_id = ${branch.id} AND s.product_id = p.id) AS usable
+          FROM products p WHERE p.shown = 1 AND p.status = 'active' AND p.kind = 'retail'
+        ) WHERE usable IS NOT NULL ORDER BY name LIMIT 60`,
     ]),
   ]);
-  const [categories, hours, closures, features, specialists, testimonials, till, questions] = rest as [
+  const [categories, hours, closures, features, specialists, testimonials, till, questions, notice, products] = rest as [
     { id: string; slug: string; name_id: string; name_en: string }[],
     unknown[],
     unknown[],
@@ -173,6 +194,8 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
     unknown[],
     { service_bps: number }[],
     QuestionsRow[],
+    NoticeRow[],
+    { id: string; name: string; unit: 'ml' | 'g' | 'pc'; size: number; price: number; available: number }[],
   ];
   const on = features.map((f) => f.feature);
   return {
@@ -217,6 +240,8 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       photos: json<{ id: string; altId: string; altEn: string }[]>(s.photos, []),
     })),
     policy: policy && { id: policy.id, rules: policy.rules, terms: { id: policy.terms_id, en: policy.terms_en } },
+    notice: noticeOn(notice, today),
+    products: products.map((p) => ({ ...p, available: p.available === 1 })),
     questions: listed(questions).map((q) => ({ question: { id: q.questionId, en: q.questionEn }, answer: { id: q.answerId, en: q.answerEn } })),
     testimonials,
   };

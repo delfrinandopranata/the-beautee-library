@@ -190,3 +190,30 @@ test('questions that clients often ask are answered once, and clients read them 
     await expect(page.getByRole('button', { name: `Remove: ${name}` })).toBeHidden();
   }
 });
+
+test('a message on the website shows on the home page and while booking, and can be taken away', async ({ page, browser }) => {
+  await page.goto('/team/outlet?tab=questions');
+  await page.getByRole('button', { name: 'Save message' }).click();
+  await expect(page.getByText('Write the message.')).toBeVisible();
+  await page.getByLabel('Message, English').fill('We close at 15.00 on Thursday.');
+  await page.getByRole('button', { name: 'Save message' }).click();
+  await expect(page.getByText(/^Clients see this message until/)).toBeVisible();
+  await checkPage(page);
+
+  // The menu is kept for a minute in each browser, so every look is from a new one.
+  const visit = async (path: string) =>
+    (await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } })).newPage().then(async (p) => (await p.goto(path), p));
+  for (const path of ['/?branch=kemang', '/book?branch=kemang']) {
+    const guest = await visit(path);
+    await expect(guest.getByText('We close at 15.00 on Thursday.')).toBeVisible();
+    await checkPage(guest);
+    await guest.context().close();
+  }
+  await page.getByRole('button', { name: 'Remove message' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove message' }).click();
+  await expect(page.getByText(/^Clients see this message until/)).toBeHidden();
+  const guest = await visit('/?branch=kemang');
+  await expect(guest.getByRole('heading', { name: 'Opening hours' })).toBeVisible();
+  await expect(guest.getByText('We close at 15.00 on Thursday.')).toBeHidden();
+  await guest.context().close();
+});

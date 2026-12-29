@@ -39,22 +39,22 @@ function Profile({ catalog: c, person: p }: { catalog: Catalog; person: Speciali
   return (
     <>
       <div data-left className="mb-8">
-      <PageHeader
-        title={p.name}
-        description={pick(p.title)}
-        actions={
-          plan.picks.length > 0 && (
-            <Button asChild>
-              <Link to={`/book?${writePlan(plan)}`}>{t('site.back_to_booking')}</Link>
-            </Button>
-          )
-        }
-        back={
-          <Link to={`/?branch=${c.branch?.slug ?? ''}`} className="mb-1 inline-flex min-h-11 items-center underline underline-offset-4">
-            {t('site.all_services')}
-          </Link>
-        }
-      />
+        <PageHeader
+          title={p.name}
+          description={pick(p.title)}
+          actions={
+            plan.picks.length > 0 && (
+              <Button asChild>
+                <Link to={`/book?${writePlan(plan)}`}>{t('site.back_to_booking')}</Link>
+              </Button>
+            )
+          }
+          back={
+            <Link to={`/?branch=${c.branch?.slug ?? ''}`} className="mb-1 inline-flex min-h-11 items-center underline underline-offset-4">
+              {t('site.all_services')}
+            </Link>
+          }
+        />
         {pick(p.bio) && <p className="max-w-prose whitespace-pre-line text-lg">{pick(p.bio)}</p>}
         <dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 border-t-2 border-foreground pt-4 max-[17rem]:grid-cols-1 max-[17rem]:gap-y-0 max-[17rem]:[&_dd]:mb-3">
           {p.specialties.length > 0 && (

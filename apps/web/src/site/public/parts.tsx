@@ -1,12 +1,24 @@
-import { MapPin, MessageCircle, Phone, Share2 } from 'lucide-react';
 import { openingStatus, toLocal, weekday } from '@tbl/domain';
+import { MapPin, MessageCircle, Phone, Share2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Button, Empty, Select } from '@/components/ui';
+import { Button, Empty, Note, Select } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { canShare, copyText, shareLink } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, clockText, duration, type Outlet, type Service, usePrice } from './catalog.ts';
+
+/** The message of the outlet for these days, on the pages where a visit begins. */
+export function SiteNotice({ catalog: c, className }: { catalog: Catalog; className?: string }) {
+  const { pick } = useI18n();
+  return (
+    c.notice && (
+      <Note className={className}>
+        <p className="whitespace-pre-line">{pick(c.notice)}</p>
+      </Note>
+    )
+  );
+}
 
 /** A name, leader dots and a price. A long name takes a second line, so that the price keeps its place at the edge. */
 export function Leader({ name, price, className, priceClass }: { name: string; price: string; className?: string; priceClass?: string }) {
@@ -43,7 +55,12 @@ export function OutletSwitch({ catalog: c }: { catalog: Catalog }) {
   const [, setParams] = useSearchParams();
   if (c.branches.length < 2 || !c.branch) return null;
   return (
-    <Select aria-label={t('common.outlet')} className="w-auto max-w-full font-bold" value={c.branch.slug} onChange={(e) => setParams({ branch: e.target.value }, { replace: true, preventScrollReset: true })}>
+    <Select
+      aria-label={t('common.outlet')}
+      className="w-auto max-w-full font-bold"
+      value={c.branch.slug}
+      onChange={(e) => setParams({ branch: e.target.value }, { replace: true, preventScrollReset: true })}
+    >
       {c.branches.map((b) => (
         <option key={b.id} value={b.slug}>
           {b.city && b.city !== b.name ? `${b.name}, ${b.city}` : b.name}
@@ -106,7 +123,11 @@ export function OpenNow({ outlet: b }: { outlet: Outlet }) {
     ? s.until === null
       ? t('site.open_now')
       : t('site.open_until', { time: clockText(s.until) })
-    : s.next && t(s.next.days === 0 ? 'site.opens_today' : s.next.days === 1 ? 'site.opens_tomorrow' : 'site.opens_on', { day: localDate(s.next.date, s.next.days < 7 ? 'weekday' : 'medium'), time: clockText(s.next.opens) });
+    : s.next &&
+      t(s.next.days === 0 ? 'site.opens_today' : s.next.days === 1 ? 'site.opens_tomorrow' : 'site.opens_on', {
+        day: localDate(s.next.date, s.next.days < 7 ? 'weekday' : 'medium'),
+        time: clockText(s.next.opens),
+      });
   return (
     <p className="tabular flex items-center gap-2">
       <span aria-hidden data-ink={s.open || undefined} className={cn('size-2.5 shrink-0 rounded-full', s.open ? 'bg-success' : 'border-2 border-muted-foreground')} />
@@ -118,12 +139,14 @@ export function OpenNow({ outlet: b }: { outlet: Outlet }) {
 /** Days in a row with the same hours share one line, as on a door sign. */
 function useHours(b: Outlet) {
   const { t, localDate } = useI18n();
-  const today = (toLocal(Math.floor(Date.now() / 1000), b.timeZone).date);
+  const today = toLocal(Math.floor(Date.now() / 1000), b.timeZone).date;
   const name = (d: number) => localDate(`2024-01-0${d === 0 ? 7 : d}`, 'weekday');
   const lines: { days: number[]; text: string; open: boolean }[] = [];
   for (const d of WEEK) {
     const open = b.hours.filter((h) => h.weekday === d);
-    const text = open.length ? open.map((h) => (h.opens === 0 && h.closes === 1440 ? t('site.all_day') : `${clockText(h.opens)}–${clockText(h.closes)}`)).join(', ') : t('site.closed');
+    const text = open.length
+      ? open.map((h) => (h.opens === 0 && h.closes === 1440 ? t('site.all_day') : `${clockText(h.opens)}–${clockText(h.closes)}`)).join(', ')
+      : t('site.closed');
     const last = lines.at(-1);
     if (last?.text === text) last.days.push(d);
     else lines.push({ days: [d], text, open: open.length > 0 });

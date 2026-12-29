@@ -5,7 +5,7 @@ import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { readPlan, writePlan } from '../book/plan.ts';
 import { type Catalog, duration, type Service, useCatalog, usePrice } from './catalog.ts';
-import { MenuLine, Story, ShareButton } from './parts.tsx';
+import { MenuLine, ShareButton, Story } from './parts.tsx';
 
 export default function ServicePage() {
   const { t } = useI18n();
@@ -127,7 +127,10 @@ function Detail({ catalog: c, service: s }: { catalog: Catalog; service: Service
         )}
       </div>
       {c.branch?.onlineBooking && (
-        <div data-dock className="@container fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-safe md:hidden">
+        <div
+          data-dock
+          className="@container fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-safe md:hidden"
+        >
           {/* A price never breaks inside its number. When it does not fit beside the button, the button takes its own line. */}
           <p className="min-w-min flex-1 basis-16">
             <span className="tabular block wrap-normal font-bold">{price(s)}</span>

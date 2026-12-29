@@ -16,7 +16,7 @@ export function outletReportRoutes(app: App): void {
       needAnywhere(ctx, 'reports.sales');
       const mine = branchesFor(ctx, 'reports.sales');
       const all = await ctx.db.all<Pick<BranchRow, 'id' | 'name' | 'status' | 'time_zone'>>(
-        sql`SELECT id, name, status, time_zone FROM branches WHERE status <> 'draft' AND (${mine === null ? 1 : 0} = 1 OR id IN (SELECT value FROM json_each(${JSON.stringify(mine ?? [])}))) ORDER BY created_at, id`,
+        sql`SELECT id, name, status, time_zone FROM branches WHERE status <> 'draft' AND (${mine === null ? 1 : 0} = 1 OR id IN (SELECT value FROM json_each(${JSON.stringify(mine ?? [])}))) ORDER BY name, id`,
       );
       // The same dates everywhere, and the hours of each outlet's own clock.
       const periods = all.map((b) => {
