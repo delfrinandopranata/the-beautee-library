@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
+### Added
+
+- A sign with a QR code that opens the booking page of the outlet, under Outlet. It prints on A4 in both languages, and the code can be saved as a picture or sent as a link.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

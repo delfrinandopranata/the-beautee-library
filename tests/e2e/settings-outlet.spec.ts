@@ -1,3 +1,4 @@
+import { qr } from './camera.ts';
 import { at, book, day } from './desk-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
@@ -117,4 +118,34 @@ test('TBL-030 tomorrow’s terms are shown as upcoming and today’s stay in for
   await page.getByLabel('How far ahead').fill('');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Enter a number from 1 to 365.')).toBeVisible();
+});
+
+test('TBL-005 the sign for booking prints alone on one page, and its code opens the booking page', async ({ page, browser }) => {
+  await page.goto('/team/outlet?tab=sign');
+  const code = page.getByRole('img', { name: 'QR code for the booking page' });
+  await expect(code).toBeVisible();
+  await expect(page.getByText('Pindai untuk memesan').first()).toBeVisible();
+  await checkPage(page);
+  // The squares on the page are those of the address, with the margin of four around them.
+  const address = `${new URL(page.url()).origin}/book?branch=kemang`;
+  const dark = qr(address).flatMap((row, y) => [...row].flatMap((x, i) => (x === '1' ? [`M${i + 4} ${y + 4}h1v1h-1z`] : [])));
+  expect(await code.locator('path').getAttribute('d')).toBe(dark.join(''));
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save the code as a picture' }).click();
+  expect((await download).suggestedFilename()).toBe('kemang-qr.png');
+  await expect(page.getByText('The picture was sent to your downloads.')).toBeVisible();
+
+  await page.setViewportSize({ width: 213, height: 640 });
+  await checkPage(page);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
+  await expect(page.locator('[data-sign-paper]')).toBeVisible();
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+
+  const guest = await browser.newPage({ storageState: { cookies: [], origins: [] } });
+  await guest.goto(address);
+  await expect(guest.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(guest).toHaveURL(/branch=kemang/);
+  await guest.close();
 });
