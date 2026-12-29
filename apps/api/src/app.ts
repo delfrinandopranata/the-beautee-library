@@ -18,6 +18,7 @@ import { launchRoutes } from './modules/launch.ts';
 import { opsRoutes } from './modules/ops.ts';
 import { pageRoutes } from './modules/pages.ts';
 import { questionRoutes } from './modules/questions.ts';
+import { siteNoticeRoutes } from './modules/site-notice.ts';
 import { systemRoutes } from './modules/system.ts';
 import { teamRoutes } from './modules/team.ts';
 
@@ -31,6 +32,7 @@ export function buildApp(): App {
   authRoutes(app);
   branchRoutes(app);
   questionRoutes(app);
+  siteNoticeRoutes(app);
   launchRoutes(app);
   currencyRoutes(app);
   catalogRoutes(app);

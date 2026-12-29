@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Button, Loaded } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { type Catalog, type Outlet, priceNotes, useCatalog } from './catalog.ts';
-import { MenuLine, NotOpen, OpenNow, OutletFacts, OutletSwitch } from './parts.tsx';
+import { Leader, MenuLine, NotOpen, OpenNow, OutletFacts, OutletSwitch, SiteNotice } from './parts.tsx';
 import { PublicReviews } from './reviews.tsx';
 
 /** What the bill adds to the prices above, in the words that the price list on paper uses too. */
@@ -27,7 +27,13 @@ export default function Home() {
           <source media="(min-width: 1024px)" srcSet="/media/salon-portrait.webp" />
           <source srcSet="/media/salon-640.webp 640w, /media/salon-1024.webp 1024w" sizes="100vw" />
           {/* No address of its own: it would be fetched before this stands in the picture, so a laptop would download the phone's photograph too. */}
-          <img alt="" width={1024} height={683} fetchPriority="high" className="aspect-[16/10] w-full object-cover lg:h-full lg:animate-[settle_1.4s_cubic-bezier(0.22,1,0.36,1)]" />
+          <img
+            alt=""
+            width={1024}
+            height={683}
+            fetchPriority="high"
+            className="aspect-[16/10] w-full object-cover lg:h-full lg:animate-[settle_1.4s_cubic-bezier(0.22,1,0.36,1)]"
+          />
         </picture>
       </div>
       <div className="px-5 pb-16 pt-7 lg:px-0 lg:pt-2">
@@ -44,12 +50,13 @@ export default function Home() {
 }
 
 function Contents({ catalog: c }: { catalog: Catalog }) {
-  const { t, pick } = useI18n();
+  const { t, pick, money, number } = useI18n();
   const b = c.branch;
   if (!b) return null;
   const at = `?branch=${b.slug}`;
   return (
     <div className="grid gap-12">
+      <SiteNotice catalog={c} />
       <div className="flex flex-wrap items-center gap-3">
         {b.onlineBooking && (
           <Button asChild size="lg">
@@ -68,21 +75,21 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
       </div>
       {!b.onlineBooking && <p className="max-w-prose">{t('site.booking_by_phone')}</p>}
       <div className="grid gap-12">
-      {c.categories.length > 1 && <Chapters categories={c.categories} />}
-      {c.categories.map((k) => (
-        <section key={k.id} id={k.slug} aria-labelledby={`h-${k.slug}`}>
-          <h2 id={`h-${k.slug}`} className="border-b-2 border-foreground pb-2">
-            {pick(k.name)}
-          </h2>
-          <ul>
-            {c.services
-              .filter((s) => s.categoryId === k.id)
-              .map((s) => (
-                <MenuLine key={s.id} service={s} to={`/services/${s.slug}${at}`} />
-              ))}
-          </ul>
-        </section>
-      ))}
+        {c.categories.length > 1 && <Chapters categories={c.categories} />}
+        {c.categories.map((k) => (
+          <section key={k.id} id={k.slug} aria-labelledby={`h-${k.slug}`}>
+            <h2 id={`h-${k.slug}`} className="border-b-2 border-foreground pb-2">
+              {pick(k.name)}
+            </h2>
+            <ul>
+              {c.services
+                .filter((s) => s.categoryId === k.id)
+                .map((s) => (
+                  <MenuLine key={s.id} service={s} to={`/services/${s.slug}${at}`} />
+                ))}
+            </ul>
+          </section>
+        ))}
       </div>
       {!c.services.length && <p className="max-w-prose text-muted-foreground">{t('site.menu_empty')}</p>}
       {c.services.length > 0 && <PriceNotes outlet={b} className="-mt-8 text-sm text-muted-foreground" />}
@@ -97,6 +104,24 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
                   <span className="mt-1 block text-muted-foreground">{pick(p.title)}</span>
                   {p.specialties.length > 0 && <span className="block text-muted-foreground">{p.specialties.join(', ')}</span>}
                 </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {c.products.length > 0 && (
+        <section aria-labelledby="products">
+          <h2 id="products">{t('site.products')}</h2>
+          <p className="mt-1 max-w-prose text-muted-foreground">{t('site.products_hint')}</p>
+          <ul className="mt-3">
+            {c.products.map((p) => (
+              <li key={p.id} className="border-t border-border py-3">
+                <Leader name={p.name} price={money(p.price)} />
+                {(p.unit !== 'pc' || !p.available) && (
+                  <span className="text-muted-foreground">
+                    {[p.unit !== 'pc' && `${number(p.size)} ${p.unit}`, !p.available && t('site.product_out')].filter(Boolean).join(', ')}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -121,7 +146,6 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
     </div>
   );
 }
-
 
 /** The contents of the menu. They stay in reach while a long menu scrolls past, and mark the chapter being read. */
 function Chapters({ categories }: { categories: Catalog['categories'] }) {

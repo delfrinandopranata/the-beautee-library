@@ -45,7 +45,9 @@ export function PublicReviews({ branch }: { branch: string }) {
               ))}
             </p>
             {x.body && <blockquote className="mt-1 whitespace-pre-line">{x.body}</blockquote>}
-            <p className="mt-1 text-sm text-muted-foreground">{[x.name || t('site.a_client'), x.services.map(pick).join(', '), date(x.at, r.timeZone)].filter(Boolean).join(', ')}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {[x.name || t('site.a_client'), x.services.map(pick).join(', '), date(x.at, r.timeZone)].filter(Boolean).join(', ')}
+            </p>
             {x.reply && (
               <p className="mt-2 whitespace-pre-line">
                 <span className="font-bold">{t('site.review_reply')}:</span> {x.reply}
@@ -54,7 +56,7 @@ export function PublicReviews({ branch }: { branch: string }) {
           </li>
         ))}
       </ul>
-        <ShowMore more={r.more && n < 200} busy={q.isPlaceholderData} {...(r.more ? { end: t('common.shown_first', { n: 200 }) } : {})} onMore={() => setN(n < 50 ? 50 : 200)} />
+      <ShowMore more={r.more && n < 200} busy={q.isPlaceholderData} {...(r.more ? { end: t('common.shown_first', { n: 200 }) } : {})} onMore={() => setN(n < 50 ? 50 : 200)} />
     </section>
   );
 }

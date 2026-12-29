@@ -56,6 +56,8 @@ export interface Outlet {
   policies: Terms[];
   suggestedPolicy: Rules;
   serviceBps: number;
+  /** The message on the website. Null when there never was one, without words when it was taken away. */
+  notice: { textId: string; textEn: string; from: string; to: string; version: number } | null;
   questions: { items: Question[]; version: number };
 }
 export interface Question {

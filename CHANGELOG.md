@@ -4,6 +4,17 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-29
+
+### Added
+
+- A message on the website of an outlet, from its first to its last day, on the home page and while booking.
+- Products on the website: the salon chooses which products clients see, with size, price and whether they are out of stock.
+
+### Changed
+
+- The tab "Questions" under Outlet is now called "Website" and holds the message too.
+
 ## [0.18.0] - 2026-12-29
 
 ### Added

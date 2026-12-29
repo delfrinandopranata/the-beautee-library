@@ -7,7 +7,10 @@ import { useAction } from '@/lib/use-action';
 import { KINDS, NumberInput, type Product, type ProductKind, type Unit } from './parts.tsx';
 import { ScanButton } from './scan.tsx';
 
-type Editable = Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'lotTracked' | 'status' | 'version'> & { used: boolean };
+type Editable = Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'kind' | 'baseUnit' | 'packSize' | 'price' | 'lotTracked' | 'status' | 'version'> & {
+  used: boolean;
+  shown: boolean;
+};
 
 export function ProductForm({ product, onClose, onSaved }: { product?: Editable; onClose(): void; onSaved?(id: string): void }) {
   const { t } = useI18n();
@@ -21,6 +24,7 @@ export function ProductForm({ product, onClose, onSaved }: { product?: Editable;
     packSize: product?.packSize ?? (null as number | null),
     price: product?.price ?? (null as number | null),
     lotTracked: product?.lotTracked ?? true,
+    shown: product?.shown ?? false,
   });
   const [retired, setRetired] = useState(product?.status === 'retired');
   const [tried, setTried] = useState(false);
@@ -106,6 +110,7 @@ export function ProductForm({ product, onClose, onSaved }: { product?: Editable;
             <MoneyInput value={d.price} onValue={(price) => set({ price })} />
           </Field>
         )}
+        {d.kind === 'retail' && <Checkbox label={t('stock.shown')} hint={t('stock.shown_hint')} checked={d.shown} onCheckedChange={(v) => set({ shown: v === true })} />}
         <Checkbox label={t('stock.lot_tracked')} hint={t('stock.lot_tracked_hint')} checked={d.lotTracked} onCheckedChange={(v) => set({ lotTracked: v === true })} />
         {product && <Checkbox label={t('stock.retire')} hint={t('stock.retire_hint')} checked={retired} onCheckedChange={(v) => setRetired(v === true)} />}
       </form>

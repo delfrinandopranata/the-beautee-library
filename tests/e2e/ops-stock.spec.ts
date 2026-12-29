@@ -555,3 +555,26 @@ test('the other outlet hears that stock is coming, and the sender takes a mistak
   await mine.close();
   await other.close();
 });
+
+test('a product that the salon chooses to show stands on the website with its price', async ({ browser }) => {
+  const id = await newProduct('Serum untuk situs', 'E2E-SITE', 60, { kind: 'retail', packSize: 50, price: 120_000 });
+  const stock = await (await browser.newContext(as('stock'))).newPage();
+  await stock.goto(`/team/stock/${id}`);
+  await stock.getByRole('button', { name: 'Edit product' }).click();
+  const form = stock.getByRole('dialog', { name: 'Edit product' });
+  await form.getByLabel('Show on the website').check();
+  await checkPage(stock);
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toBeHidden();
+
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 320, height: 640 } });
+  const guest = await context.newPage();
+  await guest.goto('/?branch=kemang');
+  const line = guest.getByRole('region', { name: 'Products at the salon' }).getByRole('listitem').filter({ hasText: 'Serum untuk situs' });
+  await expect(line).toContainText(/Rp\s?120\.000/);
+  await expect(line).toContainText('50 ml');
+  await expect(line).not.toContainText('out of stock');
+  await checkPage(guest);
+  await context.close();
+  await stock.context().close();
+});
