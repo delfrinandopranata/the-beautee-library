@@ -17,6 +17,7 @@ import { currencyRoutes } from './modules/currency.ts';
 import { launchRoutes } from './modules/launch.ts';
 import { opsRoutes } from './modules/ops.ts';
 import { pageRoutes } from './modules/pages.ts';
+import { questionRoutes } from './modules/questions.ts';
 import { systemRoutes } from './modules/system.ts';
 import { teamRoutes } from './modules/team.ts';
 
@@ -29,6 +30,7 @@ export function buildApp(): App {
   pageRoutes(app);
   authRoutes(app);
   branchRoutes(app);
+  questionRoutes(app);
   launchRoutes(app);
   currencyRoutes(app);
   catalogRoutes(app);

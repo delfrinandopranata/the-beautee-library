@@ -56,6 +56,13 @@ export interface Outlet {
   policies: Terms[];
   suggestedPolicy: Rules;
   serviceBps: number;
+  questions: { items: Question[]; version: number };
+}
+export interface Question {
+  questionId: string;
+  questionEn: string;
+  answerId: string;
+  answerEn: string;
 }
 export const STEPS = ['contact', 'hours', 'terms', 'services', 'places', 'people', 'accounts', 'online', 'wording', 'recovery'] as const;
 export type Step = (typeof STEPS)[number];

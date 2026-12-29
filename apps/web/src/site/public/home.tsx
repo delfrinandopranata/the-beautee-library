@@ -103,6 +103,20 @@ function Contents({ catalog: c }: { catalog: Catalog }) {
         </section>
       )}
       <PublicReviews key={b.slug} branch={b.slug} />
+      {c.questions.length > 0 && (
+        <section aria-labelledby="questions">
+          <h2 id="questions">{t('site.questions')}</h2>
+          <div className="mt-3 max-w-prose border-t border-border">
+            {c.questions.map((q, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the same question can be written twice, so its place is part of its identity
+              <details key={`${q.question.id}${i}`} className="border-b border-border">
+                <summary className="min-h-11 cursor-pointer py-3 font-bold">{pick(q.question)}</summary>
+                <p className="whitespace-pre-line pb-4">{pick(q.answer)}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
       <OutletFacts outlet={b} />
     </div>
   );
