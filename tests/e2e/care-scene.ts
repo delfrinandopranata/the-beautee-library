@@ -163,6 +163,7 @@ async function morningOutlet(name: string): Promise<Morning> {
 /** A whole file at an outlet of its own where the day has just begun. Call `morningOver` in `afterAll`. */
 export async function morningForAll(name: string): Promise<Morning> {
   here = await morningOutlet(name);
+  await (await person('owner')).put(`${outlet()}/features`, { feature: 'photos', enabled: true });
   return here;
 }
 export const morningOver = () => {
