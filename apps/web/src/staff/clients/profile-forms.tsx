@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { useUnsaved } from '@/lib/unsaved';
 import { useAction } from '@/lib/use-action';
 import { CONTACTS, type Contact, type Profile, REQUEST_KINDS, type RequestKind, useOutlet, useTags } from './data.ts';
+import { FoundByField } from './found-by.tsx';
 
 const useKeys = (c: Profile) => {
   const { branch } = useOutlet();
@@ -23,11 +24,18 @@ export function ContactSheet({ c, onClose }: { c: Profile; onClose(): void }) {
   const [phone, setPhone] = useState(c.phone);
   const [email, setEmail] = useState(c.email);
   const [preference, setPreference] = useState<Contact>(c.contact);
+  // A client who would rather not say is not known either, and stays that way until reception hears more.
+  const known = c.foundBy === 'unsaid' ? null : c.foundBy;
+  const [foundBy, setFoundBy] = useState(known);
   const [locale, setLocale] = useState(c.locale);
   const save = useAction({ refresh: useKeys(c), onDone: onClose });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.run({ method: 'PUT', path: at(`clients/${c.id}`), body: { name: name.trim(), phone: phone.trim(), email: email.trim(), preference, locale, version: c.version } });
+    save.run({
+      method: 'PUT',
+      path: at(`clients/${c.id}`),
+      body: { name: name.trim(), phone: phone.trim(), email: email.trim(), preference, locale, version: c.version, ...(foundBy === known ? {} : { foundBy }) },
+    });
   };
   return (
     <Sheet
@@ -70,6 +78,7 @@ export function ContactSheet({ c, onClose }: { c: Profile; onClose(): void }) {
             options={(['id', 'en'] as const).map((x) => ({ value: x, label: t(`crm.language.${x}`) }))}
           />
         </fieldset>
+        <FoundByField value={foundBy} onValue={setFoundBy} />
       </form>
     </Sheet>
   );

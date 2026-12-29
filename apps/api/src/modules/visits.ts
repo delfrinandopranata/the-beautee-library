@@ -216,7 +216,7 @@ export const neverPaid = (v: VisitRow, held: number) => v.state === 'held' && he
 
 /** What a client sees about their own visit. No staff notes, other guests or internal states. */
 export async function clientView(ctx: Ctx, v: VisitRow) {
-  const [b, items, policy, deposit, claim, ways, back] = await Promise.all([
+  const [b, items, policy, deposit, claim, ways, back, first] = await Promise.all([
     getBranch(ctx, v.branch_id),
     getItems(ctx, v.id),
     acceptedPolicy(ctx, v),
@@ -228,6 +228,12 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
         )
       : null,
     v.deposit_required > 0 && v.state !== 'confirmed' ? depositBack(ctx, v.id) : null,
+    // Whether they are coming is asked first. Whoever has been here before is not asked.
+    v.state === 'confirmed' && v.client_id && v.starts > ctx.now && (v.coming_at || !asksComing(v.starts, ctx.now))
+      ? ctx.db.one<{ id: string }>(
+          sql`SELECT id FROM clients c WHERE id = ${v.client_id} AND found_by IS NULL AND NOT EXISTS (SELECT 1 FROM visits p WHERE p.client_id = c.id AND p.state = 'completed')`,
+        )
+      : null,
   ]);
   const packs = await visitPackages(ctx, v, items);
   const state = v.state === 'held' && v.hold_expires <= ctx.now ? 'expired' : v.state;
@@ -266,6 +272,8 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
     /** Whether the client is asked if they are coming, and when they said so. */
     coming: { asked: state === 'confirmed' && asksComing(v.starts, ctx.now), saidAt: state === 'confirmed' ? v.coming_at : null },
+    /** Whether to ask how the client came to know the salon. */
+    found: { asked: first !== null },
     /** What a client who is running late can say, and what they said. */
     late: { choices: state === 'confirmed' ? lateChoices(v.starts, ctx.now) : [], expectedAt: state === 'confirmed' ? v.expected_at : null },
     canChange: state === 'confirmed' && !outcome.late,

@@ -179,7 +179,7 @@ export function eraseWrites(ctx: Ctx, clientId: string, userId: string | null): 
       at("UPDATE privacy_requests SET detail = '', outcome = CASE WHEN kind = 'deletion' THEN outcome ELSE '' END", 'client_id'),
       at("UPDATE client_merges SET reason = ''", 'into_client_id'),
       compose(
-        `UPDATE clients SET name = '${GONE}', phone = '', email = '', contact = 'none', source = '', user_id = NULL, anonymized_at = COALESCE(anonymized_at, `,
+        `UPDATE clients SET name = '${GONE}', phone = '', email = '', contact = 'none', source = '', found_by = NULL, user_id = NULL, anonymized_at = COALESCE(anonymized_at, `,
         sql`${ctx.now}), version = version + 1 WHERE id IN (`,
         m,
         ')',

@@ -298,6 +298,7 @@ function ContactFacts({ c }: { c: Profile }) {
         className="mt-2"
         items={[
           { key: 'by', label: t('crm.booking_messages'), value: t(`crm.contact.${c.contact}`) },
+          ...(c.foundBy && c.foundBy !== 'unsaid' ? [{ key: 'found', label: t('crm.found_by'), value: t(`account.found.${c.foundBy}`) }] : []),
           { key: 'lang', label: t('common.language'), value: t(`crm.language.${c.locale}`) },
           { key: 'account', label: t('crm.account'), value: t(c.account ? 'common.yes' : 'common.no') },
         ]}

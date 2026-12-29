@@ -1,3 +1,4 @@
+import type { FoundBy } from '@tbl/domain';
 import { type FormEvent, useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Choices, Field, Input, Sheet } from '@/components/ui';
@@ -5,6 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import { SameNumber, useByPhone } from '../floor/lookup.tsx';
 import { CONTACTS, type Contact, useOutlet } from './data.ts';
+import { FoundByField } from './found-by.tsx';
 
 /** Writes down a client who has not booked yet. Whoever already has the number is offered first, so nobody gets a second record. */
 export function NewClient({ onClose }: { onClose(): void }) {
@@ -16,13 +18,14 @@ export function NewClient({ onClose }: { onClose(): void }) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [preference, setPreference] = useState<Contact>('whatsapp');
+  const [foundBy, setFoundBy] = useState<FoundBy | null>(null);
   const [locale, setLocale] = useState(mine);
   const matches = useByPhone(phone, true);
   const open = (id: string) => go(`/team/clients/${id}`);
   const save = useAction<{ id: string }>({ refresh: [['clients', branch.id]], success: 'crm.client_added', onDone: (r) => open(r.id) });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.run({ path: at('clients'), body: { contact: { name: name.trim(), phone: phone.trim(), email: email.trim(), preference }, locale } });
+    save.run({ path: at('clients'), body: { contact: { name: name.trim(), phone: phone.trim(), email: email.trim(), preference }, locale, foundBy } });
   };
   return (
     <Sheet
@@ -67,6 +70,7 @@ export function NewClient({ onClose }: { onClose(): void }) {
             options={(['id', 'en'] as const).map((x) => ({ value: x, label: t(`crm.language.${x}`) }))}
           />
         </fieldset>
+        <FoundByField value={foundBy} onValue={setFoundBy} />
       </form>
     </Sheet>
   );

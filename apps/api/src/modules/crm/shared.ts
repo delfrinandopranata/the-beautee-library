@@ -1,3 +1,4 @@
+import type { FoundBy } from '@tbl/domain';
 import type { Ctx } from '../../core/context.ts';
 import { type SqlValue, type Statement, sql } from '../../core/db.ts';
 import { conflict, notFound } from '../../core/errors.ts';
@@ -53,6 +54,7 @@ export interface ClientRow {
   locale: 'id' | 'en';
   contact: string;
   source: string;
+  found_by: FoundBy | 'unsaid' | null;
   merged_into: string | null;
   anonymized_at: number | null;
   version: number;
@@ -82,6 +84,7 @@ export const ATTRIBUTION_DAYS = 14;
 export function adoptRelations(clientId: string, fromClient: string, visits: readonly string[]): Statement[] {
   const ids = JSON.stringify(visits);
   return [
+    sql`UPDATE clients SET found_by = (SELECT found_by FROM clients WHERE id = ${fromClient}) WHERE id = ${clientId} AND found_by IS NULL`,
     // A refusal given without a visit, for example through the stop link, keeps its own date.
     sql`INSERT INTO consents (id, client_id, purpose, granted, document, locale, actor, origin_client_id, at)
         SELECT 'con_' || lower(hex(randomblob(16))), ${clientId}, k.purpose, 0, k.document, k.locale, k.actor, k.origin_client_id, k.at FROM consents k

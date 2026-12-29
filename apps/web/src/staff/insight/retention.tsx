@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { FoundBy } from '@tbl/domain';
 import { PageHeader } from '@/components/chrome';
 import { Empty, Facts, Loaded } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -24,6 +25,7 @@ interface Retention {
   returns: Return[];
   cohorts: { month: string; size: number; returns: Return[] }[];
   sources: { source: string; size: number; returns: Return[] }[];
+  found: { found: FoundBy | 'unsaid'; size: number; returns: Return[] }[];
   rebooking: { eligible: number; booked: number; rate: number | null };
   services: { id: string; name: Bilingual; clients: number; again: number | null; rate: number | null }[];
   channels: { source: string; bookings: number; completed: number }[];
@@ -137,6 +139,24 @@ function Report({ d }: { d: Retention }) {
               { key: 'completed', label: t('insight.kind.completed') },
             ]}
             rows={d.channels.map((c) => ({ key: c.source, title: source(c.source), cells: { bookings: number(c.bookings), completed: number(c.completed) } }))}
+          />
+        </Section>
+      )}
+      {d.found.some((x) => x.found !== 'unsaid') && (
+        <Section title={t('insight.found')} hint={t('insight.found_hint')}>
+          <WideTable
+            caption={t('insight.found')}
+            name={t('insight.source')}
+            lead="new"
+            columns={[
+              { key: 'new', label: t('insight.new_clients') },
+              { key: 'back', label: t('insight.within', { n: 60 }) },
+            ]}
+            rows={d.found.map((s) => ({
+              key: s.found,
+              title: t(s.found === 'unsaid' ? 'insight.found_unsaid' : `account.found.${s.found}`),
+              cells: { new: number(s.size), back: s.returns[0] ? cell(s.returns[0]) : undefined },
+            }))}
           />
         </Section>
       )}

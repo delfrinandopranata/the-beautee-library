@@ -62,6 +62,10 @@ export function lateChoices(startsAt: number, now: number): number[] {
 export const CANCEL_WHY = ['time', 'price', 'elsewhere', 'personal'] as const;
 export type CancelWhy = (typeof CANCEL_WHY)[number];
 
+/** How a client came to know the salon. */
+export const FOUND_BY = ['friend', 'social', 'maps', 'passing', 'other'] as const;
+export type FoundBy = (typeof FOUND_BY)[number];
+
 /** A client is asked whether they are coming from two days before, until saying how late they will be takes its place. */
 export function asksComing(startsAt: number, now: number): boolean {
   return now >= startsAt - 48 * 3600 && now < startsAt - LATE_NOTICE;

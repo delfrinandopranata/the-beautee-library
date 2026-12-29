@@ -1,4 +1,4 @@
-import { CANCEL_WHY, cancelOutcome, dayBounds, toLocal } from '@tbl/domain';
+import { CANCEL_WHY, cancelOutcome, dayBounds, FOUND_BY, type FoundBy, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, can, need } from '../core/context.ts';
@@ -93,9 +93,9 @@ export const contact = lazy(() =>
 );
 
 /** Guests always get a fresh record. A matching phone or name is never treated as proof of identity. */
-export function newClient(c: z.output<ReturnType<typeof contact>>, source: string, locale: 'id' | 'en'): { id: string; write: Statement } {
+export function newClient(c: z.output<ReturnType<typeof contact>>, source: string, locale: 'id' | 'en', foundBy: FoundBy | null = null): { id: string; write: Statement } {
   const clientId = newId('cli');
-  return { id: clientId, write: insert('clients', { id: clientId, name: c.name, phone: c.phone, email: c.email, contact: c.preference, locale, source }) };
+  return { id: clientId, write: insert('clients', { id: clientId, name: c.name, phone: c.phone, email: c.email, contact: c.preference, locale, source, found_by: foundBy }) };
 }
 
 export function consentWrites(ctx: Ctx, clientId: string, visitId: string | null, rows: { purpose: string; granted: boolean; document: string }[]): Statement[] {
@@ -417,6 +417,24 @@ export function bookingRoutes(app: App): void {
         write: [...(v.state === 'held' ? [noClaim(v.id)] : []), ...close.write],
         events: close.events ?? [],
         audit: { action: 'visit.cancel', target: v.id, branchId: v.branch_id, detail: { by: 'client', fee: close.outcome.fee } },
+      };
+    },
+  });
+
+  write(app, {
+    path: '/v1/bookings/:id/found',
+    tag: 'visits',
+    summary: 'Client says how they came to know the salon, or that they would rather not say. The first answer stays',
+    access: 'guest',
+    params: visitParams,
+    body: () => obj({ by: z.enum([...FOUND_BY, 'unsaid']) }),
+    handler: async (ctx, { params, body }) => {
+      const v = await clientVisit(ctx, params.id);
+      if (!v.client_id) throw conflict('invalid_transition');
+      return {
+        body: { ok: true },
+        write: [sql`UPDATE clients SET found_by = ${body.by} WHERE id = ${v.client_id} AND found_by IS NULL AND anonymized_at IS NULL`],
+        audit: { action: 'client.found', target: v.client_id, branchId: v.branch_id },
       };
     },
   });

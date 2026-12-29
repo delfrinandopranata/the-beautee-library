@@ -17,6 +17,7 @@ import { CancelDialog, MoveVisit } from './visit-change.tsx';
 const DepositWays = lazy(() => import('./deposit-ways.tsx').then((m) => ({ default: m.DepositWays })));
 const RunningLate = lazy(() => import('./visit-late.tsx').then((m) => ({ default: m.RunningLate })));
 const Coming = lazy(() => import('./visit-coming.tsx').then((m) => ({ default: m.Coming })));
+const Found = lazy(() => import('./visit-found.tsx').then((m) => ({ default: m.Found })));
 const VisitCare = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitCare })));
 const VisitConsents = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitConsents })));
 const AfterVisit = lazy(() => import('../review/after-visit.tsx').then((m) => ({ default: m.AfterVisit })));
@@ -58,6 +59,7 @@ export interface ClientVisit {
   };
   policy: { rules: { freeCancelMinutes: number }; terms: Bilingual };
   coming: { asked: boolean; saidAt: number | null };
+  found: { asked: boolean };
   late: { choices: number[]; expectedAt: number | null };
   canChange: boolean;
   canCancel: boolean;
@@ -223,6 +225,11 @@ export function VisitView({
           )}
           {v.priceState === 'estimate' && !over && <p className="text-muted-foreground">{t('account.estimate_hint')}</p>}
         </section>
+        {v.found.asked && (
+          <Suspense fallback={null}>
+            <Found visit={v} onChanged={onChanged} />
+          </Suspense>
+        )}
 
         {failed !== null && (
           <Note tone="destructive" live>
