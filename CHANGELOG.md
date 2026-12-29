@@ -4,6 +4,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- Finished by: while choosing a time, clients say when they have to be done, and only the times that fit stay. It is kept while they look at other days.
+
 ## [0.21.0] - 2026-12-29
 
 ### Added
