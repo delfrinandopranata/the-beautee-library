@@ -184,6 +184,47 @@ test('the keeper sees what the stock cost, and what may go to waste (TBL-071)', 
   await context.close();
 });
 
+test('the keeper compares suppliers and sees which price went up (TBL-073)', async ({ browser }) => {
+  const keeper = await api('stock');
+  const manager = await api('manager');
+  const { id: supplierId } = await keeper.post('/v1/stock/suppliers', { name: 'CV Laporan' });
+  const { id: productId } = await keeper.post('/v1/stock/products', {
+    sku: 'E2E-LAPORAN',
+    barcode: '',
+    name: 'Masker laporan',
+    kind: 'backbar',
+    baseUnit: 'ml',
+    packSize: 100,
+    price: null,
+  });
+  for (const [i, cost] of [40_000, 50_000].entries()) {
+    const { id } = await keeper.post(`${outlet()}/stock/orders`, { supplierId, lines: [{ productId, qty: 100, cost }] });
+    await manager.post(`${outlet()}/stock/orders/${id}/approve`, { version: 1 });
+    await keeper.post(`${outlet()}/stock/orders/${id}/receive`, { reference: `LAP-${i}`, version: 2, lines: [{ productId, qty: 100, cost, lotCode: `LAP-${i}` }] });
+    // Prices follow each other by the second.
+    await new Promise((done) => setTimeout(done, 1100));
+  }
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 1280, height: 800 },
+  ]) {
+    const context = await browser.newContext({ ...as('stock'), viewport });
+    const page = await context.newPage();
+    await page.goto('/team/supplier-report');
+    await expect(page.getByRole('heading', { name: 'Supplier report', level: 1 })).toBeVisible();
+    const supplier = page
+      .getByRole(viewport.width < 640 ? 'listitem' : 'row')
+      .filter({ hasText: 'CV Laporan' })
+      .first();
+    await expect(supplier).toContainText('Rp90.000');
+    const price = page.getByRole('listitem').filter({ hasText: 'Masker laporan' });
+    await expect(price).toContainText('Rp40.000 to Rp50.000 a pack');
+    await expect(price).toContainText('Up 25%');
+    await checkPage(page);
+    await context.close();
+  }
+});
+
 test('a product price can start on a later day, and be cancelled before it does', async ({ browser }) => {
   const keeper = await api('stock');
   for (const name of ['Serum nanti', 'Serum tetap'])
