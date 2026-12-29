@@ -4,6 +4,8 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 
 - A client who is running late says so on the page of their visit, from two hours before it starts. The practitioner gets a message, and reception sees the expected time on the calendar, in the arrivals and in the visit. The booked time stays as it is.
