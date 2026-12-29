@@ -21,7 +21,7 @@ import { Week } from './week.tsx';
 
 const VIEWS = ['agenda', 'day', 'week'] as const;
 type View = (typeof VIEWS)[number];
-const STATUS = ['open', 'attention', 'held', 'confirmed', 'arrived', 'in_service', 'completed', 'closed'] as const;
+const STATUS = ['open', 'attention', 'held', 'confirmed', 'unanswered', 'arrived', 'in_service', 'completed', 'closed'] as const;
 type Status = (typeof STATUS)[number];
 
 const CLOSED = ['cancelled', 'no_show', 'expired'];
@@ -35,7 +35,15 @@ export interface Filters {
 /** One rule for every view, so the agenda and the day always agree. */
 export function filtered(c: Calendar, f: Filters): CalendarVisit[] {
   const inStatus = (v: CalendarVisit) =>
-    f.status === 'open' ? !CLOSED.includes(v.state) : f.status === 'closed' ? CLOSED.includes(v.state) : f.status === 'attention' ? v.attention : v.state === f.status;
+    f.status === 'open'
+      ? !CLOSED.includes(v.state)
+      : f.status === 'closed'
+        ? CLOSED.includes(v.state)
+        : f.status === 'attention'
+          ? v.attention
+          : f.status === 'unanswered'
+            ? v.state === 'confirmed' && !v.comingAt && !v.expectedAt
+            : v.state === f.status;
   const by = (id: string) => new Set([...c.claims.filter((x) => x.resourceId === id).map((x) => x.visitId), ...c.items.filter((x) => x.staffId === id).map((x) => x.visitId)]);
   const staff = f.staff ? by(f.staff) : null;
   const unit = f.unit ? by(f.unit) : null;

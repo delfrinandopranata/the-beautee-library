@@ -16,6 +16,7 @@ import { CancelDialog, MoveVisit } from './visit-change.tsx';
 // Only a visit that waits for a deposit needs to draw a code.
 const DepositWays = lazy(() => import('./deposit-ways.tsx').then((m) => ({ default: m.DepositWays })));
 const RunningLate = lazy(() => import('./visit-late.tsx').then((m) => ({ default: m.RunningLate })));
+const Coming = lazy(() => import('./visit-coming.tsx').then((m) => ({ default: m.Coming })));
 const VisitCare = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitCare })));
 const VisitConsents = lazy(() => import('../care/visit-care.tsx').then((m) => ({ default: m.VisitConsents })));
 const AfterVisit = lazy(() => import('../review/after-visit.tsx').then((m) => ({ default: m.AfterVisit })));
@@ -56,6 +57,7 @@ export interface ClientVisit {
     back: { returning: number; returned: number; kept: number; undecided: number } | null;
   };
   policy: { rules: { freeCancelMinutes: number }; terms: Bilingual };
+  coming: { asked: boolean; saidAt: number | null };
   late: { choices: number[]; expectedAt: number | null };
   canChange: boolean;
   canCancel: boolean;
@@ -183,6 +185,11 @@ export function VisitView({
           </p>
         </section>
 
+        {v.coming.asked && (
+          <Suspense fallback={null}>
+            <Coming visit={v} onChanged={onChanged} />
+          </Suspense>
+        )}
         {(v.late.expectedAt !== null || v.late.choices.length > 0) && (
           <Suspense fallback={null}>
             <RunningLate visit={v} onChanged={onChanged} />

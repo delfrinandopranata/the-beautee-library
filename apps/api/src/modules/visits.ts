@@ -1,4 +1,4 @@
-import { type BookingPolicy, cancelOutcome, canMarkNoShow, lateChoices, toLocal } from '@tbl/domain';
+import { asksComing, type BookingPolicy, cancelOutcome, canMarkNoShow, lateChoices, toLocal } from '@tbl/domain';
 import type { Command, EventSpec } from '../core/command.ts';
 import { type Ctx, can } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
@@ -42,6 +42,8 @@ export interface VisitRow {
   arrived_at: number | null;
   /** When a client who is running late says they will be there. */
   expected_at: number | null;
+  /** When the client said that they are coming. */
+  coming_at: number | null;
   started_at: number | null;
   completed_at: number | null;
   closed_at: number | null;
@@ -167,6 +169,19 @@ export async function clientVisit(ctx: Ctx, visitId: string): Promise<VisitRow> 
   throw new ApiError(404, 'link_invalid');
 }
 
+/** The client says that they are coming. Like a word about being late it changes nothing else, so the version stays. */
+export function sayComing(ctx: Ctx, v: VisitRow): Pick<Command, 'write'> {
+  if (v.state !== 'confirmed' || !asksComing(v.starts, ctx.now)) throw conflict('invalid_transition');
+  if (v.coming_at) return { write: [] };
+  return {
+    write: [
+      guard('invalid_transition', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'confirmed' AND starts = ${v.starts})`),
+      sql`UPDATE visits SET coming_at = ${ctx.now} WHERE id = ${v.id}`,
+      history(ctx, v.id, 'coming', {}),
+    ],
+  };
+}
+
 /**
  * The client says how late they will be, or with 0 that they will be on time after all. The visit keeps its time and
  * nothing else is promised: whether the salon can wait is for the people there.
@@ -248,6 +263,8 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     priceState: v.price_state,
     deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null, ways: (state === 'held' && deposit < v.deposit_required && ways) || null, back },
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
+    /** Whether the client is asked if they are coming, and when they said so. */
+    coming: { asked: state === 'confirmed' && asksComing(v.starts, ctx.now), saidAt: state === 'confirmed' ? v.coming_at : null },
     /** What a client who is running late can say, and what they said. */
     late: { choices: state === 'confirmed' ? lateChoices(v.starts, ctx.now) : [], expectedAt: state === 'confirmed' ? v.expected_at : null },
     canChange: state === 'confirmed' && !outcome.late,

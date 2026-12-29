@@ -22,6 +22,8 @@ export interface CalendarVisit {
   arrivedAt: number | null;
   /** When a client who is running late says they will be there. */
   expectedAt: number | null;
+  /** When the client said that they are coming. */
+  comingAt: number | null;
   client: string | null;
   attention: boolean;
 }
@@ -150,6 +152,7 @@ export interface VisitDetail {
   rebookDays: number | null;
   returnAsked: boolean;
   arrivedAt: number | null;
+  coming: { saidAt: number | null };
   late: { expectedAt: number | null };
   startedAt: number | null;
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;

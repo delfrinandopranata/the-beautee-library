@@ -91,6 +91,11 @@ export const account = define({
     'account.deposit_sent_done': 'Salon sudah diberi tahu.',
     'account.deposit_claimed':
       'Anda memberi tahu salon pukul {time} bahwa deposit sudah ditransfer. Salon masih memeriksanya di rekening. Kunjungan belum terkonfirmasi sampai uangnya terlihat.',
+    'account.coming': 'Anda jadi datang?',
+    'account.coming_hint': 'Kabari salon dengan satu ketukan. Jika tidak bisa, pindahkan atau batalkan kunjungan di bawah.',
+    'account.coming_yes': 'Ya, saya datang',
+    'account.coming_said': 'Salon sudah tahu Anda akan datang',
+    'account.coming_said_hint': 'Jika rencana berubah, pindahkan atau batalkan kunjungan di bawah.',
     'account.late': 'Terlambat?',
     'account.late_hint': 'Beri tahu salon supaya mereka bisa bersiap. Jam kunjungan Anda tidak berubah, dan waktu layanan bisa jadi lebih singkat.',
     'account.late_when': 'Kapan Anda tiba?',
@@ -372,6 +377,11 @@ export const account = define({
     'account.deposit_sent_done': 'The salon has been told.',
     'account.deposit_claimed':
       'You told the salon at {time} that the deposit was sent. The salon is still checking the bank account. The visit is not confirmed until the money is seen.',
+    'account.coming': 'Are you coming?',
+    'account.coming_hint': 'Let the salon know with one tap. If you cannot make it, move or cancel the visit below.',
+    'account.coming_yes': 'Yes, I am coming',
+    'account.coming_said': 'The salon knows you are coming',
+    'account.coming_said_hint': 'If your plans change, move or cancel the visit below.',
     'account.late': 'Running late?',
     'account.late_hint': 'Tell the salon, so they can prepare. The time of your visit stays the same, and there may be less time for your service.',
     'account.late_when': 'When will you arrive?',

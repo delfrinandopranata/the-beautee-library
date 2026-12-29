@@ -58,6 +58,11 @@ export function lateChoices(startsAt: number, now: number): number[] {
   return now < startsAt - LATE_NOTICE ? [] : LATE_MINUTES.filter((m) => startsAt + m * 60 > now);
 }
 
+/** A client is asked whether they are coming from two days before, until saying how late they will be takes its place. */
+export function asksComing(startsAt: number, now: number): boolean {
+  return now >= startsAt - 48 * 3600 && now < startsAt - LATE_NOTICE;
+}
+
 export function canMarkNoShow(policy: BookingPolicy, startsAt: number, now: number): boolean {
   return now >= startsAt + policy.graceMinutes * 60;
 }
