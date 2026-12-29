@@ -71,6 +71,7 @@ export interface Catalog {
   categories: { id: string; slug: string; name: Bilingual }[];
   services: Service[];
   specialists: Specialist[];
+  questions: { question: Bilingual; answer: Bilingual }[];
   policy: { id: string; rules: { freeCancelMinutes: number; lateCancelFeeBps: number; noShowFeeBps: number; graceMinutes: number }; terms: Bilingual } | null;
 }
 

@@ -8,6 +8,7 @@ import { type App, id, instant, lazy, money, obj, read, required, text, version,
 import { type BranchRow, currentPolicy } from './branches.ts';
 import { SHOWN } from './care/portfolio-rules.ts';
 import { copyVersions, type StoredOption } from './catalog-copy.ts';
+import { listed, type QuestionsRow, questionsOf } from './questions.ts';
 import { bumpSchedule } from './scheduling-writes.ts';
 
 export const STAGE_KINDS = ['prep', 'hands_on', 'processing', 'rinse', 'cleanup'] as const;
@@ -126,7 +127,7 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
   const org = await ctx.db.one<{ name: string }>(sql`SELECT name FROM org`);
   const list = branches.map((b) => ({ id: b.id, slug: b.slug, name: b.name, city: b.city, address: b.address }));
   const branch = slugOrNull ? branches.find((b) => b.slug === slugOrNull) : branches[0];
-  if (!branch) return { salon: org?.name ?? '', branches: list, branch: null, categories: [], services: [], specialists: [], policy: null, testimonials: [] };
+  if (!branch) return { salon: org?.name ?? '', branches: list, branch: null, categories: [], services: [], specialists: [], policy: null, questions: [], testimonials: [] };
   const today = toLocal(ctx.now, branch.time_zone).date;
   const [services, policy, rest] = await Promise.all([
     publishedServices(ctx, branch.id),
@@ -147,9 +148,10 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       },
       sql`SELECT rating, body, display_name AS name, created_at AS at FROM reviews WHERE branch_id = ${branch.id} AND state = 'approved' AND private = 0 AND body <> '' ORDER BY created_at DESC LIMIT 6`,
       sql`SELECT service_bps FROM finance_settings WHERE branch_id = ${branch.id}`,
+      questionsOf(branch.id),
     ]),
   ]);
-  const [categories, hours, closures, features, specialists, testimonials, till] = rest as [
+  const [categories, hours, closures, features, specialists, testimonials, till, questions] = rest as [
     { id: string; slug: string; name_id: string; name_en: string }[],
     unknown[],
     unknown[],
@@ -170,6 +172,7 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
     }[],
     unknown[],
     { service_bps: number }[],
+    QuestionsRow[],
   ];
   const on = features.map((f) => f.feature);
   return {
@@ -214,6 +217,7 @@ export async function publicCatalog(ctx: Ctx, slugOrNull: string | null) {
       photos: json<{ id: string; altId: string; altEn: string }[]>(s.photos, []),
     })),
     policy: policy && { id: policy.id, rules: policy.rules, terms: { id: policy.terms_id, en: policy.terms_en } },
+    questions: listed(questions).map((q) => ({ question: { id: q.questionId, en: q.questionEn }, answer: { id: q.answerId, en: q.answerEn } })),
     testimonials,
   };
 }

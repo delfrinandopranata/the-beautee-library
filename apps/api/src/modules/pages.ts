@@ -46,6 +46,7 @@ const COPY = {
     all: 'Semua layanan',
     done: 'Dikerjakan oleh',
     outlets: 'Cabang',
+    questions: 'Yang sering ditanyakan',
   },
   en: {
     services: 'Services',
@@ -69,6 +70,7 @@ const COPY = {
     all: 'All services',
     done: 'Done by',
     outlets: 'Outlets',
+    questions: 'Questions we often get',
   },
 } as const;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -146,6 +148,7 @@ ${cat.specialists.length > 0 && h`<h2>${c.people}</h2><ul>${cat.specialists.map(
     })}</dl>
 ${(b.phone || b.email) && h`<h2>${c.contact}</h2><p>${b.phone && h`<a href="tel:${b.phone.replace(/[^\d+]/g, '')}">${b.phone}</a>`} ${b.email && h`<a href="mailto:${b.email}">${b.email}</a>`}</p>`}
 ${b.directions[locale] && h`<h2>${c.directions}</h2><p>${b.directions[locale]}</p>`}${b.accessibility[locale] && h`<h2>${c.access}</h2><p>${b.accessibility[locale]}</p>`}
+${cat.questions.length > 0 && h`<h2>${c.questions}</h2>${cat.questions.map((q) => h`<h3>${q.question[locale]}</h3><p>${q.answer[locale]}</p>`)}`}
 ${cat.policy && h`<h2>${c.terms}</h2><p>${cat.policy.terms[locale]}</p>`}
 ${cat.branches.length > 1 && h`<h2>${c.outlets}</h2><ul>${cat.branches.map((x) => h`<li><a href="/s/${locale}/${x.slug}">${x.name}</a></li>`)}</ul>`}`,
   };

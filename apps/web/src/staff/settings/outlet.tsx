@@ -12,10 +12,11 @@ import { Details } from './details.tsx';
 import { Features } from './features.tsx';
 import { Hours } from './hours.tsx';
 import { LaunchList } from './launch.tsx';
+import { Questions } from './questions.tsx';
 import { Sign } from './sign.tsx';
 import { TermsPanel } from './terms.tsx';
 
-const TABS = ['start', 'details', 'hours', 'booking', 'terms', 'features', 'sign'] as const;
+const TABS = ['start', 'details', 'hours', 'booking', 'terms', 'questions', 'features', 'sign'] as const;
 type Tab = (typeof TABS)[number];
 
 export default function OutletSettings() {
@@ -55,6 +56,7 @@ export default function OutletSettings() {
                   {tab === 'booking' && <Details key="booking" outlet={o} part="booking" />}
                   {tab === 'hours' && <Hours outlet={o} />}
                   {tab === 'terms' && <TermsPanel outlet={o} />}
+                  {tab === 'questions' && <Questions outlet={o} />}
                   {tab === 'features' && <Features outlet={o} />}
                   {tab === 'sign' && <Sign outlet={o} />}
                 </>

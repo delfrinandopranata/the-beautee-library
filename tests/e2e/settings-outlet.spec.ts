@@ -149,3 +149,44 @@ test('TBL-005 the sign for booking prints alone on one page, and its code opens 
   await expect(guest).toHaveURL(/branch=kemang/);
   await guest.close();
 });
+
+test('questions that clients often ask are answered once, and clients read them on the home page', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/team/outlet?tab=questions');
+  await expect(page.getByText('No questions yet')).toBeVisible();
+  const add = async (question: string, answer: string) => {
+    await page.getByRole('button', { name: 'Add question' }).click();
+    const form = page.getByRole('dialog', { name: 'Add question' });
+    await form.getByLabel('Question, English').fill(question);
+    await form.getByLabel('Answer, English').fill(answer);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+  };
+  await page.getByRole('button', { name: 'Add question' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Write the answer.')).toBeVisible();
+  await checkPage(page);
+  await page.keyboard.press('Escape');
+  await add('May children come along?', 'Yes, we have a corner with books.');
+  await add('Where can I park?', 'Behind the building.');
+  await page.getByRole('button', { name: 'Move Where can I park? up' }).click();
+  const rows = page.getByRole('list', { name: 'Questions clients often ask' }).getByRole('listitem');
+  await expect(rows.first()).toContainText('Where can I park?');
+  await checkPage(page);
+
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+  const guest = await context.newPage();
+  await guest.goto(`/?branch=kemang`);
+  const park = guest.getByText('Where can I park?');
+  await expect(guest.getByText('Behind the building.')).toBeHidden();
+  await park.click();
+  await expect(guest.getByText('Behind the building.')).toBeVisible();
+  await checkPage(guest);
+  await context.close();
+
+  for (const name of ['Where can I park?', 'May children come along?']) {
+    await page.getByRole('button', { name: `Remove: ${name}` }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByRole('button', { name: `Remove: ${name}` })).toBeHidden();
+  }
+});

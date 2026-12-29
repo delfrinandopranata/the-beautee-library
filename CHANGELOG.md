@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-29
+
+### Added
+
+- Questions clients often ask: each outlet writes up to fifteen with an answer, and clients read them on the home page and in search results.
+
 ## [0.16.0] - 2026-12-29
 
 ### Added
