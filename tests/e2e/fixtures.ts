@@ -8,21 +8,28 @@ export const test = base.extend({
   page: async ({ page, browserName }, use, info) => {
     // Now and then Firefox shows the page in full while Playwright's own wait never ends, neither for the load nor for the
     // start of the page. The page is then known by its answer and by being shown, and is asked itself whether it is complete.
+    // Playwright still counts such a page as on its way, and every later check waits for it. Asking for the page again ends that.
     // https://github.com/microsoft/playwright/issues/42183
     if (browserName === 'firefox') {
       const goto = page.goto.bind(page);
       page.goto = async (url, options) => {
-        const shown = Promise.withResolvers<Response>();
-        const heard = (r: Response) => {
-          if (r.request().isNavigationRequest() && r.frame() === page.mainFrame() && r.status() >= 200 && (r.status() < 300 || r.status() >= 400))
-            page.once('framenavigated', () => shown.resolve(r));
-        };
-        page.on('response', heard);
-        const own = goto(url, { ...options, waitUntil: 'commit' });
-        own.catch(() => undefined);
-        const answer = await Promise.race([own, shown.promise]).finally(() => page.off('response', heard));
-        await page.waitForFunction(() => document.readyState === 'complete');
-        return answer;
+        for (let again = 2; ; again--) {
+          const shown = Promise.withResolvers<Response>();
+          const heard = (r: Response) => {
+            if (r.request().isNavigationRequest() && r.frame() === page.mainFrame() && r.status() >= 200 && (r.status() < 300 || r.status() >= 400))
+              page.once('framenavigated', () => shown.resolve(r));
+          };
+          page.on('response', heard);
+          const own = goto(url, { ...options, waitUntil: 'commit' });
+          const ended = own.then(
+            () => true,
+            () => true,
+          );
+          const answer = await Promise.race([own, shown.promise]).finally(() => page.off('response', heard));
+          await page.waitForFunction(() => document.readyState === 'complete');
+          if (again === 0 || (await Promise.race([ended, new Promise<false>((done) => setTimeout(done, 1000, false))]))) return answer;
+          console.log(`Asked again for ${url}: the page was shown, but Playwright still waited for it`);
+        }
       };
     }
     const errors: string[] = [];
@@ -78,6 +85,16 @@ async function staysSmall(page: Page, target: string[]): Promise<boolean> {
   return violations.length > 0;
 }
 
+/**
+ * A message in the corner leaves after a few seconds, and one that starts to fade while the colours are being measured counts as
+ * too pale. One that stays is judged like everything else.
+ */
+const isLeaving = (page: Page, target: string[]) =>
+  page.evaluate((selector) => {
+    const e = document.querySelector(selector);
+    return e ? e.closest<HTMLElement>('[data-sonner-toast]')?.dataset.removed === 'true' : /data-(title|description|sonner)/.test(selector);
+  }, target.at(-1) ?? 'body');
+
 /** WCAG 2.2 AA rules plus a check that the page itself never scrolls sideways. */
 export async function checkPage(page: Page) {
   // A list is dimmed while the answer to a new filter is on its way.
@@ -97,7 +114,10 @@ export async function checkPage(page: Page) {
   const violations = [];
   for (const v of found.violations) {
     const nodes = [];
-    for (const n of v.nodes) if (v.id !== 'target-size' || (await staysSmall(page, n.target as string[]))) nodes.push(n);
+    for (const n of v.nodes) {
+      const target = n.target as string[];
+      if (v.id === 'target-size' ? await staysSmall(page, target) : v.id !== 'color-contrast' || !(await isLeaving(page, target))) nodes.push(n);
+    }
     if (nodes.length) violations.push({ ...v, nodes });
   }
   expect(
