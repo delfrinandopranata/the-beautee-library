@@ -34,6 +34,7 @@ export async function pastWork(w: World): Promise<void> {
     `INSERT INTO journals (id, branch_id, date, source_type, source_id, posted, created_by) ${seq} SELECT 'jrn_h' || n, '${b}', ${date}, 'invoice', 'inv_h' || n, 1, 'x' FROM s`,
     `INSERT INTO entries (journal_id, seq, account, debit) ${seq} SELECT 'jrn_h' || n, 0, '1100', 180000 FROM s`,
     `INSERT INTO entries (journal_id, seq, account, credit) ${seq} SELECT 'jrn_h' || n, 1, '4000', 180000 FROM s`,
+    `INSERT INTO ledger_days (branch_id, date, account, amount) SELECT j.branch_id, j.date, e.account, SUM(e.credit) - SUM(e.debit) FROM journals j JOIN entries e ON e.journal_id = j.id WHERE j.id LIKE 'jrn_h%' GROUP BY j.date, e.account`,
     `INSERT INTO earnings (id, branch_id, staff_id, kind, amount, date, invoice_line_id, source) ${seq} SELECT 'ern_h' || n, '${b}', ${staff}, 'commission', 54000, ${date}, 'lin_h' || n, 'h' || n FROM s`,
     `INSERT INTO visit_stages (id, visit_id, branch_id, item_id, seq, kind, name_id, name_en, planned_minutes, state, staff_id, started_at, completed_at) ${seq} SELECT 'vst_h' || n, 'vis_h' || n, '${b}', 'itm_h' || n, 0, 'hands_on', 'a', 'a', 60, 'complete', ${staff}, ${start}, ${start} + 3600 FROM s`,
     `INSERT INTO consents (id, client_id, visit_id, purpose, granted, document, locale, actor, origin_client_id, at) ${seq} SELECT 'con_h' || n, 'cli_h' || (n % ${n / 4} + 1), 'vis_h' || n, 'terms', 1, 'x', 'id', 'x', 'cli_h1', ${start} FROM s`,

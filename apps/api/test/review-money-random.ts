@@ -136,6 +136,10 @@ export async function check(w: World): Promise<void> {
   );
   const report = ok(await w.owner.get(url(w, `reports/overview?from=${day(0)}&to=${day(0)}`)));
   expect(report.current.net, 'the overview').toBe(net);
+  const days = 'SELECT branch_id, date, account, amount FROM ledger_days ORDER BY 1, 2, 3';
+  const entries =
+    'SELECT j.branch_id, j.date, e.account, SUM(e.credit) - SUM(e.debit) AS amount FROM journals j JOIN entries e ON e.journal_id = j.id WHERE j.posted = 1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3';
+  expect(await sql(days), 'the sums by day').toEqual(await sql(entries));
   expect(report.outstanding.amount).toBe(await balance(w, '1300'));
   expect(await balance(w, '5000'), 'cost of the goods that left').toBe(
     await one("SELECT SUM(CASE kind WHEN 'sale' THEN cost ELSE -cost END) AS n FROM stock_moves WHERE kind IN ('sale','sale_return')"),

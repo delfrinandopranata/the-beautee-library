@@ -29,8 +29,8 @@ export function overviewRoutes(app: App): void {
       const p = before(b, r);
       const costs = can(ctx, 'reports.margin', b.id);
       const ledger = (x: Range) => sql`
-        SELECT e.account, a.type, SUM(e.credit) - SUM(e.debit) AS credit FROM journals j JOIN entries e ON e.journal_id = j.id JOIN accounts a ON a.code = e.account
-        WHERE j.branch_id = ${b.id} AND j.date BETWEEN ${x.from} AND ${x.to} AND j.posted = 1 AND a.type IN ('revenue','expense') GROUP BY e.account, a.type`;
+        SELECT d.account, a.type, SUM(d.amount) AS credit FROM ledger_days d JOIN accounts a ON a.code = d.account
+        WHERE d.branch_id = ${b.id} AND d.date BETWEEN ${x.from} AND ${x.to} AND a.type IN ('revenue','expense') GROUP BY d.account, a.type`;
       const visits = (x: Range) =>
         sql`SELECT state, COUNT(*) AS n FROM visits WHERE branch_id = ${b.id} AND starts >= ${x.start} AND starts < ${x.end} AND state NOT IN ('held','expired') AND confirmed_at IS NOT NULL GROUP BY state`;
       const tickets = (x: Range) => sql`

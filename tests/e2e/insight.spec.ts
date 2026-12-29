@@ -77,6 +77,17 @@ test('shows hours, returning clients and margins with a table for every chart (T
   await checkQuiet(page);
 });
 
+test('shows sales month by month, the running month last in the chart and first in the table (TBL-086)', async ({ page }) => {
+  await page.goto('/team/reports/months');
+  await expect(page.getByRole('heading', { name: 'Month by month', level: 1 })).toBeVisible();
+  const table = page.getByRole('table', { name: 'Figures by month' });
+  await expect(table.getByRole('row').nth(1)).toContainText(/\(so far\).*Rp/);
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(page.getByRole('list', { name: 'Figures by month' }).getByRole('listitem').first()).toContainText('Net sales');
+  await checkPage(page);
+});
+
 test('builds, saves, reopens and downloads a custom report (TBL-090)', async ({ page }) => {
   // A second row, so that there is something to add up.
   await finished(await colleague(`Mega Angka ${stamp}`), `Dina Laporan ${stamp}`);

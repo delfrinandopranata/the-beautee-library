@@ -38,7 +38,8 @@ if (!existsSync(vars)) {
 }
 if (values.fresh) rmSync(state, { recursive: true, force: true });
 
-const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
+// Wrangler's own collector of traces can stall every request for seconds on a slow machine. Nothing here reads it.
+const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', X_LOCAL_OBSERVABILITY: 'false' };
 const once = (command, args, cwd) => {
   const r = spawnSync(command, args, { cwd, stdio: 'inherit', env });
   if (r.status !== 0) process.exit(r.status ?? 1);
