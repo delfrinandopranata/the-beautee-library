@@ -21,7 +21,7 @@ environment. The test site uses the database `beautee-preview`.
 Production is the Worker `beautee` with the database `beautee-production`. Its deploy
 command is `node scripts/deploy/deploy.mjs production`. No push starts it: its build trigger
 listens to `production-release`, a branch name that is not used. Each release is started for one
-exact commit that has passed its checks and runs on the test site, after the owner says so.
+exact commit that has passed its checks and runs on the test site. The owner has said yes to every release in advance (29 December 2026).
 
 The Free plan allows five cron schedules for the whole account, shared with every other Worker in
 it. A deploy fails at its last step when no schedule is free, after the migrations have run.

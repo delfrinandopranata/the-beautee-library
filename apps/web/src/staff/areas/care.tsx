@@ -1,4 +1,4 @@
-import { FileQuestion, KeyRound, MessageSquareWarning, SprayCan, SunMedium, TimerReset } from 'lucide-react';
+import { ChartNoAxesColumn, FileQuestion, KeyRound, MessageSquareWarning, SprayCan, SunMedium, TimerReset } from 'lucide-react';
 import { lazy } from 'react';
 import type { StaffRoute } from '../routes.tsx';
 
@@ -6,6 +6,12 @@ const work = ['stages.work', 'stages.supervise'];
 
 export const careRoutes: StaffRoute[] = [
   { path: 'my-day', component: lazy(() => import('../care/my-day.tsx')), permissions: ['visits.own'], nav: { group: 'day', label: 'care.nav.my_day', icon: SunMedium, order: 5 } },
+  {
+    path: 'my-month',
+    component: lazy(() => import('../care/my-month.tsx')),
+    permissions: ['visits.own'],
+    nav: { group: 'team', label: 'care.month.title', icon: ChartNoAxesColumn, order: 85 },
+  },
   {
     path: 'delays',
     component: lazy(() => import('../care/delays.tsx')),

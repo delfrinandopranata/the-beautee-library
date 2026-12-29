@@ -4,6 +4,16 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
+### Added
+
+- My month, a page for each practitioner: visits, clients, who came back and who asked for them by name, next to the same days of last month, with the published reviews of their visits. Only they see it.
+
+### Fixed
+
+- On a very narrow screen, the names of the days above the busy hours no longer break in two.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added

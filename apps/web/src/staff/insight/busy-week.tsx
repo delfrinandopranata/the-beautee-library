@@ -49,7 +49,7 @@ export function BusyWeek({ slots }: { slots: BusySlot[] }) {
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: with large text the week is wider than the screen, and the keyboard must reach the rest */}
       <section aria-label={t('insight.week')} tabIndex={0} className="overflow-x-auto rounded-xl border border-border bg-card p-2 sm:p-4">
-        <table className="tabular w-full min-w-[16.5rem] table-fixed border-separate border-spacing-0.5 text-center text-sm">
+        <table className="tabular w-full min-w-[18.5rem] table-fixed border-separate border-spacing-0.5 text-center text-sm">
           <caption className="sr-only">{t('insight.week')}</caption>
           <thead className="text-muted-foreground">
             <tr>
@@ -57,7 +57,7 @@ export function BusyWeek({ slots }: { slots: BusySlot[] }) {
                 <span className="sr-only">{t('insight.week_hour')}</span>
               </th>
               {days.map((d) => (
-                <th key={d} scope="col" className="pb-1 font-normal">
+                <th key={d} scope="col" className="whitespace-nowrap pb-1 font-normal">
                   {localDate(dayDate(d), 'dayname')}
                 </th>
               ))}

@@ -86,6 +86,10 @@ describe('TBL-094 load', () => {
       if (c.result.status === 200) answered++;
       if (c.read > (HEAVY[r.path] ?? EVERYDAY)) over.push(`${r.path} read ${c.read}`);
     }
+    // The owner has no visits of their own, so this one is asked by who does.
+    const own = await cost(() => w.rani.get(url(w, 'my-month')));
+    expect(ok(own.result).before.visits).toBeGreaterThan(50);
+    expect(own.read).toBeLessThan(9000);
     expect(over).toEqual([]);
     expect(answered).toBeGreaterThan(60);
   }, 60_000);
