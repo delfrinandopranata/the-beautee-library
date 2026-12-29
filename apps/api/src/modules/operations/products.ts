@@ -14,7 +14,7 @@ export const branchParam = lazy(() => z.object({ branchId: id }));
 export const oneParam = lazy(() => z.object({ branchId: id, id }));
 /** Whole base units: ml, g or pieces. */
 export const quantity = lazy(() => z.number().int().min(1).max(10_000_000));
-const EXPIRING_DAYS = 60;
+export const EXPIRING_DAYS = 60;
 
 const product = lazy(() =>
   obj({

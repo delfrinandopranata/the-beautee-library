@@ -157,6 +157,33 @@ test('price labels are printed for the chosen products, with bars that the till 
   await context.close();
 });
 
+test('the keeper sees what the stock cost, and what may go to waste (TBL-071)', async ({ browser }) => {
+  const keeper = await api('stock');
+  const manager = await api('manager');
+  const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const make = async (name: string, cost: number | null, expiresOn: string | null) => {
+    const { id } = await keeper.post('/v1/stock/products', { sku: `E2E-${name}`, barcode: '', name, kind: 'backbar', baseUnit: 'ml', packSize: 100, price: null });
+    await manager.post(`${outlet()}/stock/products/${id}/opening`, { lotCode: 'N1', qty: 250, expiresOn, cost });
+  };
+  await make('Nilai segera', 40_000, later(10));
+  await make('Nilai lama', 90_000, later(400));
+  await make('Nilai kosong', null, null);
+  const context = await browser.newContext({ ...as('stock'), viewport: { width: 320, height: 640 } });
+  const page = await context.newPage();
+  await page.goto('/team/stock-value');
+  await expect(page.getByRole('heading', { name: 'Stock value', level: 1 })).toBeVisible();
+  const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+  await expect(page.getByText(/without a purchase price/)).toBeVisible();
+  await page.getByRole('radio', { name: 'Expiring soon' }).click();
+  await expect(row('Nilai segera')).toContainText('Rp40.000');
+  await expect(row('Nilai segera')).toContainText('2 packs and 50 ml');
+  await expect(row('Nilai lama')).toHaveCount(0);
+  await checkPage(page);
+  await page.getByRole('radio', { name: 'Standing still' }).click();
+  await expect(row('Nilai segera')).toHaveCount(0);
+  await context.close();
+});
+
 test('a product price can start on a later day, and be cancelled before it does', async ({ browser }) => {
   const keeper = await api('stock');
   for (const name of ['Serum nanti', 'Serum tetap'])

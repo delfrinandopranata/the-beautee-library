@@ -61,6 +61,38 @@ const refusal = async (p: Promise<unknown>) =>
     (e: any) => e.code ?? e.message,
   );
 
+describe('what the stock is worth', () => {
+  const value = async (who = w.stock, branch = w.branch) => who.get(at('value', branch));
+  it('adds up lots at their purchase price, and says what expires, stands still or has no price', async () => {
+    const before = ok(await value()).total;
+    const [fresh, still, soon] = [await product({ packSize: 1 }), await product({ packSize: 1 }), await product({ packSize: 1 })];
+    // 500 ml at 100 per ml and 200 ml without a purchase price.
+    const lot = await opening(fresh, 'V1', 500, null, 50_000);
+    await opening(fresh, 'V2', 200, null, null);
+    const move = 'INSERT INTO stock_moves (id, branch_id, product_id, lot_id, qty, kind, source, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    await sql("INSERT INTO lots (id, product_id, code, cost_per_1000) VALUES ('lot-still', ?, 'V3', 70000)", still);
+    await sql(move, 'mv-still', w.branch, still, 'lot-still', 100, 'receive', 'test:still', 'system', now() - 91 * 86_400);
+    await opening(soon, 'V4', 10, day(20), 900);
+    await opening(soon, 'V5', 30, day(200), 600);
+    await sql(move, 'mv-value', w.branch, fresh, lot, -100, 'consume', 'test:value', 'system', now());
+    const usedAt = now();
+
+    const d = ok(await value());
+    const of = (id: string) => d.products.find((p: any) => p.id === id);
+    expect(of(fresh)).toMatchObject({ qty: 600, value: 40_000, missing: 200, expiring: 0, idle: false });
+    expect(Math.abs(of(fresh).usedAt - usedAt)).toBeLessThan(5);
+    expect(of(still)).toMatchObject({ value: 7_000, usedAt: null, idle: true });
+    expect(of(soon)).toMatchObject({ value: 1_500, expiring: 900, expiringQty: 10, idle: false });
+    expect(d.total).toEqual({ value: before.value + 48_500, expiring: before.expiring + 900, idle: before.idle + 7_000, missing: before.missing + 1 });
+  });
+
+  it('is shown only to whoever manages the stock of that outlet', async () => {
+    expect((await value(w.desk)).status).toBe(403);
+    expect((await value(w.stock, w.other)).status).toBe(403);
+    expect(ok(await value(otherStock, w.other)).products.every((p: any) => p.qty > 0)).toBe(true);
+  });
+});
+
 describe('prices of many products', () => {
   it('change together, or not at all when one of them changed meanwhile', async () => {
     const a = await product({ kind: 'retail', baseUnit: 'pc', packSize: 1, price: 50_000 });
