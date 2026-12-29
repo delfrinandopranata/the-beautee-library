@@ -25,6 +25,7 @@ import {
 } from './engine.ts';
 import { reserveWrites } from './finance/prepaid.ts';
 import { termsFor } from './finance/prepaid-rules.ts';
+import { keptFor } from './operations/found.ts';
 import {
   agreedItems,
   clientView,
@@ -567,17 +568,19 @@ export function bookingRoutes(app: App): void {
           sql`SELECT c.resource_id AS id, r.name, r.kind, MIN(c.starts) AS starts, MAX(c.ends) AS ends FROM claims c JOIN resources r ON r.id = c.resource_id WHERE c.visit_id = ${v.id} GROUP BY c.resource_id`,
           { sql: `SELECT ${movedFee('?')} AS fee`, args: [v.id] },
           sql`SELECT MIN(s.rebook_days) AS days FROM visit_items i JOIN service_versions s ON s.id = i.service_version_id WHERE i.visit_id = ${v.id}`,
+          keptFor(v.branch_id, v.client_id),
         ]),
         clientView(ctx, v),
         readiness(ctx, v),
       ]);
-      const [client, events, attention, units, moved, rebook] = rest as [
+      const [client, events, attention, units, moved, rebook, leftBehind] = rest as [
         Record<string, unknown>[],
         { detail: string }[],
         unknown[],
         unknown[],
         { fee: number }[],
         { days: number | null }[],
+        { id: string; what: string; place: string }[],
       ];
       const open = can(ctx, 'visits.override', v.branch_id) ? null : (moved[0]?.fee ?? 0);
       const outcome = (reason: 'client' | 'salon' | 'no_show', exempt = false) => {
@@ -624,6 +627,7 @@ export function bookingRoutes(app: App): void {
         history: events.map((e) => ({ ...e, detail: json(e.detail, {}) })),
         attention,
         units,
+        leftBehind,
       };
     },
   });

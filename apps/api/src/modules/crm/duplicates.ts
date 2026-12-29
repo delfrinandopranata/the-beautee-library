@@ -34,6 +34,7 @@ const MOVES = [
   ['birthday_consents', 'client_id', 'id'],
   ['outreach', 'client_id', 'id'],
   ['notifications', 'client_id', 'id'],
+  ['found_items', 'client_id', 'id'],
   ['legal_holds', 'client_id', 'id'],
 ] as const;
 

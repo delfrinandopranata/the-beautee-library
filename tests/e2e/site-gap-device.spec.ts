@@ -219,7 +219,9 @@ test.describe('alerts', () => {
       const pass = async () => {
         const answer = page.waitForResponse('**/v1/me/notices?limit=30');
         await page.clock.fastForward('02:05');
-        await answer;
+        await (await answer).finished();
+        // The page hands an answer on with a timer. Hiding it before that would make this news of a hidden page.
+        await page.clock.runFor(200);
       };
       await pass();
       // In sight, the page itself is enough.

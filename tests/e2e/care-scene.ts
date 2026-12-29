@@ -91,8 +91,9 @@ export async function ownService(who: Colleague, nameEn: string, minutes: number
 /** One of the shared services by name, or a service of the test's own by id. */
 const serviceId = (s: string) => (here?.service ?? (salon().service as Record<string, string>))[s] ?? s;
 
-interface Morning {
+export interface Morning {
   id: string;
+  timeZone: string;
   desk: Visitor;
   manager: Visitor;
   /** A practitioner with every service of this outlet. */
@@ -140,8 +141,8 @@ async function morningOutlet(name: string): Promise<Morning> {
         priceMin: price,
         priceMax: price,
         rebookDays: 21,
-        aftercareId: '',
-        aftercareEn: '',
+        aftercareId: key === 'cut' ? 'Rapikan tiap lima minggu.' : '',
+        aftercareEn: key === 'cut' ? 'Trim every five weeks.' : '',
         stages,
         options,
       },
@@ -158,7 +159,7 @@ async function morningOutlet(name: string): Promise<Morning> {
   };
   for (const n of [1, 2, 3]) await owner.post(`${path}/units`, { kind: 'chair', name: `Kursi pagi ${n}` });
   const [desk, manager] = [await joins('Dini Pagi', `dini-${mark}@example.test`, 'reception', id), await joins('Hana Pagi', `hana-${mark}@example.test`, 'manager', id)];
-  return { id, desk: desk.api, manager: manager.api, me: await hire(name), service };
+  return { id, timeZone, desk: desk.api, manager: manager.api, me: await hire(name), service };
 }
 /** A whole file at an outlet of its own where the day has just begun. Call `morningOver` in `afterAll`. */
 export async function morningForAll(name: string): Promise<Morning> {

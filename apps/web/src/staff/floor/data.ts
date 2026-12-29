@@ -165,6 +165,8 @@ export interface VisitDetail {
   /** The same when the client cancels after reception moved a late visit further away. */
   clientWaits: number;
   readiness: DeskReadiness;
+  /** Things of this client that the outlet keeps. */
+  leftBehind: { id: string; what: string; place: string }[];
   history: { at: number; kind: string; actor: string | null; detail: Record<string, unknown> }[];
   attention: { id: string; reason: string; note: string; at: number }[];
   units: { id: string; name: string; kind: string; starts: number; ends: number }[];

@@ -31,7 +31,7 @@ export const AUDIT_SUBJECTS = {
     'finance',
   ],
   stock: ['stock', 'product', 'lot', 'order', 'supplier', 'transfer', 'count', 'recipe', 'usage', 'equipment', 'unit'],
-  team: ['staff', 'roster', 'clock', 'timesheet', 'leave', 'day', 'block', 'board', 'task'],
+  team: ['staff', 'roster', 'clock', 'timesheet', 'leave', 'day', 'block', 'board', 'found', 'task'],
   access: ['access', 'session', 'salon'],
   settings: ['branch', 'policy', 'category', 'service', 'report', 'export', 'ops'],
 } as const satisfies Record<string, readonly string[]>;
