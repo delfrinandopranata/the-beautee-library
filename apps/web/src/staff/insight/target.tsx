@@ -22,7 +22,8 @@ export function Target() {
   const { t, money, number } = useI18n();
   const { branch, at } = useOutlet();
   const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ['sales-target', branch.id], queryFn: () => get<Goal>(at('sales-target')), refetchInterval: 1_800_000 });
+  // This adds up every sale of the month, so a page that stays open or is opened often asks once an hour. See day-load.test.ts.
+  const q = useQuery({ queryKey: ['sales-target', branch.id], queryFn: () => get<Goal>(at('sales-target')), staleTime: 3_600_000, gcTime: 3_600_000 });
   // Without a target this is only of use to someone who may set one.
   if (q.data && !q.data.target && !q.data.mayChange) return null;
   const change = q.data?.mayChange && (
