@@ -10,6 +10,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 - Month by month: net sales, finished visits and the result of the last twelve months, next to the same month a year earlier.
 
+### Changed
+
+- The overview, the sales target and the message about the day read sums by day instead of every booking in the ledger, which leaves more of the free daily allowance.
+
 ## [0.15.0] - 2026-12-29
 
 ### Added

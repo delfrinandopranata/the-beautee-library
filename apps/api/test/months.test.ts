@@ -32,7 +32,7 @@ describe('month by month', () => {
   it('agrees with the overview, and compares the running month with the same days a year earlier', async () => {
     await paidVisit(w, at(2, '10:00'));
     // Visits here are done two days ahead of the clock.
-    await sql('UPDATE visits SET starts = starts - 2 * 86400, ends = ends - 2 * 86400');
+    await sql('UPDATE visits SET starts = starts - 2 * 86400, ends = ends - 2 * 86400, completed_at = MIN(completed_at, unixepoch())');
     await drain();
     const today = day(0);
     const month = today.slice(0, 7);
@@ -46,7 +46,7 @@ describe('month by month', () => {
     const seen = ok(await w.owner.get(url(w, `reports/overview?from=${month}-01&to=${today}`))).current;
     expect(running.now.net).toBeGreaterThan(0);
     expect(running.now).toEqual({ net: seen.net, visits: 1, result: seen.costs.result });
-    expect(running.before).toMatchObject({ net: 400_000, visits: 0 });
+    expect(running.before).toEqual({ net: 400_000 });
     // Between the first month on record and now, a month without sales is zero and not unknown.
     expect(d.months[5].now).toMatchObject({ net: 0, visits: 0 });
     expect(d.months[5].before).toBeNull();

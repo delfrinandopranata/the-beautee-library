@@ -24,8 +24,8 @@ export function targetRoutes(app: App): void {
         ?.amount;
       const sums = target
         ? await ctx.db.all<{ account: string; type: string; credit: number }>(sql`
-            SELECT e.account, a.type, SUM(e.credit) - SUM(e.debit) AS credit FROM journals j JOIN entries e ON e.journal_id = j.id JOIN accounts a ON a.code = e.account
-            WHERE j.branch_id = ${p.branchId} AND j.date BETWEEN ${first} AND ${addDays(next, -1)} AND j.posted = 1 AND a.type = 'revenue' GROUP BY e.account, a.type`)
+            SELECT d.account, a.type, SUM(d.amount) AS credit FROM ledger_days d JOIN accounts a ON a.code = d.account
+            WHERE d.branch_id = ${p.branchId} AND d.date BETWEEN ${first} AND ${addDays(next, -1)} AND a.type = 'revenue' GROUP BY d.account, a.type`)
         : [];
       return { month, target: target || null, sold: addUp(sums).net, daysLeft: daysBetween(today, next), mayChange: can(ctx, 'branch.manage', p.branchId) };
     },

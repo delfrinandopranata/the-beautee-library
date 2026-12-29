@@ -33,8 +33,8 @@ async function summary(ctx: Ctx, b: { id: string; time_zone: string }, date: str
     sql`SELECT state, COUNT(*) AS n FROM visits WHERE branch_id = ${b.id} AND starts >= ${start} AND starts < ${end} GROUP BY state`,
     sql`SELECT COUNT(*) AS n FROM visits WHERE branch_id = ${b.id} AND starts >= ${next.start} AND starts < ${next.end} AND state = 'confirmed'`,
     // The same net sales as on the overview, which the notice opens.
-    sql`SELECT e.account, a.type, SUM(e.credit) - SUM(e.debit) AS credit FROM journals j JOIN entries e ON e.journal_id = j.id JOIN accounts a ON a.code = e.account
-      WHERE j.branch_id = ${b.id} AND j.date = ${date} AND j.posted = 1 AND a.type = 'revenue' GROUP BY e.account, a.type`,
+    sql`SELECT d.account, a.type, SUM(d.amount) AS credit FROM ledger_days d JOIN accounts a ON a.code = d.account
+      WHERE d.branch_id = ${b.id} AND d.date = ${date} AND a.type = 'revenue' GROUP BY d.account, a.type`,
   ])) as [{ state: string; n: number }[], { n: number }[], { account: string; type: string; credit: number }[]];
   const of = (...names: string[]) => states.filter((s) => names.includes(s.state)).reduce((n, s) => n + s.n, 0);
   const [visits, missed, open, amount] = [of('completed'), of('no_show'), of('confirmed', 'arrived', 'in_service'), addUp(ledger).net];

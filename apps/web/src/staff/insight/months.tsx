@@ -19,12 +19,12 @@ interface Side {
 interface Months {
   asOf: number;
   today: string;
-  months: { month: string; now: Side | null; before: Side | null }[];
+  months: { month: string; now: Side | null; before: { net: number } | null }[];
 }
 interface Known {
   month: string;
   now: Side;
-  before: Side | null;
+  before: { net: number } | null;
 }
 
 export default function MonthsPage() {
