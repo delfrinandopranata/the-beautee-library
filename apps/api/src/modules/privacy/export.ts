@@ -55,6 +55,7 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     uses,
     promos,
     outlets,
+    found,
   ] = (await ctx.db.many([
     sql`SELECT c.name, c.phone, c.email, c.locale, c.contact, c.source, c.found_by, c.created_at, u.handle AS account, (SELECT code FROM referral_codes WHERE client_id = c.id) AS referral_code FROM clients c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ${clientId}`,
     sql`SELECT v.id, v.code, b.name AS outlet, b.time_zone, v.state, v.starts, v.ends, v.quote_total AS price, v.request_note AS request, v.home_note AS advice, v.cancel_why AS cancel_reason, v.source, v.created_at, v.completed_at,
@@ -124,6 +125,7 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     sql`SELECT u.invoice_id, p.name_id, p.name_en, u.amount FROM promo_uses u JOIN promotions p ON p.id = u.promotion_id JOIN invoices i ON i.id = u.invoice_id
           WHERE i.client_id = ${clientId} AND u.released_at IS NULL LIMIT ${LIMIT}`,
     sql`SELECT b.name AS outlet, o.at FROM client_outlets o JOIN branches b ON b.id = o.branch_id WHERE o.client_id = ${clientId}`,
+    sql`SELECT b.name AS outlet, f.what, f.found_on, f.state, f.note AS text, f.ended_at FROM found_items f JOIN branches b ON b.id = f.branch_id WHERE f.client_id = ${clientId} ORDER BY f.found_on DESC LIMIT 200`,
   ])) as Row[][];
   const person = people?.[0];
   if (!person) throw notFound();
@@ -174,5 +176,6 @@ export async function exportOf(ctx: Ctx, clientId: string) {
     requests: requests ?? [],
     openedByStaff: views ?? [],
     outlets: outlets ?? [],
+    leftBehind: found ?? [],
   };
 }

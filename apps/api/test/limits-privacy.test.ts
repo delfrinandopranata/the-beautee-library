@@ -9,7 +9,7 @@ import { ok, past, refusal, system, url } from './insight-helpers.ts';
  * The reasons are in docs/explanation/SECURITY.md. A new column fails the first test until it is placed here and there.
  */
 const ERASED = `birthday_consents.document care_grants.purpose care_notes.body care_notes.reason case_notes.body cases.summary cases.outcome client_merges.reason
-  client_notes.body client_preferences.value client_tags.tag clients.name clients.phone clients.email clients.source day_logs.exceptions day_logs.handover deposit_reviews.reason
+  client_notes.body client_preferences.value client_tags.tag clients.name clients.phone clients.email clients.source day_logs.exceptions day_logs.handover deposit_reviews.reason found_items.what found_items.note
   guest_links.target_id idempotency.response intakes.answers intakes.flagged intakes.review_note interventions.note invites.handle invites.name invoices.cart invoices.void_reason journals.memo
   legal_holds.note notifications.params parties.name photos.alt_id photos.alt_en privacy_requests.detail push_devices.endpoint queue_tickets.name queue_tickets.phone refunds.reason
   review_decisions.note reviews.body reviews.display_name reviews.reply sessions.device stage_handoffs.note start_overrides.reason stock_moves.reason tenders.note usage_sheets.waste
@@ -19,7 +19,7 @@ const KEPT = `consents.document invoices.snapshot memberships.terms packages.ter
   tenders.reference tenders.merchant`;
 /** Typed by the team about their own work, with nothing that says which client is meant. */
 const UNLINKED = `access_reviews.note launch_confirmations.who blocks.reason book_requests.note cash_moves.reason clock_events.reason clock_requests.reason drawers.note earnings.note equipment_logs.note expenses.description expenses.reason
-  lots.note purchase_orders.note receipts.discrepancy roster_exceptions.note saved_reports.name saved_reports.definition bill_payments.reference stock_counts.reason transfers.note expenses.supplier team_notes.body team_tasks.body expiry_dates.title expiry_dates.note`;
+  lots.note purchase_orders.note receipts.discrepancy roster_exceptions.note saved_reports.name saved_reports.definition bill_payments.reference stock_counts.reason transfers.note expenses.supplier team_notes.body found_items.place team_tasks.body expiry_dates.title expiry_dates.note`;
 /** Written by the program from fixed words, ids, dates and codes. Nobody can type here. */
 const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail audit.request_id audit.target blocks.source book_requests.date book_requests.entries campaign_sends.reason care_notes.author care_notes.thread_id
   case_notes.author cases.credit_account_id cases.due_on cash_moves.account bill_payments.date bill_payments.source_id client_merges.moved client_notes.author consents.locale counters.name credit_accounts.code_hash credit_accounts.code_hint
@@ -34,7 +34,7 @@ const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail
   settlements.provider settlements.statement_id start_overrides.covers stock_counts.lines stock_moves.on_date stock_moves.origin stock_moves.source tenders.credit_account_id timesheets.date_from
   timesheets.date_to transfers.lines usage_daily.day usage_daily.metric usage_sheets.shortages users.lock_hash visit_changes.title_en visit_changes.title_id visit_items.options visit_items.price_type
   visit_items.title_en visit_items.title_id visit_stages.name_en visit_stages.name_id visits.channel visits.close_reason visits.holder visits.locale waitlist.date_from waitlist.date_to
-  waitlist.selections waitlist.weekdays birthday_consents.origin_client_id consents.origin_client_id team_notes.last_day team_tasks.due team_tasks.first_due expiry_dates.runs_out expiry_dates.remind_on expiry_dates.tell_on sales_targets.month ledger_days.date`;
+  waitlist.selections waitlist.weekdays birthday_consents.origin_client_id consents.origin_client_id team_notes.last_day team_tasks.due team_tasks.first_due expiry_dates.runs_out expiry_dates.remind_on expiry_dates.tell_on sales_targets.month ledger_days.date found_items.found_on`;
 /** The salon's own menu, settings, stock and team. */
 const SALON =
   `accounts branch_closures branch_notices branch_questions branches campaigns categories commission_rules finance_settings followup_rules form_templates membership_plans org package_plans policies products promotions recipes
@@ -56,6 +56,7 @@ const EXPORTED: Record<string, RegExp> = {
   credit_accounts: /"kind":"goodwill"/,
   credit_entries: /"amount":4444/,
   deposit_reviews: /QZX deposit_reviews\.reason/,
+  found_items: /QZX found_items\.what.*QZX found_items\.note/,
   fee_waivers: /"late_fee":\[\{"amount":4545,"state":"pending"/,
   intakes: /QZX intakes\.answers/,
   invoice_lines: /invoice line/,
@@ -203,6 +204,7 @@ describe('the records of one client', () => {
     await row('cases', { id: 'cas_q', branch_id, visit_id, client_id, summary: m('cases.summary'), outcome: m('cases.outcome'), state: 'resolved', origin: 'desk' });
     await row('case_notes', { case_id: 'cas_q', body: m('case_notes.body') });
     await row('client_notes', { client_id, branch_id, body: m('client_notes.body') });
+    await row('found_items', { client_id, branch_id, what: m('found_items.what'), note: m('found_items.note'), created_by: w.manager.userId });
     await row('client_tags', { client_id, tag: m('client_tags.tag') });
     await row('client_outlets', { client_id, branch_id: w.other, how: 'phone', at: 4242 });
     await row('client_preferences', { client_id, key: 'other', value: m('client_preferences.value') });

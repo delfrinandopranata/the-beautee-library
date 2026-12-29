@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { at, book } from './desk-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { day } from './ops-helpers.ts';
@@ -227,4 +228,86 @@ test('the message about the day says its figures and opens the overview of that 
   await note.click();
   await expect(page).toHaveURL(new RegExp(`/team/overview\\?period=custom&from=${date}&to=${date}$`));
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+});
+
+test('shows how full the coming four weeks are, and opens the calendar on a quiet day (TBL-087)', async ({ page }) => {
+  await book(`Wulan Minggu Depan ${stamp}`, at(19, '11:00'), 'cut', null);
+  await page.goto('/team/reports/ahead');
+  await expect(page.getByRole('heading', { name: 'Coming weeks', level: 1 })).toBeVisible();
+  const grid = page.getByRole('table', { name: 'Day by day' });
+  await expect(grid.getByRole('columnheader', { name: 'Mon' })).toBeVisible();
+  await expect(grid.getByRole('cell', { name: /: (\d+|Closed|Nobody on duty)$/ })).toHaveCount(28);
+  // At least the visit above is ahead, whatever other tests booked.
+  await expect(page.getByRole('definition').filter({ hasText: /^[1-9]\d*$/ })).toBeVisible();
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(page.getByRole('heading', { name: 'Week by week' })).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('list', { name: 'Days with the most free time' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/team\/calendar\?view=day&date=\d{4}-\d\d-\d\d/);
+});
+
+test('names the services that take longer than planned, and leaves out times that cannot be right (TBL-053, TBL-087)', async ({ page }) => {
+  // The visits of these tests are over within seconds.
+  await page.goto('/team/reports/durations');
+  await expect(page.getByRole('heading', { name: 'How long services take', level: 1 })).toBeVisible();
+  await expect(page.getByText(/^\d+ treatments? not counted$/)).toBeVisible();
+  await checkPage(page);
+
+  const cut = salon().service.cut;
+  const service = (id: string, en: string, treatments: number, planned: number, took: number, over: number) => ({ id, name: { id: en, en }, treatments, planned, took, over });
+  await page.route('**/reports/durations?*', (r) =>
+    r.fulfill({
+      json: {
+        asOf: Math.floor(Date.now() / 1000),
+        enough: 5,
+        odd: 0,
+        services: [
+          service(cut, 'Haircut', 42, 60, 73, 21),
+          service('b', 'Balayage with a very long name indeed', 9, 180, 171, 0),
+          service('c', 'Brows', 12, 30, 31, 0),
+          service('d', 'Facial', 2, 60, 90, 2),
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  const change = page.getByRole('list', { name: 'Times worth changing' });
+  await expect(change.getByRole('listitem')).toHaveText([/Haircut.*Planned 60 min, really 73 min, over 42 treatments.*13 min longer/, /Balayage.*9 min shorter/]);
+  await expect(page.getByRole('table', { name: 'Figures by service' }).getByRole('row')).toHaveCount(5);
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await checkPage(page);
+  await change.getByRole('link', { name: /Haircut/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/team/services/${cut}`));
+});
+
+test('shows which services clients take together, with the share of each (TBL-087)', async ({ page }) => {
+  await page.goto('/team/reports/together');
+  await expect(page.getByRole('heading', { name: 'Taken together', level: 1 })).toBeVisible();
+  await expect(page.getByText(/of visits had more than one service/)).toBeVisible();
+  await checkPage(page);
+
+  const service = (id: string, en: string, visits: number) => ({ id, name: { id: en, en }, visits });
+  await page.route('**/reports/together?*', (r) =>
+    r.fulfill({
+      json: {
+        asOf: Math.floor(Date.now() / 1000),
+        enough: 3,
+        visits: 120,
+        several: 42,
+        pairs: [
+          { visits: 30, services: [service('b', 'Balayage with a very long name indeed', 40), service('c', 'Haircut', 90)] },
+          { visits: 3, services: [service('d', 'Brows', 4), service('c', 'Haircut', 90)] },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText('35% of visits had more than one service: 42 of 120.')).toBeVisible();
+  const pairs = page.getByRole('list', { name: 'Most often together' }).getByRole('listitem');
+  await expect(pairs).toHaveText([/Balayage.* \+ Haircut75% of visits with Balayage.*33,3% of visits with Haircut30 visits/, /Brows \+ Haircut.*3 visits/]);
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await checkPage(page);
 });

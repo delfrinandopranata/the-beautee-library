@@ -5,6 +5,7 @@ import { boardRoutes } from '../operations/board.ts';
 import { dayRoutes } from '../operations/day.ts';
 import { equipmentRoutes } from '../operations/equipment.ts';
 import { expiryRoutes } from '../operations/expiry.ts';
+import { foundRoutes } from '../operations/found.ts';
 import { leaveRoutes } from '../operations/leave.ts';
 import { lifecycleRoutes } from '../operations/lifecycle.ts';
 import { productRoutes } from '../operations/products.ts';
@@ -31,6 +32,7 @@ export function operationsArea(app: App): void {
   leaveRoutes(app);
   dayRoutes(app);
   boardRoutes(app);
+  foundRoutes(app);
   taskRoutes(app);
   expiryRoutes(app);
 }

@@ -8,6 +8,9 @@ import {
   enter,
   finishVisit,
   inTheMorning,
+  type Morning,
+  morningForAll,
+  morningOver,
   outlet,
   ownService,
   person,
@@ -19,10 +22,14 @@ import { salon } from './env.ts';
 import { expect, test } from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
+let at: Morning;
 let me: Colleague;
+// A visit cannot pass midnight, and it is evening in Jakarta for a good part of the day here.
 test.beforeAll(async () => {
-  me = await colleague('Laras Ayuningtyas');
+  at = await morningForAll('Laras Ayuningtyas');
+  me = at.me;
 });
+test.afterAll(morningOver);
 test.beforeEach(({ page }) => enter(page, me.api));
 
 test('TBL-053 a practitioner works through a visit, a reload keeps the time, and the chair waits to be cleaned', async ({ page, browser }) => {
@@ -70,8 +77,6 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
   await checkScreen(client);
   await client.getByRole('link', { name: 'Find a time' }).click();
   await expect(client).toHaveURL(new RegExp(`branch=.*pick=.*${me.staffId}.*date=`));
-  // This colleague cannot be booked online, so the page offers anyone who is free.
-  await expect(client.getByLabel('With whom')).toBeVisible();
   await client.context().close();
 
   const chair = (await work(me.api, v)).units[0].name as string;
@@ -80,6 +85,18 @@ test('TBL-053 a practitioner works through a visit, a reload keeps the time, and
   await checkScreen(page);
   await page.getByRole('button', { name: `${chair} is clean` }).click();
   await expect(page.getByRole('button', { name: `${chair} is clean` })).toBeHidden();
+});
+
+test('TBL-053 a link to someone who cannot be booked online offers anyone who is free', async ({ browser }) => {
+  // The outlet of this file is closed to the public, so this looks at the shared one.
+  const shared = salon();
+  const slug = `nanda-${crypto.randomUUID().slice(0, 8)}`;
+  const { id } = await (await person('owner')).post(`/v1/branches/${shared.branch}/team`, { name: 'Nanda Wiratama', slug });
+  const context = await browser.newContext();
+  const client = await context.newPage();
+  await client.goto(`/book?branch=${shared.branch}&pick=${shared.service.cut}.${id}`);
+  await expect(client.getByLabel('With whom')).toBeVisible();
+  await context.close();
 });
 
 test('TBL-051 two clients at once both stand at the top with the time their step still takes', async ({ page }) => {
@@ -109,16 +126,16 @@ test('TBL-051 two clients at once both stand at the top with the time their step
 });
 
 test('TBL-051 the chosen day is still there after a look at one of its visits', async ({ page }) => {
-  const desk = await person('desk');
-  const start = Math.ceil((Date.now() / 1000 + 86_400) / 86_400) * 86_400 + 4 * 3600;
+  const desk = at.desk;
+  const start = Math.ceil((Date.now() / 1000 + 86_400) / 900) * 900;
   await desk.post(`${outlet()}/visits`, {
-    selections: [{ serviceId: salon().service.cut, optionIds: [], staffId: me.staffId }],
+    selections: [{ serviceId: at.service.cut, optionIds: [], staffId: me.staffId }],
     start,
     contact: { name: 'Nadia Nanti', phone: '+62 812 1111 3333', email: '', preference: 'whatsapp' },
     source: 'reception',
     termsExplained: true,
   });
-  const date = new Date((start + 7 * 3600) * 1000).toISOString().slice(0, 10);
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: at.timeZone }).format(start * 1000);
   await page.goto(`/team/my-day?date=${date}`);
   await page.getByRole('link', { name: /Nadia Nanti/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Nadia Nanti' })).toBeVisible();
@@ -180,7 +197,7 @@ test('TBL-052 the start waits for a review by the practitioner', async ({ page }
   await expect(start).toBeDisabled();
   await expect(page.getByText('Not filled in')).toBeVisible();
 
-  const desk = await person('desk');
+  const desk = at.desk;
   const own = `${outlet()}/visits/${v.id}/client-care`;
   const [form] = (await desk.get(own)).forms;
   await desk.post(`${own}/forms`, { templateId: form.templateId, answers: { sore: 'yes' } });
@@ -222,7 +239,7 @@ test('TBL-055 notes are written and corrected by the practitioner, and stay clos
   const { clientId } = await work(me.api, v);
   const context = await browser.newContext();
   const other = await context.newPage();
-  await enter(other, await person('desk'));
+  await enter(other, at.desk);
   await other.goto(`/team/care/clients/${clientId}`);
   await expect(
     other
