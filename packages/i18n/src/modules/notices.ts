@@ -63,7 +63,7 @@ export const notices = define({
     'message.visit_cancelled':
       'Halo {client}, kami mohon maaf. Kunjungan Anda di The Beautee Library {branch} untuk {service} pada {when} terpaksa kami batalkan. Anda tidak dikenai biaya. Balas pesan ini jika ingin mencari jadwal baru.',
     'message.reminder_day':
-      'Halo {client}, kami menunggu Anda di The Beautee Library {branch}: {service}, {when}. Kode pemesanan {code}.{form} Jika perlu mengganti jadwal, pakai tautan pribadi ini:',
+      'Halo {client}, kami menunggu Anda di The Beautee Library {branch}: {service}, {when}. Kode pemesanan {code}.{form} Kabari kami bahwa Anda datang, atau ganti jadwal, lewat tautan pribadi ini:',
     'message.waitlist_offer':
       'Halo {client}, ada jam kosong di The Beautee Library {branch}: {when}. Jam ini belum dipesan sampai Anda mengambilnya. Jawab sebelum {expires} lewat tautan pribadi ini:',
     'message.visit_feedback':
@@ -193,7 +193,7 @@ export const notices = define({
     'message.visit_cancelled':
       'Hello {client}, we are sorry. We had to cancel your visit to The Beautee Library {branch} for {service} on {when}. You pay nothing. Reply to this message if you would like another time.',
     'message.reminder_day':
-      'Hello {client}, we look forward to seeing you at The Beautee Library {branch}: {service}, {when}. Booking code {code}.{form} If you need to change the time, use this private link:',
+      'Hello {client}, we look forward to seeing you at The Beautee Library {branch}: {service}, {when}. Booking code {code}.{form} Let us know that you are coming, or change the time, with this private link:',
     'message.waitlist_offer':
       'Hello {client}, a time is free at The Beautee Library {branch}: {when}. It is not booked until you take it. Answer before {expires} with this private link:',
     'message.visit_feedback':

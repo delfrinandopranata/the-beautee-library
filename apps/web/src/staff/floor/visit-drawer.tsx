@@ -107,6 +107,7 @@ function Visit({ visit: v, wish }: { visit: VisitDetail; wish: Wish | null }) {
         {v.state === 'held' && v.holdExpires && (
           <Note tone="attention">{t(v.deposit.required ? 'desk.held_deposit' : 'desk.held', { time: time(v.holdExpires, zone), amount: money(v.deposit.required) })}</Note>
         )}
+        {v.coming.saidAt && !v.late.expectedAt && <p className="text-muted-foreground">{t('desk.coming')}</p>}
         {v.late.expectedAt && <Note tone="attention">{t('desk.expected_at', { time: time(v.late.expectedAt, zone) })}</Note>}
         {v.attention.map((a) => (
           <Flag key={a.id} id={a.id} reason={a.reason} />
@@ -265,6 +266,7 @@ const HISTORY = [
   'fee_kept',
   'late',
   'on_time',
+  'coming',
 ] as const;
 
 function History({ visit: v }: { visit: VisitDetail }) {

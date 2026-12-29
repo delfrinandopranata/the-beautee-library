@@ -41,6 +41,7 @@ import {
   neverPaid,
   newLink,
   noClaim,
+  sayComing,
   sayLate,
   type VisitRow,
   visitEvent,
@@ -421,6 +422,18 @@ export function bookingRoutes(app: App): void {
   });
 
   write(app, {
+    path: '/v1/bookings/:id/coming',
+    tag: 'visits',
+    summary: 'Client says that they are coming, from two days to two hours before the visit. Doing so twice changes nothing',
+    access: 'guest',
+    params: visitParams,
+    handler: async (ctx, { params }) => {
+      const v = await clientVisit(ctx, params.id);
+      return { body: { ok: true }, write: sayComing(ctx, v).write, audit: { action: 'visit.coming', target: v.id, branchId: v.branch_id } };
+    },
+  });
+
+  write(app, {
     path: '/v1/bookings/:id/late',
     tag: 'visits',
     summary: 'Client says how many minutes late they will be, or 0 for on time after all. The visit keeps its time',
@@ -479,7 +492,7 @@ export function bookingRoutes(app: App): void {
       // Every open calendar asks for this once a minute, all day, so each visit is looked up once and the rest is put together here.
       const [rows, claims, flagged, people, blocks, lanes, hours, closures] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.source, v.starts, v.ends, v.version, v.quote_total AS total, v.price_state AS priceState, v.hold_expires AS holdExpires, v.deposit_required AS depositRequired,
-              v.party_id AS partyId, v.series_id AS seriesId, v.arrived_at AS arrivedAt, CASE WHEN v.state = 'confirmed' THEN v.expected_at END AS expectedAt, c.name AS client,
+              v.party_id AS partyId, v.series_id AS seriesId, v.arrived_at AS arrivedAt, CASE WHEN v.state = 'confirmed' THEN v.expected_at END AS expectedAt, CASE WHEN v.state = 'confirmed' THEN v.coming_at END AS comingAt, c.name AS client,
               (SELECT json_group_array(json_object('id', i.id, 'seq', i.seq, 'titleId', i.title_id, 'titleEn', i.title_en, 'staffId', i.staff_id, 'starts', i.starts, 'ends', i.ends)) FROM visit_items i WHERE i.visit_id = v.id) AS items
             FROM visits v LEFT JOIN clients c ON c.id = v.client_id WHERE v.branch_id = ${params.branchId} AND v.starts >= ${from} AND v.starts < ${to}
               AND (v.state NOT IN ('held','expired') OR (v.state = 'held' AND v.hold_expires > ${ctx.now})) ORDER BY v.starts LIMIT 1000`,

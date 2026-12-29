@@ -317,6 +317,7 @@ export function DayGrid({
                   {p.visit.expectedAt && (
                     <span className={cn('w-full truncate font-bold', minutes < 70 && 'sr-only')}>{t('desk.expected_at', { time: time(p.visit.expectedAt, timeZone) })}</span>
                   )}
+                  {p.visit.comingAt && !p.visit.expectedAt && <span className={cn('w-full truncate', minutes < 70 && 'sr-only')}>{t('desk.coming')}</span>}
                   <span className="sr-only">{t(`visit.state.${p.visit.state}`)}</span>
                 </button>
               );
