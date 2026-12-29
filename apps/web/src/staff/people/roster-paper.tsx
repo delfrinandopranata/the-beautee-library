@@ -24,16 +24,18 @@ export function RosterPaper({ d, from, asOf }: { d: Roster; from: string; asOf: 
           '@media print { @page { size: A4 landscape; margin: 10mm } body > :not([data-roster-paper]) { display: none !important } body > [data-roster-paper] { display: block; font-size: 3.4mm; line-height: 1.35 } [data-roster-paper] thead { display: table-header-group } [data-roster-paper] tr { break-inside: avoid } }'
         }
       </style>
-      <p className="font-serif text-[1.8em] font-bold leading-tight">{t('people.roster')}</p>
-      <p className="mb-[1em]">
-        {branch.name}, {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'full') })}
-      </p>
       <table className="w-full table-fixed border-collapse text-left">
+        <caption className="pb-[1em] text-left">
+          <span className="block font-serif text-[1.8em] font-bold leading-tight">{t('people.roster')}</span>
+          {branch.name}, {t('people.week_range', { from: localDate(from, 'short'), to: localDate(addDays(from, 6), 'full') })}
+        </caption>
         <thead>
           <tr>
-            <th className="w-[16%] border border-black p-[0.4em] align-bottom">{t('common.name')}</th>
+            <th scope="col" className="w-[16%] border border-black p-[0.4em] align-bottom">
+              {t('common.name')}
+            </th>
             {d.dates.map((x) => (
-              <th key={x.date} className="border border-black p-[0.4em] align-bottom">
+              <th key={x.date} scope="col" className="border border-black p-[0.4em] align-bottom">
                 {localDate(x.date)}
               </th>
             ))}
@@ -42,7 +44,9 @@ export function RosterPaper({ d, from, asOf }: { d: Roster; from: string; asOf: 
         <tbody>
           {people.map((p) => (
             <tr key={p.id} className="align-top">
-              <th className="border border-black p-[0.4em] [overflow-wrap:anywhere]">{p.name}</th>
+              <th scope="row" className="border border-black p-[0.4em] [overflow-wrap:anywhere]">
+                {p.name}
+              </th>
               {p.days.map((c) => (
                 <td key={c.date} className="tabular border border-black p-[0.4em]">
                   <PaperCell p={p} c={c} />
