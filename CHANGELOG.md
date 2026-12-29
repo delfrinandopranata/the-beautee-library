@@ -4,6 +4,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- How long clients wait: the time from the booked hour to the start of the treatment, by hour and by day of the week, with the share of clients who waited over 15 minutes and of those who came late.
+
 ## [0.24.0] - 2026-12-30
 
 ### Added

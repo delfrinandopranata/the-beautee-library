@@ -21,6 +21,7 @@ import { recordRoutes } from '../insight/records.ts';
 import { retentionRoutes } from '../insight/retention.ts';
 import { targetRoutes } from '../insight/target.ts';
 import { togetherRoutes } from '../insight/together.ts';
+import { waitRoutes } from '../insight/waits.ts';
 import { privacyCenterRoutes } from '../privacy/center.ts';
 import { privacyDeskRoutes } from '../privacy/desk.ts';
 import { retentionRuleRoutes } from '../privacy/retention.ts';
@@ -44,6 +45,7 @@ export function insightArea(app: App): void {
   aheadRoutes(app);
   capacityRoutes(app);
   durationRoutes(app);
+  waitRoutes(app);
   togetherRoutes(app);
   retentionRoutes(app);
   marginRoutes(app);

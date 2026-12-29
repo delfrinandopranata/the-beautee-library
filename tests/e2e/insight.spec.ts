@@ -282,6 +282,41 @@ test('names the services that take longer than planned, and leaves out times tha
   await expect(page).toHaveURL(new RegExp(`/team/services/${cut}`));
 });
 
+test('shows how long clients wait, and names the hour and the day with the longest waits (TBL-087)', async ({ page }) => {
+  await page.goto('/team/reports/waits');
+  await expect(page.getByRole('heading', { name: 'How long clients wait', level: 1 })).toBeVisible();
+  // Whether there are visits yet depends on the tests before this one.
+  await expect(page.getByText(/^(Average wait|No waiting times yet)$/).first()).toBeVisible();
+  await checkPage(page);
+
+  const part = (key: number, visits: number, minutes: number) => ({ key, visits, minutes });
+  await page.route('**/reports/waits?*', (r) =>
+    r.fulfill({
+      json: {
+        asOf: Math.floor(Date.now() / 1000),
+        enough: 5,
+        odd: 1,
+        visits: 40,
+        minutes: 8,
+        long: 6,
+        late: 10,
+        hours: [part(9, 18, 2), part(13, 19, 14), part(16, 3, 40)],
+        weekdays: [part(0, 20, 5), part(6, 20, 11)],
+      },
+    }),
+  );
+  await page.reload();
+  // 16:00 waited longer, but over three visits only.
+  await expect(page.getByText('13:00–14:00, 14 min on average')).toBeVisible();
+  await expect(page.getByText('Saturday, 11 min on average')).toBeVisible();
+  await expect(page.getByText('15%', { exact: true })).toBeVisible();
+  await expect(page.getByText('25%', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 visit not counted')).toBeVisible();
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await checkPage(page);
+});
+
 test('shows which services clients take together, with the share of each (TBL-087)', async ({ page }) => {
   await page.goto('/team/reports/together');
   await expect(page.getByRole('heading', { name: 'Taken together', level: 1 })).toBeVisible();

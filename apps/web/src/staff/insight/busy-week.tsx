@@ -12,9 +12,9 @@ export interface BusySlot {
   staffed: number;
   booked: number;
 }
-const WEEK = [1, 2, 3, 4, 5, 6, 0];
+export const WEEK = [1, 2, 3, 4, 5, 6, 0];
 /** A Sunday, so weekday n is this date plus n days. */
-const dayDate = (n: number) => `2026-01-${String(4 + n).padStart(2, '0')}`;
+export const dayDate = (n: number) => `2026-01-${String(4 + n).padStart(2, '0')}`;
 const share = (s: BusySlot) => s.booked / s.staffed;
 /** Five steps. The text on each keeps its contrast in both themes, and the number says the same as the shade. */
 export const shade = (x: number) => (x === 0 ? '' : x < 0.25 ? 'bg-primary/8' : x < 0.5 ? 'bg-primary/16' : x < 0.75 ? 'bg-primary/28' : 'bg-primary text-primary-foreground');
