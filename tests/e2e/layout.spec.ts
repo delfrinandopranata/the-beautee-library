@@ -620,7 +620,9 @@ test.describe('words and amounts on a small phone with enlarged text', () => {
     await inIndonesian(page);
     await page.setViewportSize({ width: 213, height: 640 });
     const broken = (on: Page) =>
-      on.locator('main').evaluate((main) => {
+      on.locator('main').evaluate(async (main) => {
+        // The fonts of the page are judged, not the ones that stand in while they load.
+        await document.fonts.ready;
         const found: string[] = [];
         const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
         for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -629,7 +631,8 @@ test.describe('words and amounts on a small phone with enlarged text', () => {
             const range = document.createRange();
             range.setStart(n, m.index);
             range.setEnd(n, m.index + m[0].length);
-            if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(m[0]);
+            if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1)
+              found.push(`${m[0]} in ${n.parentElement.clientWidth} px, ${getComputedStyle(n.parentElement).font}`);
           }
         }
         return found;

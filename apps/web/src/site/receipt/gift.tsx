@@ -61,7 +61,7 @@ export default function GiftPage() {
           {g && (
             <>
               <h2>{t('fin.gift_left')}</h2>
-              <p className="tabular font-display text-4xl font-bold">{money(g.balance)}</p>
+              <p className="tabular font-serif text-4xl font-bold">{money(g.balance)}</p>
               <p className="mt-1">{t('pos.gift_at', { branch: g.branch })}</p>
               {g.expiresAt && <p>{t('fin.valid_until', { date: date(g.expiresAt, g.timeZone, 'medium') })}</p>}
               {g.usable ? g.balance > 0 && <p className="mt-3 text-muted-foreground">{t('fin.gift_how')}</p> : <Note className="mt-3">{t('fin.gift_blocked')}</Note>}

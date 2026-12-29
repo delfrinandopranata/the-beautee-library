@@ -1,10 +1,10 @@
-@font-face { font-family: Library; src: url('/fonts/cormorant-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: DM; src: url('/fonts/dmsans-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: DM; src: url('/fonts/dmsans-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-body { margin: 0; background: #fcf8f3; color: #2c2024; font: 1rem/1.55 DM, Arial, sans-serif; }
+@font-face { font-family: Petrona; src: url('/fonts/petrona-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: Figtree; src: url('/fonts/figtree-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Figtree; src: url('/fonts/figtree-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+body { margin: 0; background: #fcf8f3; color: #2c2024; font: 1rem/1.55 Figtree, Arial, sans-serif; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #d9c7c5; }
 main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
-h1, h2, h3 { font-family: Library, Georgia, serif; line-height: 1.1; text-wrap: balance; }
+h1, h2, h3 { font-family: Petrona, Georgia, serif; line-height: 1.1; text-wrap: balance; }
 h1 { font-size: 2.4rem; margin: 0.5rem 0; }
 h2 { font-size: 1.75rem; margin: 2.25rem 0 0.5rem; }
 h3 { font-size: 1.375rem; margin: 1.25rem 0 0; border-bottom: 2px solid; padding-bottom: 0.25rem; }

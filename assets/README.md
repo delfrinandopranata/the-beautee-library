@@ -8,4 +8,4 @@ The PNG icon set includes [32](brand/icon-32.png), [180](brand/icon-180.png), [1
 
 [The campaign photograph](images/salon.webp) is an AI-generated salon concept. It depicts no verified staff, premises, actual service outcome or endorsement. Use approved salon photography when making factual claims. Keep the subject on the right and preserve the hand and comb. The repository carries an optimized derivative only. The full-size original is retained privately outside this public repository.
 
-[Theme variables](brand/theme.css) reference bundled Cormorant Garamond and DM Sans fonts. Keep the [Cormorant license](fonts/cormorant-garamond-LICENSE.txt) and [DM Sans license](fonts/dm-sans-LICENSE.txt) with redistributed fonts.
+[Theme variables](brand/theme.css) reference bundled Petrona and Figtree fonts, both under the SIL Open Font License. Keep the [Petrona license](fonts/petrona-LICENSE.txt) and [Figtree license](fonts/figtree-LICENSE.txt) with redistributed fonts. The app serves smaller copies with the letters it needs, in `apps/web/public/fonts`.
