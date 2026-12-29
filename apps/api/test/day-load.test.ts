@@ -64,6 +64,7 @@ const HEAVY: Record<string, number> = {
   '/v1/branches/:branchId/duplicates': 30_000,
   '/v1/branches/:branchId/reports/capacity': 30_000,
   '/v1/branches/:branchId/reports/durations': 8_000,
+  '/v1/branches/:branchId/reports/together': 8_000,
   '/v1/branches/:branchId/privacy/access-log': 15_000,
   '/v1/branches/:branchId/ledger.csv': 15_000,
   '/v1/privacy/retention': 10_000,

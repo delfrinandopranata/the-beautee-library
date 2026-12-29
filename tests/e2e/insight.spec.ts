@@ -281,3 +281,33 @@ test('names the services that take longer than planned, and leaves out times tha
   await change.getByRole('link', { name: /Haircut/ }).click();
   await expect(page).toHaveURL(new RegExp(`/team/services/${cut}`));
 });
+
+test('shows which services clients take together, with the share of each (TBL-087)', async ({ page }) => {
+  await page.goto('/team/reports/together');
+  await expect(page.getByRole('heading', { name: 'Taken together', level: 1 })).toBeVisible();
+  await expect(page.getByText(/of visits had more than one service/)).toBeVisible();
+  await checkPage(page);
+
+  const service = (id: string, en: string, visits: number) => ({ id, name: { id: en, en }, visits });
+  await page.route('**/reports/together?*', (r) =>
+    r.fulfill({
+      json: {
+        asOf: Math.floor(Date.now() / 1000),
+        enough: 3,
+        visits: 120,
+        several: 42,
+        pairs: [
+          { visits: 30, services: [service('b', 'Balayage with a very long name indeed', 40), service('c', 'Haircut', 90)] },
+          { visits: 3, services: [service('d', 'Brows', 4), service('c', 'Haircut', 90)] },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText('35% of visits had more than one service: 42 of 120.')).toBeVisible();
+  const pairs = page.getByRole('list', { name: 'Most often together' }).getByRole('listitem');
+  await expect(pairs).toHaveText([/Balayage.* \+ Haircut75% of visits with Balayage.*33,3% of visits with Haircut30 visits/, /Brows \+ Haircut.*3 visits/]);
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await checkPage(page);
+});

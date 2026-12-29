@@ -10,6 +10,7 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 - Coming weeks: how full each of the next 28 days is, the visits already booked and what they are worth, and the days with the most free time. Each of those opens in the calendar.
 - How long services take: the planned time of each service next to the time it really took, from the treatment steps. Services that are off by five minutes or more are named and open in the menu.
+- Taken together: which services clients combine in one visit, and how often one brings the other along.
 - Find a service: on a menu of eight services or more, clients search by words and by the time they have, on the home page and while booking.
 
 ## [0.20.0] - 2026-12-29
