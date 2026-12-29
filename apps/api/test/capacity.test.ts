@@ -32,6 +32,21 @@ describe('TBL-087 capacity', () => {
     expect(r.total.bookedShare).toBeCloseTo(60 / 1080);
   });
 
+  it('says how full each hour of the week is, on the clock of the outlet', async () => {
+    // Day 5 has one cut across the hour, day 12 is the same day of the week without a booking.
+    ok(await bookDesk(w, at(5, '10:30'), [pick(w.service.cut, w.staff.rani)]));
+    const weekday = new Date(`${day(5)}T00:00:00Z`).getUTCDay();
+    const slot = (r: any, hour: number) => r.week.find((s: any) => s.weekday === weekday && s.hour === hour);
+    const one = await capacity(5);
+    // Two people from 9:00 to 18:00.
+    expect(one.week.map((s: any) => s.hour)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(slot(one, 10)).toEqual({ weekday, hour: 10, staffed: 120, booked: 30 });
+    expect(slot(one, 11).booked).toBe(one.total.booked - 30);
+    const both = await capacity(5, 12);
+    expect(slot(both, 10)).toMatchObject({ staffed: 240, booked: 30 });
+    for (const k of ['staffed', 'booked']) expect(both.week.reduce((a: number, s: any) => a + s[k], 0)).toBe(both.total[k]);
+  });
+
   it('joins overlapping work, and takes breaks, leave and downtime out of the time available', async () => {
     ok(await bookDesk(w, at(4, '10:00'), [pick(w.service.colour, w.staff.rani)]));
     // A cut during the processing time of the colour: two visits, one stylist.

@@ -5,6 +5,7 @@ import { get } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useOutlet } from '../clients/data.ts';
 import { Section } from '../stock/parts.tsx';
+import { type BusySlot, BusyWeek } from './busy-week.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { PeriodPicker, usePeriod } from './period.tsx';
@@ -29,6 +30,7 @@ interface Capacity {
   };
   staff: { id: string; name: string; staffed: number; staffedSoFar: number; booked: number; worked: number; overtime: number }[];
   chairs: { id: string; name: string; open: number; occupied: number; cleaning: number; downtime: number }[];
+  week: BusySlot[];
   lost: { reason: Lost; minutes: number }[];
   bookings: {
     total: number;
@@ -94,6 +96,7 @@ function Report({ d }: { d: Capacity }) {
           ))}
         </dl>
       </Section>
+      <BusyWeek slots={d.week} />
       {d.staff.length > 0 && (
         <Bars
           title={t('insight.by_person')}

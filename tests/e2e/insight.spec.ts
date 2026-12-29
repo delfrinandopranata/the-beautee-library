@@ -51,6 +51,9 @@ test('every figure on the overview opens the records behind it, and gaps are nam
 test('shows hours, returning clients and margins with a table for every chart (TBL-087, TBL-088, TBL-089)', async ({ page }) => {
   await page.goto('/team/reports/capacity');
   await expect(page.getByRole('heading', { name: 'In short' })).toBeVisible();
+  const week = page.getByRole('table', { name: 'Busy hours of the week' });
+  await expect(week.getByRole('columnheader', { name: 'Mon' })).toBeVisible();
+  await expect(week.getByRole('row', { name: /^10:00 \d+/ })).toBeVisible();
   // A long list starts with its first ten people. Whether it is long here depends on how many the other tests added.
   await expect(page.getByRole('table', { name: 'Team hours' })).toBeVisible();
   const all = page.getByRole('button', { name: /^Show all \d+: Team hours$/ });

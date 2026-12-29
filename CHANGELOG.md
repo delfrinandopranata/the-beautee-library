@@ -4,9 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Added
 
 - From two days before a visit, the client can say with one tap on its page that they are coming, and the reminder asks for it. The calendar shows who did, and a filter shows who has not answered yet.
+- The report on time and chairs shows the busy hours of the week: how full each hour of each day was, and which hours were the fullest and the quietest.
 
 ## [0.6.0] - 2026-12-29
 
