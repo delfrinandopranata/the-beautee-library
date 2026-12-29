@@ -12,27 +12,27 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @font-face {
-  font-family: "Library";
-  src: url("/fonts/cormorant-700.woff2") format("woff2");
+  font-family: "Petrona";
+  src: url("/fonts/petrona-700.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
-  font-family: "Library";
-  src: url("/fonts/cormorant-400i.woff2") format("woff2");
+  font-family: "Petrona";
+  src: url("/fonts/petrona-400i.woff2") format("woff2");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
-  font-family: "DM";
-  src: url("/fonts/dmsans-400.woff2") format("woff2");
+  font-family: "Figtree";
+  src: url("/fonts/figtree-400.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
-  font-family: "DM";
-  src: url("/fonts/dmsans-700.woff2") format("woff2");
+  font-family: "Figtree";
+  src: url("/fonts/figtree-700.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
@@ -138,8 +138,8 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-soft: var(--destructive-soft);
-  --font-sans: "DM", Arial, sans-serif;
-  --font-serif: "Library", Georgia, serif;
+  --font-sans: "Figtree", Arial, sans-serif;
+  --font-serif: "Petrona", Georgia, serif;
   --radius-sm: 0.5rem;
   --radius-md: 0.625rem;
   --radius-lg: 0.75rem;

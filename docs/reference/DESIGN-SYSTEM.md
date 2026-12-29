@@ -1,6 +1,6 @@
 # Visual identity and shadcn/ui
 
-The open-book mark forms a flower in the center. Use [the supplied brand materials](../../assets/README.md) and a calm editorial layout. Set titles in Cormorant Garamond and forms, durations and amounts in DM Sans. A rich plum primary action sits on a warm paper background. Use blush for selection and border contrast for separation. Use text or icons as well as color for booking status. Staff views should prioritize clear timing and legible prices over large photography.
+The open-book mark forms a flower in the center. Use [the supplied brand materials](../../assets/README.md) and a calm editorial layout. Set titles in Petrona and forms, durations and amounts in Figtree. No other site of the owner uses these two, so keep them here. A rich plum primary action sits on a warm paper background. Use blush for selection and border contrast for separation. Use text or icons as well as color for booking status. Staff views should prioritize clear timing and legible prices over large photography.
 
 ## Implementation
 

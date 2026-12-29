@@ -64,7 +64,7 @@ export function GiftCodes({ codes, onClose }: { codes: GiftCode[]; onClose(): vo
           <style>{'@media print { body > :not([data-gift-paper]) { display: none !important } }'}</style>
           {codes.map((g) => (
             <article key={g.lineId} className="grid max-w-[72mm] gap-2 pb-[8mm] break-inside-avoid">
-              <p className="font-display text-xl font-bold">The Beautee Library</p>
+              <p className="font-serif text-xl font-bold">The Beautee Library</p>
               <GiftFace gift={g} />
               <p className="text-sm">{t('fin.gift_how')}</p>
             </article>

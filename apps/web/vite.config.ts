@@ -105,9 +105,9 @@ function serviceWorker(): Plugin {
         '/theme.js',
         '/brand/wordmark.svg',
         '/brand/wordmark-light.svg',
-        '/fonts/dmsans-400.woff2',
-        '/fonts/dmsans-700.woff2',
-        '/fonts/cormorant-700.woff2',
+        '/fonts/figtree-400.woff2',
+        '/fonts/figtree-700.woff2',
+        '/fonts/petrona-700.woff2',
         '/media/salon-640.webp',
       ];
       const template = readFileSync(path('./sw.js'), 'utf8');
