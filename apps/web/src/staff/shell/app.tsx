@@ -55,7 +55,10 @@ export default function StaffApp() {
       </Frame>
     );
   const open = staffRoutes.filter((r) => r.permissions.some(can));
-  const nav = open.filter((r): r is NavRoute => Boolean(r.nav)).sort((a, b) => GROUPS.indexOf(a.nav.group) - GROUPS.indexOf(b.nav.group) || a.nav.order - b.nav.order);
+  const outlets = (r: StaffRoute) => session.branches.filter((b) => r.permissions.some((p) => b.permissions.includes(p))).length;
+  const nav = open
+    .filter((r): r is NavRoute => Boolean(r.nav) && (!r.several || outlets(r) > 1))
+    .sort((a, b) => GROUPS.indexOf(a.nav.group) - GROUPS.indexOf(b.nav.group) || a.nav.order - b.nav.order);
   const start = barOf(nav, session.user.owner)[0];
   return (
     <KeptSession value={kept}>

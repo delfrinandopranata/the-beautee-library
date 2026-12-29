@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-29
+
+### Added
+
+- Compare outlets: net sales, finished visits and the result of all outlets side by side, next to the period just before.
+
 ## [0.17.0] - 2026-12-29
 
 ### Added

@@ -88,6 +88,27 @@ test('shows sales month by month, the running month last in the chart and first 
   await checkPage(page);
 });
 
+test('puts the outlets side by side, and offers it only to someone with more than one (TBL-086)', async ({ page, browser }) => {
+  await page.goto('/team/reports/outlets?period=year');
+  await expect(page.getByRole('heading', { name: 'Compare outlets', level: 1 })).toBeVisible();
+  const table = page.getByRole('table', { name: 'Figures by outlet' });
+  await expect(table.getByRole('rowheader', { name: 'Kemang' })).toBeVisible();
+  await expect(table.getByRole('rowheader', { name: 'Ubud' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Compare outlets' }).first()).toHaveAttribute('aria-current', 'page');
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(page.getByRole('list', { name: 'Figures by outlet' }).getByRole('listitem').last()).toContainText('Total');
+  await checkPage(page);
+
+  const manager = await browser.newContext(as('manager'));
+  const own = await manager.newPage();
+  await own.goto('/team/reports/outlets');
+  await expect(own.getByText('Nothing to compare yet')).toBeVisible();
+  await expect(own.getByRole('link', { name: 'Month by month' }).first()).toBeVisible();
+  await expect(own.getByRole('link', { name: 'Compare outlets' })).toHaveCount(0);
+  await manager.close();
+});
+
 test('builds, saves, reopens and downloads a custom report (TBL-090)', async ({ page }) => {
   // A second row, so that there is something to add up.
   await finished(await colleague(`Mega Angka ${stamp}`), `Dina Laporan ${stamp}`);
