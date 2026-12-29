@@ -1,4 +1,4 @@
-import { addDays, clock, dayBounds, isLocalDate } from '@tbl/domain';
+import { addDays, clock, dayBounds, isLocalDate, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { type Ctx, can, need } from '../../core/context.ts';
 import { newId } from '../../core/crypto.ts';
@@ -119,6 +119,9 @@ export async function tradeHours(ctx: Ctx, b: BranchRow, body: { date: string; f
   return { visits, write: [guard('date_past', sql`${dayBounds(from, b.time_zone).end} > ${ctx.now}`), ...write] };
 }
 
+/** How far ahead someone says which days they would rather be off. */
+const WISH_DAYS = 90;
+
 /** How far ahead a calendar file goes. */
 const CALENDAR_DAYS = 28;
 
@@ -165,17 +168,22 @@ export function rosterRoutes(app: App): void {
       const b = await getBranch(ctx, params.branchId);
       const to = addDays(query.from, 6);
       const dates = datesBetween(query.from, to);
-      const [people, hours, closures, away] = (await ctx.db.many([
+      const manages = can(ctx, 'roster.manage', b.id);
+      const [people, hours, closures, away, wishes] = (await ctx.db.many([
         sql`SELECT s.id, s.name, s.last_day AS lastDay FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${b.id} AND a.active = 1 WHERE s.status = 'active' ORDER BY s.name LIMIT 200`,
         sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${b.id} ORDER BY weekday, opens`,
         sql`SELECT date_from, date_to FROM branch_closures WHERE branch_id = ${b.id} AND date_to >= ${query.from} AND date_from <= ${to}`,
         sql`SELECT l.staff_id AS staffId, l.date_from AS dateFrom, l.date_to AS dateTo, l.state FROM leave_requests l JOIN assignments a ON a.resource_id = l.staff_id AND a.branch_id = ${b.id}
             WHERE l.state IN ('requested','approved') AND l.date_to >= ${query.from} AND l.date_from <= ${to}`,
+        // Wishes are between the person and whoever plans the roster.
+        sql`SELECT w.staff_id AS staffId, w.date FROM roster_wishes w JOIN assignments a ON a.resource_id = w.staff_id AND a.branch_id = ${b.id}
+            WHERE ${manages ? 1 : 0} = 1 AND w.date >= ${query.from} AND w.date <= ${to}`,
       ])) as [
         { id: string; name: string; lastDay: string | null }[],
         { weekday: number; opens: number; closes: number }[],
         { date_from: string; date_to: string }[],
         { staffId: string; dateFrom: string; dateTo: string; state: string }[],
+        { staffId: string; date: string }[],
       ];
       const r = await loadRosters(
         ctx,
@@ -201,6 +209,7 @@ export function rosterRoutes(app: App): void {
             changed,
             leave: leave?.state ?? null,
             elsewhere: other,
+            wish: wishes.some((w) => w.staffId === p.id && w.date === date),
             entries: rows.map(({ kind, starts, ends }) => ({ kind, starts, ends })),
           };
         }),
@@ -240,15 +249,50 @@ export function rosterRoutes(app: App): void {
     handler: async (ctx, { params, query }) => {
       const staffId = selfStaff(need(ctx, 'time.own', params.branchId));
       let planned = 0;
-      const days = (await ownDays(ctx, staffId, query.from, 7)).map(({ date, leave, shifts }) => ({
+      const [own, wishes] = await Promise.all([
+        ownDays(ctx, staffId, query.from, 7),
+        ctx.db.all<{ date: string }>(sql`SELECT date FROM roster_wishes WHERE staff_id = ${staffId} AND date >= ${query.from} AND date <= ${addDays(query.from, 6)}`),
+      ]);
+      const days = own.map(({ date, leave, shifts }) => ({
         date,
         leave,
+        wish: wishes.some((w) => w.date === date),
         shifts: shifts.map(({ outlet, closed, changed, entries }) => {
           if (!closed && leave !== 'approved') planned += plannedMinutes(entries);
           return { branch: outlet.id === params.branchId ? null : outlet.name, closed, changed, entries };
         }),
       }));
       return { days, planned };
+    },
+  });
+
+  write(app, {
+    path: '/v1/branches/:branchId/my-roster/wishes',
+    tag: 'time',
+    summary: 'The days of one week on which you would rather be off. Whoever plans the roster sees them; no hours change',
+    access: 'staff',
+    params: branchParam,
+    body: () => obj({ from: localDate, days: z.array(localDate).max(7) }),
+    handler: async (ctx, { params, body }) => {
+      const staffId = selfStaff(need(ctx, 'time.own', params.branchId));
+      if (![body.from, ...body.days].every(isLocalDate)) throw invalid('invalid_date');
+      const today = toLocal(ctx.now, (await getBranch(ctx, params.branchId)).time_zone).date;
+      const to = addDays(body.from, 6);
+      if (to <= today || body.from > addDays(today, WISH_DAYS)) throw invalid('invalid_date');
+      if (body.days.some((d) => d <= today || d < body.from || d > to)) throw invalid('invalid_date');
+      return {
+        body: { ok: true },
+        write: [
+          // What has passed is no longer a wish, and days of this week that are not named are taken back.
+          sql`DELETE FROM roster_wishes WHERE staff_id = ${staffId} AND (date < ${today} OR (date > ${today} AND date >= ${body.from} AND date <= ${to}))`,
+          ...insertMany(
+            'roster_wishes',
+            ['staff_id', 'date', 'created_at'],
+            [...new Set(body.days)].map((d) => [staffId, d, ctx.now]),
+          ),
+        ],
+        audit: { action: 'roster.wish', target: staffId, branchId: params.branchId, detail: { from: body.from, days: new Set(body.days).size } },
+      };
     },
   });
 

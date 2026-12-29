@@ -34,7 +34,7 @@ const FIXED = `access_reviews.accounts audit.action audit.branch_id audit.detail
   settlements.provider settlements.statement_id start_overrides.covers stock_counts.lines stock_moves.on_date stock_moves.origin stock_moves.source tenders.credit_account_id timesheets.date_from
   timesheets.date_to transfers.lines usage_daily.day usage_daily.metric usage_sheets.shortages users.lock_hash visit_changes.title_en visit_changes.title_id visit_items.options visit_items.price_type
   visit_items.title_en visit_items.title_id visit_stages.name_en visit_stages.name_id visits.channel visits.close_reason visits.holder visits.locale waitlist.date_from waitlist.date_to
-  waitlist.selections waitlist.weekdays birthday_consents.origin_client_id consents.origin_client_id team_notes.last_day team_tasks.due team_tasks.first_due expiry_dates.runs_out expiry_dates.remind_on expiry_dates.tell_on sales_targets.month ledger_days.date found_items.found_on shift_covers.date shift_covers.hours`;
+  waitlist.selections waitlist.weekdays birthday_consents.origin_client_id consents.origin_client_id team_notes.last_day team_tasks.due team_tasks.first_due expiry_dates.runs_out expiry_dates.remind_on expiry_dates.tell_on sales_targets.month ledger_days.date found_items.found_on shift_covers.date shift_covers.hours roster_wishes.date`;
 /** The salon's own menu, settings, stock and team. */
 const SALON =
   `accounts branch_closures branch_notices branch_questions branches campaigns categories commission_rules finance_settings followup_rules form_templates membership_plans org package_plans policies products promotions recipes
