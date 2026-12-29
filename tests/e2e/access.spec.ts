@@ -54,7 +54,7 @@ const nextCode = async (secret: string, used: string) => {
 
 test('someone who lost their authenticator connects a new one with a link and their password', async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const who = await colleague(`Tari ${Date.now()}`);
+  const who = await colleague(`Tari ${Date.now() % 10_000}`);
   await enter(page, await person('owner'));
   await page.goto('/team/access');
   await page.getByRole('button', { name: `Manage account of ${who.name}` }).click();
@@ -89,7 +89,7 @@ test('someone who lost their authenticator connects a new one with a link and th
 
 test('someone moves their authenticator to a new phone while signed in', async ({ page }) => {
   test.setTimeout(120_000);
-  const who = await colleague(`Wulan ${Date.now()}`);
+  const who = await colleague(`Wulan ${Date.now() % 10_000}`);
   await enter(page, who.api);
   await page.goto('/team/security');
   await page.getByRole('button', { name: 'Change authenticator' }).click();
