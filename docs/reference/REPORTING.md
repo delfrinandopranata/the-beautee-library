@@ -7,6 +7,7 @@ Filter every view by authorized outlet, local date range, currency and reporting
 | Future booked value | Sum of current confirmed future quotes. Exclude holds and show ranges separately |
 | Net sales | Delivered service and product sales less allocated discounts and recognized returns. Exclude tax, tips and unapplied deposits |
 | Net sales month by month | Net sales by date of posting in the ledger. The running month is compared with the same days a year earlier. A month before the first record has no value |
+| Net sales by outlet | Net sales of the same dates at each outlet, next to the period of equal length just before. An outlet that is not open yet is left out, a closed one stays while it has figures. The sum of the results is shown only to someone who may see margins at every outlet listed |
 | Average ticket | Net sales divided by settled sale invoices. Avoid counting split tenders as multiple tickets |
 | Staff utilization | Union of hands-on minutes inside working windows divided by staffed minutes net of breaks and leave. Show overtime separately |
 | Busy hours | Booked hands-on minutes inside working windows divided by staffed minutes, by day of the week and hour of the outlet's clock, over all days of the range. An hour without anyone on duty has no value |

@@ -24,6 +24,8 @@ export interface StaffRoute {
   /** Any one of these permissions opens the page. The server checks again. */
   permissions: string[];
   /** Pages without navigation are reached from other pages. */
+  /** In the navigation only for someone who may open the page at more than one outlet. */
+  several?: boolean;
   nav?: { group: Group; label: MessageKey; icon: LucideIcon; order: number };
 }
 
