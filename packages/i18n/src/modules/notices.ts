@@ -52,6 +52,7 @@ export const notices = define({
     'notice.team_visit_cancelled': 'Kunjungan {client} untuk {service} pada {when} dibatalkan.',
     'notice.team_visit_late': '{client} akan terlambat untuk {service}, tiba sekitar {expected}.',
     'notice.team_visit_on_time': '{client} akan datang tepat waktu untuk {service}, {when}.',
+    'notice.board_new': 'Ada catatan baru di papan tim {branch}.',
     'notice.team_visit_arrived': '{client} sudah datang untuk {service}.',
     'message.visit_confirmed':
       'Halo {client}, kunjungan Anda di The Beautee Library {branch} sudah kami catat: {service}, {when}. Kode pemesanan {code}.{form} Lihat atau ganti jadwal lewat tautan pribadi ini:',
@@ -181,6 +182,7 @@ export const notices = define({
     'notice.team_visit_cancelled': '{client}’s {service} on {when} was cancelled.',
     'notice.team_visit_late': '{client} is running late for {service} and will arrive around {expected}.',
     'notice.team_visit_on_time': '{client} will be on time for {service} after all, {when}.',
+    'notice.board_new': 'There is a new note on the team board of {branch}.',
     'notice.team_visit_arrived': '{client} has arrived for {service}.',
     'message.visit_confirmed':
       'Hello {client}, your visit to The Beautee Library {branch} is booked: {service}, {when}. Booking code {code}.{form} See or change it with this private link:',

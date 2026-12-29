@@ -9,6 +9,7 @@ describe('where a notice leads', () => {
     expect(placeOf(n('sale_voided', { saleId: 'inv_1' }), 'a', all)).toBe('/team/till/inv_1');
     expect(placeOf(n('unit_fault', { unitId: 'u' }), 'a', all)).toBe('/team/equipment/u');
     expect(placeOf(n('refund_declined'), 'a', all)).toBe('/team/refunds');
+    expect(placeOf(n('board_new'), 'a', (p) => p === 'branch.read')).toBe('/team/board');
     expect(placeOf(n('fee_kept', {}, 'vis_1'), 'a', all)).toBe('/team/calendar?visit=vis_1');
   });
   it('opens the complaint, not the visit it is about, and its outcome for the desk', () => {
