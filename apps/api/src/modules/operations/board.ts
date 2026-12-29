@@ -25,7 +25,7 @@ interface NoteRow {
 }
 
 /** Everyone with an account at an outlet. The owner belongs to every outlet. */
-const TEAM = `SELECT DISTINCT u.id, u.name FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.kind = 'staff' AND u.status = 'active' WHERE (g.branch_id = ? OR g.branch_id IS NULL)`;
+export const TEAM = `SELECT DISTINCT u.id, u.name FROM grants g CROSS JOIN users u ON u.id = g.user_id AND u.kind = 'staff' AND u.status = 'active' WHERE (g.branch_id = ? OR g.branch_id IS NULL)`;
 
 /** Until the end of its last day at the outlet, or until someone takes it down. */
 const current = (branchId: string, today: string) => sql`n.branch_id = ${branchId} AND n.removed_at IS NULL AND n.last_day >= ${today}`;

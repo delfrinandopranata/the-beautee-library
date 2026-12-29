@@ -8,6 +8,8 @@ import {
   enter,
   finishVisit,
   inTheMorning,
+  morningForAll,
+  morningOver,
   outlet,
   ownService,
   person,
@@ -21,8 +23,9 @@ import { expect, test } from './fixtures.ts';
 test.describe.configure({ mode: 'serial' });
 let me: Colleague;
 test.beforeAll(async () => {
-  me = await colleague('Puspa Wening');
+  me = (await morningForAll('Puspa Wening')).me;
 });
+test.afterAll(morningOver);
 test.beforeEach(({ page }) => enter(page, me.api));
 
 test('TBL-051 later visits show place, request, hand-over note and clean-up time', async ({ page }) => {

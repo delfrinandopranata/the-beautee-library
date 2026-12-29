@@ -11,6 +11,7 @@ import { KeptSession, useKeptSession, useSession } from '@/lib/session';
 import { remember } from '@/lib/store';
 import { useAction } from '@/lib/use-action';
 import { Unread } from '../people/board-parts.tsx';
+import { DueTasks } from '../people/task-parts.tsx';
 import { GROUPS, type StaffRoute, staffRoutes } from '../routes.tsx';
 import { Bell } from './bell.tsx';
 import { Ended } from './ended.tsx';
@@ -242,6 +243,7 @@ function Frame({ nav, children }: { nav: NavRoute[]; children: React.ReactNode }
         </header>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 outline-none lg:px-8 lg:pb-12">
           {bar[0] && pathname === `/team/${bar[0].path}` && <Unread />}
+          {bar[0] && pathname === `/team/${bar[0].path}` && <DueTasks />}
           {children}
         </main>
         {nav.length > 0 && (
