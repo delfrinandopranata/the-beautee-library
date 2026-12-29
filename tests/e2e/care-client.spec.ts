@@ -8,6 +8,8 @@ import {
   enter,
   finishVisit,
   inTheMorning,
+  morningForAll,
+  morningOver,
   outlet,
   ownService,
   person,
@@ -23,9 +25,12 @@ test.describe.configure({ mode: 'serial' });
 let me: Colleague;
 let service: string;
 test.beforeAll(async () => {
-  me = await colleague('Wulan Safitri');
+  // Visits half an hour from now would pass midnight in the salon's evening.
+  me = (await morningForAll('Wulan Safitri')).me;
+  await (await person('owner')).put(`${outlet()}/features`, { feature: 'photos', enabled: true });
   service = await ownService(me, 'Gel nail care', 60);
 });
+test.afterAll(morningOver);
 
 const form = () =>
   publishForm(
