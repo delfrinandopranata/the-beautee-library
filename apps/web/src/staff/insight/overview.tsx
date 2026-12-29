@@ -8,6 +8,7 @@ import { useOutlet } from '../clients/data.ts';
 import { StepsLeft } from '../settings/steps-left.tsx';
 import { List, Section } from '../stock/parts.tsx';
 import { Attention } from './attention.tsx';
+import { Change } from './change.tsx';
 import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { type Period, PeriodPicker, usePeriod } from './period.tsx';
@@ -216,15 +217,6 @@ function Before({ range }: { range: Period }) {
 }
 
 /** The difference in words. A share of nothing is not a percentage. */
-function Change({ now, was, amount }: { now: number; was: number; amount?: boolean }) {
-  const { t, money, number } = useI18n();
-  const write = amount ? money : number;
-  if (now === was) return t('insight.same_as_before');
-  if (was <= 0) return t('insight.was', { was: write(was) });
-  const share = Math.round(((now - was) / was) * 100);
-  return t(share >= 0 ? 'insight.up' : 'insight.down', { n: number(Math.abs(share)), was: write(was) });
-}
-
 function Lines({ rows, period, amount, children }: { rows: { kind: RecordKind; value: number; before: number }[]; period: Period; amount?: boolean; children?: ReactNode }) {
   const { t, money, number } = useI18n();
   return (

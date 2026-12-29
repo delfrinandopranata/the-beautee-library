@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-29
+
+### Added
+
+- Month by month: net sales, finished visits and the result of the last twelve months, next to the same month a year earlier.
+
 ## [0.15.0] - 2026-12-29
 
 ### Added
