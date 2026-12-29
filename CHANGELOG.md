@@ -4,6 +4,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- A client who cancels may say why with one tap, and reception can write it down for a client who calls. The visit shows the reason, and the report on time and chairs counts the reasons.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

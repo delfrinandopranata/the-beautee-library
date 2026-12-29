@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { addDays, dayBounds, toLocal, weekday } from '@tbl/domain';
+import { addDays, type CancelWhy, dayBounds, toLocal, weekday } from '@tbl/domain';
 import type { VisitState } from '@/components/visits';
 import { ask, get } from '@/lib/api';
 import type { Bilingual } from '@/lib/i18n';
@@ -155,6 +155,8 @@ export interface VisitDetail {
   coming: { saidAt: number | null };
   late: { expectedAt: number | null };
   startedAt: number | null;
+  /** Why the client cancelled, if they said so. */
+  cancelWhy: CancelWhy | null;
   client: { id: string; name: string; phone: string; email: string; contact: string; locale: string; account: boolean } | null;
   outcomes: Record<'client' | 'salon' | 'no_show', Outcome>;
   noShowFrom: number;

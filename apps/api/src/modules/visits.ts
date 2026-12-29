@@ -1,4 +1,4 @@
-import { asksComing, type BookingPolicy, cancelOutcome, canMarkNoShow, lateChoices, toLocal } from '@tbl/domain';
+import { asksComing, type BookingPolicy, type CancelWhy, cancelOutcome, canMarkNoShow, lateChoices, toLocal } from '@tbl/domain';
 import type { Command, EventSpec } from '../core/command.ts';
 import { type Ctx, can } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
@@ -48,6 +48,7 @@ export interface VisitRow {
   completed_at: number | null;
   closed_at: number | null;
   close_reason: string | null;
+  cancel_why: string | null;
   corrective_of: string | null;
 }
 
@@ -388,12 +389,14 @@ export const waiverOpen = (visitId: string) => sql`EXISTS (SELECT 1 FROM fee_wai
 export async function closeVisit(
   ctx: Ctx,
   v: VisitRow,
-  how: { reason: 'client' | 'salon' | 'no_show'; exempt: boolean; note: string; version: number },
+  how: { reason: 'client' | 'salon' | 'no_show'; exempt: boolean; note: string; version: number; why?: CancelWhy | undefined },
 ): Promise<Pick<Command, 'write' | 'events'> & { outcome: ReturnType<typeof cancelOutcome>; waits: boolean; forgone: number }> {
   const { rules } = await acceptedPolicy(ctx, v);
   const to = how.reason === 'no_show' ? 'no_show' : 'cancelled';
   if (to === 'no_show' && !canMarkNoShow(rules, v.starts, ctx.now)) throw conflict('grace_period');
   if (!['confirmed', 'arrived', 'held'].includes(v.state) || (to === 'no_show' && v.state !== 'confirmed')) throw conflict('invalid_transition');
+  // Only a client's own cancellation of an agreed visit has a reason of theirs.
+  const why = how.reason === 'client' && v.state !== 'held' ? (how.why ?? null) : null;
   const held = await depositHeld(ctx, v.id);
   const terms = { policy: rules, startsAt: v.starts, now: ctx.now, quoteTotal: v.quote_total, depositVerified: held };
   const outcome = cancelOutcome({ ...terms, reason: how.reason, exempt: how.exempt });
@@ -412,7 +415,7 @@ export async function closeVisit(
     write: [
       guard('stale_version', sql`(SELECT version FROM visits WHERE id = ${v.id}) = ${how.version}`),
       heldGuard(v.id, held),
-      sql`UPDATE visits SET state = ${to}, closed_at = ${ctx.now}, close_reason = ${how.reason}, version = version + 1 WHERE id = ${v.id}`,
+      sql`UPDATE visits SET state = ${to}, closed_at = ${ctx.now}, close_reason = ${how.reason}, cancel_why = ${why}, version = version + 1 WHERE id = ${v.id}`,
       ...deposit('released', outcome.refundable),
       ...deposit('withheld', outcome.withheld),
       ...waiver.write,

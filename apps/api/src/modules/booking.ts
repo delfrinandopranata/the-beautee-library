@@ -1,4 +1,4 @@
-import { cancelOutcome, dayBounds, toLocal } from '@tbl/domain';
+import { CANCEL_WHY, cancelOutcome, dayBounds, toLocal } from '@tbl/domain';
 import * as z from 'zod';
 import { throttle } from '../core/auth.ts';
 import { type Ctx, can, need } from '../core/context.ts';
@@ -402,13 +402,13 @@ export function bookingRoutes(app: App): void {
     summary: 'Client cancels their own visit under the terms they accepted',
     access: 'guest',
     params: visitParams,
-    body: () => obj({ version, acceptFee: z.number().int().min(0) }),
+    body: () => obj({ version, acceptFee: z.number().int().min(0), why: z.enum(CANCEL_WHY).optional() }),
     handler: async (ctx, { params, body }) => {
       const v = await clientVisit(ctx, params.id);
       if (v.state === 'arrived' || v.state === 'in_service') throw conflict('already_here');
       if (v.starts <= ctx.now) throw conflict('visit_started');
       const exempt = neverPaid(v, await depositHeld(ctx, v.id));
-      const close = await closeVisit(ctx, v, { reason: 'client', exempt, note: '', version: body.version });
+      const close = await closeVisit(ctx, v, { reason: 'client', exempt, note: '', version: body.version, why: body.why });
       // The fee can only have changed if the cutoff passed while the page was open.
       if (close.outcome.fee !== body.acceptFee) throw conflict('fee_changed', { fee: close.outcome.fee });
       return {
@@ -576,6 +576,7 @@ export function bookingRoutes(app: App): void {
         arrivedAt: v.arrived_at,
         startedAt: v.started_at,
         completedAt: v.completed_at,
+        cancelWhy: v.cancel_why,
         items: items.map((i) => ({
           id: i.id,
           serviceId: i.service_id,
@@ -730,6 +731,8 @@ export function bookingRoutes(app: App): void {
         reason: z.enum(['client', 'salon', 'no_show']),
         exempt: z.boolean().default(false),
         note: text(300).default(''),
+        /** Why the client cancels, if they said so. */
+        why: z.enum(CANCEL_WHY).optional(),
         version,
         acceptFee: z.number().int().min(0).optional(),
       }),

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { Why } from '@/components/cancel-why';
 import { PageHeader } from '@/components/chrome';
 import { Facts, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -40,6 +41,8 @@ interface Capacity {
     resolved: number;
     cancellationRate: number | null;
     noShowRate: number | null;
+    /** Cancellations by the client, by the reason they gave. */
+    why: { why: Why; count: number }[];
     leadSeconds: number | null;
     leadCount: number;
   };
@@ -177,6 +180,17 @@ function Report({ d }: { d: Capacity }) {
           ]}
         />
       </Section>
+      {d.bookings.why.length > 0 && (
+        <Bars
+          title={t('insight.why')}
+          hint={t('insight.why_hint')}
+          valueHead={t('insight.cancelled')}
+          format={number}
+          rows={[...d.bookings.why]
+            .sort((a, b) => b.count - a.count)
+            .map((x) => ({ key: x.why, label: t(x.why === 'unsaid' ? 'insight.why_unsaid' : `account.why.${x.why}`), value: x.count }))}
+        />
+      )}
       <Definitions items={DEFINED.map((k) => ({ term: t(`insight.term.${k}`), text: t(`insight.def.${k}`) }))} />
       <p className="text-sm text-muted-foreground">{t('insight.as_of', { time: moment(d.asOf) })}</p>
     </>

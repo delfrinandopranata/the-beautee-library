@@ -1,4 +1,4 @@
-import { addDays, dayBounds, type Interval, mergeIntervals, subtractIntervals, zoneOffset } from '@tbl/domain';
+import { addDays, CANCEL_WHY, type CancelWhy, dayBounds, type Interval, mergeIntervals, subtractIntervals, zoneOffset } from '@tbl/domain';
 import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
@@ -110,6 +110,8 @@ export function capacityRoutes(app: App): void {
             WHERE a.branch_id = ${b.id} AND k.released_at IS NULL AND k.ends > ${r.start} AND k.starts < ${r.end}`,
         sql`SELECT COUNT(*) AS bookings, SUM(state = 'completed') AS completed, SUM(state = 'cancelled') AS cancelled, SUM(state = 'no_show') AS no_show,
               SUM(state = 'cancelled' AND closed_at > starts - 86400) AS late,
+              SUM(state = 'cancelled' AND close_reason = 'client') AS by_client,
+              SUM(cancel_why = 'time') AS why_time, SUM(cancel_why = 'price') AS why_price, SUM(cancel_why = 'elsewhere') AS why_elsewhere, SUM(cancel_why = 'personal') AS why_personal,
               COALESCE(SUM(CASE WHEN state = 'no_show' THEN (SELECT SUM(ends - starts) FROM visit_items WHERE visit_id = visits.id) END),0) AS no_show_seconds,
               COALESCE(SUM(CASE WHEN state = 'cancelled' AND closed_at > starts - 86400 THEN (SELECT SUM(ends - starts) FROM visit_items WHERE visit_id = visits.id) END),0) AS late_seconds
             FROM visits WHERE branch_id = ${b.id} AND starts >= ${r.start} AND starts < ${r.end} AND state NOT IN ('held','expired') AND confirmed_at IS NOT NULL`,
@@ -128,7 +130,16 @@ export function capacityRoutes(app: App): void {
         Claim[],
         Claim[],
         Block[],
-        { bookings: number; completed: number | null; cancelled: number | null; no_show: number | null; late: number | null; no_show_seconds: number; late_seconds: number }[],
+        ({
+          bookings: number;
+          completed: number | null;
+          cancelled: number | null;
+          no_show: number | null;
+          late: number | null;
+          by_client: number | null;
+          no_show_seconds: number;
+          late_seconds: number;
+        } & Record<`why_${CancelWhy}`, number | null>)[],
         { median: number | null; n: number | null }[],
         { decided: number; booked: number }[],
       ];
@@ -212,6 +223,8 @@ export function capacityRoutes(app: App): void {
         cleaning: sum(places, (c) => c.cleaning),
       };
       const o = outcome[0];
+      const why = CANCEL_WHY.map((k) => ({ why: k as CancelWhy | 'unsaid', count: o?.[`why_${k}`] ?? 0 }));
+      why.push({ why: 'unsaid', count: (o?.by_client ?? 0) - why.reduce((a, x) => a + x.count, 0) });
       const resolved = (o?.completed ?? 0) + (o?.no_show ?? 0);
       return {
         asOf: ctx.now,
@@ -245,6 +258,7 @@ export function capacityRoutes(app: App): void {
           resolved,
           cancellationRate: ratio(o?.cancelled ?? 0, o?.bookings ?? 0),
           noShowRate: ratio(o?.no_show ?? 0, resolved),
+          why: why.filter((x) => x.count > 0),
           leadSeconds: lead[0]?.median ?? null,
           leadCount: lead[0]?.n ?? 0,
         },
