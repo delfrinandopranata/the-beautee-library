@@ -61,6 +61,7 @@ const HEAVY: Record<string, number> = {
   '/v1/branches/:branchId/payouts': 30_000,
   '/v1/branches/:branchId/duplicates': 30_000,
   '/v1/branches/:branchId/reports/capacity': 30_000,
+  '/v1/branches/:branchId/sales-target': 15_000,
   '/v1/branches/:branchId/privacy/access-log': 15_000,
   '/v1/branches/:branchId/ledger.csv': 15_000,
   '/v1/privacy/retention': 10_000,
@@ -70,6 +71,8 @@ const EVERYDAY = 1000;
 
 describe('TBL-094 load', () => {
   it('every screen stays inside its read budget with ten months of history', async () => {
+    // The month is only added up when there is a target.
+    ok(await w.owner.put(url(w, 'sales-target'), { amount: 500_000_000 }));
     const over: string[] = [];
     let answered = 0;
     for (const r of routes.filter((x) => x.method === 'get')) {
@@ -158,6 +161,9 @@ describe('TBL-094 load', () => {
     const owner = add([
       times(await poll(w.owner, `${b('reports/overview')}?from=${day(-1)}&to=${day(-1)}`), 2 * every(300)),
       times(await poll(w.owner, b('reports/attention')), every(120)),
+      // Adds up the whole month, so it is asked for once an hour at most.
+      times(await poll(w.owner, b('sales-target')), hours),
+      times(await poll(w.owner, b('board')), every(300)),
       ...(await bell(w.owner)),
     ]);
     const g = await guest();

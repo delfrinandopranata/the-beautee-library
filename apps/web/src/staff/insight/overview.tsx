@@ -12,6 +12,7 @@ import { Bars, Definitions } from './charts.tsx';
 import { useFigures } from './format.ts';
 import { type Period, PeriodPicker, usePeriod } from './period.tsx';
 import { Figure, type RecordKind } from './records.tsx';
+import { Target } from './target.tsx';
 
 const STATES = ['confirmed', 'arrived', 'in_service', 'completed', 'cancelled', 'no_show'] as const;
 const CHANNELS = ['cash', 'qris', 'transfer', 'card'] as const;
@@ -63,6 +64,7 @@ export default function OverviewPage() {
       <PageHeader title={t('insight.overview')} description={t('insight.overview_hint', { outlet: branch.name })} />
       <StepsLeft />
       <Attention />
+      <Target />
       <PeriodPicker period={period} />
       {!period.problem && <Loaded query={q}>{(d) => <Report d={d} />}</Loaded>}
     </div>
