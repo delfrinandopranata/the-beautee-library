@@ -156,19 +156,25 @@ describe('TBL-094 load', () => {
     const every = (seconds: number) => (hours * 3600) / seconds;
     const bell = async (c: Client) => [times(await poll(c, '/v1/me/notices?limit=30'), every(120)), times(await poll(c, b('handoffs/count')), every(120))];
     const floor = add([
+      times(await poll(w.desk, b('tasks')), every(300)),
       times(await poll(w.desk, `${b('calendar')}?from=${at(-1, '00:00')}&to=${at(0, '00:00')}`), 2 * every(60)),
       times(await poll(w.desk, b('interventions')), every(120)),
       ...(await bell(w.desk)),
     ]);
     const queue = add([times(await poll(w.desk, b('arrivals')), every(60)), times(await poll(w.desk, b('queue')), every(45)), ...(await bell(w.desk))]);
     const till = add([times(await poll(w.desk, b('till')), every(60)), ...(await bell(w.desk))]);
-    const phone = add([times(await poll(w.rani, b(`my-day?date=${day(-1)}`)), every(60)), times(await poll(w.rani, '/v1/me/notices?limit=30'), every(120))]);
+    const phone = add([
+      times(await poll(w.rani, b(`my-day?date=${day(-1)}`)), every(60)),
+      times(await poll(w.rani, '/v1/me/notices?limit=30'), every(120)),
+      times(await poll(w.rani, b('tasks')), every(300)),
+    ]);
     const owner = add([
       times(await poll(w.owner, `${b('reports/overview')}?from=${day(-1)}&to=${day(-1)}`), 2 * every(300)),
       times(await poll(w.owner, b('reports/attention')), every(120)),
       // Adds up the whole month, so it is asked for once an hour at most.
       times(await poll(w.owner, b('sales-target')), hours),
       times(await poll(w.owner, b('board')), every(300)),
+      times(await poll(w.owner, b('tasks')), every(300)),
       ...(await bell(w.owner)),
     ]);
     const g = await guest();

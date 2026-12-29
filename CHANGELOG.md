@@ -4,6 +4,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- Tasks: a manager gives someone, or whoever gets to it first, something to do by a day, once or every day, week or month. Your own tasks of today stand above the page where you start.
+
 ## [0.19.0] - 2026-12-29
 
 ### Added
