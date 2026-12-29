@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CalendarDays, ClipboardCheck, Clock, KeyRound, type LucideIcon, SquareUser, Timer, UserRound, Wrench } from 'lucide-react';
+import { ArrowRightLeft, CalendarDays, ClipboardCheck, Clock, KeyRound, type LucideIcon, Megaphone, SquareUser, Timer, UserRound, Wrench } from 'lucide-react';
 import { lazy } from 'react';
 import type { MessageKey } from '@/lib/i18n';
 import type { StaffRoute } from '../routes.tsx';
@@ -10,6 +10,7 @@ export const peopleRoutes: StaffRoute[] = [
   { path: 'open-close', component: Day, permissions: ['day.run'], nav: { group: 'day', label: 'ops.day', icon: ClipboardCheck, order: 90 } },
   { path: 'open-close/:date', component: Day, permissions: ['day.run'] },
   { path: 'time', component: lazy(() => import('../people/my-time.tsx')), permissions: ['time.own'], nav: nav('people.my_time', Clock, 1) },
+  { path: 'board', component: lazy(() => import('../people/board.tsx')), permissions: ['branch.read'], nav: nav('people.board', Megaphone, 0) },
   { path: 'people', component: lazy(() => import('../people/team.tsx')), permissions: ['staff.read'], nav: nav('people.title', UserRound, 2) },
   { path: 'people/:staffId', component: lazy(() => import('../people/person.tsx')), permissions: ['staff.read'] },
   { path: 'roster', component: lazy(() => import('../people/roster.tsx')), permissions: ['staff.read'], nav: nav('people.roster', CalendarDays, 3) },

@@ -1,6 +1,7 @@
 import type { App } from '../../core/router.ts';
 import { accessReviewRoutes } from '../operations/access-review.ts';
 import { attendanceRoutes } from '../operations/attendance.ts';
+import { boardRoutes } from '../operations/board.ts';
 import { dayRoutes } from '../operations/day.ts';
 import { equipmentRoutes } from '../operations/equipment.ts';
 import { leaveRoutes } from '../operations/leave.ts';
@@ -25,4 +26,5 @@ export function operationsArea(app: App): void {
   attendanceRoutes(app);
   leaveRoutes(app);
   dayRoutes(app);
+  boardRoutes(app);
 }

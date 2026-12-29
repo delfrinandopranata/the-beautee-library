@@ -49,6 +49,15 @@ export function depositRequired(policy: BookingPolicy, quoteTotal: number): numb
   return bps(quoteTotal, policy.depositBps);
 }
 
+/** How many minutes late a client can say they will be, and how long before the start they can say it. */
+export const LATE_MINUTES = [5, 10, 15, 20, 30] as const;
+const LATE_NOTICE = 2 * 3600;
+
+/** The delays that still make sense now: close to the visit, and with an arrival that is yet to come. */
+export function lateChoices(startsAt: number, now: number): number[] {
+  return now < startsAt - LATE_NOTICE ? [] : LATE_MINUTES.filter((m) => startsAt + m * 60 > now);
+}
+
 export function canMarkNoShow(policy: BookingPolicy, startsAt: number, now: number): boolean {
   return now >= startsAt + policy.graceMinutes * 60;
 }

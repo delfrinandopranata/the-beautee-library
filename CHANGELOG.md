@@ -4,6 +4,11 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- A client who is running late says so on the page of their visit, from two hours before it starts. The practitioner gets a message, and reception sees the expected time on the calendar, in the arrivals and in the visit. The booked time stays as it is.
+- A board for the team of an outlet. A manager writes a note with a last day, everyone there gets a message and sees it on the page where they start, and the manager sees who has not read it yet.
+
 ### Changed
 
 - Headings are set in Petrona and all other text in Figtree, so the salon no longer shares its fonts with another site. Prices and times in lists line up digit under digit, and the font files are half as large.

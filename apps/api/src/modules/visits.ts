@@ -1,4 +1,4 @@
-import { type BookingPolicy, cancelOutcome, canMarkNoShow, toLocal } from '@tbl/domain';
+import { type BookingPolicy, cancelOutcome, canMarkNoShow, lateChoices, toLocal } from '@tbl/domain';
 import type { Command, EventSpec } from '../core/command.ts';
 import { type Ctx, can } from '../core/context.ts';
 import { newId, randomToken, sha256 } from '../core/crypto.ts';
@@ -40,6 +40,8 @@ export interface VisitRow {
   created_at: number;
   confirmed_at: number | null;
   arrived_at: number | null;
+  /** When a client who is running late says they will be there. */
+  expected_at: number | null;
   started_at: number | null;
   completed_at: number | null;
   closed_at: number | null;
@@ -165,6 +167,34 @@ export async function clientVisit(ctx: Ctx, visitId: string): Promise<VisitRow> 
   throw new ApiError(404, 'link_invalid');
 }
 
+/**
+ * The client says how late they will be, or with 0 that they will be on time after all. The visit keeps its time and
+ * nothing else is promised: whether the salon can wait is for the people there.
+ */
+export async function sayLate(ctx: Ctx, v: VisitRow, minutes: number): Promise<{ expectedAt: number | null } & Pick<Command, 'write' | 'events'>> {
+  const expectedAt = minutes ? v.starts + minutes * 60 : null;
+  if (v.state !== 'confirmed') throw conflict('invalid_transition');
+  if (minutes && !lateChoices(v.starts, ctx.now).includes(minutes)) throw conflict('late_closed');
+  if (v.expected_at === expectedAt) return { expectedAt, write: [], events: [] };
+  return {
+    expectedAt,
+    // The version stays: nothing that someone else may be changing right now is different.
+    events: [
+      {
+        topic: 'visit.late',
+        branchId: v.branch_id,
+        payload: { visitId: v.id, starts: v.starts, expected: expectedAt },
+        dedupe: `visit.late:${v.id}:${expectedAt ?? 0}:${ctx.requestId}`,
+      },
+    ],
+    write: [
+      guard('invalid_transition', sql`EXISTS (SELECT 1 FROM visits WHERE id = ${v.id} AND state = 'confirmed' AND starts = ${v.starts})`),
+      sql`UPDATE visits SET expected_at = ${expectedAt} WHERE id = ${v.id}`,
+      history(ctx, v.id, expectedAt ? 'late' : 'on_time', { expected: expectedAt }),
+    ],
+  };
+}
+
 /** A time that waits for its deposit is not a visit yet. Giving it back costs nothing, also inside the late window. */
 export const neverPaid = (v: VisitRow, held: number) => v.state === 'held' && held === 0;
 
@@ -218,6 +248,8 @@ export async function clientView(ctx: Ctx, v: VisitRow) {
     priceState: v.price_state,
     deposit: { required: v.deposit_required, verified: deposit, claimedAt: claim?.at ?? null, ways: (state === 'held' && deposit < v.deposit_required && ways) || null, back },
     policy: { rules: policy.rules, terms: { id: policy.termsId, en: policy.termsEn } },
+    /** What a client who is running late can say, and what they said. */
+    late: { choices: state === 'confirmed' ? lateChoices(v.starts, ctx.now) : [], expectedAt: state === 'confirmed' ? v.expected_at : null },
     canChange: state === 'confirmed' && !outcome.late,
     canCancel: (state === 'confirmed' || (state === 'held' && unpaid && !claim)) && v.starts > ctx.now,
     cancellation: { late: outcome.late, fee: outcome.fee, refundable: outcome.refundable, withheld: outcome.withheld },
