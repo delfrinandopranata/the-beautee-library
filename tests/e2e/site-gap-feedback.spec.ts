@@ -5,7 +5,7 @@ import { type Colleague, checkQuiet, client, colleague, finished, outlet, person
 
 let who: Colleague;
 test.beforeAll(async () => {
-  who = await colleague(`Laras Kabar ${Date.now()}`);
+  who = await colleague(`Laras Kabar ${Date.now() % 10_000}`);
 });
 /** Run the schedule as it will be a little more than two hours from now. */
 async function later(seen: () => Promise<boolean>) {
