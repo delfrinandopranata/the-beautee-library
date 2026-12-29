@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { at, book } from './desk-scene.ts';
 import { as, salon } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 import { day } from './ops-helpers.ts';
@@ -227,4 +228,21 @@ test('the message about the day says its figures and opens the overview of that 
   await note.click();
   await expect(page).toHaveURL(new RegExp(`/team/overview\\?period=custom&from=${date}&to=${date}$`));
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+});
+
+test('shows how full the coming four weeks are, and opens the calendar on a quiet day (TBL-087)', async ({ page }) => {
+  await book(`Wulan Minggu Depan ${stamp}`, at(19, '11:00'), 'cut', null);
+  await page.goto('/team/reports/ahead');
+  await expect(page.getByRole('heading', { name: 'Coming weeks', level: 1 })).toBeVisible();
+  const grid = page.getByRole('table', { name: 'Day by day' });
+  await expect(grid.getByRole('columnheader', { name: 'Mon' })).toBeVisible();
+  await expect(grid.getByRole('cell', { name: /: (\d+|Closed|Nobody on duty)$/ })).toHaveCount(28);
+  // At least the visit above is ahead, whatever other tests booked.
+  await expect(page.getByRole('definition').filter({ hasText: /^[1-9]\d*$/ })).toBeVisible();
+  await checkPage(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(page.getByRole('heading', { name: 'Week by week' })).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('list', { name: 'Days with the most free time' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/team\/calendar\?view=day&date=\d{4}-\d\d-\d\d/);
 });

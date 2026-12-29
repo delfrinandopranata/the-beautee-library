@@ -7,6 +7,7 @@ import { outreachRoutes } from '../crm/outreach.ts';
 import { promotionRoutes } from '../crm/promotions.ts';
 import { referralRoutes } from '../crm/referrals.ts';
 import { reviewRoutes } from '../crm/reviews.ts';
+import { aheadRoutes } from '../insight/ahead.ts';
 import { attentionRoutes } from '../insight/attention.ts';
 import { capacityRoutes } from '../insight/capacity.ts';
 import { customRoutes } from '../insight/custom.ts';
@@ -38,6 +39,7 @@ export function insightArea(app: App): void {
   outletReportRoutes(app);
   attentionRoutes(app);
   recordRoutes(app);
+  aheadRoutes(app);
   capacityRoutes(app);
   retentionRoutes(app);
   marginRoutes(app);

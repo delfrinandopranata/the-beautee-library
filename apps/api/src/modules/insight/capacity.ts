@@ -1,32 +1,12 @@
-import { addDays, CANCEL_WHY, type CancelWhy, dayBounds, type Interval, mergeIntervals, subtractIntervals, zoneOffset } from '@tbl/domain';
+import { CANCEL_WHY, type CancelWhy, type Interval, mergeIntervals, subtractIntervals, zoneOffset } from '@tbl/domain';
 import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
-import { entriesOn, openMinutes, type RosterException, type RosterRule } from '../operations/hours.ts';
+import { type Claim, type DutyRows, dutyOf, dutyQueries, group, inside, minutes, serving, span } from './duty.ts';
 import { type Range, rangeOf, rangeQuery, ratio } from './range.ts';
 
-const minutes = (list: readonly Interval[]) => Math.round(list.reduce((a, i) => a + i.end - i.start, 0) / 60);
-/** The parts of `a` that also lie in `b`. */
-const inside = (a: readonly Interval[], b: readonly Interval[]) => subtractIntervals(mergeIntervals(a), subtractIntervals(mergeIntervals(a), mergeIntervals(b)));
-const group = <T extends { resource: string }>(rows: readonly T[]) => {
-  const m = new Map<string, T[]>();
-  for (const r of rows) {
-    const list = m.get(r.resource);
-    if (list) list.push(r);
-    else m.set(r.resource, [r]);
-  }
-  return m;
-};
-
-interface Claim {
-  resource: string;
-  starts: number;
-  ends: number;
-  /** When the client's own time ends. What a claim holds after that is cleaning. */
-  done: number;
-}
 interface Block {
   resource: string;
   kind: string;
@@ -38,7 +18,6 @@ interface Unit {
   kind: 'person' | 'chair';
   name: string;
 }
-const serving = (list: readonly Claim[]) => mergeIntervals(list.filter((x) => x.starts < x.done).map((x) => ({ start: x.starts, end: Math.min(x.ends, x.done) })));
 interface Slot {
   weekday: number;
   hour: number;
@@ -77,7 +56,6 @@ function weekSlots(r: Range, zone: string) {
         .filter((s) => s.staffed > 0),
   };
 }
-const span = (x: { starts: number; ends: number }): Interval => ({ start: x.starts, end: x.ends });
 
 export function capacityRoutes(app: App): void {
   read(app, {
@@ -94,11 +72,7 @@ export function capacityRoutes(app: App): void {
       const [units, hours, closures, rules, exceptions, claims, stages, blocks, outcome, lead, offers] = (await ctx.db.many([
         sql`SELECT r.id, r.kind, r.name FROM resources r JOIN assignments a ON a.resource_id = r.id WHERE a.branch_id = ${b.id} AND r.kind IN ('person','chair')
             AND (a.active = 1 OR EXISTS (SELECT 1 FROM claims c WHERE c.resource_id = r.id AND c.branch_id = ${b.id} AND c.ends > ${r.start} AND c.starts < ${r.end})) ORDER BY r.kind, r.sort, r.name`,
-        sql`SELECT weekday, opens, closes FROM branch_hours WHERE branch_id = ${b.id}`,
-        sql`SELECT date_from, date_to FROM branch_closures WHERE branch_id = ${b.id} AND date_to >= ${r.from} AND date_from <= ${r.to}`,
-        sql`SELECT staff_id AS staffId, branch_id AS branchId, weekday, kind, starts, ends, valid_from AS validFrom, valid_to AS validTo FROM roster_rules
-            WHERE branch_id = ${b.id} AND valid_from <= ${r.to} AND (valid_to IS NULL OR valid_to >= ${r.from})`,
-        sql`SELECT id, staff_id AS staffId, branch_id AS branchId, date, kind, starts, ends, note FROM roster_exceptions WHERE branch_id = ${b.id} AND date BETWEEN ${r.from} AND ${r.to}`,
+        ...dutyQueries(b.id, r),
         sql`SELECT c.resource_id AS resource, c.starts, c.ends, i.ends AS done
             FROM claims c JOIN visits v ON v.id = c.visit_id JOIN visit_items i ON i.id = c.item_id JOIN resources r ON r.id = c.resource_id
             WHERE c.branch_id = ${b.id} AND c.starts >= ${r.start - 43_200} AND c.starts < ${r.end} AND c.ends > ${r.start} AND r.kind IN ('person','chair') AND v.state IN ('confirmed','arrived','in_service','completed')`,
@@ -123,10 +97,7 @@ export function capacityRoutes(app: App): void {
             FROM waitlist_offers o WHERE o.branch_id = ${b.id} AND o.created_at >= ${r.start} AND o.created_at < ${r.end} AND (o.state <> 'open' OR o.expires_at <= ${ctx.now})`,
       ])) as [
         Unit[],
-        { weekday: number; opens: number; closes: number }[],
-        { date_from: string; date_to: string }[],
-        RosterRule[],
-        RosterException[],
+        ...DutyRows,
         Claim[],
         Claim[],
         Block[],
@@ -146,27 +117,12 @@ export function capacityRoutes(app: App): void {
 
       const people = units.filter((u) => u.kind === 'person');
       const chairs = units.filter((u) => u.kind === 'chair');
-      const open: Interval[] = [];
-      const duty = new Map<string, Interval[]>(people.map((p) => [p.id, []]));
-      const pauses = new Map<string, number>();
-      for (let i = 0; i < r.days; i++) {
-        const date = addDays(r.from, i);
-        const bounds = dayBounds(date, b.time_zone);
-        const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-        // Local minutes only need the zone table again on a day when clocks change.
-        const change = zoneOffset(bounds.start, b.time_zone) - zoneOffset(bounds.end, b.time_zone);
-        const at = (minute: number) => {
-          const plain = bounds.start + minute * 60;
-          return change === 0 || zoneOffset(plain, b.time_zone) === zoneOffset(bounds.start, b.time_zone) ? plain : plain + change;
-        };
-        if (closures.some((c) => c.date_from <= date && date <= c.date_to)) continue;
-        for (const h of hours) if (h.weekday === weekday) open.push({ start: at(h.opens), end: at(h.closes) });
-        for (const p of people) {
-          const { rows } = entriesOn(rules, exceptions, p.id, b.id, date);
-          duty.get(p.id)?.push(...openMinutes(rows).map((x) => ({ start: at(x.start), end: at(x.end) })));
-          for (const x of rows) if (x.kind === 'break' || x.kind === 'training') pauses.set(x.kind, (pauses.get(x.kind) ?? 0) + x.ends - x.starts);
-        }
-      }
+      const { open, duty, pauses } = dutyOf(
+        people.map((p) => p.id),
+        b,
+        r,
+        { hours, closures, rules, exceptions },
+      );
       const openHours = mergeIntervals(open);
       const past: Interval[] = ctx.now > r.start ? [{ start: r.start, end: Math.min(r.end, ctx.now) }] : [];
       const claimed = group(claims);
