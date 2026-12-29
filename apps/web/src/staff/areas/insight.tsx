@@ -1,8 +1,12 @@
-import { ChartNoAxesColumn, Clock, LayoutDashboard, Percent, ShieldCheck, Store, TableProperties, UserRoundCheck } from 'lucide-react';
+import { CalendarRange, ChartNoAxesColumn, Clock, Combine, LayoutDashboard, Percent, ShieldCheck, Store, TableProperties, Timer, UserRoundCheck } from 'lucide-react';
 import { lazy } from 'react';
 import type { StaffRoute } from '../routes.tsx';
 
-const nav = (label: `insight.${'overview' | 'months' | 'compare' | 'capacity' | 'retention' | 'margin' | 'custom'}`, icon: typeof Clock, order: number): StaffRoute['nav'] => ({
+const nav = (
+  label: `insight.${'overview' | 'ahead' | 'durations' | 'together' | 'months' | 'compare' | 'capacity' | 'retention' | 'margin' | 'custom'}`,
+  icon: typeof Clock,
+  order: number,
+): StaffRoute['nav'] => ({
   group: 'reports',
   label,
   icon,
@@ -11,16 +15,19 @@ const nav = (label: `insight.${'overview' | 'months' | 'compare' | 'capacity' | 
 
 export const insightRoutes: StaffRoute[] = [
   { path: 'overview', component: lazy(() => import('../insight/overview.tsx')), permissions: ['reports.sales'], nav: nav('insight.overview', LayoutDashboard, 1) },
-  { path: 'reports/months', component: lazy(() => import('../insight/months.tsx')), permissions: ['reports.sales'], nav: nav('insight.months', ChartNoAxesColumn, 2) },
-  { path: 'reports/outlets', component: lazy(() => import('../insight/outlets.tsx')), permissions: ['reports.sales'], several: true, nav: nav('insight.compare', Store, 3) },
-  { path: 'reports/capacity', component: lazy(() => import('../insight/capacity.tsx')), permissions: ['reports.capacity'], nav: nav('insight.capacity', Clock, 4) },
-  { path: 'reports/retention', component: lazy(() => import('../insight/retention.tsx')), permissions: ['reports.capacity'], nav: nav('insight.retention', UserRoundCheck, 5) },
-  { path: 'reports/margin', component: lazy(() => import('../insight/margin.tsx')), permissions: ['reports.margin'], nav: nav('insight.margin', Percent, 6) },
+  { path: 'reports/ahead', component: lazy(() => import('../insight/ahead.tsx')), permissions: ['reports.capacity'], nav: nav('insight.ahead', CalendarRange, 2) },
+  { path: 'reports/months', component: lazy(() => import('../insight/months.tsx')), permissions: ['reports.sales'], nav: nav('insight.months', ChartNoAxesColumn, 3) },
+  { path: 'reports/outlets', component: lazy(() => import('../insight/outlets.tsx')), permissions: ['reports.sales'], several: true, nav: nav('insight.compare', Store, 4) },
+  { path: 'reports/capacity', component: lazy(() => import('../insight/capacity.tsx')), permissions: ['reports.capacity'], nav: nav('insight.capacity', Clock, 5) },
+  { path: 'reports/durations', component: lazy(() => import('../insight/durations.tsx')), permissions: ['reports.capacity'], nav: nav('insight.durations', Timer, 6) },
+  { path: 'reports/together', component: lazy(() => import('../insight/together.tsx')), permissions: ['reports.capacity'], nav: nav('insight.together', Combine, 7) },
+  { path: 'reports/retention', component: lazy(() => import('../insight/retention.tsx')), permissions: ['reports.capacity'], nav: nav('insight.retention', UserRoundCheck, 8) },
+  { path: 'reports/margin', component: lazy(() => import('../insight/margin.tsx')), permissions: ['reports.margin'], nav: nav('insight.margin', Percent, 9) },
   {
     path: 'reports/custom',
     component: lazy(() => import('../insight/custom.tsx')),
     permissions: ['reports.sales', 'reports.capacity', 'stock.manage'],
-    nav: nav('insight.custom', TableProperties, 7),
+    nav: nav('insight.custom', TableProperties, 10),
   },
   {
     path: 'privacy',

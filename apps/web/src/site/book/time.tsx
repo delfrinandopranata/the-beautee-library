@@ -1,15 +1,21 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { addDays, weekday } from '@tbl/domain';
+import { addDays, toLocal, weekday } from '@tbl/domain';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { DayStrip } from '@/components/day-strip';
-import { Button, Field, Input, Loaded, Note } from '@/components/ui';
+import { Button, Field, Input, Loaded, Note, Select } from '@/components/ui';
 import { TimeChoices } from '@/components/visits';
 import { useI18n } from '@/lib/i18n';
 import type { Outlet } from '../public/catalog.ts';
 import type { Availability } from './book.tsx';
 import { type Plan, writePlan } from './plan.ts';
+
+type Slot = Availability['slots'][number];
+
+/** Full hours that leave some times out and some in. The one that was chosen stays, also on a day where it makes no difference. */
+const hoursFor = (ends: number[], chosen: number) =>
+  Array.from({ length: 24 }, (_, h) => (h + 1) * 60).filter((m) => m === chosen || (ends.some((e) => e <= m) && ends.some((e) => e > m)));
 
 export function ChooseTime({
   outlet: b,
@@ -50,7 +56,13 @@ export function ChooseTime({
     onDate(to);
   };
   const waitlist = plan.picks.length > 0 && `/waitlist?${writePlan({ ...plan, branch: b.slug, date })}`;
-  const chosen = query.data?.slots.find((s) => s.start === picked);
+  // Kept while the client looks at other days: a train or a school run leaves at the same hour.
+  const [doneBy, setDoneBy] = useState(0);
+  const endOf = (s: Slot) => toLocal(s.start, b.timeZone).minute + (s.end - s.start) / 60;
+  const clock = (s: Slot, minute: number) => time(s.start + (minute - toLocal(s.start, b.timeZone).minute) * 60, b.timeZone);
+  const fits = (s: Slot) => !doneBy || endOf(s) <= doneBy;
+  const slots = query.data?.slots.filter(fits) ?? [];
+  const chosen = slots.find((s) => s.start === picked);
   return (
     <div className="grid gap-8">
       <section aria-labelledby="day" className="grid gap-3">
@@ -104,7 +116,7 @@ export function ChooseTime({
         </div>
         <p role="status" className="sr-only">
           {query.data && !query.isFetching
-            ? `${firstFree ? `${t('booking.first_free')} ` : ''}${t('booking.times_found', { n: query.data.slots.length, date: localDate(date, 'full') })}`
+            ? `${firstFree ? `${t('booking.first_free')} ` : ''}${t('booking.times_found', { n: slots.length, date: localDate(date, 'full') })}`
             : ''}
         </p>
         {taken && (
@@ -116,7 +128,16 @@ export function ChooseTime({
           {(a) =>
             a.slots.length ? (
               <>
-                <TimeChoices label={t('booking.time')} starts={a.slots.map((s) => s.start)} zone={b.timeZone} value={picked} onValue={setPicked} />
+                <DoneBy hours={hoursFor(a.slots.map(endOf), doneBy).map((m) => ({ minute: m, text: a.slots[0] ? clock(a.slots[0], m) : '' }))} value={doneBy} onValue={setDoneBy} />
+                {slots.length === 0 && a.slots[0] && (
+                  <p>
+                    {t('booking.done_by_none', { time: clock(a.slots[0], doneBy) })}{' '}
+                    <Button variant="link" onClick={() => setDoneBy(0)}>
+                      {t('booking.done_by_all')}
+                    </Button>
+                  </p>
+                )}
+                <TimeChoices label={t('booking.time')} starts={slots.map((s) => s.start)} zone={b.timeZone} value={picked} onValue={setPicked} />
                 {chosen && (
                   <div className="sticky bottom-24 z-20 rounded-lg shadow-lg max-[20rem]:bottom-28 lg:bottom-4">
                     <Note
@@ -164,5 +185,24 @@ export function ChooseTime({
         </Loaded>
       </section>
     </div>
+  );
+}
+
+/** For someone who has to be somewhere afterwards. */
+function DoneBy({ hours, value, onValue }: { hours: { minute: number; text: string }[]; value: number; onValue(minute: number): void }) {
+  const { t } = useI18n();
+  return (
+    hours.length > 0 && (
+      <Field label={t('booking.done_by')} className="max-w-80 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 max-[20rem]:grid-cols-1">
+        <Select value={value} onChange={(e) => onValue(Number(e.target.value))}>
+          <option value={0}>{t('booking.done_by_any')}</option>
+          {hours.map((h) => (
+            <option key={h.minute} value={h.minute}>
+              {h.text}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    )
   );
 }
