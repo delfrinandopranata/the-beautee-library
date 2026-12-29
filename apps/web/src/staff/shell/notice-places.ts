@@ -8,6 +8,8 @@ const PLACES: Record<string, readonly [path: string, permissions: readonly strin
   leave: ['/team/time', ['time.own']],
   shift: ['/team/time?week={from}', ['time.own']],
   expiry: ['/team/expiry-dates', ['branch.manage']],
+  cover: ['/team/time?week={from}', ['time.own']],
+  swap: ['/team/roster?week={from}', ['roster.manage']],
   task: ['/team/tasks', ['branch.read']],
   board: ['/team/board', ['branch.read']],
   clock: ['/team/time', ['time.own']],

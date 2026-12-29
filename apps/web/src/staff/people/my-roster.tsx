@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays } from '@tbl/domain';
 import { CalendarPlus } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Badge, Button, Failed, Loaded, Note } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -10,9 +10,10 @@ import { addToCalendar } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { useBranch } from '@/lib/session';
 import { List, Row, Section, useToday } from '../stock/parts.tsx';
+import { AskCover } from './covers.tsx';
 import { type Entry, monday, useHours, WeekNav } from './parts.tsx';
 
-interface MyDay {
+export interface MyDay {
   date: string;
   leave: 'requested' | 'approved' | null;
   /** The hours in each outlet. `branch` is empty for the outlet the person is in now. */
@@ -20,7 +21,7 @@ interface MyDay {
 }
 
 /** Hands the shifts of four weeks to the calendar app of this device. */
-function ToCalendar({ from }: { from: string }) {
+function ToCalendar({ from, children }: { from: string; children?: ReactNode }) {
   const { t, localDate } = useI18n();
   const branch = useBranch();
   const [busy, setBusy] = useState(false);
@@ -41,9 +42,12 @@ function ToCalendar({ from }: { from: string }) {
   };
   return (
     <div className="mt-4 grid justify-items-start gap-3">
-      <Button variant="outline" busy={busy} onClick={add}>
-        <CalendarPlus aria-hidden /> {t('people.shifts_calendar')}
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button variant="outline" busy={busy} onClick={add}>
+          <CalendarPlus aria-hidden /> {t('people.shifts_calendar')}
+        </Button>
+        {children}
+      </div>
       <div role="status" className="empty:absolute">
         {said && (
           <Note tone={said === 'sent' ? 'success' : 'attention'} title={t(`people.shifts_${said}`)}>
@@ -130,7 +134,9 @@ export function MyRoster() {
           </List>
         )}
       </Loaded>
-      <ToCalendar key={from} from={from} />
+      <ToCalendar key={from} from={from}>
+        {query.data && <AskCover days={query.data.days} />}
+      </ToCalendar>
     </Section>
   );
 }
