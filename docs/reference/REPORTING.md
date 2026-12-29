@@ -15,5 +15,7 @@ Filter every view by authorized outlet, local date range, currency and reporting
 | Rebooking | Clients with a new future booking at checkout divided by eligible completed clients |
 | 60-day return | First-time clients returning for another completed visit within 60 days divided by first-time clients with 60 full days of observation |
 | Contribution | Net sales minus attributable product cost, direct commission and selected variable fees. Flag missing costs rather than replacing them with zero |
+| Stock value | Quantity on the shelf of each lot times its purchase price, held and expired lots included. Stock without a purchase price is left out and named |
+| Standing still | Stock of a product that was not sold, used or given as a sample for 90 days, and that has been in the outlet for as long |
 
 Display an unavailable indicator for zero denominators. Use explicit credit-note dates with links to original transactions. Avoid publishing small, identifying cohorts. Paginate exports, restrict dimensions to approved fields, neutralize spreadsheet formulas and audit each download.

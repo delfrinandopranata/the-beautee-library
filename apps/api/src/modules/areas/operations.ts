@@ -12,9 +12,11 @@ import { recipeRoutes } from '../operations/recipes.ts';
 import { rosterRoutes } from '../operations/roster.ts';
 import { transferRoutes } from '../operations/transfers.ts';
 import { usageRoutes } from '../operations/usage.ts';
+import { valueRoutes } from '../operations/value.ts';
 
 export function operationsArea(app: App): void {
   productRoutes(app);
+  valueRoutes(app);
   purchaseRoutes(app);
   transferRoutes(app);
   recipeRoutes(app);

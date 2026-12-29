@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-29
+
+### Added
+
+- Stock value: what the stock of an outlet cost, how much of it expires soon, and which products nobody sold or used for 90 days.
+
 ## [0.14.0] - 2026-12-29
 
 ### Added
