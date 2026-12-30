@@ -5,8 +5,6 @@ import { as } from './env.ts';
 import { checkPage, expect, test } from './fixtures.ts';
 
 const PASSWORD = 'melati di tepi kolam 9';
-// New accounts are limited for each network address, so these come from one of their own.
-test.use({ extraHTTPHeaders: { 'CF-Connecting-IP': `10.19.0.${1 + Math.floor(Math.random() * 250)}` } });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.getItem('tbl.locale') ?? localStorage.setItem('tbl.locale', 'en'));
 });
