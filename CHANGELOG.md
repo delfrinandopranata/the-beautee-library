@@ -12,6 +12,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 - Send free times: while booking for a client who asks in a chat, reception turns the free times of a day into a message in the client's language, and copies it or opens it in WhatsApp.
 - How long clients wait: the time from the booked hour to the start of the treatment, by hour and by day of the week, with the share of clients who waited over 15 minutes and of those who came late.
 
+## [0.25.0] - 2026-12-30
+
+### Added
+
+- Wishes for the roster: someone in the team marks the days of a week on which they would rather be off, and whoever plans the roster sees it in that week and when changing the day.
+
 ## [0.24.0] - 2026-12-30
 
 ### Added

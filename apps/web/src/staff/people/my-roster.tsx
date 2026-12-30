@@ -12,10 +12,13 @@ import { useBranch } from '@/lib/session';
 import { List, Row, Section, useToday } from '../stock/parts.tsx';
 import { AskCover } from './covers.tsx';
 import { type Entry, monday, useHours, WeekNav } from './parts.tsx';
+import { Wishes } from './wishes.tsx';
 
 export interface MyDay {
   date: string;
   leave: 'requested' | 'approved' | null;
+  /** You would rather be off. */
+  wish: boolean;
   /** The hours in each outlet. `branch` is empty for the outlet the person is in now. */
   shifts: { branch: string | null; closed: boolean; changed: boolean; entries: Entry[] }[];
 }
@@ -87,6 +90,7 @@ export function MyRoster() {
               const notes = [
                 ...other.map((e) => t(`people.span.${e.kind === 'break' ? 'break' : 'training'}`, { span: span(e) })),
                 ...(d.leave === 'requested' ? [t('people.leave_asked')] : []),
+                ...(d.wish && d.leave !== 'approved' ? [t('people.wish')] : []),
                 ...(d.leave !== 'approved' && d.shifts.some((s) => s.changed) ? [t('people.this_day_only')] : []),
               ];
               return (
@@ -136,6 +140,7 @@ export function MyRoster() {
       </Loaded>
       <ToCalendar key={from} from={from}>
         {query.data && <AskCover days={query.data.days} />}
+        {query.data && <Wishes from={from} days={query.data.days} />}
       </ToCalendar>
     </Section>
   );
