@@ -14,6 +14,7 @@ import { useI18n } from '@/lib/i18n';
 import { useBranch, useSession } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { useToday } from '../stock/parts.tsx';
+import { CoverDecisions } from './covers.tsx';
 import { draft, EntriesEditor, type EntryDraft, usualShift } from './entries.tsx';
 import { type Affected, AffectedVisits, clockText, type Entry, monday, useHours, WeekNav } from './parts.tsx';
 import { RosterPaper } from './roster-paper.tsx';
@@ -86,6 +87,7 @@ export default function RosterPage() {
         }
       />
       <AffectedVisits visits={affected} onClose={() => setAffected([])} />
+      {manage && <CoverDecisions onDone={setAffected} />}
       <WeekNav from={from} onFrom={setFrom} />
       <Loaded query={query}>
         {(d) => {

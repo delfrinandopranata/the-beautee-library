@@ -10,7 +10,7 @@ import { entriesOn } from './hours.ts';
 const later = (a: string, b: string): string => (a > b ? a : b);
 
 /** The hours of one date as a text to compare. A date without entries and one marked as off are both free. */
-function hoursOf(r: Rosters, staffId: string, branchId: string, date: string): string {
+export function hoursOf(r: Rosters, staffId: string, branchId: string, date: string): string {
   return entriesOn(r.rules, r.exceptions, staffId, branchId, date)
     .rows.filter((e) => e.kind !== 'off')
     .map((e) => `${e.starts}-${e.ends}-${e.kind}`)
