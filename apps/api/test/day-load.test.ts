@@ -34,7 +34,10 @@ const add = (list: Cost[]): Cost =>
 
 beforeAll(async () => {
   openDay();
-  vi.setSystemTime(at(1, '08:30') * 1000);
+  // In the first days of a month a practitioner's month is still empty, and there would be nothing to measure.
+  let ahead = 1;
+  while (day(ahead).slice(8) < '05') ahead++;
+  vi.setSystemTime(at(ahead, '08:30') * 1000);
   w = await world();
   await pastWork(w);
   const db = Db.prototype as unknown as { track(meta: D1Meta): void };
