@@ -12,7 +12,7 @@ import { selfStaff } from './attendance.ts';
 import { datesBetween, doubleBooked, loadRosters, personClaims, type Rosters, settle, uncovered } from './cover.ts';
 import { entriesOn, openMinutes, plannedMinutes } from './hours.ts';
 import { branchParam } from './products.ts';
-import { tellHours } from './roster-news.ts';
+import { hoursOf, tellHours } from './roster-news.ts';
 
 /** Free when nothing is planned, even if the weekly pattern says otherwise. */
 const dayRows = (branchId: string, staffId: string, date: string, entries: readonly { kind: string; starts: number; ends: number }[]) =>
@@ -74,6 +74,50 @@ async function replaceHours(
 
 /** Two shifts that people trade lie at most this far apart. */
 const MOST_DAYS_BETWEEN = 31;
+
+/**
+ * Two people trade their hours of one day, or each takes a shift of the other on two days. With `agreed`, the second
+ * takes over exactly that shift and has to be free.
+ */
+export async function tradeHours(ctx: Ctx, b: BranchRow, body: { date: string; first: string; second: string; back: string | null; agreed?: string }) {
+  const ids = [body.first, body.second];
+  const dates = [body.date, ...(body.back ? [body.back] : [])].sort();
+  const [from = body.date, to = from] = [dates[0], dates.at(-1)];
+  if (Date.parse(to) - Date.parse(from) > MOST_DAYS_BETWEEN * 86_400_000) throw invalid('range_too_long');
+  const [people, away] = (await ctx.db.many([
+    sql`SELECT s.id, s.last_day AS lastDay FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${b.id} AND a.active = 1
+      WHERE s.status = 'active' AND s.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+    sql`SELECT staff_id AS staffId, date_from AS dateFrom, date_to AS dateTo FROM leave_requests
+      WHERE state = 'approved' AND staff_id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND date_to >= ${from} AND date_from <= ${to}`,
+  ])) as [{ id: string; lastDay: string | null }[], { staffId: string; dateFrom: string; dateTo: string }[]];
+  if (people.length !== 2) throw notFound();
+  const target = await loadRosters(ctx, ids, addDays(from, -1), addDays(to, 1));
+  if (body.agreed !== undefined) {
+    if (hoursOf(target, body.first, b.id, body.date) !== body.agreed) throw conflict('cover_changed');
+    if (hoursOf(target, body.second, b.id, body.date)) throw conflict('swap_busy');
+  }
+  const hours = (staffId: string, date: string) => entriesOn(target.rules, target.exceptions, staffId, b.id, date).rows.filter((e) => e.kind !== 'off');
+  const next = dates.flatMap((date) => [
+    { staffId: body.first, date, entries: hours(body.second, date) },
+    { staffId: body.second, date, entries: hours(body.first, date) },
+  ]);
+  if (body.back) {
+    // Each gives one shift and takes one, so whoever takes a shift has to be free that day.
+    const [given, taken] = [
+      { from: hours(body.first, body.date), to: hours(body.second, body.date) },
+      { from: hours(body.second, body.back), to: hours(body.first, body.back) },
+    ];
+    if (given.to.length || taken.to.length) throw conflict('swap_busy');
+    if (!given.from.length || !taken.from.length) throw conflict('nothing_to_swap');
+  } else if (next.every((n) => n.entries.length === 0)) throw conflict('nothing_to_swap');
+  // Whoever takes over hours has to be there.
+  const absent = (staffId: string, date: string) =>
+    away.some((a) => a.staffId === staffId && a.dateFrom <= date && date <= a.dateTo) || people.some((p) => p.id === staffId && p.lastDay !== null && p.lastDay < date);
+  if (next.some((n) => n.entries.length && absent(n.staffId, n.date))) throw conflict('swap_away');
+  const rows = next.flatMap((n) => dayRows(b.id, n.staffId, n.date, n.entries));
+  const { visits, write } = await replaceHours(ctx, b, ids, dates, target, rows, 'shift_day');
+  return { visits, write: [guard('date_past', sql`${dayBounds(from, b.time_zone).end} > ${ctx.now}`), ...write] };
+}
 
 /** How far ahead a calendar file goes. */
 const CALENDAR_DAYS = 28;
@@ -285,42 +329,11 @@ export function rosterRoutes(app: App): void {
       if (![body.date, body.back ?? body.date].every(isLocalDate)) throw invalid('invalid_date');
       if (body.first === body.second || body.back === body.date) throw invalid('invalid_reference');
       const b = await getBranch(ctx, params.branchId);
-      const ids = [body.first, body.second];
-      const dates = [body.date, ...(body.back ? [body.back] : [])].sort();
-      const [from = body.date, to = from] = [dates[0], dates.at(-1)];
-      if (Date.parse(to) - Date.parse(from) > MOST_DAYS_BETWEEN * 86_400_000) throw invalid('range_too_long');
-      const [people, away] = (await ctx.db.many([
-        sql`SELECT s.id, s.last_day AS lastDay FROM staff s JOIN assignments a ON a.resource_id = s.id AND a.branch_id = ${b.id} AND a.active = 1
-          WHERE s.status = 'active' AND s.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-        sql`SELECT staff_id AS staffId, date_from AS dateFrom, date_to AS dateTo FROM leave_requests
-          WHERE state = 'approved' AND staff_id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND date_to >= ${from} AND date_from <= ${to}`,
-      ])) as [{ id: string; lastDay: string | null }[], { staffId: string; dateFrom: string; dateTo: string }[]];
-      if (people.length !== 2) throw notFound();
-      const target = await loadRosters(ctx, ids, addDays(from, -1), addDays(to, 1));
-      const hours = (staffId: string, date: string) => entriesOn(target.rules, target.exceptions, staffId, b.id, date).rows.filter((e) => e.kind !== 'off');
-      const next = dates.flatMap((date) => [
-        { staffId: body.first, date, entries: hours(body.second, date) },
-        { staffId: body.second, date, entries: hours(body.first, date) },
-      ]);
-      if (body.back) {
-        // Each gives one shift and takes one, so whoever takes a shift has to be free that day.
-        const [given, taken] = [
-          { from: hours(body.first, body.date), to: hours(body.second, body.date) },
-          { from: hours(body.second, body.back), to: hours(body.first, body.back) },
-        ];
-        if (given.to.length || taken.to.length) throw conflict('swap_busy');
-        if (!given.from.length || !taken.from.length) throw conflict('nothing_to_swap');
-      } else if (next.every((n) => n.entries.length === 0)) throw conflict('nothing_to_swap');
-      // Whoever takes over hours has to be there.
-      const absent = (staffId: string, date: string) =>
-        away.some((a) => a.staffId === staffId && a.dateFrom <= date && date <= a.dateTo) || people.some((p) => p.id === staffId && p.lastDay !== null && p.lastDay < date);
-      if (next.some((n) => n.entries.length && absent(n.staffId, n.date))) throw conflict('swap_away');
-      const rows = next.flatMap((n) => dayRows(b.id, n.staffId, n.date, n.entries));
-      const { visits, write } = await replaceHours(ctx, b, ids, dates, target, rows, 'shift_day');
+      const { visits, write } = await tradeHours(ctx, b, body);
       return {
         body: { affected: visits },
-        write: [guard('date_past', sql`${dayBounds(from, b.time_zone).end} > ${ctx.now}`), ...write],
-        audit: ids.map((target) => ({
+        write,
+        audit: [body.first, body.second].map((target) => ({
           action: 'roster.swap',
           target,
           branchId: b.id,

@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-30
+
+### Added
+
+- Cover for a shift: someone in the team asks for a colleague to take one of their shifts, whoever is free that day hears of it and can offer, and once a manager agrees the hours move in the roster.
+
 ## [0.23.0] - 2026-12-30
 
 ### Added
