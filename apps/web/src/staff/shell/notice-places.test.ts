@@ -13,6 +13,8 @@ describe('where a notice leads', () => {
     expect(placeOf(n('day_end', { from: '2026-12-29', to: '2026-12-29' }), 'a', all)).toBe('/team/overview?period=custom&from=2026-12-29&to=2026-12-29');
     expect(placeOf(n('expiry_soon'), 'a', (p) => p === 'branch.manage')).toBe('/team/expiry-dates');
     expect(placeOf(n('task_new'), 'a', (p) => p === 'branch.read')).toBe('/team/tasks');
+    expect(placeOf(n('cover_asked', { from: '2027-01-05' }), 'a', (p) => p === 'time.own')).toBe('/team/time?week=2027-01-05');
+    expect(placeOf(n('swap_waits', { from: '2027-01-05' }), 'a', (p) => p === 'roster.manage')).toBe('/team/roster?week=2027-01-05');
     expect(placeOf(n('board_new'), 'a', (p) => p === 'branch.read')).toBe('/team/board');
     expect(placeOf(n('fee_kept', {}, 'vis_1'), 'a', all)).toBe('/team/calendar?visit=vis_1');
   });

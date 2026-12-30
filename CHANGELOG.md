@@ -4,16 +4,19 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-30
+
 ### Added
 
+- Time to come back: under My visits, a client sees when each service they had is due again, and one tap looks for a time with the same person.
+- Send free times: while booking for a client who asks in a chat, reception turns the free times of a day into a message in the client's language, and copies it or opens it in WhatsApp.
 - How long clients wait: the time from the booked hour to the start of the treatment, by hour and by day of the week, with the share of clients who waited over 15 minutes and of those who came late.
 
 ## [0.24.0] - 2026-12-30
 
 ### Added
 
-- Time to come back: under My visits, a client sees when each service they had is due again, and one tap looks for a time with the same person.
-- Send free times: while booking for a client who asks in a chat, reception turns the free times of a day into a message in the client's language, and copies it or opens it in WhatsApp.
+- Cover for a shift: someone in the team asks for a colleague to take one of their shifts, whoever is free that day hears of it and can offer, and once a manager agrees the hours move in the roster.
 
 ## [0.23.0] - 2026-12-30
 

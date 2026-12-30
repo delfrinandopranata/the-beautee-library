@@ -9,6 +9,7 @@ import { useBranch } from '@/lib/session';
 import { useAction } from '@/lib/use-action';
 import { List, Row, Section } from '../stock/parts.tsx';
 import { LeaveFields, type Span, wrongSpan } from './absence.tsx';
+import { Covers } from './covers.tsx';
 import { MyRoster } from './my-roster.tsx';
 import { useHours } from './parts.tsx';
 import { type ClockEntry, type ClockKind, CorrectionForm, DecisionBadge, EntryText, type LeaveKind, type LeaveState } from './time-parts.tsx';
@@ -85,6 +86,7 @@ function View({ d }: { d: Mine }) {
           ))}
         </div>
       </Card>
+      <Covers />
       <MyRoster />
       <Section
         title={t('people.last_two_weeks')}
