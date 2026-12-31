@@ -48,6 +48,7 @@ export function dayRoutes(app: App): void {
       const me = actor.staffId;
       const [rows, items, units, notes, roster] = (await ctx.db.many([
         sql`SELECT v.id, v.code, v.state, v.starts, v.ends, v.version, v.client_id, v.request_note, v.started_at, v.expected_at, c.name AS client,
+              v.client_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM visits p WHERE p.client_id = v.client_id AND p.starts < v.starts AND p.state = 'completed') AS first,
               (SELECT COUNT(*) FROM visit_changes g WHERE g.visit_id = v.id AND g.state = 'proposed') AS offers,
               -- Two people can work on one client at the same time. This person's own step comes first.
               CASE WHEN v.state = 'in_service' THEN (SELECT json_object('id', s.name_id, 'en', s.name_en, 'plannedMinutes', s.planned_minutes, 'handsOn', s.hands_on, 'startedAt', s.started_at, 'pausedAt', s.paused_at, 'pausedSeconds', s.paused_seconds)
@@ -67,6 +68,7 @@ export function dayRoutes(app: App): void {
       ])) as [
         (Pick<VisitRow, 'id' | 'code' | 'state' | 'starts' | 'ends' | 'version' | 'client_id' | 'request_note' | 'started_at' | 'expected_at'> & {
           client: string | null;
+          first: number;
           offers: number;
           stage: string | null;
         })[],
@@ -104,6 +106,8 @@ export function dayRoutes(app: App): void {
             code: v.code,
             state: v.state,
             client: v.client,
+            /** No finished visit before this one, at any outlet, as far as the app knows. */
+            first: Boolean(v.first),
             expectedAt: v.state === 'confirmed' ? v.expected_at : null,
             starts: own[0]?.starts ?? v.starts,
             ends,

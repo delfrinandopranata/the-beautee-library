@@ -1,11 +1,11 @@
-import { CANCEL_WHY, type CancelWhy, type Interval, mergeIntervals, subtractIntervals, zoneOffset } from '@tbl/domain';
+import { CANCEL_WHY, type CancelWhy, type Interval, mergeIntervals, subtractIntervals } from '@tbl/domain';
 import * as z from 'zod';
 import { need } from '../../core/context.ts';
 import { sql } from '../../core/db.ts';
 import { type App, id, read } from '../../core/router.ts';
 import { getBranch } from '../branches.ts';
 import { type Claim, type DutyRows, dutyOf, dutyQueries, group, inside, minutes, serving, span } from './duty.ts';
-import { type Range, rangeOf, rangeQuery, ratio } from './range.ts';
+import { type Range, rangeOf, rangeQuery, ratio, wallClock, weekdayOf } from './range.ts';
 
 interface Block {
   resource: string;
@@ -27,17 +27,14 @@ interface Slot {
 /** Adds up rostered and booked time by day of the week and hour of the outlet's clock. */
 function weekSlots(r: Range, zone: string) {
   const slots = new Map<number, Slot>();
-  const first = zoneOffset(r.start, zone);
-  // Where clocks do not change, the zone table is read once and not for every hour.
-  const steady = zoneOffset(r.end, zone) === first && zoneOffset((r.start + r.end) / 2, zone) === first;
+  const onWall = wallClock(r, zone);
   const add = (kind: 'staffed' | 'booked', list: readonly Interval[]) => {
     for (const i of list) {
       for (let t = i.start; t < i.end; ) {
-        const wall = t + (steady ? first : zoneOffset(t, zone));
+        const wall = onWall(t);
         const hours = Math.floor(wall / 3600);
         const next = Math.min(i.end, t + (hours + 1) * 3600 - wall);
-        // 1 January 1970 was a Thursday.
-        const weekday = (Math.floor(hours / 24) + 4) % 7;
+        const weekday = weekdayOf(wall);
         const key = weekday * 24 + (hours % 24);
         const slot = slots.get(key) ?? { weekday, hour: hours % 24, staffed: 0, booked: 0 };
         slot[kind] += next - t;

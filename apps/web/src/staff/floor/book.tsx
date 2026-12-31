@@ -14,7 +14,8 @@ import { useAction } from '@/lib/use-action';
 import { ActionBar, goTo } from './bar.tsx';
 import { ClientVisits } from './client-visits.tsx';
 import { type Availability, later, type Selection, sameAgain, selectionReady, useClientVisits, useDeskCatalog, useDeskVisit, useToday, visitLists } from './data.ts';
-import { onSubmit, type Person, PersonPicker, personBody, personName, personReady, personWritten } from './lookup.tsx';
+import { onSubmit, type Person, PersonPicker, personBody, personName, personPhone, personReady, personWritten } from './lookup.tsx';
+import { SendTimes } from './send-times.tsx';
 import { OccurrenceList, useDates } from './series.tsx';
 import { ServicePicker } from './services.tsx';
 import { BackToCalendar, DateAndTime } from './times.tsx';
@@ -310,6 +311,15 @@ function Book({ from }: { from: Start }) {
               onStart={setStart}
               onQuote={onQuote}
             />
+            {ready && quote && quote.slots.length > 0 && (
+              <SendTimes
+                language={language}
+                name={personName(person)}
+                phone={personReady(person) ? personPhone(person) : ''}
+                services={selections.flatMap((x) => catalog.data?.services.find((c) => c.id === x.serviceId)?.name ?? [])}
+                starts={quote.slots.map((x) => x.start)}
+              />
+            )}
             {slot && (
               <div id={PLACE['desk.need_dates']} tabIndex={-1} className="grid gap-4 outline-none">
                 <Checkbox label={t('desk.repeat')} hint={t('desk.repeat_hint')} checked={repeat} onCheckedChange={(x) => setRepeat(x === true)} />

@@ -69,3 +69,13 @@ export const todayIn = (ctx: Ctx, zone: string) => toLocal(ctx.now, zone).date;
 export const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 /** Groups smaller than this could point at a person, so only their existence is shown. */
 export const SMALL_GROUP = 5;
+
+/** Turns an instant into seconds on the outlet's clock. Where clocks do not change, the zone table is read once and not for every instant. */
+export function wallClock(r: Range, zone: string): (t: number) => number {
+  const first = zoneOffset(r.start, zone);
+  const steady = zoneOffset(r.end, zone) === first && zoneOffset((r.start + r.end) / 2, zone) === first;
+  return (t) => t + (steady ? first : zoneOffset(t, zone));
+}
+
+/** From Sunday, for seconds on the outlet's clock. 1 January 1970 was a Thursday. */
+export const weekdayOf = (wall: number) => (Math.floor(wall / 86_400) + 4) % 7;
