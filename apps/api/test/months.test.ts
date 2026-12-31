@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDay } from './care-helpers.ts';
 import { configure, openDrawer } from './finance-helpers.ts';
-import { at, day, sql, type World, world } from './helpers.ts';
+import { at, day, now, sql, type World, world } from './helpers.ts';
 import { drain, ok, paidVisit, url } from './insight-helpers.ts';
 
 let w: World;
@@ -32,7 +32,7 @@ describe('month by month', () => {
   it('agrees with the overview, and compares the running month with the same days a year earlier', async () => {
     await paidVisit(w, at(2, '10:00'));
     // Visits here are done two days ahead of the clock.
-    await sql('UPDATE visits SET starts = starts - 2 * 86400, ends = ends - 2 * 86400, completed_at = MIN(completed_at, unixepoch())');
+    await sql('UPDATE visits SET starts = starts - 2 * 86400, ends = ends - 2 * 86400, completed_at = MIN(completed_at, ?)', now());
     await drain();
     const today = day(0);
     const month = today.slice(0, 7);
