@@ -24,8 +24,6 @@ interface Cell {
   changed: boolean;
   leave: 'requested' | 'approved' | null;
   elsewhere: boolean;
-  /** They would rather be off. Only told to whoever plans the roster. */
-  wish: boolean;
   entries: Entry[];
 }
 export interface RosterPerson {
@@ -252,7 +250,6 @@ function CellText({ p, cell }: { p: RosterPerson; cell: Cell }) {
             </span>
           ))}
       {cell.leave === 'requested' && <span className="block text-attention">{t('people.leave_asked')}</span>}
-      {cell.wish && cell.leave !== 'approved' && <span className={cn('block', work.length > 0 ? 'text-attention' : 'text-muted-foreground')}>{t('people.wish')}</span>}
       {cell.elsewhere && <span className="block">{t('people.elsewhere')}</span>}
       {cell.changed && <span className="block italic text-muted-foreground">{t('people.this_day_only')}</span>}
     </span>
@@ -365,7 +362,6 @@ function DayForm({ person, cell, people, onClose, onDone }: DayProps) {
       }
     >
       {cell.leave && <Note tone="attention">{t(cell.leave === 'approved' ? 'people.leave_on_day' : 'people.leave_asked')}</Note>}
-      {cell.wish && cell.leave !== 'approved' && <Note tone="attention">{t('people.wish_on_day', { name: person.name })}</Note>}
       <p className="text-muted-foreground">{t('people.day_form_hint')}</p>
       <Choices<'work' | 'off'>
         layout="chips"

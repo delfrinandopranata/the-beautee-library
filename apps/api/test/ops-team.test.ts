@@ -214,7 +214,6 @@ describe('own hours', () => {
     expect(seen.days[0]).toEqual({
       date: day(40),
       leave: null,
-      wish: false,
       shifts: [
         {
           branch: null,
