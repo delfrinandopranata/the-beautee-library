@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { booked, openDay, pass } from './care-helpers.ts';
 import { account, drain } from './desk-helpers.ts';
 import {
@@ -21,7 +21,7 @@ import {
   storedValue,
   url,
 } from './finance-helpers.ts';
-import { at, guest, member, pick, sql, type World, world } from './helpers.ts';
+import { at, day, guest, member, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 let serum: string;
@@ -29,6 +29,10 @@ let clientId: string;
 let first: Awaited<ReturnType<typeof booked>>;
 beforeAll(async () => {
   openDay();
+  // Late in the month, so that a membership begun twenty days ago has no finished month to earn yet.
+  let ahead = 0;
+  while (!day(ahead).endsWith('-28')) ahead++;
+  vi.setSystemTime(at(ahead, '10:00') * 1000);
   w = await world();
   serum = await retail(w);
   await openDrawer(w);
