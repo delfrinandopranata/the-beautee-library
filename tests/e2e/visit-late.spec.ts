@@ -28,6 +28,7 @@ test('a client who is running late tells the salon from the visit page, and the 
     await team.goto('/team/my-day');
     await expect(team.getByText('Ratna Macet').first()).toBeVisible();
     await expect(team.getByText(/^Says they will arrive around/)).toBeVisible();
+    await expect(team.getByText('First visit on record')).toBeVisible();
     await checkPage(team);
 
     await page.getByRole('button', { name: 'Change the time of arrival' }).click();
@@ -65,6 +66,7 @@ test.describe('at reception', () => {
     await page.goto('/team/arrivals');
     const row = page.getByRole('listitem').filter({ hasText: 'Dewi Telat' });
     await expect(row.getByText(/^Says they will arrive around/)).toBeVisible();
+    await expect(row.getByText('First visit on record')).toBeVisible();
     await checkPage(page);
     await row
       .getByRole('button', { name: /Dewi Telat/ })

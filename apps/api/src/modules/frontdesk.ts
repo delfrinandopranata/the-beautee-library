@@ -199,14 +199,16 @@ export function frontDeskRoutes(app: App): void {
       need(ctx, 'visits.read', p.branchId);
       const b = await getBranch(ctx, p.branchId);
       const today = dayBounds(toLocal(ctx.now, b.time_zone).date, b.time_zone);
-      const rows = await ctx.db.all<{ id: string; client_id: string | null }>(sql`
+      const rows = await ctx.db.all<{ id: string; client_id: string | null; first: number }>(sql`
         SELECT v.id, v.client_id, v.code, v.state, v.starts, v.ends, v.arrived_at AS arrivedAt, CASE WHEN v.state = 'confirmed' THEN v.expected_at END AS expectedAt, v.version, c.name AS client,
+          -- At any outlet, as far as the app knows.
+          v.client_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM visits p WHERE p.client_id = v.client_id AND p.starts < v.starts AND p.state = 'completed') AS first,
           (SELECT title_id FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS titleId, (SELECT title_en FROM visit_items WHERE visit_id = v.id ORDER BY seq LIMIT 1) AS titleEn,
           (SELECT group_concat(DISTINCT s.name) FROM visit_items i JOIN staff s ON s.id = i.staff_id WHERE i.visit_id = v.id) AS staff
         FROM visits v LEFT JOIN clients c ON c.id = v.client_id
         WHERE v.branch_id = ${b.id} AND v.starts >= ${today.start} AND v.starts < ${today.end} AND v.state IN ('confirmed','arrived','in_service') ORDER BY v.starts LIMIT 200`);
       const ready = rows.length ? await readinessFor(ctx, rows) : new Map();
-      return { asOf: ctx.now, visits: rows.map(({ client_id: _, ...v }) => ({ ...v, readiness: deskReadiness(ready.get(v.id)) })) };
+      return { asOf: ctx.now, visits: rows.map(({ client_id: _, first, ...v }) => ({ ...v, first: Boolean(first), readiness: deskReadiness(ready.get(v.id)) })) };
     },
   });
 }

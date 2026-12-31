@@ -4,6 +4,10 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- First visit: Arrivals and My day say when a client has no finished visit on record yet, so that the team can welcome them.
+
 ## [0.26.0] - 2026-12-30
 
 ### Added

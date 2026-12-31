@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays, toLocal } from '@tbl/domain';
-import { ChevronLeft, ChevronRight, CircleAlert, Coffee } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleAlert, Coffee, Sparkles } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/chrome';
 import { Badge, Button, Empty, Loaded, Note } from '@/components/ui';
@@ -179,6 +179,12 @@ function Preparation({ visit: v, zone }: { visit: DayVisit; zone: string }) {
   const clean = v.buffer && v.state !== 'completed' ? t('care.day.buffer', { from: time(v.buffer.start, zone), to: time(v.buffer.end, zone) }) : '';
   return (
     <>
+      {v.first && (
+        <p className="flex items-center gap-2 font-bold">
+          <Sparkles className="size-4 shrink-0" aria-hidden />
+          {t('desk.first_visit')}
+        </p>
+      )}
       {v.expectedAt && <p className="tabular font-bold text-attention">{t('desk.expected_at', { time: time(v.expectedAt, zone) })}</p>}
       {v.units.length > 0 && <p className="text-muted-foreground">{v.units.join(', ')}</p>}
       {clean && <p className="tabular text-muted-foreground">{clean}</p>}
@@ -227,7 +233,7 @@ function Row({ visit: v, zone }: { visit: DayVisit; zone: string }) {
           <StateBadge state={v.state} />
         </span>
       </Link>
-      {(v.units.length > 0 || v.requestNote || v.handover.length > 0) && (
+      {(v.first || v.units.length > 0 || v.requestNote || v.handover.length > 0) && (
         <div className="grid gap-1 px-4 pb-3 sm:pl-36">
           <Preparation visit={v} zone={zone} />
         </div>

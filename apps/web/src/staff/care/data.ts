@@ -100,6 +100,8 @@ export interface DayVisit {
   code: string;
   state: VisitState;
   client: string | null;
+  /** No finished visit before this one is on record. */
+  first: boolean;
   /** When a client who is running late says they will be there. */
   expectedAt: number | null;
   starts: number;

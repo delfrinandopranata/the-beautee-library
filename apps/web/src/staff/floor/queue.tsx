@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { toInstant } from '@tbl/domain';
-import { Ellipsis, MonitorSmartphone, Plus } from 'lucide-react';
+import { Ellipsis, MonitorSmartphone, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/chrome';
@@ -45,6 +45,8 @@ interface Arrival {
   ends: number;
   arrivedAt: number | null;
   expectedAt: number | null;
+  /** No finished visit before this one is on record. */
+  first: boolean;
   client: string | null;
   titleId: string;
   titleEn: string;
@@ -119,6 +121,12 @@ function Expected({ onVisit }: { onVisit(id: string): void }) {
                           {v.staff ? `, ${v.staff}` : ''}
                         </span>
                         {late && <span className="block text-sm font-bold text-attention">{t('desk.late', { n: Math.floor((asOf - v.starts) / 60) })}</span>}
+                        {v.first && (
+                          <span className="flex items-center gap-1.5 text-sm font-bold">
+                            <Sparkles className="size-4 shrink-0" aria-hidden />
+                            {t('desk.first_visit')}
+                          </span>
+                        )}
                         {v.expectedAt && <span className="tabular block text-sm font-bold text-attention">{t('desk.expected_at', { time: time(v.expectedAt, b.timeZone) })}</span>}
                         {v.state === 'arrived' && v.arrivedAt && <span className="block text-sm">{t('desk.waiting_since', { time: time(v.arrivedAt, b.timeZone) })}</span>}
                         {v.state !== 'in_service' && <FormsLine readiness={v.readiness} />}
