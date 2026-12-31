@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-30
+
+### Added
+
+- Supplier report: for each supplier what came in, how long it took, how often it was late or not as ordered, and which purchase prices went up or down.
+
 ## [0.24.0] - 2026-12-30
 
 ### Added

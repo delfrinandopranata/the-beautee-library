@@ -13,6 +13,7 @@ import { purchaseRoutes } from '../operations/purchasing.ts';
 import { recipeRoutes } from '../operations/recipes.ts';
 import { rosterRoutes } from '../operations/roster.ts';
 import { shiftCoverRoutes } from '../operations/shift-covers.ts';
+import { supplierReportRoutes } from '../operations/supplier-report.ts';
 import { taskRoutes } from '../operations/tasks.ts';
 import { transferRoutes } from '../operations/transfers.ts';
 import { usageRoutes } from '../operations/usage.ts';
@@ -21,6 +22,7 @@ import { valueRoutes } from '../operations/value.ts';
 export function operationsArea(app: App): void {
   productRoutes(app);
   valueRoutes(app);
+  supplierReportRoutes(app);
   purchaseRoutes(app);
   transferRoutes(app);
   recipeRoutes(app);
