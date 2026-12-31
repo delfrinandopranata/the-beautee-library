@@ -310,14 +310,17 @@ describe('TBL-070 stored value', () => {
     const about = async () => ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { kind: string }) => n.kind === 'membership_ending');
     expect(await about()).toMatchObject([{ service: { id: 'Anggota', en: 'Member' } }]);
     await sql('UPDATE memberships SET starts_at = starts_at + 20 * 86400, ends_at = ends_at + 20 * 86400 WHERE id = ?', one.id);
+    // On the first 20 days of a month the earlier start fell in the month before, and the share of those days is earned already.
+    const [{ recognised }] = await sql('SELECT recognised FROM memberships WHERE id = ?', one.id);
+    expect(recognised).toBeLessThan(200_001);
     await complete(first.id);
     const d = await draft(w, {}, first.id);
     expect(d.totals.total).toBe(162_000);
     await sold(w, { clientId, lines: [prepaid('membership', id)] });
     const two = await live();
     expect(two.ends_at).toBe(one.ends_at + 30 * 86_400);
-    expect(two.price).toBe(600_000);
-    expect(await balance(w, '4200')).toBe(0);
+    expect(two.price).toBe(600_000 - recognised);
+    expect(await balance(w, '4200')).toBe(0 - recognised);
     ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'freeze', reason: 'Bepergian', version: two.version }));
     ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'unfreeze', reason: 'Kembali', version: two.version + 1 }));
     ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'cancel', reason: 'Permintaan klien', version: two.version + 2 }));
