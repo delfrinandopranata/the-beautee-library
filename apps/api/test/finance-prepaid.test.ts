@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { booked, openDay, pass } from './care-helpers.ts';
 import { account, drain } from './desk-helpers.ts';
 import {
@@ -21,7 +21,7 @@ import {
   storedValue,
   url,
 } from './finance-helpers.ts';
-import { at, guest, member, pick, sql, type World, world } from './helpers.ts';
+import { at, day, guest, member, pick, sql, type World, world } from './helpers.ts';
 
 let w: World;
 let serum: string;
@@ -29,6 +29,10 @@ let clientId: string;
 let first: Awaited<ReturnType<typeof booked>>;
 beforeAll(async () => {
   openDay();
+  // Late in the month, so that a membership begun twenty days ago has no finished month to earn yet.
+  let ahead = 0;
+  while (!day(ahead).endsWith('-28')) ahead++;
+  vi.setSystemTime(at(ahead, '10:00') * 1000);
   w = await world();
   serum = await retail(w);
   await openDrawer(w);
@@ -310,17 +314,14 @@ describe('TBL-070 stored value', () => {
     const about = async () => ok(await w.desk.get(url(w, 'handoffs'))).items.filter((n: { kind: string }) => n.kind === 'membership_ending');
     expect(await about()).toMatchObject([{ service: { id: 'Anggota', en: 'Member' } }]);
     await sql('UPDATE memberships SET starts_at = starts_at + 20 * 86400, ends_at = ends_at + 20 * 86400 WHERE id = ?', one.id);
-    // On the first 20 days of a month the earlier start fell in the month before, and the share of those days is earned already.
-    const [{ recognised }] = await sql('SELECT recognised FROM memberships WHERE id = ?', one.id);
-    expect(recognised).toBeLessThan(200_001);
     await complete(first.id);
     const d = await draft(w, {}, first.id);
     expect(d.totals.total).toBe(162_000);
     await sold(w, { clientId, lines: [prepaid('membership', id)] });
     const two = await live();
     expect(two.ends_at).toBe(one.ends_at + 30 * 86_400);
-    expect(two.price).toBe(600_000 - recognised);
-    expect(await balance(w, '4200')).toBe(0 - recognised);
+    expect(two.price).toBe(600_000);
+    expect(await balance(w, '4200')).toBe(0);
     ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'freeze', reason: 'Bepergian', version: two.version }));
     ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'unfreeze', reason: 'Kembali', version: two.version + 1 }));
     ok(await w.manager.post(url(w, `memberships/${two.id}/state`), { action: 'cancel', reason: 'Permintaan klien', version: two.version + 2 }));
