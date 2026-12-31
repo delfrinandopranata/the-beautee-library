@@ -34,7 +34,10 @@ const add = (list: Cost[]): Cost =>
 
 beforeAll(async () => {
   openDay();
-  vi.setSystemTime(at(1, '08:30') * 1000);
+  // Late in the month, when figures of the month so far read the most. On its first days there would be nothing to add up.
+  let ahead = 1;
+  while (!day(ahead).endsWith('-28')) ahead++;
+  vi.setSystemTime(at(ahead, '08:30') * 1000);
   w = await world();
   await pastWork(w);
   const db = Db.prototype as unknown as { track(meta: D1Meta): void };
