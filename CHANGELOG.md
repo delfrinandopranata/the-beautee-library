@@ -4,6 +4,12 @@ What changes for the people who use the app. The form is [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-30
+
+### Added
+
+- Wishes for the roster: someone in the team marks the days of a week on which they would rather be off, and whoever plans the roster sees it in that week and when changing the day.
+
 ## [0.24.0] - 2026-12-30
 
 ### Added
